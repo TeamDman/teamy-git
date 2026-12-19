@@ -4,6 +4,7 @@ use super::checks::WindowChecksArgs;
 use super::close::WindowCloseArgs;
 use super::commands::WindowCommandsArgs;
 use super::comment::WindowCommentArgs;
+use super::compare::WindowCompareArgs;
 use super::definition::WindowDefinitionArgs;
 use super::drafts::WindowDraftsArgs;
 use super::editor::WindowEditorArgs;
@@ -40,6 +41,8 @@ pub struct WindowArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum WindowCommand {
+    /// Compare saved reviews in this window or open a selected version.
+    Compare(WindowCompareArgs),
     /// Refresh recent reviews or reload the attached session and view from disk.
     Reload(WindowReloadArgs),
     /// Show and filter the command palette for the current screen, or dismiss it.
@@ -92,6 +95,7 @@ impl WindowArgs {
     /// Returns validation and live window errors.
     pub async fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
+            WindowCommand::Compare(args) => args.invoke().await,
             WindowCommand::Reload(args) => args.invoke().await,
             WindowCommand::Commands(args) => args.invoke().await,
             WindowCommand::Search(args) => args.invoke().await,

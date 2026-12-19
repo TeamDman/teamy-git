@@ -1,5 +1,6 @@
 use super::CheckPickerSnapshot;
 use super::CommandPaletteSnapshot;
+use super::ComparePickerSnapshot;
 use super::DefinitionPickerSnapshot;
 use super::FindSnapshot;
 use super::LiveEditorSnapshot;
@@ -50,6 +51,8 @@ pub struct LiveWindowSnapshot {
     pub definition_picker: Option<DefinitionPickerSnapshot>,
     #[facet(default)]
     pub check_picker: Option<CheckPickerSnapshot>,
+    #[facet(default)]
+    pub compare_picker: Option<ComparePickerSnapshot>,
     #[facet(default)]
     pub search_picker: Option<SearchPickerSnapshot>,
     pub selected_file: Option<RepoRelativePath>,

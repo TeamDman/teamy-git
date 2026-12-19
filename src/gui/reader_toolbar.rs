@@ -161,7 +161,13 @@ impl AttachedReviewSession {
         }
     }
 
-    pub(super) fn status(&mut self, ui: &mut Ui, notice: &mut Option<String>, commands: &mut bool) {
+    pub(super) fn status(
+        &mut self,
+        ui: &mut Ui,
+        notice: &mut Option<String>,
+        commands: &mut bool,
+        compare: &mut bool,
+    ) {
         let compact = ui.available_width() < 950.;
         ui.horizontal(|ui| {
             ReviewIcon::Lock.inline(ui, 15., theme::MUTED);
@@ -183,6 +189,15 @@ impl AttachedReviewSession {
             ));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 *commands = CommandPalette::button(ui, compact);
+                *compare = ui
+                    .add_enabled(
+                        !self.state.editor.dirty,
+                        Button::new(if compact { "F6" } else { "Compare   F6" })
+                            .frame_when_inactive(false),
+                    )
+                    .on_disabled_hover_text(ReviewGuiApp::DIRTY_HINT)
+                    .on_hover_text("Compare saved reviews   F6")
+                    .clicked();
                 ui.separator();
                 if ui
                     .add_enabled(

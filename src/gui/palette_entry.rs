@@ -83,6 +83,7 @@ impl PaletteEntry {
         };
         let mut entries = vec![
             find,
+            Self::compare(),
             Self::new(
                 Action::Mode(Mode::Commits),
                 "Review",
@@ -140,6 +141,16 @@ impl PaletteEntry {
             );
         }
         entries
+    }
+
+    const fn compare() -> Self {
+        Self::new(
+            Action::Compare,
+            "Reviews",
+            "Compare saved reviews",
+            "F6",
+            "window compare",
+        )
     }
 
     fn for_binding(state: &ReviewWindowState, binding: &Keybinding) -> Self {
@@ -278,6 +289,7 @@ impl PaletteEntry {
             )
             .unless(!state.editor.dirty, "Save or discard edits first"),
         ];
+        entries.push(Self::compare().unless(!state.editor.dirty, "Save or discard edits first"));
         entries.extend(
             KeybindingTable::default_bindings()
                 .iter()

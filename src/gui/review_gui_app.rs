@@ -2,6 +2,7 @@ use super::AttachedReviewSession;
 use super::CheckPicker;
 use super::CloseState;
 use super::CommandPalette;
+use super::CompareBrowser;
 use super::DefinitionPicker;
 use super::FindBar;
 use super::LauncherAction;
@@ -22,11 +23,13 @@ use crate::domain::StateProvenance;
 use crate::domain::ViewId;
 use crate::operations::OperationError;
 use crate::store::SessionStore;
+use crate::window_ipc::CompareAction;
 use crate::window_ipc::DefinitionAction;
 use crate::window_ipc::IncomingWindowRequest;
 use crate::window_ipc::LauncherOptions;
 use crate::window_ipc::LiveEditorSnapshot;
 use crate::window_ipc::LiveWindowSnapshot;
+use crate::window_ipc::ReviewAction;
 use crate::window_ipc::WindowIpcServerHandle;
 use crate::window_ipc::WindowRpcErrorKind as Kind;
 use crate::window_ipc::WindowRpcRequest as Request;
@@ -54,6 +57,7 @@ pub struct ReviewGuiApp {
     resize: Option<PendingResize>,
     close: CloseState,
     commands: Option<CommandPalette>,
+    compare: CompareBrowser,
     notice: Option<String>,
 }
 
@@ -61,6 +65,14 @@ impl eframe::App for ReviewGuiApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         LiveWindowCapture::handle_events(&self.ctx);
         self.finish_switch();
+        if self.can_show_commands()
+            && self.commands.is_none()
+            && self
+                .ctx
+                .input_mut(|i| i.consume_key(Modifiers::NONE, Key::F6))
+        {
+            self.compare_action(CompareAction::Resume, None);
+        }
         if self.can_show_commands() && CommandPalette::shortcut(&self.ctx) {
             self.commands = self
                 .commands
@@ -71,7 +83,11 @@ impl eframe::App for ReviewGuiApp {
             && matches!(self.close, CloseState::Open)
             && let Some(active) = &mut self.active
         {
-            active.poll(&self.ctx, &mut self.notice, self.commands.is_none());
+            active.poll(
+                &self.ctx,
+                &mut self.notice,
+                self.commands.is_none() && self.compare.picker.is_none(),
+            );
         }
         if let Some(resize) = self.resize.take() {
             self.resize = resize.poll(&self.ctx, || self.snapshot());
@@ -79,6 +95,7 @@ impl eframe::App for ReviewGuiApp {
         self.dispatch();
         if !matches!(self.close, CloseState::Open)
             || self.commands.is_some()
+            || self.compare.picker.is_some()
             || self.active.as_ref().is_some_and(|a| a.picker.is_some())
         {
             ui.disable();
@@ -94,12 +111,15 @@ impl eframe::App for ReviewGuiApp {
         }
         if let Some(active) = &mut self.active {
             let mut commands = false;
-            let to_launcher = active.show_reader(ui, &mut self.notice, &mut commands)
+            let mut compare = false;
+            let to_launcher = active.show_reader(ui, &mut self.notice, &mut commands, &mut compare)
                 || (ui.is_enabled()
                     && ui.input_mut(|input| {
                         !input.modifiers.shift && input.consume_key(Modifiers::COMMAND, Key::O)
                     }));
-            if commands && ui.is_enabled() {
+            if compare && ui.is_enabled() {
+                self.compare_action(CompareAction::Resume, None);
+            } else if commands && ui.is_enabled() {
                 self.commands = Some(CommandPalette::new(String::new()));
             } else if to_launcher && self.pending.is_none() && ui.is_enabled() {
                 if self.dirty() {
@@ -118,6 +138,13 @@ impl eframe::App for ReviewGuiApp {
         }
         if self.commands.is_some() {
             self.show_commands();
+        } else if let Some(picker) = &mut self.compare.picker {
+            if self.pending.is_none()
+                && matches!(self.close, CloseState::Open)
+                && let Some(action) = picker.show(&self.ctx, self.compare.error.as_deref())
+            {
+                self.compare_action(action, None);
+            }
         } else {
             self.show_picker();
         }
@@ -161,6 +188,7 @@ impl ReviewGuiApp {
             resize: None,
             close: CloseState::default(),
             commands: None,
+            compare: CompareBrowser::default(),
         }
     }
 
@@ -177,6 +205,7 @@ impl ReviewGuiApp {
         let scale = self.ctx.pixels_per_point();
         let size = self.ctx.viewport_rect().size() * scale;
         LiveWindowSnapshot {
+            compare_picker: self.compare.snapshot(),
             command_palette: self
                 .commands
                 .as_ref()
@@ -291,6 +320,18 @@ impl ReviewGuiApp {
                     Kind::InvalidInput,
                     "Respond to the unsaved draft prompt before continuing",
                 ),
+                Request::Compare(action) => {
+                    self.compare_action(action, Some(reply));
+                    continue;
+                }
+                _ if self.compare.picker.is_some()
+                    && !matches!(request, Request::Resize { .. }) =>
+                {
+                    Response::error(
+                        Kind::InvalidInput,
+                        "Close the comparison first with window compare --dismiss",
+                    )
+                }
                 Request::Commands { query } => self.configure_commands(query),
                 Request::Reload => {
                     let Some(active) = &mut self.active else {
@@ -302,17 +343,13 @@ impl ReviewGuiApp {
                         Err(error) => Response::error(Kind::Internal, error.to_string()),
                     }
                 }
-                Request::Submit if self.active.is_some() => Response::error(
-                    Kind::InvalidInput,
-                    "Return to the launcher before submitting a review",
-                ),
-                Request::Submit if self.launcher.picker.is_some() => Response::error(
-                    Kind::InvalidInput,
-                    "Finish choosing a source before submitting the launcher form",
-                ),
                 Request::Submit => {
-                    self.submit(Some(reply));
-                    continue;
+                    if let Some(reason) = self.cannot_submit() {
+                        Response::error(Kind::InvalidInput, reason)
+                    } else {
+                        self.submit(Some(reply));
+                        continue;
+                    }
                 }
                 Request::Resize { width, height } => {
                     self.resize = PendingResize::begin(&self.ctx, width, height, reply);
@@ -344,15 +381,29 @@ impl ReviewGuiApp {
                     self.picker_action(PickerAction::Checks(action), Some(reply));
                     continue;
                 }
-                Request::Review(action) => match &mut self.active {
-                    None => Response::error(Kind::NoReviewAttached, "no review attached"),
-                    Some(active) => match active.state.apply_action(action) {
-                        Ok(()) => Response::Snapshot(self.snapshot()),
-                        Err(error) => ReviewWindowState::rpc_error(&error),
-                    },
-                },
+                Request::Review(action) => self.review_action(action),
             };
             let _ = reply.send(response);
+        }
+    }
+
+    fn cannot_submit(&self) -> Option<&'static str> {
+        if self.active.is_some() {
+            Some("Return to the launcher before submitting a review")
+        } else if self.launcher.picker.is_some() {
+            Some("Finish choosing a source before submitting the launcher form")
+        } else {
+            None
+        }
+    }
+
+    fn review_action(&mut self, action: ReviewAction) -> Response {
+        match &mut self.active {
+            None => Response::error(Kind::NoReviewAttached, "no review attached"),
+            Some(active) => match active.state.apply_action(action) {
+                Ok(()) => Response::Snapshot(self.snapshot()),
+                Err(error) => ReviewWindowState::rpc_error(&error),
+            },
         }
     }
 
@@ -377,6 +428,7 @@ impl ReviewGuiApp {
 
     fn can_show_commands(&self) -> bool {
         self.pending.is_none()
+            && self.compare.picker.is_none()
             && matches!(self.close, CloseState::Open)
             && self
                 .active
@@ -402,6 +454,7 @@ impl ReviewGuiApp {
         self.ctx.request_repaint();
         match action {
             PaletteAction::Dismiss => {}
+            PaletteAction::Compare => self.compare_action(CompareAction::Resume, None),
             PaletteAction::Mode(mode) => self.launcher.form.mode = mode,
             PaletteAction::Pick(picker) => self.launcher_action(LauncherAction::Pick(picker)),
             PaletteAction::Refresh => self.launcher_action(LauncherAction::Refresh),
@@ -424,6 +477,49 @@ impl ReviewGuiApp {
                     self.notice = Some(error.to_string());
                 }
             }
+        }
+    }
+
+    fn compare_action(&mut self, action: CompareAction, reply: Option<oneshot::Sender<Response>>) {
+        self.ctx.request_repaint();
+        let active = self.active.as_ref().map(|a| a.state.identity());
+        let result = if self.dirty() {
+            Err(eyre::eyre!(Self::DIRTY_HINT))
+        } else if self
+            .active
+            .as_ref()
+            .map_or_else(|| self.launcher.picker.is_some(), |a| a.picker.is_some())
+        {
+            Err(eyre::eyre!(
+                "Close the current picker before comparing reviews."
+            ))
+        } else {
+            self.compare.start(&self.ctx, &self.store, action, active)
+        };
+        let response = match result {
+            Ok(Some(mut pending)) => {
+                pending.reply = reply;
+                self.pending = Some(pending);
+                return;
+            }
+            Ok(None) => Response::Snapshot(self.snapshot()),
+            Err(error) => {
+                if reply.is_none() {
+                    self.show_picker_error(error.to_string());
+                }
+                Self::load_error(&error)
+            }
+        };
+        if let Some(reply) = reply {
+            let _ = reply.send(response);
+        }
+    }
+
+    fn load_error(error: &eyre::Report) -> Response {
+        if let Some(error) = error.downcast_ref::<OperationError>() {
+            ReviewWindowState::rpc_error(error)
+        } else {
+            Response::error(Kind::InvalidInput, error.to_string())
         }
     }
 
@@ -487,7 +583,9 @@ impl ReviewGuiApp {
     }
 
     fn show_picker_error(&mut self, message: String) {
-        if let Some(picker) = self.active.as_mut().and_then(|a| a.picker.as_mut()) {
+        if self.compare.picker.is_some() {
+            self.compare.error = Some(message);
+        } else if let Some(picker) = self.active.as_mut().and_then(|a| a.picker.as_mut()) {
             picker.set_error(message);
         } else {
             self.notice = Some(message);
@@ -537,6 +635,7 @@ impl ReviewGuiApp {
     fn launcher_action(&mut self, action: LauncherAction) {
         self.notice = None;
         match action {
+            LauncherAction::Compare => self.compare_action(CompareAction::Resume, None),
             LauncherAction::Commands => self.commands = Some(CommandPalette::new(String::new())),
             LauncherAction::Resume(id) => self.switch(id, None, None),
             LauncherAction::Refresh => self.return_to_launcher(LauncherOptions::default(), None),
@@ -627,7 +726,14 @@ impl ReviewGuiApp {
                 active.finish_checks(*picker)
             }),
             Ok(_) if self.dirty() => Response::error(Kind::InvalidInput, Self::DIRTY_HINT),
+            Ok(Screen::Compare(picker)) => {
+                self.compare.picker = Some(picker);
+                self.compare.error = None;
+                self.notice = None;
+                Response::Snapshot(self.snapshot())
+            }
             Ok(Screen::Review(review)) => {
+                self.compare.dismiss();
                 self.active = Some(AttachedReviewSession::attach(*review, &self.ctx));
                 self.launcher.picker = None;
                 self.launcher.form.session_id.clear();
@@ -647,7 +753,7 @@ impl ReviewGuiApp {
                 if pending.reply.is_none() {
                     self.show_picker_error(error.to_string());
                 }
-                Response::error(Kind::InvalidInput, error.to_string())
+                Self::load_error(&error)
             }
         };
         if let Some(reply) = pending.reply {

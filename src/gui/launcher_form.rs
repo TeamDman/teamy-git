@@ -61,7 +61,8 @@ impl SessionLauncherState {
         ui.add_space(gap);
         ui.separator();
         ui.add_space(gap);
-        let shortcut = ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Enter));
+        let shortcut =
+            ui.is_enabled() && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Enter));
         ui.horizontal(|ui| {
             let tip = if self.mode == LauncherMode::Github {
                 "Enter a public pull request link"

@@ -3,6 +3,7 @@ use super::LauncherAction as Action;
 use super::LauncherScreen;
 use super::ReviewIcon;
 use super::theme;
+use crate::domain::ReviewSource;
 use crate::operations::SessionListEntry;
 use eframe::egui::Align;
 use eframe::egui::Button;
@@ -116,7 +117,8 @@ impl LauncherScreen {
             ui.add_space(12.);
         }
         self.workspace_rail(ui, action);
-        let refresh = ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::R));
+        let refresh =
+            ui.is_enabled() && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::R));
         ui.horizontal(|ui| {
             ui.label(theme::title("Recent reviews", 15.));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -131,6 +133,17 @@ impl LauncherScreen {
             });
         });
         ui.add_space(5.);
+        if self.form.sessions.len() >= 2
+            && self.picker.is_none()
+            && ui
+                .add_sized(
+                    [ui.available_width(), 30.],
+                    Button::new("Compare reviews    F6"),
+                )
+                .clicked()
+        {
+            *action = Some(Action::Compare);
+        }
         let height = (ui.available_height() - 44.).max(48.);
         ScrollArea::vertical()
             .max_height(height)
@@ -164,7 +177,7 @@ impl LauncherScreen {
                     let query = self.search.to_lowercase();
                     let mut any = false;
                     for entry in &self.form.sessions {
-                        let title = Self::display_name(entry);
+                        let title = Self::source_title(&entry.source);
                         let id = entry.session_id.as_str();
                         if !query.is_empty()
                             && !title.to_lowercase().contains(&query)
@@ -206,8 +219,8 @@ impl LauncherScreen {
         });
     }
 
-    fn display_name(entry: &SessionListEntry) -> String {
-        if let Some(pair) = &entry.source.folders {
+    pub(super) fn source_title(source: &ReviewSource) -> String {
+        if let Some(pair) = &source.folders {
             let path = Path::new(&pair.head);
             let source = path
                 .components()
@@ -217,8 +230,8 @@ impl LauncherScreen {
                 .collect::<Vec<_>>();
             return source.into_iter().rev().collect::<Vec<_>>().join("/");
         }
-        let repo = entry.source.repository_name();
-        match entry.source.pr_number {
+        let repo = source.repository_name();
+        match source.pr_number {
             Some(n) => format!("{repo}   #{n}"),
             None => repo,
         }

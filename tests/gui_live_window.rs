@@ -1,3 +1,5 @@
+#[path = "support/live_compare.rs"]
+mod live_compare;
 #[path = "support/live_editor.rs"]
 mod live_editor;
 use facet::Facet;

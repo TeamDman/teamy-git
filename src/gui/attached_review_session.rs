@@ -69,6 +69,7 @@ impl AttachedReviewSession {
         ui: &mut Ui,
         notice: &mut Option<String>,
         commands: &mut bool,
+        compare: &mut bool,
     ) -> bool {
         let mut sessions = false;
         Panel::top("toolbar")
@@ -84,7 +85,7 @@ impl AttachedReviewSession {
                     .fill(theme::RAIL)
                     .inner_margin(Margin::symmetric(14, 2)),
             )
-            .show(ui, |ui| self.status(ui, notice, commands));
+            .show(ui, |ui| self.status(ui, notice, commands, compare));
         self.state.show_find(ui, notice);
         let width = ui.available_width();
         if self.state.view.explorer_visible {

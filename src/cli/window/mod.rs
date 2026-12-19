@@ -4,6 +4,7 @@ pub mod checks;
 pub mod close;
 pub mod commands;
 pub mod comment;
+pub mod compare;
 pub mod definition;
 pub mod drafts;
 pub mod editor;

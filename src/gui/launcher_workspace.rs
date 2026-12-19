@@ -37,7 +37,7 @@ impl LauncherScreen {
             .add(search)
             .on_hover_text("Search Git checkouts in your workspace or the published index")
             .clicked()
-            || ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::P))
+            || ui.is_enabled() && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::P))
         {
             *action = Some(Action::Pick(if roots.is_empty() {
                 Picker::Projects

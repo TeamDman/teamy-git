@@ -153,6 +153,25 @@ Teamy Git keeps both sides of changed files in a private Git repository under `s
 
 ### Compare versions across saved reviews
 
+Press **F6** in the launcher or a review. Filter by project or session, check at least two reviews and press Ctrl+Enter. **Select all** adds the visible choices to the selection. Choose **Different** to focus on divergent versions. Use ↑ and ↓ to move between paths. Each group on the right shows the original and new object IDs. Click a session to open it, or press Ctrl+Enter to open the first matching unseen version. The current window switches to that file.
+
+Press F6 again to return to the same comparison with progress refreshed. If the selected path has dropped out of the filter, the first remaining match is selected. Ctrl+R refreshes while the dialog is open. Esc closes it. Save or discard draft edits before comparing.
+
+The same sequence works in PowerShell with the two existing sessions below. Use `--choose` to open the review list. Repeated `--session` arguments go straight to results. `--path` selects a matching destination. `--open` checks the selected path and the target view revision before switching.
+
+```powershell
+$compare = teamy-git --output-format json window compare --window $windowId --session mc-1-19-2 --session mc-1-21-1 --overlap different --unseen | ConvertFrom-Json
+$picker = $compare.compare_picker
+$target = $picker.next_unseen
+if ($target) {
+    teamy-git window compare --window $windowId --open $target.session_id --path $picker.selected.path --if-revision $target.view_revision
+    teamy-git window compare --window $windowId
+}
+teamy-git window compare --window $windowId --dismiss
+```
+
+`window show` includes the same `compare_picker` snapshot. Use `targets` to pick another session containing a version of the selected path. The active session keeps its view ID. Other sessions use their default view or first saved view. Only the target view changes. A stale view or changed comparison requires a refresh.
+
 Use `session compare` when the same code is generated for several targets. Pass each session once. It groups changes by destination path. Two changes match only when the prior path, change kind, Git modes and both object IDs match exactly. A difference in line endings counts. A missing path means that review has no change for it. The file may still exist in both revisions.
 
 ```powershell

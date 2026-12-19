@@ -1,5 +1,6 @@
 use super::CheckAction;
 use super::CloseAction;
+use super::CompareAction;
 use super::CurrentUserSecurity;
 use super::DefinitionAction;
 use super::EditorAction;
@@ -253,6 +254,15 @@ impl WindowIpcClient {
             }),
         )
         .await
+    }
+    /// # Errors
+    /// Fails if the target is stale, communication fails or the window rejects the request.
+    pub async fn compare(
+        &self,
+        window_id: &WindowId,
+        action: CompareAction,
+    ) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(window_id, Request::Compare(action)).await
     }
     /// # Errors
     /// Fails if the target is stale, communication fails or the window rejects the request.

@@ -1,3 +1,7 @@
+mod compare_action;
+pub use compare_action::CompareAction;
+mod compare_picker_snapshot;
+pub use compare_picker_snapshot::ComparePickerSnapshot;
 mod command_info;
 pub use command_info::CommandInfo;
 mod command_palette_snapshot;

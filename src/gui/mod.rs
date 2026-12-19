@@ -1,3 +1,12 @@
+mod compare_browser;
+use compare_browser::CompareBrowser;
+mod compare_picker;
+use compare_picker::ComparePicker;
+mod compare_results;
+use compare_results::CompareResults;
+mod review_choices;
+use review_choices::ReviewChoices;
+mod compare_view;
 mod file_details;
 mod folder_pair_picker;
 use folder_pair_picker::FolderPairPicker;

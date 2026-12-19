@@ -41,6 +41,28 @@ pub(super) struct ChangedFiles {
 impl ChangedFiles {
     const HEIGHT: f32 = 49.;
 
+    pub(super) fn kind_filter(ui: &mut Ui, selection: &mut Option<FileChangeKind>) {
+        let kinds = [
+            (None, "All changes"),
+            (Some(FileChangeKind::Added), "Added"),
+            (Some(FileChangeKind::Modified), "Modified"),
+            (Some(FileChangeKind::Renamed), "Renamed"),
+            (Some(FileChangeKind::Deleted), "Deleted"),
+        ];
+        let current = kinds
+            .iter()
+            .find(|(kind, _)| *kind == *selection)
+            .map_or("All changes", |(_, label)| *label);
+        ComboBox::from_id_salt("change-kind")
+            .selected_text(current)
+            .width(110.)
+            .show_ui(ui, |ui| {
+                for (kind, label) in kinds {
+                    ui.selectable_value(selection, kind, label);
+                }
+            });
+    }
+
     pub fn show(
         &mut self,
         ui: &mut Ui,
@@ -175,25 +197,7 @@ impl ChangedFiles {
             filter = FileFilter::default();
         }
         ui.horizontal_wrapped(|ui| {
-            let kinds = [
-                (None, "All changes"),
-                (Some(FileChangeKind::Added), "Added"),
-                (Some(FileChangeKind::Modified), "Modified"),
-                (Some(FileChangeKind::Renamed), "Renamed"),
-                (Some(FileChangeKind::Deleted), "Deleted"),
-            ];
-            let current = kinds
-                .iter()
-                .find(|(kind, _)| *kind == filter.kind)
-                .map_or("All changes", |(_, label)| *label);
-            ComboBox::from_id_salt("change-kind")
-                .selected_text(current)
-                .width(110.)
-                .show_ui(ui, |ui| {
-                    for (kind, label) in kinds {
-                        ui.selectable_value(&mut filter.kind, kind, label);
-                    }
-                });
+            Self::kind_filter(ui, &mut filter.kind);
             let label = match filter.status {
                 Some(ReviewStatus::Pending) => "Pending",
                 Some(ReviewStatus::Reviewed) => "Reviewed",

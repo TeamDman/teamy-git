@@ -12,6 +12,7 @@ pub(super) enum PaletteAction {
     Refresh,
     Submit,
     Reviews,
+    Compare,
     Reader(UiAction),
     Comment,
     Save,

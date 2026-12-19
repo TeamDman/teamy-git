@@ -48,6 +48,9 @@ fn begin(root: &Path, win: &str, blob: &str) -> String {
             .status
             .success()
     );
+    let compare = run(root, &["window", "compare", "--window", win]);
+    assert!(!compare.status.success());
+    assert!(String::from_utf8_lossy(&compare.stderr).contains("Save or discard"));
     editor.revision.to_string()
 }
 

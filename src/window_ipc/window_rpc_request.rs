@@ -1,5 +1,6 @@
 use super::CheckAction;
 use super::CloseAction;
+use super::CompareAction;
 use super::DefinitionAction;
 use super::LauncherOptions;
 use super::ReviewAction;
@@ -20,6 +21,7 @@ pub enum WindowRpcRequest {
     Reload,
     Definition(DefinitionAction),
     Checks(CheckAction),
+    Compare(CompareAction),
     Search(SearchAction),
     Close(CloseAction),
     Capture,
@@ -49,9 +51,10 @@ impl WindowRpcRequest {
         match self {
             // Reading a large folder pair or fetching a PR can outlast a normal RPC.
             Self::Submit => Duration::from_secs(300),
-            Self::Definition(DefinitionAction::Rank) | Self::Checks(_) | Self::Search(_) => {
-                Duration::from_secs(55)
-            }
+            Self::Definition(DefinitionAction::Rank)
+            | Self::Checks(_)
+            | Self::Compare(_)
+            | Self::Search(_) => Duration::from_secs(55),
             _ => Duration::from_secs(30),
         }
     }
