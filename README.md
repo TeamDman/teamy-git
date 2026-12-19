@@ -301,6 +301,22 @@ The report contains text and destinations from the pinned head. Link and heading
 
 A `Local` link identifies a file relative to the document or a heading in it. A `Github` link includes a full commit ID and a blob path. Web links without a pinned file are `External`. Other schemes, absolute paths and attempts to leave the tree are `Unsupported`. Listing links reads no destinations. Images, raw HTML and empty labels are omitted. Check `links_truncated` on documents with over 10,000 links or more than 4 MiB of expanded destinations.
 
+### Preview pinned files
+
+Use `files preview` to read UTF-8 source from the head of a review, including unchanged files. Add `--link` to follow a numbered Markdown reference instead. For a GitHub code link, supply a local checkout with the exact commit or add that repository root to the workspace. Teamy Git checks the review repository and the saved roots without a recursive search.
+
+```powershell
+teamy-git files preview --session docs-pr-4 --path src/screen-capture.md --line 8 --context 2
+teamy-git files preview --session docs-pr-4 --path src/SUMMARY.md --link 35 --context 4
+teamy-git files preview --session docs-pr-4 --path src/cursor-hero-uia.md --link 3 --repo ../cursor-hero-v2 --syntax --context 0
+teamy-git workspace add --root ../cursor-hero-v2
+teamy-git files preview --session docs-pr-4 --path src/cursor-hero-uia.md --link 3 --syntax
+```
+
+The output includes the target commit and blob, the file’s full line count, any focused lines and the source rows. Use `--line` with an optional inclusive `--end-line` for a direct path. A link can specify a heading, `#L10` or `#L10-L20`. With no focus, context starts on line one. Add `--if-revision` to reject a changed session.
+
+Previews are local reads. They never follow filesystem links, check out code or fetch missing objects. Only regular files up to 2 MiB and 100,000 lines are supported. Folder comparisons contain only changed paths, so a link to an unchanged file there can be unavailable.
+
 ### Find in the current file
 
 Use **Ctrl+F** or **Find**. A selection fills in the search text. **Aa** matches case and **Word** skips occurrences inside longer identifiers. Use Enter or F3 for the next match, Shift+Enter or Shift+F3 for the previous match and Esc to close. Navigation wraps.

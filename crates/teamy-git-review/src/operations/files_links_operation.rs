@@ -1,12 +1,11 @@
-use super::FilesDiffOperation;
 use super::FilesLinksReport;
 use super::FilesListOperation;
 use super::OperationError;
-use crate::document::DocumentContentState;
-use crate::domain::RenderMode;
+use crate::document::ReviewDocument;
 use crate::domain::RepoRelativePath;
 use crate::domain::SessionId;
 use crate::domain::StateProvenance;
+use crate::git_review::LoadedBlobContent;
 use crate::store::SessionStore;
 use crate::store::StoredSession;
 
@@ -34,22 +33,23 @@ impl FilesLinksOperation {
             ));
         }
         let (reader, file) = FilesListOperation::change(session, path)?;
-        let doc = FilesDiffOperation::document(&reader, file, RenderMode::RenderedMarkdown, false)?;
-        if let DocumentContentState::NonAnchorable { reason, .. } = doc.state {
-            return Err(OperationError::invalid(format!(
-                "cannot read Markdown on head ({reason:?})"
-            )));
-        }
+        let (head_blob_id, source) = match reader.load_head_content(&file)? {
+            LoadedBlobContent::Utf8Text { blob_id, text } => (blob_id, text),
+            LoadedBlobContent::NonAnchorable { reason, .. } => {
+                return Err(OperationError::invalid(format!(
+                    "cannot read Markdown on head ({reason:?})"
+                )));
+            }
+        };
+        let navigation = ReviewDocument::markdown_navigation(path, &source);
         Ok(FilesLinksReport {
             session_id: session.session_id.clone(),
             session_revision: session.revision,
-            path: doc.path,
-            head_blob_id: doc
-                .blob_id
-                .ok_or_else(|| OperationError::missing("head blob", path))?,
-            headings: doc.navigation.headings,
-            links: doc.navigation.links,
-            links_truncated: doc.navigation.links_truncated,
+            path: file.path,
+            head_blob_id,
+            headings: navigation.headings,
+            links: navigation.links,
+            links_truncated: navigation.links_truncated,
             provenance: StateProvenance::Saved,
         })
     }

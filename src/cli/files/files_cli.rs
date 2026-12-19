@@ -3,6 +3,7 @@ use super::definitions::FilesDefinitionsArgs;
 use super::diff::FilesDiffArgs;
 use super::links::FilesLinksArgs;
 use super::list::FilesListArgs;
+use super::preview::FilesPreviewArgs;
 use super::search::FilesSearchArgs;
 use super::tree::FilesTreeArgs;
 use crate::cli::output::CliOutput;
@@ -23,6 +24,8 @@ pub struct FilesArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum FilesCommand {
+    /// Read a file on head or preview a numbered Markdown reference.
+    Preview(FilesPreviewArgs),
     /// List Markdown headings, link labels and destinations on head.
     Links(FilesLinksArgs),
     /// List changed folders and files with line counts and review progress.
@@ -44,6 +47,7 @@ impl FilesArgs {
     /// Returns an error if the command fails.
     pub async fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
+            FilesCommand::Preview(args) => args.invoke(),
             FilesCommand::Links(args) => args.invoke(),
             FilesCommand::Tree(args) => args.invoke(),
             FilesCommand::Search(args) => args.invoke(),

@@ -166,6 +166,12 @@ impl ReviewDocument {
         }
     }
 
+    pub(crate) fn markdown_navigation(path: &RepoRelativePath, source: &str) -> DocumentNavigation {
+        let mut navigation = DocumentNavigation::default();
+        Self::markdown(source, path, &SourceLineIndex::new(source), &mut navigation);
+        navigation
+    }
+
     fn markdown(
         source: &str,
         path: &RepoRelativePath,

@@ -42,6 +42,14 @@ impl GitReviewReader {
     /// # Errors
     /// Fails if the path does not lead to a readable repository.
     pub fn open(repo_path: &Path) -> Result<Self, Error> {
+        Self::open_local(repo_path, true)
+    }
+
+    pub(crate) fn open_root(repo_path: &Path) -> Result<Self, Error> {
+        Self::open_local(repo_path, false)
+    }
+
+    fn open_local(repo_path: &Path, discover: bool) -> Result<Self, Error> {
         let missing = |detail| Error::RepositoryNotFound {
             path: repo_path.display().to_string(),
             detail,
@@ -50,8 +58,12 @@ impl GitReviewReader {
             "core.useReplaceRefs=false",
             "gitoxide.objects.noReplace=true",
         ]);
-        let mut repo = gix::discover_opts(repo_path, Options::default(), options)
-            .map_err(|e| missing(e.to_string()))?;
+        let mut repo = if discover {
+            gix::discover_opts(repo_path, Options::default(), options)
+                .map_err(|e| missing(e.to_string()))?
+        } else {
+            gix::open_opts(repo_path, options).map_err(|e| missing(e.to_string()))?
+        };
         // Reuse decompressed objects between tree, line and content reads.
         repo.object_cache_size_if_unset(8 * 1024 * 1024);
         let repo_path = repo
@@ -281,6 +293,45 @@ impl GitReviewReader {
                 .map_err(Error::read("read path tree"))?;
         }
         Ok(None)
+    }
+
+    /// Resolve a regular file inside one exact commit. Links in a document
+    /// must never cause a checkout read, symlink traversal or submodule access.
+    pub(crate) fn pinned_text(
+        &self,
+        commit: &GitObjectId,
+        path: &RepoRelativePath,
+        max_bytes: u64,
+    ) -> Result<Option<(BlobId, String)>, Error> {
+        let Some((mode, id)) = self.path_entry(commit, path)? else {
+            return Ok(None);
+        };
+        if !mode.is_blob() {
+            return Err(Error::invalid(
+                "preview needs a regular file, not a directory, symlink or submodule",
+            ));
+        }
+        let header = self
+            .repo
+            .find_header(id)
+            .map_err(Error::read("read blob size"))?;
+        if header.size() > max_bytes {
+            return Err(Error::invalid(format!(
+                "file exceeds the {max_bytes} byte preview limit"
+            )));
+        }
+        let blob_id = BlobId::parse(id.to_string()).map_err(|e| Error::invalid(e.to_string()))?;
+        let bytes = self.read_blob_bytes(&blob_id)?;
+        if bytes.contains(&0) {
+            return Err(Error::invalid("cannot preview a binary file"));
+        }
+        let text = String::from_utf8(bytes).map_err(|error| {
+            Error::invalid(format!(
+                "preview requires UTF-8 text ({})",
+                error.utf8_error()
+            ))
+        })?;
+        Ok(Some((blob_id, text)))
     }
 
     /// Rewrites are global. A change to an existing non-directory entry

@@ -1,3 +1,11 @@
+mod preview_target;
+use preview_target::PreviewTarget;
+mod files_preview_operation;
+pub use files_preview_operation::FilesPreviewOperation;
+mod files_preview_report;
+pub use files_preview_report::FilesPreviewReport;
+mod files_preview_request;
+pub use files_preview_request::FilesPreviewRequest;
 mod files_links_operation;
 pub use files_links_operation::FilesLinksOperation;
 mod files_links_report;
