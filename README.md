@@ -57,6 +57,14 @@ The reader shows old and new line numbers side by side. Red rows show removals a
 
 Arborium highlights Java, JavaScript, JSON, Markdown source, Rust, TOML and TypeScript. The reader parses the base and head separately, including multiline comments. Use `files diff --syntax` to include the same tokens. Each `syntax` entry gives a `kind` and a half-open UTF-8 byte range relative to that row’s text. Unstyled rows omit the field.
 
+Press F7 or Shift+F7 to move between runs of changes. Ctrl+G accepts a head line (`190`), a base line (`-337`) or a change number (`#8`). Numbers start at one. Navigation wraps within the current file and leaves the saved view revision unchanged. `window show` includes the last target in `source_position`.
+
+```powershell
+teamy-git window jump --window $id --line 190
+teamy-git window jump --window $id --base-line 337
+teamy-git window jump --window $id --change next
+```
+
 ```powershell
 teamy-git --output-format json files diff --session projections --path main/java/ca/teamdman/sfml/ast/InputStatement.java --context 3
 ```

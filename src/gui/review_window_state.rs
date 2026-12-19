@@ -1,4 +1,5 @@
 use super::DraftEditorState;
+use super::SourceNavigator;
 use crate::document::DocumentContentState;
 use crate::document::ReviewDocument;
 use crate::domain::DraftId;
@@ -56,6 +57,7 @@ pub struct ReviewWindowState {
     pub(super) file_filter: FileFilter,
     pub(super) matching_files: Vec<usize>,
     pub document: Option<ReviewDocument>,
+    pub(super) navigator: SourceNavigator,
     pub active_selection: Option<ReviewAnchor>,
     pub selection_error: Option<String>,
     pub editor: DraftEditorState,
@@ -91,6 +93,7 @@ impl ReviewWindowState {
             matching_files: (0..files.len()).collect(),
             files,
             document,
+            navigator: SourceNavigator::default(),
             active_selection: None,
             selection_error: None,
             editor: DraftEditorState::default(),
@@ -180,6 +183,7 @@ impl ReviewWindowState {
     }
     fn replace_document(&mut self, doc: Option<ReviewDocument>) {
         self.document = doc;
+        self.navigator = SourceNavigator::default();
         self.active_selection = None;
         self.selection_error = None;
         self.jump_to_draft_id = None;
@@ -435,6 +439,7 @@ impl ReviewWindowState {
     /// Reports invalid paths and optimistic concurrency conflicts to the live caller.
     pub fn apply_action(&mut self, request: ReviewAction) -> Result<(), OperationError> {
         match request {
+            ReviewAction::Jump(target) => self.jump(target),
             ReviewAction::Filter(filter) => {
                 self.file_filter = filter;
                 self.rebuild_matches();

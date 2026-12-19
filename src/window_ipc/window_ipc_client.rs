@@ -17,6 +17,7 @@ use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
 use crate::domain::SessionId;
+use crate::domain::SourceTarget;
 use crate::domain::StateProvenance;
 use crate::domain::ViewId;
 use crate::domain::WindowId;
@@ -158,6 +159,16 @@ impl WindowIpcClient {
             }),
         )
         .await
+    }
+    /// # Errors
+    /// Fails if the target is stale, communication fails or the window rejects the request.
+    pub async fn jump(
+        &self,
+        window_id: &WindowId,
+        target: SourceTarget,
+    ) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(window_id, Request::Review(ReviewAction::Jump(target)))
+            .await
     }
     /// # Errors
     /// Fails if the target is stale, communication fails or the window rejects the request.

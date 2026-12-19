@@ -4,6 +4,7 @@ use crate::domain::LauncherMode;
 use crate::domain::LauncherPicker;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
+use crate::domain::SourcePosition;
 use crate::domain::StateProvenance;
 use crate::domain::WindowId;
 use facet::Facet;
@@ -25,6 +26,8 @@ pub struct LiveWindowSnapshot {
     pub selected_file: Option<RepoRelativePath>,
     pub open_tabs: Vec<RepoRelativePath>,
     pub render_mode: Option<RenderMode>,
+    #[facet(default)]
+    pub source_position: Option<SourcePosition>,
     pub viewport_width_px: u32,
     pub viewport_height_px: u32,
     pub pixels_per_point: f32,

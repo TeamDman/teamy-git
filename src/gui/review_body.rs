@@ -59,7 +59,7 @@ impl ReviewBody<'_> {
                 ));
             }
             ui.push_id(("source", &doc.path, &doc.blob_id), |ui| {
-                body.source(ui, diff);
+                body.source(ui, diff, &mut state.navigator);
             });
         } else {
             let (blocks, trailing) = match &doc.state {

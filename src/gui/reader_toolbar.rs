@@ -200,7 +200,7 @@ impl AttachedReviewSession {
     }
 
     pub(super) fn tabs(&mut self, ui: &mut Ui, notice: &mut Option<String>) {
-        let Some(current) = &self.state.view.selected_file else {
+        let Some(current) = self.state.view.selected_file.clone() else {
             return;
         };
         let mut chosen = None;
@@ -210,7 +210,7 @@ impl AttachedReviewSession {
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         for tab in &self.state.view.open_tabs {
-                            let active = tab == current;
+                            let active = tab == &current;
                             let button =
                                 Button::selectable(active, tab.file_name()).min_size(vec2(0., 30.));
                             if ui.add(button).on_hover_text(tab.as_str()).clicked() && !active {
@@ -222,7 +222,8 @@ impl AttachedReviewSession {
         }
         ui.horizontal(|ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if let Some(file) = self.state.files.iter().find(|f| &f.path == current) {
+                self.state.source_controls(ui, notice);
+                if let Some(file) = self.state.files.iter().find(|f| f.path == current) {
                     if file.deleted_line_count > 0 {
                         ui.colored_label(theme::ERROR, format!("−{}", file.deleted_line_count));
                     }

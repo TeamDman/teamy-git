@@ -1,4 +1,5 @@
 use super::ReviewBody;
+use super::SourceNavigator;
 use super::theme;
 use crate::document::SourceDiff;
 use crate::domain::ByteRange;
@@ -34,7 +35,12 @@ impl ReviewBody<'_> {
         clippy::cast_precision_loss,
         reason = "Row indices and line widths map to screen coordinates only"
     )]
-    pub(super) fn source(&mut self, ui: &mut Ui, diff: &SourceDiff) {
+    pub(super) fn source(
+        &mut self,
+        ui: &mut Ui,
+        diff: &SourceDiff,
+        navigator: &mut SourceNavigator,
+    ) {
         if diff.base_text_unavailable {
             ui.colored_label(
                 theme::WARNING,
@@ -68,6 +74,13 @@ impl ReviewBody<'_> {
                     .is_some_and(|bytes| bytes.overlaps(&draft.byte_range))
             })
         {
+            navigator.row = Some(i);
+            navigator.reveal = true;
+        }
+        if let Some(i) = navigator.row
+            && navigator.reveal
+        {
+            navigator.reveal = false;
             area = area.vertical_scroll_offset(
                 ((i as f32 + 0.5) * height - ui.available_height() / 2.).max(0.),
             );
@@ -79,6 +92,14 @@ impl ReviewBody<'_> {
                 let line = &diff.lines[i];
                 let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
                 Self::gutter(ui, line, rect, column);
+                if navigator.row == Some(i) {
+                    ui.painter()
+                        .rect_filled(rect, 0., theme::ACCENT.gamma_multiply(0.12));
+                    ui.painter().line_segment(
+                        [rect.left_top(), rect.left_bottom()],
+                        Stroke::new(4., theme::ACCENT),
+                    );
+                }
                 let text_rect = Rect::from_min_max(rect.min + vec2(gutter, 2.), rect.max);
                 let mut cell = ui.new_child(UiBuilder::new().id_salt(i).max_rect(text_rect));
                 let output = self.source_text(&mut cell, line);

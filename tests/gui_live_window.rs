@@ -415,6 +415,7 @@ fn live_desktop_review() {
     );
     capture(root, &win, "live-shot.png");
     let saved = external_view_change(root, id, &win);
+    check_source_navigation(root, &win);
     #[cfg(windows)]
     close_window(gui, root, &win);
     #[cfg(not(windows))]
@@ -455,6 +456,31 @@ fn live_desktop_review() {
     let cache = root.join("cache");
     assert!(!cache.exists() || fs::read_dir(cache).unwrap().next().is_none());
     assert!(before == snapshot(&repo), "source or Git metadata changed");
+}
+
+fn check_source_navigation(root: &Path, win: &str) {
+    let jump = ["window", "jump", "--window", win];
+    let line: LiveWindowSnapshot = json(root, &[&jump[..], &["--line", "3"]].concat());
+    let pos = line.source_position.unwrap();
+    assert_eq!(pos.head_line, Some(3));
+    assert_eq!(pos.base_line, None);
+    assert_eq!(pos.change, Some(1));
+    let before = capture(root, win, "jumped.png");
+    for extra in [
+        &["--line", "0"][..],
+        &["--base-line", "1"],
+        &["--change", "2"],
+        &["--change", "next", "--line", "2"],
+    ] {
+        let output = run(root, &[&jump[..], extra].concat());
+        assert!(!output.status.success());
+    }
+    let unchanged: LiveWindowSnapshot = json(root, &["window", "show", "--window", win]);
+    assert_eq!(line, unchanged);
+    let next: LiveWindowSnapshot = json(root, &[&jump[..], &["--change", "next"]].concat());
+    assert_eq!(next.source_position.unwrap().head_line, Some(1));
+    assert_eq!(line.state, next.state);
+    assert_ne!(before.sha256, capture(root, win, "first.png").sha256);
 }
 
 fn check_picker_states(root: &Path, win: &str, repo: &Path) {
@@ -519,6 +545,7 @@ fn check_picker_states(root: &Path, win: &str, repo: &Path) {
 
 fn rejected_in_launcher(root: &Path, win: &str) {
     for args in [
+        vec!["window", "jump", "--window", win, "--change", "next"],
         vec!["window", "filter", "--window", win, "--query", "readme"],
         vec![
             "window",

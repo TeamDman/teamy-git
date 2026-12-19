@@ -7,6 +7,7 @@ use super::UiAction;
 use super::theme;
 use crate::domain::DraftStaleness;
 use crate::domain::RenderMode;
+use crate::domain::SourceTarget;
 use eframe::egui::CentralPanel;
 use eframe::egui::Context;
 use eframe::egui::Frame;
@@ -138,6 +139,16 @@ impl AttachedReviewSession {
     pub(super) fn action(&mut self, action: UiAction, notice: &mut Option<String>) {
         let state = &mut self.state;
         let result = match action {
+            UiAction::GoToLine => {
+                if state.source_position().is_some() {
+                    state.navigator.prompt();
+                } else {
+                    *notice = Some("Open a text file in source view to go to a line.".into());
+                }
+                return;
+            }
+            UiAction::NextChange => state.jump(SourceTarget::Next),
+            UiAction::PreviousChange => state.jump(SourceTarget::Previous),
             UiAction::FindFile => {
                 self.explorer.focus = true;
                 if state.view.explorer_visible {

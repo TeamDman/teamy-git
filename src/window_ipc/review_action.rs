@@ -2,6 +2,7 @@ use crate::domain::FileFilter;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
+use crate::domain::SourceTarget;
 use facet::Facet;
 
 /// Only dispatched to the visible review. A launcher cannot act on a hidden view.
@@ -9,6 +10,7 @@ use facet::Facet;
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum ReviewAction {
+    Jump(SourceTarget),
     Filter(FileFilter),
     SelectFile {
         path: RepoRelativePath,

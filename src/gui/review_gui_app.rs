@@ -146,6 +146,7 @@ impl ReviewGuiApp {
             drafts_visible: active.is_some_and(|r| r.view.drafts_visible),
             file_filter: active.map(|r| r.file_filter.clone()),
             matching_files: active.map_or(0, |r| r.matching_files.len()),
+            source_position: active.and_then(ReviewWindowState::source_position),
             selected_file: active.and_then(|r| r.view.selected_file.clone()),
             open_tabs: active.map_or_else(Vec::new, |r| r.view.open_tabs.clone()),
             render_mode: active.map(|r| {

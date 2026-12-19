@@ -7,7 +7,9 @@ use teamy_git::domain::LineEnding;
 use teamy_git::domain::NonAnchorableReason;
 use teamy_git::domain::RepoRelativePath;
 use teamy_git::domain::Revision;
+use teamy_git::domain::SourceTarget;
 use teamy_git::domain::SyntaxKind;
+use teamy_git::gui::ReviewWindowState;
 use teamy_git::operations::*;
 use teamy_git::paths::AppHome;
 use teamy_git::store::SessionStore;
@@ -271,6 +273,7 @@ fn source_rows_reconstruct_both_sides_and_never_anchor_removed_lines() {
     };
     let full = diff("file", None);
     assert_eq!(full.lines.len(), 7);
+    check_jump(&store, &report);
     let mut old = String::new();
     let mut new = String::new();
     for line in &full.lines {
@@ -321,4 +324,29 @@ fn source_rows_reconstruct_both_sides_and_never_anchor_removed_lines() {
         Some(NonAnchorableReason::BinaryContent)
     );
     assert!(diff("mixed", None).base_text_unavailable);
+}
+
+fn check_jump(store: &SessionStore, report: &ReviewOpenReport) {
+    let mut state = ReviewWindowState::load(
+        store.clone(),
+        report.session_id.clone(),
+        report.view_id.clone(),
+    )
+    .unwrap();
+    state
+        .select_file(RepoRelativePath::parse("file").unwrap(), None)
+        .unwrap();
+    let diff = state
+        .document
+        .as_ref()
+        .unwrap()
+        .source_diff
+        .as_ref()
+        .unwrap();
+    assert_eq!(diff.changes, [1, 5]);
+    assert_eq!(diff.resolve(SourceTarget::Base(2), None).unwrap(), 1);
+    assert_eq!(diff.resolve(SourceTarget::Head(2), None).unwrap(), 2);
+    assert_eq!(diff.resolve(SourceTarget::Next, Some(2)).unwrap(), 5);
+    assert_eq!(diff.resolve(SourceTarget::Previous, Some(2)).unwrap(), 5);
+    assert_eq!(diff.resolve(SourceTarget::Next, Some(6)).unwrap(), 1);
 }

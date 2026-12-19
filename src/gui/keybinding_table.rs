@@ -10,6 +10,30 @@ impl KeybindingTable {
     pub fn default_bindings() -> &'static [Keybinding] {
         &[
             Keybinding {
+                action: UiAction::GoToLine,
+                scope: FocusScope::Global,
+                key: Key::G,
+                ctrl: true,
+                shift: false,
+                label: "Ctrl+G",
+            },
+            Keybinding {
+                action: UiAction::NextChange,
+                scope: FocusScope::Global,
+                key: Key::F7,
+                ctrl: false,
+                shift: false,
+                label: "F7",
+            },
+            Keybinding {
+                action: UiAction::PreviousChange,
+                scope: FocusScope::Global,
+                key: Key::F7,
+                ctrl: false,
+                shift: true,
+                label: "Shift+F7",
+            },
+            Keybinding {
                 action: UiAction::FindFile,
                 scope: FocusScope::Global,
                 key: Key::P,
