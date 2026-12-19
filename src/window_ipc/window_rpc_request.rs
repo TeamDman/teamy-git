@@ -1,3 +1,4 @@
+use super::LauncherOptions;
 use super::ReviewAction;
 use crate::domain::SessionId;
 use crate::domain::ViewId;
@@ -13,6 +14,6 @@ pub enum WindowRpcRequest {
         session_id: SessionId,
         view_id: Option<ViewId>,
     },
-    Launcher,
+    Launcher(LauncherOptions),
     Review(ReviewAction),
 }

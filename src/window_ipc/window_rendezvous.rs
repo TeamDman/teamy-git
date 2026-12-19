@@ -2,7 +2,7 @@ use crate::domain::WindowId;
 use core::fmt;
 use facet::Facet;
 use std::path::Path;
-pub const WINDOW_IPC_PROTOCOL_VERSION: u32 = 3;
+pub const WINDOW_IPC_PROTOCOL_VERSION: u32 = 4;
 #[derive(Clone, Facet, PartialEq, Eq)]
 pub struct WindowRendezvous {
     pub protocol_version: u32,

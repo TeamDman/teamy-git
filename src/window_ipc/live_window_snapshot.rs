@@ -1,4 +1,6 @@
 use super::WindowState;
+use crate::domain::LauncherMode;
+use crate::domain::LauncherPicker;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
 use crate::domain::StateProvenance;
@@ -13,6 +15,8 @@ pub struct LiveWindowSnapshot {
     #[facet(flatten)]
     pub state: WindowState,
     pub provenance: StateProvenance,
+    pub launcher_mode: Option<LauncherMode>,
+    pub launcher_picker: Option<LauncherPicker>,
     pub explorer_visible: bool,
     pub selected_file: Option<RepoRelativePath>,
     pub open_tabs: Vec<RepoRelativePath>,

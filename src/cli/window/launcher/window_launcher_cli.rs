@@ -1,6 +1,9 @@
 use crate::cli::output::CliOutput;
+use crate::domain::LauncherMode;
+use crate::domain::LauncherPicker;
 use crate::domain::WindowId;
 use crate::paths::AppHome;
+use crate::window_ipc::LauncherOptions;
 use crate::window_ipc::WindowIpcClient;
 use arbitrary::Arbitrary;
 use facet::Facet;
@@ -13,6 +16,21 @@ pub struct WindowLauncherArgs {
     /// Live window ID from window list.
     #[facet(args::named)]
     pub window: String,
+    /// Select commits or folders without starting a review.
+    #[facet(args::named)]
+    pub mode: Option<LauncherMode>,
+    /// Fill in the repository path for a commit review.
+    #[facet(args::named)]
+    pub repo: Option<String>,
+    /// Fill in the base revision or folder.
+    #[facet(args::named)]
+    pub base: Option<String>,
+    /// Fill in the head revision or folder.
+    #[facet(args::named)]
+    pub head: Option<String>,
+    /// Open a repository, base-folder, head-folder, base-revision or head-revision picker.
+    #[facet(args::named)]
+    pub picker: Option<LauncherPicker>,
 }
 
 impl WindowLauncherArgs {
@@ -22,6 +40,15 @@ impl WindowLauncherArgs {
         let client = WindowIpcClient::new(AppHome::resolve()?);
         let id = WindowId::parse(self.window)?;
 
-        Ok(CliOutput::facet(client.launcher(&id).await?))
+        let options = LauncherOptions {
+            mode: self.mode,
+            repo: self.repo,
+            base: self.base,
+            head: self.head,
+            picker: self.picker,
+        };
+        Ok(CliOutput::facet(
+            client.configure_launcher(&id, options).await?,
+        ))
     }
 }

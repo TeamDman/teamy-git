@@ -11,6 +11,7 @@ use std::process::{self};
 use std::sync::Arc;
 use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::Ordering;
+use teamy_git::domain::LauncherMode;
 use teamy_git::domain::RenderMode;
 use teamy_git::domain::Revision;
 use teamy_git::domain::SessionId;
@@ -60,6 +61,8 @@ fn launcher_snapshot_has_no_review_identity() {
             saved_session_count: 0,
         },
         explorer_visible: false,
+        launcher_mode: Some(LauncherMode::Commits),
+        launcher_picker: None,
         selected_file: None,
         open_tabs: vec![],
         render_mode: None,
@@ -148,6 +151,8 @@ fn host(dir: &TempDir) -> (WindowIpcServerHandle, Arc<AtomicUsize>) {
             view_revision: Revision::INITIAL,
         }),
         explorer_visible: true,
+        launcher_mode: None,
+        launcher_picker: None,
         selected_file: None,
         open_tabs: vec![],
         render_mode: Some(RenderMode::default()),

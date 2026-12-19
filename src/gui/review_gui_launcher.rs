@@ -2,6 +2,7 @@ use super::EmbeddedWindowIcon;
 use super::ReviewGuiApp;
 use super::ReviewWindowState;
 use super::SessionLauncherState;
+use super::theme;
 use crate::domain::SessionId;
 use crate::domain::ViewId;
 use crate::paths::AppHome;
@@ -66,6 +67,7 @@ impl ReviewGuiLauncher {
                 }
                 let (tx, ipc_rx) = mpsc::channel(32);
                 let ctx = cc.egui_ctx.clone();
+                theme::configure(&ctx);
                 let server =
                     WindowIpcServer::start(app_home, tx, WindowIpcServer::egui_waker(ctx.clone()))?;
                 Ok(Box::new(ReviewGuiApp::new(

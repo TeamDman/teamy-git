@@ -16,6 +16,8 @@ use std::process::Stdio;
 use std::thread;
 use std::time::Duration;
 use std::time::Instant;
+use teamy_git::domain::LauncherMode;
+use teamy_git::domain::LauncherPicker;
 use teamy_git::domain::StateProvenance;
 use teamy_git::operations::*;
 use teamy_git::window_ipc::LiveWindowSnapshot;
@@ -276,6 +278,7 @@ fn empty_home_launcher_is_a_live_window() {
     fs::write(repo.join("test.md"), "# Attached in place").unwrap();
     let head = commit(&repo);
     let before = snapshot(&repo);
+    check_picker_states(root, &win, &repo);
     let opened: ReviewOpenReport = json(
         root,
         &[
@@ -452,6 +455,66 @@ fn live_desktop_review() {
     let cache = root.join("cache");
     assert!(!cache.exists() || fs::read_dir(cache).unwrap().next().is_none());
     assert!(before == snapshot(&repo), "source or Git metadata changed");
+}
+
+fn check_picker_states(root: &Path, win: &str, repo: &Path) {
+    let repo = repo.to_str().unwrap();
+    let launch = ["window", "launcher", "--window", win];
+    let choose = |extra: &[&str]| {
+        let cmd = [&launch[..], extra].concat();
+        let live: LiveWindowSnapshot = json(root, &cmd);
+        assert_eq!(live.window_id.as_str(), win);
+        assert_eq!(
+            live.state,
+            WindowState::Launcher {
+                saved_session_count: 0
+            }
+        );
+        live
+    };
+    let revisions = choose(&[
+        "--mode",
+        "commits",
+        "--repo",
+        repo,
+        "--picker",
+        "head-revision",
+    ]);
+    assert_eq!(revisions.launcher_mode, Some(LauncherMode::Commits));
+    assert_eq!(
+        revisions.launcher_picker,
+        Some(LauncherPicker::HeadRevision)
+    );
+    let shot = capture(root, win, "history.png");
+    let folders = choose(&[
+        "--mode",
+        "folders",
+        "--base",
+        repo,
+        "--picker",
+        "base-folder",
+    ]);
+    assert_eq!(folders.launcher_mode, Some(LauncherMode::Folders));
+    assert_eq!(folders.launcher_picker, Some(LauncherPicker::BaseFolder));
+    assert_ne!(shot.sha256, capture(root, win, "folders.png").sha256);
+    let rejected = run(
+        root,
+        &[
+            "window",
+            "launcher",
+            "--window",
+            win,
+            "--picker",
+            "head-revision",
+        ],
+    );
+    assert!(!rejected.status.success());
+    let same: LiveWindowSnapshot = json(root, &["window", "show", "--window", win]);
+    assert_eq!(same.launcher_picker, folders.launcher_picker);
+    assert_eq!(
+        json::<SessionListReport>(root, &["session", "list"]).sessions,
+        []
+    );
 }
 
 fn rejected_in_launcher(root: &Path, win: &str) {

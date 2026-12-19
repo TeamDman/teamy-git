@@ -1,27 +1,28 @@
 use super::AttachedReviewSession;
+use super::LauncherAction;
+use super::LauncherScreen;
 use super::LiveWindowCapture;
-use super::PendingReview;
+use super::PendingScreen;
 use super::ReviewWindowState;
+use super::Screen;
 use super::SessionLauncherState;
 use crate::domain::SessionId;
 use crate::domain::StateProvenance;
 use crate::domain::ViewId;
 use crate::store::SessionStore;
 use crate::window_ipc::IncomingWindowRequest;
+use crate::window_ipc::LauncherOptions;
 use crate::window_ipc::LiveWindowSnapshot;
 use crate::window_ipc::WindowIpcServerHandle;
 use crate::window_ipc::WindowRpcErrorKind as Kind;
 use crate::window_ipc::WindowRpcRequest as Request;
 use crate::window_ipc::WindowRpcResponse as Response;
 use crate::window_ipc::WindowState;
-use eframe::egui::CentralPanel;
 use eframe::egui::Context;
-use eframe::egui::Frame;
-use eframe::egui::Margin;
+use eframe::egui::Key;
+use eframe::egui::Modifiers;
 use eframe::egui::Panel;
-use eframe::egui::ScrollArea;
 use eframe::egui::Ui;
-use eframe::egui::{self};
 use std::process;
 use tokio::sync::mpsc;
 use tokio::sync::oneshot;
@@ -32,10 +33,10 @@ pub struct ReviewGuiApp {
     ipc_rx: mpsc::Receiver<IncomingWindowRequest>,
     ctx: Context,
     store: SessionStore,
-    launcher: SessionLauncherState,
+    launcher: LauncherScreen,
     active: Option<AttachedReviewSession>,
     previous: Option<(SessionId, ViewId)>,
-    pending: Option<PendingReview>,
+    pending: Option<PendingScreen>,
     notice: Option<String>,
 }
 
@@ -49,46 +50,34 @@ impl eframe::App for ReviewGuiApp {
             active.poll(&self.ctx, &mut self.notice);
         }
         self.dispatch();
-        if self.pending.is_some() {
+        if let Some(pending) = &self.pending {
             Panel::top("loading").show(ui, |ui| {
-                ui.label("Opening review…");
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(pending.label);
+                });
             });
             ui.disable();
         }
         if let Some(active) = &mut self.active {
-            if active.show_reader(ui, &mut self.notice) {
-                self.return_to_launcher();
+            let to_launcher = active.show_reader(ui, &mut self.notice)
+                || ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::O));
+            if to_launcher && self.pending.is_none() {
+                if self.dirty() {
+                    self.notice = Some(Self::DIRTY_HINT.into());
+                } else {
+                    self.return_to_launcher(LauncherOptions::default(), None);
+                }
             }
             return;
         }
-        Panel::top("sessions").show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.heading("Teamy Git · Sessions");
-                if ui.button("Refresh").clicked() {
-                    self.launcher.refresh(&self.store);
-                }
-                if let Some((id, view)) = self.previous.clone()
-                    && ui.button("Back to review").clicked()
-                {
-                    self.switch(id, Some(view), None);
-                }
-            });
-        });
-        CentralPanel::default()
-            .frame(Frame::central_panel(ui.style()).inner_margin(Margin::symmetric(20, 14)))
-            .show(ui, |ui| {
-                ScrollArea::vertical().show(ui, |ui| {
-                    if let Some(message) = &self.notice {
-                        ui.colored_label(ui.visuals().warn_fg_color, message);
-                        if ui.button("Dismiss").clicked() {
-                            self.notice = None;
-                        }
-                    }
-                    self.saved_sessions(ui);
-                    ui.add_space(16.);
-                    self.open_form(ui);
-                });
-            });
+        if let Some(action) = self
+            .launcher
+            .show(ui, &mut self.notice, self.previous.is_some())
+            && self.pending.is_none()
+        {
+            self.launcher_action(action);
+        }
     }
 }
 
@@ -111,7 +100,10 @@ impl ReviewGuiApp {
         Self {
             active: active.map(|state| AttachedReviewSession::attach(state, &ctx)),
             store,
-            launcher,
+            launcher: LauncherScreen {
+                form: launcher,
+                ..LauncherScreen::default()
+            },
             notice,
             server,
             ipc_rx,
@@ -136,13 +128,20 @@ impl ReviewGuiApp {
             pid: process::id(),
             state: active.map_or(
                 WindowState::Launcher {
-                    saved_session_count: self.launcher.sessions.len(),
+                    saved_session_count: self.launcher.form.sessions.len(),
                 },
                 |r| WindowState::Review(r.identity()),
             ),
             provenance: StateProvenance::Live {
                 window_id: window_id.to_string(),
             },
+            launcher_mode: active.is_none().then_some(self.launcher.form.mode),
+            launcher_picker: self
+                .launcher
+                .picker
+                .as_ref()
+                .filter(|_| active.is_none())
+                .map(|(target, _)| *target),
             explorer_visible: active.is_some_and(|r| r.view.explorer_visible),
             selected_file: active.and_then(|r| r.view.selected_file.clone()),
             open_tabs: active.map_or_else(Vec::new, |r| r.view.open_tabs.clone()),
@@ -163,10 +162,11 @@ impl ReviewGuiApp {
                     // Render this surface before applying further queued changes.
                     break;
                 }
-                _ if self.pending.is_some() => {
-                    Response::error(Kind::InvalidInput, "A review is already opening")
-                }
-                Request::Attach { .. } | Request::Launcher if self.dirty() => {
+                _ if self.pending.is_some() => Response::error(
+                    Kind::InvalidInput,
+                    "A window operation is already in progress",
+                ),
+                Request::Attach { .. } | Request::Launcher(_) if self.dirty() => {
                     Response::error(Kind::InvalidInput, Self::DIRTY_HINT)
                 }
                 Request::Attach {
@@ -176,9 +176,9 @@ impl ReviewGuiApp {
                     self.switch(session_id, view_id, Some(reply));
                     continue;
                 }
-                Request::Launcher => {
-                    self.return_to_launcher();
-                    Response::Snapshot(self.snapshot())
+                Request::Launcher(options) => {
+                    self.return_to_launcher(options, Some(reply));
+                    continue;
                 }
                 Request::Review(action) => match &mut self.active {
                     None => Response::error(Kind::NoReviewAttached, "no review attached"),
@@ -192,12 +192,59 @@ impl ReviewGuiApp {
         }
     }
 
-    fn return_to_launcher(&mut self) {
-        if let Some(active) = self.active.take() {
-            self.previous = Some((active.state.session.session_id, active.state.view.view_id));
-        }
+    fn return_to_launcher(
+        &mut self,
+        options: LauncherOptions,
+        reply: Option<oneshot::Sender<Response>>,
+    ) {
+        let store = self.store.clone();
+        let launcher = self.launcher.clone();
+        self.pending = Some(PendingScreen::start(
+            self.ctx.clone(),
+            "Loading reviews…",
+            reply,
+            move || launcher.configure(&store, options),
+        ));
+        self.ctx.request_repaint();
+    }
+
+    fn launcher_action(&mut self, action: LauncherAction) {
         self.notice = None;
-        self.launcher.refresh(&self.store);
+        match action {
+            LauncherAction::Resume(id) => self.switch(id, None, None),
+            LauncherAction::Refresh => self.return_to_launcher(LauncherOptions::default(), None),
+            LauncherAction::Back => {
+                if let Some((id, view)) = self.previous.clone() {
+                    self.switch(id, Some(view), None);
+                }
+            }
+            LauncherAction::Open => {
+                let store = self.store.clone();
+                let form = self.launcher.form.clone();
+                self.pending = Some(PendingScreen::start(
+                    self.ctx.clone(),
+                    "Preparing comparison…",
+                    None,
+                    move || {
+                        let report = form.open(&store)?;
+                        Ok(Screen::Review(Box::new(ReviewWindowState::load(
+                            store,
+                            report.session_id,
+                            report.view_id,
+                        )?)))
+                    },
+                ));
+            }
+            navigation => {
+                let launcher = self.launcher.clone();
+                self.pending = Some(PendingScreen::start(
+                    self.ctx.clone(),
+                    "Loading choices…",
+                    None,
+                    move || launcher.navigate(navigation),
+                ));
+            }
+        }
         self.ctx.request_repaint();
     }
 
@@ -208,13 +255,20 @@ impl ReviewGuiApp {
         reply: Option<oneshot::Sender<Response>>,
     ) {
         let store = self.store.clone();
-        self.pending = Some(PendingReview::start(self.ctx.clone(), reply, move || {
-            let view = match view {
-                Some(view) => view,
-                None => SessionLauncherState::resolve_default_view(&store, &id)?,
-            };
-            ReviewWindowState::load(store, id, view)
-        }));
+        self.pending = Some(PendingScreen::start(
+            self.ctx.clone(),
+            "Opening review…",
+            reply,
+            move || {
+                let view = match view {
+                    Some(view) => view,
+                    None => SessionLauncherState::resolve_default_view(&store, &id)?,
+                };
+                Ok(Screen::Review(Box::new(ReviewWindowState::load(
+                    store, id, view,
+                )?)))
+            },
+        ));
         self.ctx.request_repaint();
     }
 
@@ -232,7 +286,20 @@ impl ReviewGuiApp {
         };
         let response = match result {
             Ok(state) if !self.dirty() => {
-                self.active = Some(AttachedReviewSession::attach(state, &self.ctx));
+                match state {
+                    Screen::Review(review) => {
+                        self.active = Some(AttachedReviewSession::attach(*review, &self.ctx));
+                        self.launcher.picker = None;
+                        self.launcher.form.session_id.clear();
+                    }
+                    Screen::Launcher(launcher) => {
+                        if let Some(active) = self.active.take() {
+                            self.previous =
+                                Some((active.state.session.session_id, active.state.view.view_id));
+                        }
+                        self.launcher = *launcher;
+                    }
+                }
                 self.notice = None;
                 Response::Snapshot(self.snapshot())
             }
@@ -246,82 +313,6 @@ impl ReviewGuiApp {
         };
         if let Some(reply) = pending.reply {
             let _ = reply.send(response);
-        }
-    }
-
-    fn saved_sessions(&mut self, ui: &mut Ui) {
-        ui.heading("Saved sessions");
-        if let Some(error) = &self.launcher.load_error {
-            ui.colored_label(ui.visuals().warn_fg_color, error);
-        } else if self.launcher.sessions.is_empty() {
-            ui.label("No saved review sessions yet. Open a pinned comparison below, or run teamy-git review open in a terminal.");
-        }
-        let mut chosen = None;
-        for entry in &self.launcher.sessions {
-            ui.separator();
-            ui.horizontal_wrapped(|ui| {
-                if ui
-                    .add_enabled(!self.dirty(), egui::Button::new("Open"))
-                    .on_disabled_hover_text(Self::DIRTY_HINT)
-                    .clicked()
-                {
-                    chosen = Some(entry.session_id.clone());
-                }
-                ui.strong(entry.session_id.as_str());
-                if let Some(pr) = entry.source.pr_number {
-                    ui.label(format!("PR #{pr}"));
-                }
-                ui.monospace(format!(
-                    "{}..{}",
-                    entry.comparison.merge_base.short(),
-                    entry.comparison.head.short()
-                ));
-                let count = entry.draft_count;
-                ui.label(if count == 1 {
-                    "1 draft".into()
-                } else {
-                    format!("{count} drafts")
-                });
-            });
-            ui.weak(&entry.source.repo_path);
-        }
-        if let Some(id) = chosen {
-            self.switch(id, None, None);
-        }
-    }
-
-    fn open_form(&mut self, ui: &mut Ui) {
-        ui.heading("Open pinned review");
-        ui.add_space(8.);
-        let form = &mut self.launcher;
-        egui::Grid::new("pinned-review")
-            .num_columns(2)
-            .spacing([16., 8.])
-            .show(ui, |ui| {
-                for (label, value) in [
-                    ("Repository path", &mut form.repo_path),
-                    ("Base commit", &mut form.base),
-                    ("Head commit", &mut form.head),
-                    ("Merge base (optional)", &mut form.merge_base),
-                    ("PR number (optional)", &mut form.pr_number),
-                    ("Session ID (optional)", &mut form.session_id),
-                ] {
-                    ui.label(label);
-                    ui.add(egui::TextEdit::singleline(value).desired_width(440.));
-                    ui.end_row();
-                }
-            });
-        ui.add_space(10.);
-        if ui
-            .add_enabled(!self.dirty(), egui::Button::new("Open review"))
-            .on_disabled_hover_text(Self::DIRTY_HINT)
-            .clicked()
-            && let Ok((id, view)) = self.launcher.submit_open_review(&self.store)
-        {
-            self.switch(id, Some(view), None);
-        }
-        if let Some(error) = &self.launcher.form_error {
-            ui.colored_label(ui.visuals().warn_fg_color, error);
         }
     }
 }

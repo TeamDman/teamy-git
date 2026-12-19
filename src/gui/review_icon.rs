@@ -1,0 +1,113 @@
+use super::theme;
+use eframe::egui::Atom;
+use eframe::egui::Button;
+use eframe::egui::Color32;
+use eframe::egui::Id;
+use eframe::egui::Painter;
+use eframe::egui::Pos2;
+use eframe::egui::Rect;
+use eframe::egui::Response;
+use eframe::egui::Sense;
+use eframe::egui::Stroke;
+use eframe::egui::StrokeKind;
+use eframe::egui::Ui;
+use eframe::egui::vec2;
+
+#[derive(Clone, Copy, Debug)]
+pub(super) enum ReviewIcon {
+    Branch,
+    Folder,
+    History,
+    Lock,
+}
+
+impl ReviewIcon {
+    fn paint(self, painter: &Painter, rect: Rect, color: Color32) {
+        let scale = rect.width() / 24.;
+        let p = |x, y| rect.min + vec2(x, y) * scale;
+        let line = Stroke::new(scale * 1.9, color);
+        let path = |points: &[Pos2]| {
+            for pair in points.windows(2) {
+                painter.line_segment([pair[0], pair[1]], line);
+            }
+        };
+        let node = |x, y| painter.circle_stroke(p(x, y), scale * 2.4, line);
+        match self {
+            Self::Branch => {
+                path(&[p(6., 7.), p(6., 17.)]);
+                path(&[p(6., 16.), p(9., 13.), p(15., 12.), p(18., 9.), p(18., 7.)]);
+                node(6., 4.5);
+                node(18., 4.5);
+                node(6., 19.5);
+            }
+            Self::Folder => {
+                path(&[
+                    p(3., 19.),
+                    p(2., 18.),
+                    p(2., 6.),
+                    p(3., 5.),
+                    p(9., 5.),
+                    p(12., 8.),
+                    p(21., 8.),
+                    p(22., 9.),
+                    p(22., 18.),
+                    p(21., 19.),
+                    p(3., 19.),
+                ]);
+            }
+            Self::History => {
+                painter.circle_stroke(p(12., 12.), 9. * scale, line);
+                path(&[p(12., 6.), p(12., 12.), p(16., 14.)]);
+            }
+            Self::Lock => {
+                painter.rect_stroke(
+                    Rect::from_min_max(p(4., 10.), p(20., 21.)),
+                    2.,
+                    line,
+                    StrokeKind::Middle,
+                );
+                path(&[
+                    p(7., 10.),
+                    p(7., 6.),
+                    p(9., 3.),
+                    p(15., 3.),
+                    p(17., 6.),
+                    p(17., 10.),
+                ]);
+                path(&[p(12., 14.), p(12., 17.)]);
+            }
+        }
+    }
+
+    pub fn inline(self, ui: &mut Ui, size: f32, color: Color32) {
+        let (rect, _) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
+        self.paint(ui.painter(), rect, color);
+    }
+
+    pub fn brand(ui: &mut Ui) {
+        let (rect, _) = ui.allocate_exact_size(vec2(36., 36.), Sense::hover());
+        ui.painter().rect_filled(rect, 10., theme::ACCENT);
+        Self::Branch.paint(ui.painter(), rect.shrink(5.5), theme::INK);
+    }
+
+    pub fn tab(self, ui: &mut Ui, text: &str, width: f32, selected: bool) -> Response {
+        let icon = Id::new(text);
+        let color = if selected { theme::ACCENT } else { theme::TEXT };
+        let mut button = Button::new((
+            Atom::custom(icon, [20., 20.]),
+            theme::title(text, 15.).color(color),
+        ))
+        .min_size(vec2(width, 50.))
+        .selected(selected);
+        if selected {
+            button = button
+                .fill(theme::SELECTED)
+                .stroke(Stroke::new(1.3, theme::ACCENT));
+        }
+        let response = button.atom_ui(ui);
+        if let Some(rect) = response.rect(icon) {
+            self.paint(ui.painter(), rect, color);
+        }
+        response.response
+    }
+}

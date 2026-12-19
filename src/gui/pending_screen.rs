@@ -1,20 +1,22 @@
-use super::ReviewWindowState;
+use super::Screen;
 use crate::window_ipc::WindowRpcResponse;
 use eframe::egui::Context;
 use tokio::sync::oneshot;
 use tokio::task;
 
 #[derive(Debug)]
-pub(super) struct PendingReview {
-    pub result: oneshot::Receiver<eyre::Result<ReviewWindowState>>,
+pub(super) struct PendingScreen {
+    pub label: &'static str,
+    pub result: oneshot::Receiver<eyre::Result<Screen>>,
     pub reply: Option<oneshot::Sender<WindowRpcResponse>>,
 }
 
-impl PendingReview {
+impl PendingScreen {
     pub fn start(
         ctx: Context,
+        label: &'static str,
         reply: Option<oneshot::Sender<WindowRpcResponse>>,
-        load: impl FnOnce() -> eyre::Result<ReviewWindowState> + Send + 'static,
+        load: impl FnOnce() -> eyre::Result<Screen> + Send + 'static,
     ) -> Self {
         let (tx, result) = oneshot::channel();
         tokio::spawn(async move {
@@ -25,6 +27,10 @@ impl PendingReview {
                 ctx.request_repaint();
             }
         });
-        Self { result, reply }
+        Self {
+            label,
+            result,
+            reply,
+        }
     }
 }

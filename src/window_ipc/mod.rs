@@ -1,6 +1,8 @@
 mod review_action;
 pub use review_action::ReviewAction;
 mod incoming_window_request;
+mod launcher_options;
+pub use launcher_options::LauncherOptions;
 mod live_window_capture_payload;
 mod live_window_snapshot;
 mod review_identity;

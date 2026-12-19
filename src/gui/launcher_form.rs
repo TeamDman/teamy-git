@@ -1,0 +1,241 @@
+use super::LauncherAction as Action;
+use super::ReviewIcon;
+use super::SessionLauncherState;
+use super::theme;
+use crate::domain::LauncherMode;
+use crate::domain::LauncherPicker as Picker;
+use eframe::egui::Button;
+use eframe::egui::Key;
+use eframe::egui::Margin;
+use eframe::egui::Modifiers;
+use eframe::egui::RichText;
+use eframe::egui::TextEdit;
+use eframe::egui::Ui;
+use std::mem;
+
+impl SessionLauncherState {
+    pub(super) fn setup(&mut self, ui: &mut Ui, action: &mut Option<Action>) {
+        if ui.is_enabled() {
+            self.drop_folders(ui);
+        }
+        ui.label(theme::title("New review", 32.));
+        ui.label(
+            RichText::new("Compare changes and leave private notes on the source.")
+                .size(16.)
+                .color(theme::MUTED),
+        );
+        ui.add_space(18.);
+        let tab = (ui.available_width() - ui.spacing().item_spacing.x) / 2.;
+        ui.horizontal(|ui| {
+            if ReviewIcon::Branch
+                .tab(ui, "Commits", tab, self.mode == LauncherMode::Commits)
+                .clicked()
+            {
+                self.mode = LauncherMode::Commits;
+            }
+            if ReviewIcon::Folder
+                .tab(ui, "Folders", tab, self.mode == LauncherMode::Folders)
+                .clicked()
+            {
+                self.mode = LauncherMode::Folders;
+            }
+        });
+        ui.add_space(20.);
+        let commits = self.mode == LauncherMode::Commits;
+        let ready = if commits {
+            self.commits(ui, action);
+            !self.repo_path.trim().is_empty()
+                && !self.base.trim().is_empty()
+                && !self.head.trim().is_empty()
+        } else {
+            self.folders(ui, action);
+            !self.base_folder.trim().is_empty() && !self.head_folder.trim().is_empty()
+        };
+        ui.add_space(8.);
+        self.options(ui, commits);
+        ui.add_space(12.);
+        ui.separator();
+        ui.add_space(12.);
+        let shortcut = ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Enter));
+        ui.horizontal(|ui| {
+            let tip = if commits {
+                "Choose a repository and two revisions"
+            } else {
+                "Choose two source folders"
+            };
+            if theme::primary(ui, "Open review   →", ready)
+                .on_disabled_hover_text(tip)
+                .clicked()
+                || ready && shortcut
+            {
+                *action = Some(Action::Open);
+            }
+            ui.add_space(4.);
+            ui.label(theme::secondary("Ctrl + Enter"));
+        });
+    }
+
+    fn commits(&mut self, ui: &mut Ui, action: &mut Option<Action>) {
+        Self::field(
+            ui,
+            "Repository",
+            &mut self.repo_path,
+            "Paste or drop a repository folder",
+            Picker::Repository,
+            action,
+        );
+        ui.add_space(12.);
+        let base = |ui: &mut Ui, value: &mut String, action: &mut Option<Action>| {
+            Self::field(ui, "Base", value, "main", Picker::BaseRevision, action);
+        };
+        let head = |ui: &mut Ui, value: &mut String, action: &mut Option<Action>| {
+            Self::field(ui, "Head", value, "HEAD", Picker::HeadRevision, action);
+        };
+        if ui.available_width() < 470. {
+            base(ui, &mut self.base, action);
+            head(ui, &mut self.head, action);
+        } else {
+            ui.columns(2, |cols| {
+                base(&mut cols[0], &mut self.base, action);
+                head(&mut cols[1], &mut self.head, action);
+            });
+        }
+        ui.add_space(2.);
+        ui.label(theme::secondary(
+            "Choose a branch, tag or commit. The review stays pinned when a branch moves.",
+        ));
+    }
+
+    fn folders(&mut self, ui: &mut Ui, action: &mut Option<Action>) {
+        Self::field(
+            ui,
+            "Base folder",
+            &mut self.base_folder,
+            "Original source folder",
+            Picker::BaseFolder,
+            action,
+        );
+        ui.add_space(12.);
+        Self::field(
+            ui,
+            "Head folder",
+            &mut self.head_folder,
+            "Updated source folder",
+            Picker::HeadFolder,
+            action,
+        );
+        ui.add_space(2.);
+        ui.label(theme::secondary("Teamy Git saves changed files locally, including ignored files. It skips .git metadata."));
+    }
+
+    fn field(
+        ui: &mut Ui,
+        label: &str,
+        value: &mut String,
+        hint: &'static str,
+        target: Picker,
+        action: &mut Option<Action>,
+    ) {
+        let revision = matches!(target, Picker::BaseRevision | Picker::HeadRevision);
+        let name = ui
+            .horizontal(|ui| {
+                let name = ui.label(theme::title(label, 15.));
+                if !revision && !value.is_empty() {
+                    theme::path_tail(ui, value, 3);
+                }
+                name
+            })
+            .inner;
+        ui.horizontal(|ui| {
+            let width = (ui.available_width() - 82. - ui.spacing().item_spacing.x).max(50.);
+            let edit = TextEdit::singleline(value)
+                .margin(Margin::symmetric(11, 9))
+                .hint_text(hint);
+            let response = ui.add_sized([width, 38.], edit).labelled_by(name.id);
+            if !value.is_empty() {
+                response.on_hover_text(value.as_str());
+            }
+            if theme::action(ui, if revision { "Choose" } else { "Browse" }).clicked() {
+                *action = Some(Action::Pick(target));
+            }
+        });
+    }
+
+    fn options(&mut self, ui: &mut Ui, commits: bool) {
+        ui.horizontal_wrapped(|ui| {
+            let label = if self.advanced {
+                "−  More options"
+            } else {
+                "+  More options"
+            };
+            if ui
+                .add(Button::new(theme::secondary(label)).frame_when_inactive(false))
+                .clicked()
+            {
+                self.advanced = !self.advanced;
+            }
+            if ui
+                .add(Button::new(theme::secondary("Swap sides")).frame_when_inactive(false))
+                .clicked()
+            {
+                if commits {
+                    mem::swap(&mut self.base, &mut self.head);
+                } else {
+                    mem::swap(&mut self.base_folder, &mut self.head_folder);
+                }
+            }
+        });
+        if self.advanced {
+            let count = if commits { 3 } else { 1 };
+            ui.columns(count, |cols| {
+                let input = |ui: &mut Ui, name: &str, value: &mut String, hint: &'static str| {
+                    let label = ui.label(theme::secondary(name));
+                    ui.add(
+                        TextEdit::singleline(value)
+                            .margin(7)
+                            .hint_text(hint)
+                            .desired_width(f32::INFINITY),
+                    )
+                    .labelled_by(label.id);
+                };
+                input(
+                    &mut cols[0],
+                    "Session ID",
+                    &mut self.session_id,
+                    "Automatic",
+                );
+                if commits {
+                    input(
+                        &mut cols[1],
+                        "Merge base",
+                        &mut self.merge_base,
+                        "Automatic",
+                    );
+                    input(&mut cols[2], "PR number", &mut self.pr_number, "Optional");
+                }
+            });
+        }
+    }
+
+    fn drop_folders(&mut self, ui: &Ui) {
+        ui.input(|input| {
+            let mut paths = input
+                .raw
+                .dropped_files
+                .iter()
+                .map(|file| file.path().display().to_string());
+            let Some(first) = paths.next() else { return };
+            if let Some(second) = paths.next() {
+                self.mode = LauncherMode::Folders;
+                self.base_folder = first;
+                self.head_folder = second;
+            } else if self.mode == LauncherMode::Commits {
+                self.repo_path = first;
+            } else if self.base_folder.is_empty() {
+                self.base_folder = first;
+            } else {
+                self.head_folder = first;
+            }
+        });
+    }
+}

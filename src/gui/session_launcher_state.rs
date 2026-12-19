@@ -1,6 +1,10 @@
+use crate::domain::LauncherMode;
 use crate::domain::SessionId;
 use crate::domain::ViewId;
+use crate::operations::ReviewFoldersOperation;
+use crate::operations::ReviewFoldersRequest;
 use crate::operations::ReviewOpenOperation;
+use crate::operations::ReviewOpenReport;
 use crate::operations::ReviewOpenRequest;
 use crate::operations::SessionListEntry;
 use crate::operations::SessionListOperation;
@@ -9,11 +13,15 @@ use chrono::DateTime;
 use std::cmp::Reverse;
 use std::path::Path;
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct SessionLauncherState {
     pub sessions: Vec<SessionListEntry>,
     pub load_error: Option<String>,
     pub repo_path: String,
+    pub mode: LauncherMode,
+    pub advanced: bool,
+    pub base_folder: String,
+    pub head_folder: String,
     pub base: String,
     pub head: String,
     pub merge_base: String,
@@ -24,7 +32,11 @@ pub struct SessionLauncherState {
 impl SessionLauncherState {
     #[must_use]
     pub fn load(store: &SessionStore) -> Self {
-        let mut state = Self::default();
+        let mut state = Self {
+            base: "HEAD^".into(),
+            head: "HEAD".into(),
+            ..Self::default()
+        };
         state.refresh(store);
         state
     }
@@ -95,15 +107,33 @@ impl SessionLauncherState {
         })
     }
 
+    pub(super) fn open(&self, store: &SessionStore) -> eyre::Result<ReviewOpenReport> {
+        match self.mode {
+            LauncherMode::Commits => Ok(ReviewOpenOperation::execute(store, self.request()?)?),
+            LauncherMode::Folders => {
+                let session = self.session_id.trim();
+                ReviewFoldersOperation::execute(
+                    store,
+                    ReviewFoldersRequest {
+                        base: self.base_folder.trim().into(),
+                        head: self.head_folder.trim().into(),
+                        session_id: (!session.is_empty())
+                            .then(|| SessionId::parse(session))
+                            .transpose()?,
+                        view_id: None,
+                    },
+                )
+            }
+        }
+    }
+
     /// # Errors
     /// Records and returns validation, Git and storage errors.
     pub fn submit_open_review(
         &mut self,
         store: &SessionStore,
     ) -> Result<(SessionId, ViewId), String> {
-        let result = self
-            .request()
-            .and_then(|request| Ok(ReviewOpenOperation::execute(store, request)?));
+        let result = self.open(store);
         match result {
             Ok(report) => {
                 self.form_error = None;

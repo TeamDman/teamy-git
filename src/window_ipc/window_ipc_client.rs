@@ -1,4 +1,5 @@
 use super::CurrentUserSecurity;
+use super::LauncherOptions;
 use super::LiveWindowSnapshot;
 use super::ReviewAction;
 use super::WINDOW_IPC_PROTOCOL_VERSION;
@@ -111,7 +112,17 @@ impl WindowIpcClient {
     /// # Errors
     /// Returns unsaved draft or live window errors.
     pub async fn launcher(&self, window_id: &WindowId) -> Result<LiveWindowSnapshot, Error> {
-        self.snapshot(window_id, Request::Launcher).await
+        self.configure_launcher(window_id, LauncherOptions::default())
+            .await
+    }
+    /// # Errors
+    /// Returns picker, unsaved editor or IPC errors.
+    pub async fn configure_launcher(
+        &self,
+        window_id: &WindowId,
+        options: LauncherOptions,
+    ) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(window_id, Request::Launcher(options)).await
     }
     /// # Errors
     /// Fails if the target is stale, communication fails or the window rejects the request.

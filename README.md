@@ -2,7 +2,9 @@
 
 Teamy Git reviews two commits in a local repository. It reads the pinned Git objects and saves drafts and view settings under the application home. It leaves the working tree, index and refs alone.
 
-Double-click `teamy-git.exe` or run `teamy-git` or `teamy-git gui` to reopen the most recently updated session. If there’s no saved session or it can’t reopen, the **Sessions** window lets you open a pinned comparison.
+Double-click `teamy-git.exe` or run `teamy-git` or `teamy-git gui` to reopen the most recently updated session. If there’s no saved session or it can’t reopen, the **New review** launcher opens. Press Ctrl+O in a review to return here.
+
+Choose **Commits** and drop a repository folder or use **Browse**. Choose a revision from the local branches, tags and commit history, or type one directly. Drop two folders to compare them. **More options** exposes session naming and optional commit metadata. Ctrl+Enter opens the review. Esc closes a picker.
 
 ## Open a review
 
@@ -69,10 +71,15 @@ In a second terminal, use the window ID from `window list`. It belongs to the na
 teamy-git --output-format json window list
 teamy-git window show --window $windowId
 teamy-git window capture --window $windowId --out launcher.png
+teamy-git window launcher --window $windowId --mode commits --repo "$PWD" --picker base-revision
+teamy-git window capture --window $windowId --out history.png
+teamy-git window launcher --window $windowId --mode folders --base "$PWD" --picker base-folder
 teamy-git window attach --window $windowId --session example
 teamy-git window capture --window $windowId --out review.png
 teamy-git window launcher --window $windowId
 ```
+
+`window launcher` can fill fields and open a picker without creating a session. Pass absolute paths when the window has a different working directory. `window show` reports `launcher_mode` and `launcher_picker`. To start a review from the CLI, create it with `review open` or `review folders`, then use `window attach`.
 
 Capture saves the visible client area to a new PNG and can include private text in the editor. It fails if the file exists or the window has closed. Use the same build for the CLI and GUI. Live `window select-file`, `window explorer set` and `window render-mode set` save changes to the attached view and report `no review attached` on the launcher. Save or discard draft edits before switching. You can pass `--view` to attach a particular saved view.
 
