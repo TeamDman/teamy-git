@@ -1,4 +1,5 @@
 use super::EmbeddedWindowIcon;
+use super::PendingResize;
 use super::ReviewGuiApp;
 use super::ReviewWindowState;
 use super::SessionLauncherState;
@@ -51,7 +52,7 @@ impl ReviewGuiLauncher {
         }
         let viewport = ViewportBuilder::default()
             .with_inner_size([1180.0, 760.0])
-            .with_min_inner_size([760.0, 460.0]);
+            .with_min_inner_size(PendingResize::MIN_SIZE);
         #[cfg(windows)]
         let viewport = viewport.with_icon(IconData::default());
         let options = eframe::NativeOptions {

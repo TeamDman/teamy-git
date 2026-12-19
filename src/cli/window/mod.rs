@@ -7,6 +7,7 @@ pub mod jump;
 pub mod launcher;
 pub mod list;
 pub mod render_mode;
+pub mod resize;
 pub mod select_file;
 pub mod show;
 mod window_cli;

@@ -235,6 +235,33 @@ fn capture(root: &Path, win: &str, file: &str) -> WindowCaptureReport {
     shot
 }
 
+fn check_resize(
+    root: &Path,
+    win: &str,
+    width: &str,
+    height: &str,
+    file: &str,
+) -> WindowCaptureReport {
+    let args = [
+        "window", "resize", "--window", win, "--width", width, "--height", height,
+    ];
+    let mut invalid = args;
+    invalid[5] = "1";
+    assert!(!run(root, &invalid).status.success());
+    let resized: LiveWindowSnapshot = json(root, &args);
+    let shot = capture(root, win, file);
+    assert_eq!(shot.width_px, resized.viewport_width_px);
+    assert_eq!(shot.height_px, resized.viewport_height_px);
+    for (actual, requested) in [(shot.width_px, width), (shot.height_px, height)] {
+        let expected = f64::from(resized.pixels_per_point) * requested.parse::<f64>().unwrap();
+        assert!(
+            (f64::from(actual) - expected).abs() <= 1.0,
+            "expected {expected}px, got {actual}px"
+        );
+    }
+    shot
+}
+
 #[test]
 fn empty_home_launcher_is_a_live_window() {
     let tmp = TempDir::new().unwrap();
@@ -258,7 +285,7 @@ fn empty_home_launcher_is_a_live_window() {
     );
     assert!(live.viewport_width_px > 0 && live.viewport_height_px > 0);
     assert!(live.selected_file.is_none() && live.open_tabs.is_empty());
-    let launcher = capture(root, &win, "launcher.png");
+    let launcher = check_resize(root, &win, "760", "460", "launcher.png");
     assert_eq!(
         launcher.state,
         WindowState::Launcher {
@@ -300,10 +327,15 @@ fn empty_home_launcher_is_a_live_window() {
     assert_eq!(only.pid, gui.0.id());
     assert_eq!(only.window_id.as_str(), win);
     assert_eq!(only.state, attached.state);
-    let review = capture(root, &win, "reader.png");
+    let review = check_resize(root, &win, "900", "540", "reader.png");
     assert_eq!(review.state, attached.state);
     assert_ne!(review.sha256, launcher.sha256);
-    failed_switch_and_return(root, &win, id, &attached, &review);
+    let resized = LiveWindowSnapshot {
+        viewport_width_px: review.width_px,
+        viewport_height_px: review.height_px,
+        ..attached
+    };
+    failed_switch_and_return(root, &win, id, &resized, &review);
     assert!(before == snapshot(&repo), "review changed the repository");
     #[cfg(windows)]
     close_window(gui, root, &win);

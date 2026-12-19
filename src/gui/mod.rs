@@ -36,6 +36,8 @@ mod launcher_choices;
 mod launcher_form;
 mod launcher_screen;
 mod launcher_view;
+mod pending_resize;
+use pending_resize::PendingResize;
 mod pending_screen;
 mod review_icon;
 use review_icon::ReviewIcon;

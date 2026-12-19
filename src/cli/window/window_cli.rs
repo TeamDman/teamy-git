@@ -7,6 +7,7 @@ use super::jump::WindowJumpArgs;
 use super::launcher::WindowLauncherArgs;
 use super::list::WindowListArgs;
 use super::render_mode::WindowRenderModeArgs;
+use super::resize::WindowResizeArgs;
 use super::select_file::WindowSelectFileArgs;
 use super::show::WindowShowArgs;
 use crate::cli::output::CliOutput;
@@ -25,6 +26,8 @@ pub struct WindowArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum WindowCommand {
+    /// Resize the live window in logical points and wait for its new viewport.
+    Resize(WindowResizeArgs),
     /// Jump to a head line, base line or change in the current source diff.
     Jump(WindowJumpArgs),
     /// Show or hide the drafts panel in a review.
@@ -47,6 +50,7 @@ impl WindowArgs {
     /// Returns validation and live window errors.
     pub async fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
+            WindowCommand::Resize(args) => args.invoke().await,
             WindowCommand::Jump(args) => args.invoke().await,
             WindowCommand::Drafts(args) => args.invoke().await,
             WindowCommand::List(args) => args.invoke().await,

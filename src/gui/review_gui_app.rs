@@ -2,6 +2,7 @@ use super::AttachedReviewSession;
 use super::LauncherAction;
 use super::LauncherScreen;
 use super::LiveWindowCapture;
+use super::PendingResize;
 use super::PendingScreen;
 use super::ReviewWindowState;
 use super::Screen;
@@ -37,6 +38,7 @@ pub struct ReviewGuiApp {
     active: Option<AttachedReviewSession>,
     previous: Option<(SessionId, ViewId)>,
     pending: Option<PendingScreen>,
+    resize: Option<PendingResize>,
     notice: Option<String>,
 }
 
@@ -48,6 +50,9 @@ impl eframe::App for ReviewGuiApp {
             && let Some(active) = &mut self.active
         {
             active.poll(&self.ctx, &mut self.notice);
+        }
+        if let Some(resize) = self.resize.take() {
+            self.resize = resize.poll(&self.ctx, || self.snapshot());
         }
         self.dispatch();
         if let Some(pending) = &self.pending {
@@ -110,6 +115,7 @@ impl ReviewGuiApp {
             ctx,
             previous: None,
             pending: None,
+            resize: None,
         }
     }
 
@@ -171,6 +177,9 @@ impl ReviewGuiApp {
         while let Ok(IncomingWindowRequest { request, reply }) = self.ipc_rx.try_recv() {
             let response = match request {
                 Request::Show => Response::Snapshot(self.snapshot()),
+                _ if self.resize.is_some() => {
+                    Response::error(Kind::InvalidInput, "Window is resizing")
+                }
                 Request::Capture => {
                     LiveWindowCapture::request(&self.ctx, self.snapshot(), reply);
                     // Render this surface before applying further queued changes.
@@ -180,6 +189,10 @@ impl ReviewGuiApp {
                     Kind::InvalidInput,
                     "A window operation is already in progress",
                 ),
+                Request::Resize { width, height } => {
+                    self.resize = PendingResize::begin(&self.ctx, width, height, reply);
+                    continue;
+                }
                 Request::Attach { .. } | Request::Launcher(_) if self.dirty() => {
                     Response::error(Kind::InvalidInput, Self::DIRTY_HINT)
                 }

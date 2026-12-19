@@ -95,6 +95,17 @@ impl WindowIpcClient {
         self.snapshot(window_id, Request::Show).await
     }
     /// # Errors
+    /// Fails if the window is unavailable, the size is invalid, or the OS refuses it.
+    pub async fn resize(
+        &self,
+        window_id: &WindowId,
+        width: u16,
+        height: u16,
+    ) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(window_id, Request::Resize { width, height })
+            .await
+    }
+    /// # Errors
     /// Returns session loading, unsaved draft or live window errors.
     pub async fn attach(
         &self,

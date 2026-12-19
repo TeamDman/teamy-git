@@ -142,6 +142,8 @@ In a second terminal, use the window ID from `window list`. It belongs to the na
 ```powershell
 teamy-git --output-format json window list
 teamy-git window show --window $windowId
+# Wait for the new viewport before capturing. Dimensions are logical points (minimum 760 × 460).
+teamy-git window resize --window $windowId --width 960 --height 640
 teamy-git window capture --window $windowId --out launcher.png
 teamy-git window launcher --window $windowId --mode commits --repo "$PWD" --picker base-revision
 teamy-git window capture --window $windowId --out history.png

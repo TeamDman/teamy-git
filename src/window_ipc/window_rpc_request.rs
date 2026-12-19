@@ -10,6 +10,10 @@ use facet::Facet;
 pub enum WindowRpcRequest {
     Show,
     Capture,
+    Resize {
+        width: u16,
+        height: u16,
+    },
     Attach {
         session_id: SessionId,
         view_id: Option<ViewId>,
