@@ -15,7 +15,6 @@ use crate::git_review::GitReviewReader;
 use crate::store::SessionStore;
 use crate::store::StoredDraft;
 use crate::store::StoredSession;
-use std::path::Path;
 
 /// Private reader data from one version of the session record. Only the
 /// summary is suitable for ordinary command output.
@@ -86,7 +85,7 @@ impl ReviewSnapshot {
         let drafts = if paths.is_empty() {
             DraftListOperation::summaries_from(&session, None)?
         } else {
-            let reader = GitReviewReader::open(Path::new(&session.source.repo_path))?;
+            let reader = GitReviewReader::open_source(&session.source)?;
             let entries = paths
                 .into_iter()
                 .filter_map(|path| {

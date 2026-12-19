@@ -30,6 +30,7 @@ use tempfile::TempDir;
 fn meta() -> ReviewSource {
     ReviewSource {
         repo_path: "fixture".into(),
+        jars: None,
         folders: None,
         remote_url: None,
         pr_number: None,

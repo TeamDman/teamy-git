@@ -1,0 +1,108 @@
+use super::ReviewFoldersOperation;
+use super::ReviewJarsRequest;
+use super::ReviewOpenOperation;
+use super::ReviewOpenReport;
+use super::snapshot_pack::SnapshotPack;
+use crate::domain::JarPair;
+use crate::domain::RepoRelativePath;
+use crate::store::SessionStore;
+use eyre::Result;
+use eyre::WrapErr;
+use eyre::ensure;
+use gix::objs::tree::EntryKind;
+use std::path::Path;
+use std::path::PathBuf;
+use std::time::Instant;
+use teamy_cancellation::CancellationScope;
+use teamy_cancellation::CancellationToken;
+use teamy_git_jar::JarChange;
+use teamy_git_jar::JarCounts;
+use teamy_git_jar::compare_jars;
+use teamy_git_jar::read_jar;
+
+#[derive(Debug)]
+pub struct ReviewJarsOperation;
+
+impl ReviewJarsOperation {
+    /// Snapshot two regular files and their changed entries. Archive
+    /// names address bare Git trees only, never host filesystem paths.
+    /// # Errors
+    /// Rejects unreadable or unsupported inputs and failed snapshots.
+    pub fn execute(store: &SessionStore, request: ReviewJarsRequest) -> Result<ReviewOpenReport> {
+        CancellationToken::new()
+            .with_scope(|scope| Self::execute_with_scope(store, request, &scope))
+    }
+
+    /// # Errors
+    /// Returns archive, comparison, cancellation or persistence errors.
+    #[tracing::instrument(name = "stage_jar_review", level = "info", skip_all)]
+    pub fn execute_with_scope(
+        store: &SessionStore,
+        request: ReviewJarsRequest,
+        cancel: &CancellationScope,
+    ) -> Result<ReviewOpenReport> {
+        cancel.bail_if_cancelled()?;
+        let started = Instant::now();
+        let base = Self::input(&request.base)?;
+        let head = Self::input(&request.head)?;
+        let root = ReviewFoldersOperation::snapshot_root(store, &base, &head)?;
+        let before = read_jar(&base, cancel).wrap_err("Read base JAR")?;
+        let after = read_jar(&head, cancel).wrap_err("Read head JAR")?;
+        let read_ms = started.elapsed().as_millis();
+        let (snapshot, repo) = SnapshotPack::create(&root)?;
+        let mut pack = SnapshotPack::new(&repo);
+        let mut left = repo.empty_tree().edit()?;
+        let mut right = repo.empty_tree().edit()?;
+        let mut counts = JarCounts::default();
+        let inventory = compare_jars(&before, &after, cancel, |entry| {
+            let path = RepoRelativePath::parse(entry.path)?;
+            counts.record(JarChange::classify(&entry).kind);
+            if let Some(bytes) = entry.base {
+                left.upsert(path.as_str(), EntryKind::Blob, pack.add(bytes)?)?;
+            }
+            if let Some(bytes) = entry.head {
+                right.upsert(path.as_str(), EntryKind::Blob, pack.add(bytes)?)?;
+            }
+            Ok(())
+        })?;
+        drop((before, after));
+        cancel.bail_if_cancelled()?;
+        let trees = (left.write()?.detach(), right.write()?.detach());
+        let open = pack.finish("JAR", trees, request.session_id, request.view_id)?;
+        let pair = JarPair {
+            base: base
+                .to_str()
+                .ok_or_else(|| eyre::eyre!("Base JAR path is not UTF-8"))?
+                .into(),
+            head: head
+                .to_str()
+                .ok_or_else(|| eyre::eyre!("Head JAR path is not UTF-8"))?
+                .into(),
+            inventory,
+            counts,
+        };
+        cancel.bail_if_cancelled()?;
+        let result = ReviewOpenOperation::open(store, open, None, Some(Box::new(pair)))?;
+        let _saved_path = snapshot.keep();
+        tracing::debug!(
+            changed = result.file_count,
+            read_ms,
+            total_ms = started.elapsed().as_millis(),
+            "Pinned JAR comparison"
+        );
+        Ok(result)
+    }
+
+    fn input(path: &Path) -> Result<PathBuf> {
+        ensure!(!path.as_os_str().is_empty(), "Choose both JAR files");
+        let path = path
+            .canonicalize()
+            .wrap_err_with(|| format!("Cannot open {}", path.display()))?;
+        ensure!(
+            path.is_file(),
+            "Expected a regular JAR at {}",
+            path.display()
+        );
+        Ok(path)
+    }
+}

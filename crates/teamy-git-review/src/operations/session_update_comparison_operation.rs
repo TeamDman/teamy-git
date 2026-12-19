@@ -5,7 +5,6 @@ use super::SessionShowReport;
 use super::SessionUpdateComparisonRequest;
 use crate::git_review::GitReviewReader;
 use crate::store::SessionStore;
-use std::path::Path;
 
 #[derive(Debug)]
 pub struct SessionUpdateComparisonOperation;
@@ -18,12 +17,17 @@ impl SessionUpdateComparisonOperation {
     ) -> Result<SessionShowReport, OperationError> {
         let snapshot = store.load_session(&request.session_id)?;
         OperationError::check_revision(&snapshot, request.expected_revision)?;
+        if snapshot.source.jars.is_some() {
+            return Err(OperationError::invalid(
+                "This review is a JAR snapshot. Use review jars again to compare current builds.",
+            ));
+        }
         if snapshot.source.folders.is_some() {
             return Err(OperationError::invalid(
                 "This review is a folder snapshot. Use review folders again to compare current files.",
             ));
         }
-        let reader = GitReviewReader::open(Path::new(&snapshot.source.repo_path))?;
+        let reader = GitReviewReader::open_source(&snapshot.source)?;
         let comparison =
             reader.resolve_comparison(request.base, request.merge_base, request.head)?;
         let (session, ()) =

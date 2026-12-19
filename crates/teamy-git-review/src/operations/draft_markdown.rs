@@ -120,6 +120,7 @@ impl DraftMarkdown {
             ),
             (Some(name), None) => format!("# Review of {name}"),
             (None, Some(number)) => format!("# Review of pull request #{number}"),
+            (None, None) if session.source.jars.is_some() => "# JAR review".into(),
             (None, None) if session.source.folders.is_some() => "# Folder review".into(),
             (None, None) => "# Review notes".into(),
         };

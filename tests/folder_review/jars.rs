@@ -1,0 +1,173 @@
+use super::ok;
+use super::run;
+use eyre::Result;
+use std::fs;
+use std::path::Path;
+use teamy_cancellation::CancellationToken;
+use teamy_git::domain::AnchorResolutionError;
+use teamy_git::domain::ByteRange;
+use teamy_git::domain::DiffSide;
+use teamy_git::domain::FileChangeKind;
+use teamy_git::domain::JarKind;
+use teamy_git::domain::NonAnchorableReason;
+use teamy_git::operations::DraftCreateOperation;
+use teamy_git::operations::DraftCreateRequest;
+use teamy_git::operations::FilesListReport;
+use teamy_git::operations::OperationError;
+use teamy_git::operations::ReviewJarsOperation;
+use teamy_git::operations::ReviewJarsRequest;
+use teamy_git::operations::ReviewOpenReport;
+use teamy_git::operations::SessionUpdateComparisonOperation;
+use teamy_git::operations::SessionUpdateComparisonRequest;
+use teamy_git::paths::AppHome;
+use teamy_git::store::SessionStore;
+use teamy_git_jar::fixtures::jar;
+use teamy_git_jar::fixtures::review_jar;
+use tempfile::TempDir;
+
+const OPEN: &[&str] = &[
+    "review",
+    "jars",
+    "--base",
+    "base.jar",
+    "--head",
+    "head.jar",
+    "--session",
+    "jars",
+];
+
+fn open(root: &Path, base: &[u8], head: &[u8]) -> Result<ReviewOpenReport> {
+    fs::write(root.join("base.jar"), base)?;
+    fs::write(root.join("head.jar"), head)?;
+    let report = facet_json::from_slice::<ReviewOpenReport>(&ok(root, OPEN)).unwrap();
+    assert_eq!(fs::read(root.join("base.jar"))?, base);
+    assert_eq!(fs::read(root.join("head.jar"))?, head);
+    Ok(report)
+}
+
+fn list(root: &Path) -> FilesListReport {
+    facet_json::from_slice(&ok(root, &["files", "list", "--session", "jars"])).unwrap()
+}
+
+#[test]
+fn jar_review_pins_class_bytes_and_resources_independently_of_the_original_paths() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let root = tmp.path();
+    let report = open(root, &review_jar(false)?, &review_jar(true)?)?;
+    let jars = report.source.jars.as_ref().unwrap();
+    assert_eq!(report.file_count, 3);
+    assert_eq!(jars.inventory.unchanged, 1);
+    assert_eq!(jars.counts.resources, 1);
+    assert_eq!(jars.counts.bytecode, 1);
+    assert_eq!(jars.counts.line_numbers_only, 1);
+    assert_eq!(jars.names(), ("base.jar", "head.jar"));
+    let original = list(root);
+    fs::write(root.join("base.jar"), b"latest scratch build")?;
+    fs::write(root.join("head.jar"), b"another build")?;
+    let files = list(root);
+    assert_eq!(files, original);
+    let kinds: Vec<_> = files
+        .files
+        .iter()
+        .map(|f| (f.path.as_str(), f.jar.as_ref().unwrap().kind))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            ("assets/config.json", JarKind::Resource),
+            ("demo/Counter.class", JarKind::Bytecode),
+            ("demo/Shifted.class", JarKind::LineNumbersOnly)
+        ]
+    );
+    assert_eq!(files.files[2].jar.as_ref().unwrap().proven_line_cells, 3);
+    assert!(files.files[0].anchorable);
+    let class = &files.files[1];
+    assert!(!class.anchorable && !class.base_anchorable);
+    let store = SessionStore::new(AppHome(root.join("home")));
+    for side in [DiffSide::Base, DiffSide::Head] {
+        let draft = DraftCreateRequest {
+            session_id: report.session_id.clone(),
+            path: class.path.clone(),
+            side,
+            blob_id: class.entry().blob_id(side).cloned().unwrap(),
+            byte_range: ByteRange::new(0, 1)?,
+            rendered_quote: None,
+            body: "comment".into(),
+            expected_revision: report.session_revision,
+        };
+        assert_eq!(
+            DraftCreateOperation::execute(&store, draft).unwrap_err(),
+            OperationError::Anchor(AnchorResolutionError::NonAnchorableDocument {
+                reason: NonAnchorableReason::GeneratedEvidence
+            })
+        );
+    }
+    let err = SessionUpdateComparisonOperation::execute(
+        &store,
+        SessionUpdateComparisonRequest {
+            session_id: report.session_id,
+            base: report.comparison.base,
+            head: report.comparison.head,
+            merge_base: None,
+            expected_revision: report.session_revision,
+        },
+    )
+    .unwrap_err();
+    assert!(err.to_string().contains("review jars"));
+    Ok(())
+}
+
+#[test]
+fn identical_moved_entries_stay_distinct_and_no_jar_code_is_loaded() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let root = tmp.path();
+    let a = jar(&[("a.txt", b"test"), ("opaque.class", b"not bytecode")])?;
+    let b = jar(&[("b.txt", b"test"), ("opaque.class", b"still not bytecode")])?;
+    let report = open(root, &a, &b)?;
+    assert_eq!(report.file_count, 3);
+    let files = list(root).files;
+    assert_eq!(files[0].change_kind, FileChangeKind::Deleted);
+    assert_eq!(files[1].change_kind, FileChangeKind::Added);
+    assert_eq!(files[2].jar.as_ref().unwrap().kind, JarKind::Unclassified);
+    assert!(!files[2].anchorable && !files[2].base_anchorable);
+    Ok(())
+}
+
+#[test]
+fn malformed_cancelled_and_conflicting_reviews_do_not_publish_snapshots() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let root = tmp.path();
+    let store = SessionStore::new(AppHome(root.join("home")));
+    let base = root.join("base.jar");
+    let head = root.join("head.jar");
+    fs::write(&base, review_jar(false)?)?;
+    fs::write(&head, b"not a ZIP")?;
+    assert!(!run(root, OPEN).status.success());
+    assert_eq!(store.list_session_ids()?.len(), 0);
+    let count = || fs::read_dir(root.join("home/snapshots")).unwrap().count();
+    assert_eq!(count(), 0);
+    let _ = CancellationToken::new()
+        .with_scope(|scope| {
+            scope.request_cancel("test cancel");
+            ReviewJarsOperation::execute_with_scope(
+                &store,
+                ReviewJarsRequest {
+                    base,
+                    head,
+                    session_id: None,
+                    view_id: None,
+                },
+                &scope,
+            )
+        })
+        .unwrap_err();
+    assert_eq!(count(), 0);
+    let bytes = review_jar(true)?;
+    let report = open(root, &bytes, &bytes)?;
+    assert_eq!(report.file_count, 0);
+    assert_eq!(count(), 1);
+    assert!(!run(root, OPEN).status.success());
+    assert_eq!(count(), 1);
+    assert_eq!(store.list_session_ids()?, [report.session_id]);
+    Ok(())
+}

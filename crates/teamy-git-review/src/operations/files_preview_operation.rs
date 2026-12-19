@@ -36,12 +36,13 @@ impl FilesPreviewOperation {
                 .reader
                 .pinned_text(&target.commit, &target.path, Self::MAX_BYTES)?
         else {
-            let message =
-                if session.source.folders.is_some() && target.commit == session.comparison.head {
-                    "file in folder snapshot (only changed paths were saved)"
-                } else {
-                    "file at the pinned commit"
-                };
+            let message = if session.source.changed_paths_only()
+                && target.commit == session.comparison.head
+            {
+                "file in folder snapshot (only changed paths were saved)"
+            } else {
+                "file at the pinned commit"
+            };
             return Err(Error::missing(message, &target.path));
         };
         if text.lines().count() > Self::MAX_LINES {

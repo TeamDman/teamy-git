@@ -12,7 +12,6 @@ use crate::git_review::LoadedBlobContent;
 use crate::store::StoredDraft;
 use crate::store::StoredSession;
 use std::fmt;
-use std::path::Path;
 
 /// Verify drafts in blob order so even a large review retains at most one
 /// decoded blob and its line index. Each anchor still checks its own entry.
@@ -109,7 +108,7 @@ impl DraftStalenessEvaluator {
                 DraftStaleness::StaleComparisonChanged,
             ));
         }
-        let reader = GitReviewReader::open(Path::new(&session.source.repo_path))?;
+        let reader = GitReviewReader::open_source(&session.source)?;
         let entry = reader.changed_entry(&session.comparison, &draft.anchor.path)?;
         Ok(Self::default().checked(draft, &session.comparison, entry.as_ref(), Some(&reader))?)
     }

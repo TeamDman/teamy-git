@@ -3,6 +3,7 @@ use super::ReviewOpenReport;
 use super::ReviewOpenRequest;
 use super::ViewOpenOperation;
 use crate::domain::FolderPair;
+use crate::domain::JarPair;
 use crate::domain::ReviewSource;
 use crate::domain::Revision;
 use crate::domain::SessionId;
@@ -23,14 +24,15 @@ impl ReviewOpenOperation {
         store: &SessionStore,
         request: ReviewOpenRequest,
     ) -> Result<ReviewOpenReport, OperationError> {
-        Self::open(store, request, None)
+        Self::open(store, request, None, None)
     }
     pub(super) fn open(
         store: &SessionStore,
         request: ReviewOpenRequest,
         folders: Option<FolderPair>,
+        jars: Option<Box<JarPair>>,
     ) -> Result<ReviewOpenReport, OperationError> {
-        let reader = GitReviewReader::open(&request.repo_path)?;
+        let reader = GitReviewReader::open(&request.repo_path)?.for_jars(jars.as_deref());
         let source = ReviewSource {
             repo_path: reader
                 .repo_path()
@@ -40,11 +42,19 @@ impl ReviewOpenOperation {
             remote_url: request.remote_url,
             pr_number: request.pr_number,
             folders,
+            jars,
         };
         source.validate().map_err(OperationError::invalid)?;
         let comparison =
             reader.resolve_comparison(request.base, request.merge_base, request.head)?;
         let files = reader.changed_entries(&comparison)?;
+        if let Some(pair) = &source.jars
+            && pair.counts.total() != files.len()
+        {
+            return Err(OperationError::invalid(
+                "JAR inventory and pinned paths disagree",
+            ));
+        }
         let now = Utc::now().to_rfc3339();
         let session = StoredSession {
             schema_version: CURRENT_SCHEMA_VERSION,

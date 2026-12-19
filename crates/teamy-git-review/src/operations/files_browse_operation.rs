@@ -5,7 +5,6 @@ use crate::domain::PathQuery;
 use crate::domain::StateProvenance;
 use crate::git_review::GitReviewReader;
 use crate::store::SessionStore;
-use std::path::Path;
 
 #[derive(Debug)]
 pub struct FilesBrowseOperation;
@@ -36,7 +35,7 @@ impl FilesBrowseOperation {
             ));
         }
         let session = store.load_session(&session_id)?;
-        let reader = GitReviewReader::open(Path::new(&session.source.repo_path))?;
+        let reader = GitReviewReader::open_source(&session.source)?;
         let filter = PathQuery::new(&query);
         let recursive = recursive || !filter.is_empty();
         let result = reader.list_pinned(
@@ -51,7 +50,7 @@ impl FilesBrowseOperation {
             session_id,
             session_revision: session.revision,
             head: session.comparison.head,
-            changed_paths_only: session.source.folders.is_some(),
+            changed_paths_only: session.source.changed_paths_only(),
             directory,
             query,
             recursive,

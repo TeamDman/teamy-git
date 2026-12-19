@@ -1,3 +1,8 @@
+mod jar_pair;
+pub use jar_pair::JarPair;
+pub use teamy_git_jar::JarChange;
+pub use teamy_git_jar::JarCounts;
+pub use teamy_git_jar::JarKind;
 mod layout_update;
 pub use layout_update::LayoutUpdate;
 mod anchor_text;

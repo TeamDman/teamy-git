@@ -2,6 +2,7 @@ use super::batch::ReviewBatchArgs;
 use super::folders::ReviewFoldersArgs;
 use super::github::ReviewGithubArgs;
 use super::gui::ReviewGuiArgs;
+use super::jars::ReviewJarsArgs;
 use super::open::ReviewOpenArgs;
 use super::pairs::ReviewPairsArgs;
 use crate::CliHost;
@@ -24,6 +25,8 @@ pub struct ReviewArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum ReviewCommand {
+    /// Compare ZIP entries, resources and JVM methods in two local JARs.
+    Jars(ReviewJarsArgs),
     /// Pin matching folder pairs as separate reviews and reuse identical batch snapshots.
     Batch(ReviewBatchArgs),
     /// List matching child directories and shared src folders without opening a review.
@@ -47,6 +50,7 @@ impl ReviewArgs {
         host: &CliHost,
     ) -> eyre::Result<CliOutput> {
         match self.command {
+            ReviewCommand::Jars(args) => args.invoke(cancel),
             ReviewCommand::Batch(args) => args.invoke(cancel),
             ReviewCommand::Pairs(args) => args.invoke(),
             ReviewCommand::Github(args) => args.invoke(cancel).await,

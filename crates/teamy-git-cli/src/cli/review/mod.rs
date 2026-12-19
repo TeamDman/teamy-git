@@ -2,6 +2,7 @@ pub mod batch;
 pub mod folders;
 pub mod github;
 pub mod gui;
+pub mod jars;
 pub mod open;
 pub mod pairs;
 mod review_cli;

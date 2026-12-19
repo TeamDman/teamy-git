@@ -48,7 +48,7 @@ impl PreviewTarget {
                     ));
                 }
                 Ok(Self {
-                    reader: GitReviewReader::open(Path::new(&session.source.repo_path))?,
+                    reader: GitReviewReader::open_source(&session.source)?,
                     repository: session.source.repository_name(),
                     commit: session.comparison.head.clone(),
                     path,

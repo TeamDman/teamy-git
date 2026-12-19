@@ -26,6 +26,7 @@ teamy-cancellation.workspace = true
 teamy-git-checks = { path = "../teamy-git-checks" }
 teamy-git-decisions = { path = "../teamy-git-decisions" }
 teamy-git-github = { path = "../teamy-git-github" }
+teamy-git-jar = { path = "../teamy-git-jar" }
 teamy-git-projects = { path = "../teamy-git-projects" }
 teamy-git-symbols = { path = "../teamy-git-symbols" }
 tempfile.workspace = true

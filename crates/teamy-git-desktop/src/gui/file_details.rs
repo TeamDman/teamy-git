@@ -40,6 +40,7 @@ impl ReviewBody<'_> {
         let heading = match (reason, mode) {
             (_, Some(GitFileMode::Submodule)) => "Submodule",
             (_, Some(GitFileMode::Symlink)) => "Symbolic link",
+            (NonAnchorableReason::GeneratedEvidence, _) => "Generated evidence",
             (NonAnchorableReason::InvalidUtf8, _) => "Invalid UTF-8",
             (NonAnchorableReason::BinaryContent, _) => "Binary content",
             (NonAnchorableReason::DeletedOnHead, _) => "Deleted on head",

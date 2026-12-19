@@ -8,6 +8,8 @@ mod content;
 mod eol;
 #[path = "folder_review/git_base.rs"]
 mod git_base;
+#[path = "folder_review/jars.rs"]
+mod jars;
 #[path = "folder_review/links.rs"]
 mod links;
 #[path = "folder_review/tag_matching.rs"]

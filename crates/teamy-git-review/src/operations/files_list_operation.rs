@@ -12,7 +12,6 @@ use crate::git_review::GitReviewReader;
 use crate::git_review::LoadedBlobContent;
 use crate::store::SessionStore;
 use crate::store::StoredSession;
-use std::path::Path;
 
 #[derive(Debug)]
 pub struct FilesListOperation;
@@ -20,7 +19,7 @@ impl FilesListOperation {
     pub(super) fn changes(
         session: &StoredSession,
     ) -> Result<(GitReviewReader, Vec<ChangedFile>), OperationError> {
-        let reader = GitReviewReader::open(Path::new(&session.source.repo_path))?;
+        let reader = GitReviewReader::open_source(&session.source)?;
         let files = reader.changed_entries(&session.comparison)?;
         Ok((reader, files))
     }
@@ -29,7 +28,7 @@ impl FilesListOperation {
         session: &StoredSession,
         path: &RepoRelativePath,
     ) -> Result<(GitReviewReader, ChangedFile), OperationError> {
-        let reader = GitReviewReader::open(Path::new(&session.source.repo_path))?;
+        let reader = GitReviewReader::open_source(&session.source)?;
         let file = reader
             .changed_entry(&session.comparison, path)?
             .ok_or_else(|| OperationError::missing("changed file", path))?;
@@ -129,6 +128,7 @@ impl FilesListOperation {
                 base_anchorable,
                 text_equivalence,
                 java_spacing,
+                jar: content.jar,
                 anchorable: non_anchorable_reason.is_none(),
                 non_anchorable_reason,
             })

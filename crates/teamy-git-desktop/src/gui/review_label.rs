@@ -148,6 +148,7 @@ mod tests {
             repo_path: "private".to_owned(),
             remote_url: None,
             pr_number: None,
+            jars: None,
             folders: Some(FolderPair {
                 base_git: None,
                 base: "inputs/old/mc-1.20.1/src".to_owned(),

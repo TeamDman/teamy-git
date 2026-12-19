@@ -1,4 +1,5 @@
 use super::FolderPair;
+use super::JarPair;
 use facet::Facet;
 use std::path::Path;
 use teamy_git_github::GithubRepository;
@@ -10,12 +11,21 @@ pub struct ReviewSource {
     pub pr_number: Option<u64>,
     #[facet(default)]
     pub folders: Option<FolderPair>,
+    #[facet(default,skip_serializing_if=Option::is_none)]
+    pub jars: Option<Box<JarPair>>,
 }
 
 impl ReviewSource {
+    #[must_use]
+    pub fn changed_paths_only(&self) -> bool {
+        self.folders.is_some() || self.jars.is_some()
+    }
     /// Prefer the public repository name over a generated snapshot directory.
     #[must_use]
     pub fn repository_name(&self) -> String {
+        if let Some(jars) = &self.jars {
+            return jars.names().1.into();
+        }
         if let Some(remote) = self.remote_url.as_deref()
             && let Ok(repository) = GithubRepository::parse(remote)
         {
@@ -45,6 +55,13 @@ impl ReviewSource {
             "invalid remote URL"
         );
         eyre::ensure!(self.pr_number != Some(0), "invalid PR number");
+        if let Some(jars) = &self.jars {
+            eyre::ensure!(
+                self.folders.is_none() && self.pr_number.is_none() && self.remote_url.is_none(),
+                "invalid JAR review source"
+            );
+            jars.validate()?;
+        }
         if let Some(pair) = &self.folders {
             eyre::ensure!(
                 self.pr_number.is_none() && self.remote_url.is_none(),

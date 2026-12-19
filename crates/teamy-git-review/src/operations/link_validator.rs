@@ -85,12 +85,12 @@ impl LinkValidator {
             bytes_left: Self::MAX_BYTES,
         };
         if !local.is_empty() {
-            let reader = GitReviewReader::open(Path::new(&session.source.repo_path))?;
+            let reader = GitReviewReader::open_source(&session.source)?;
             validator.files(
                 &reader,
                 &session.comparison.head,
                 local,
-                session.source.folders.is_some(),
+                session.source.changed_paths_only(),
             );
         }
         validator.citations(store, session, code, repo)?;

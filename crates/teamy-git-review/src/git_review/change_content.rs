@@ -3,6 +3,8 @@ use crate::domain::ChangedFile;
 use crate::domain::ContentFilter;
 use crate::domain::FileChangeKind;
 use crate::domain::GitFileMode;
+use crate::domain::JarChange;
+use crate::domain::JarKind;
 use crate::domain::JavaFormatting;
 use crate::domain::TextEquivalence;
 use std::str;
@@ -11,6 +13,7 @@ use teamy_git_symbols::JavaSpacing;
 pub(crate) struct ChangeContent {
     pub base: Vec<u8>,
     pub head: LoadedBlobContent,
+    pub jar: Option<JarChange>,
 }
 
 impl ChangeContent {
@@ -73,7 +76,11 @@ impl ChangeContent {
     }
 
     pub fn base_anchorable(&self, file: &ChangedFile) -> bool {
-        file.base_blob_id.is_some()
+        !self
+            .jar
+            .as_ref()
+            .is_some_and(|change| change.kind.is_class() || change.kind == JarKind::ArchiveMetadata)
+            && file.base_blob_id.is_some()
             && file.base_mode.is_some_and(GitFileMode::is_regular_file)
             && (self.shared_text(file)
                 || (!self.base.contains(&0) && str::from_utf8(&self.base).is_ok()))

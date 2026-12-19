@@ -60,7 +60,6 @@ use crate::window_ipc::ReviewAction;
 use crate::window_ipc::ReviewIdentity;
 use crate::window_ipc::WindowRpcErrorKind;
 use crate::window_ipc::WindowRpcResponse;
-use std::path::Path;
 
 #[derive(Debug)]
 pub struct ReviewWindowState {
@@ -145,7 +144,7 @@ impl ReviewWindowState {
         let Some(path) = &view.selected_file else {
             return Ok(None);
         };
-        let reader = GitReviewReader::open(Path::new(&session.source.repo_path))?;
+        let reader = GitReviewReader::open_source(&session.source)?;
         let Some(file) = files.iter().find(|file| file.path == *path) else {
             return Ok(None);
         };

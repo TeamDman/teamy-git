@@ -11,8 +11,10 @@ use crate::domain::EolMode;
 use crate::domain::FileChangeKind;
 use crate::domain::GitFileMode;
 use crate::domain::GitObjectId;
+use crate::domain::JarPair;
 use crate::domain::NonAnchorableReason;
 use crate::domain::RepoRelativePath;
+use crate::domain::ReviewSource;
 use gix::ObjectId;
 use gix::Repository;
 use gix::Tree;
@@ -34,11 +36,15 @@ use gix::worktree::stack::state::attributes::Source;
 use std::ops::ControlFlow;
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::Arc;
+use teamy_git_jar::EntryChange;
+use teamy_git_jar::JarChange;
 
 #[derive(Clone, Debug)]
 pub struct GitReviewReader {
     repo_path: PathBuf,
     repo: Repository,
+    jars: Option<Arc<JarPair>>,
 }
 
 impl GitReviewReader {
@@ -46,6 +52,42 @@ impl GitReviewReader {
     /// Fails if the path does not lead to a readable repository.
     pub fn open(repo_path: &Path) -> Result<Self, Error> {
         Self::open_local(repo_path, true)
+    }
+
+    /// Open an immutable session using the same name-matching policy
+    /// that was used to enumerate its entries. Never discover a parent
+    /// repository when a private snapshot is missing.
+    /// # Errors
+    /// Fails if the source repository cannot be read.
+    pub fn open_source(source: &ReviewSource) -> Result<Self, Error> {
+        let path = Path::new(&source.repo_path);
+        let reader = if source.changed_paths_only() {
+            Self::open_root(path)?
+        } else {
+            Self::open(path)?
+        };
+        Ok(reader.for_jars(source.jars.as_deref()))
+    }
+
+    pub(crate) fn for_jars(mut self, jars: Option<&JarPair>) -> Self {
+        self.jars = jars.cloned().map(Arc::new);
+        self
+    }
+
+    #[must_use]
+    pub fn jars(&self) -> Option<&JarPair> {
+        self.jars.as_deref()
+    }
+
+    #[must_use]
+    pub fn is_class(&self, path: &RepoRelativePath) -> bool {
+        self.jars.is_some() && path.as_str().strip_suffix(".class").is_some()
+    }
+
+    pub(crate) fn is_metadata(&self, path: &RepoRelativePath) -> bool {
+        self.jars()
+            .and_then(|jars| jars.inventory.metadata_path.as_deref())
+            == Some(path.as_str())
     }
 
     pub(crate) fn open_root(repo_path: &Path) -> Result<Self, Error> {
@@ -74,7 +116,11 @@ impl GitReviewReader {
             .unwrap_or_else(|| repo.git_dir())
             .canonicalize()
             .map_err(|e| missing(e.to_string()))?;
-        Ok(Self { repo_path, repo })
+        Ok(Self {
+            repo_path,
+            repo,
+            jars: None,
+        })
     }
 
     #[must_use]
@@ -210,7 +256,7 @@ impl GitReviewReader {
                 Ok(ControlFlow::Continue(()))
             },
             diff::Options::default()
-                .with_rewrites(Some(diff::Rewrites::default()))
+                .with_rewrites(self.jars.is_none().then(diff::Rewrites::default))
                 .into(),
         )
         .map_err(|e| Error::ReadFailed {
@@ -442,6 +488,9 @@ impl GitReviewReader {
             read(&file.base_blob_id)?
         };
         let head = read(&file.head_blob_id)?;
+        if self.is_class(&file.path) || self.is_metadata(&file.path) {
+            return Ok(BlobPair { base, head });
+        }
         let summary = FileHunkSummary::aligned(
             base.as_deref().unwrap_or_default(),
             head.as_deref().unwrap_or_default(),
@@ -462,8 +511,23 @@ impl GitReviewReader {
         eol: EolMode,
     ) -> Result<ChangeContent, Error> {
         let pair = self.populate_hunks(file, eol)?;
+        let jar = self.jars.as_ref().map(|_| {
+            JarChange::classify(&EntryChange {
+                path: file.path.as_str(),
+                base: pair.base.as_deref(),
+                head: pair.head.as_deref(),
+                metadata: self.is_metadata(&file.path),
+            })
+        });
+        // No generated rows are valid raw byte anchors or search targets.
+        let base = if self.is_class(&file.path) || self.is_metadata(&file.path) {
+            Vec::new()
+        } else {
+            pair.base.unwrap_or_default()
+        };
         Ok(ChangeContent {
-            base: pair.base.unwrap_or_default(),
+            jar,
+            base,
             head: self.content(file, DiffSide::Head, pair.head)?,
         })
     }
@@ -537,7 +601,9 @@ impl GitReviewReader {
             None => self.read_blob_bytes(&blob_id)?,
         };
         let byte_len = bytes.len();
-        let reason = if bytes.contains(&0) {
+        let reason = if self.is_class(&file.path) || self.is_metadata(&file.path) {
+            NonAnchorableReason::GeneratedEvidence
+        } else if bytes.contains(&0) {
             NonAnchorableReason::BinaryContent
         } else if let Ok(text) = String::from_utf8(bytes) {
             return Ok(LoadedBlobContent::Utf8Text { blob_id, text });

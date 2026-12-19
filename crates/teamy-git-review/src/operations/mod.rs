@@ -1,3 +1,7 @@
+mod review_jars_operation;
+pub use review_jars_operation::ReviewJarsOperation;
+mod review_jars_request;
+pub use review_jars_request::ReviewJarsRequest;
 mod files_variants_request;
 pub use files_variants_request::FilesVariantsRequest;
 mod variant_source;

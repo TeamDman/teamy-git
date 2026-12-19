@@ -2,6 +2,7 @@ use crate::domain::BlobId;
 use crate::domain::ChangedFile;
 use crate::domain::FileChangeKind;
 use crate::domain::GitFileMode;
+use crate::domain::JarChange;
 use crate::domain::JavaFormatting;
 use crate::domain::NonAnchorableReason;
 use crate::domain::RepoRelativePath;
@@ -16,6 +17,8 @@ pub struct ChangedFileReport {
     pub change_kind: FileChangeKind,
     #[facet(default, skip_serializing_if = ReviewStatus::is_pending)]
     pub status: ReviewStatus,
+    #[facet(default,skip_serializing_if=Option::is_none)]
+    pub jar: Option<JarChange>,
     #[facet(default)]
     pub base_mode: Option<GitFileMode>,
     pub head_mode: Option<GitFileMode>,

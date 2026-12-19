@@ -11,7 +11,6 @@ use crate::domain::StateProvenance;
 use crate::git_review::GitReviewReader;
 use crate::store::SessionStore;
 use crate::store::StoredSession;
-use std::path::Path;
 
 #[derive(Debug)]
 pub struct DraftListOperation;
@@ -29,7 +28,7 @@ impl DraftListOperation {
         if paths.all(|path| path == first) {
             // Multiple comments on one file need just one path lookup. Keep
             // gix rename detection for an added or deleted path.
-            let reader = GitReviewReader::open(Path::new(&session.source.repo_path))?;
+            let reader = GitReviewReader::open_source(&session.source)?;
             let entry = reader.changed_entry(&session.comparison, first)?;
             return Self::summaries_from(session, Some((&reader, entry.as_slice())));
         }

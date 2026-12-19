@@ -19,7 +19,7 @@ pub(super) struct PreparedFolderReview {
 impl PreparedFolderReview {
     pub(super) fn publish(self, store: &SessionStore) -> eyre::Result<ReviewOpenReport> {
         let opening = Instant::now();
-        let result = ReviewOpenOperation::open(store, self.request, Some(self.pair))?;
+        let result = ReviewOpenOperation::open(store, self.request, Some(self.pair), None)?;
         let _saved_path = self.snapshot.keep();
         tracing::debug!(
             changed = result.file_count,
