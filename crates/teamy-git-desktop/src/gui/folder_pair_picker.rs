@@ -2,16 +2,17 @@ use super::theme;
 use crate::operations::MatchedFolder;
 use crate::operations::ReviewPairsReport;
 use eframe::egui::Align;
-use eframe::egui::Atom;
 use eframe::egui::Button;
 use eframe::egui::Key;
 use eframe::egui::Label;
 use eframe::egui::Layout;
 use eframe::egui::Modifiers;
+use eframe::egui::Response;
 use eframe::egui::ScrollArea;
 use eframe::egui::TextEdit;
 use eframe::egui::Ui;
 use eframe::egui::vec2;
+use std::collections::BTreeSet;
 use std::mem;
 use std::path::Path;
 
@@ -19,6 +20,7 @@ use std::path::Path;
 pub(super) struct FolderPairPicker {
     report: ReviewPairsReport,
     selected: usize,
+    pub(super) checked: BTreeSet<String>,
     focus: bool,
 }
 
@@ -27,6 +29,7 @@ impl FolderPairPicker {
         Self {
             report,
             selected: 0,
+            checked: BTreeSet::new(),
             focus: true,
         }
     }
@@ -96,11 +99,135 @@ impl FolderPairPicker {
         .inner
     }
 
+    pub fn with_selection(mut self, keys: &[String]) -> Self {
+        if let [key] = keys {
+            self.selected = self
+                .report
+                .pairs
+                .iter()
+                .position(|p| p.name == *key || p.source.as_ref() == Some(key))
+                .unwrap_or_default();
+        } else {
+            self.checked = keys
+                .iter()
+                .filter(|key| self.report.resolve(key).is_ok())
+                .cloned()
+                .collect();
+        }
+        self
+    }
+
+    fn selection_bar(ui: &mut Ui, matches: &[&MatchedFolder], checked: &mut BTreeSet<String>) {
+        let sources = matches
+            .iter()
+            .filter_map(|pair| pair.source.as_ref())
+            .collect::<Vec<_>>();
+        ui.horizontal(|ui| {
+            if ui
+                .add_enabled(
+                    !sources.is_empty(),
+                    Button::new(format!("Select {} src", sources.len())),
+                )
+                .on_hover_text(
+                    "Add every visible src directory. Skips folders without src on either side.",
+                )
+                .clicked()
+            {
+                checked.extend(sources.into_iter().cloned());
+            }
+            if checked.is_empty() {
+                ui.label(theme::secondary("↑ ↓ to choose   ·   Ctrl+Space to check").size(13.));
+            } else {
+                if ui.button("Clear checks").clicked() {
+                    checked.clear();
+                }
+                ui.label(theme::secondary(format!("{} selected", checked.len())));
+            }
+        });
+    }
+
+    fn checkbox(ui: &mut Ui, checked: &mut BTreeSet<String>, key: &str, label: &str) {
+        let mut picked = checked.contains(key);
+        let tip = if label == "src" {
+            format!("Compare {key} only")
+        } else {
+            format!("Compare everything under {key}, including ignored files")
+        };
+        if ui.checkbox(&mut picked, label).on_hover_text(tip).changed() {
+            Self::toggle(checked, key);
+        }
+    }
+
+    fn toggle(checked: &mut BTreeSet<String>, key: &str) {
+        if !checked.remove(key) {
+            checked.insert(key.to_owned());
+        }
+    }
+
+    fn row(
+        ui: &mut Ui,
+        pair: &MatchedFolder,
+        selected: bool,
+        checked: &mut BTreeSet<String>,
+    ) -> Response {
+        ui.horizontal(|ui| {
+            let width = (ui.available_width() - 198.).max(60.);
+            let button = Button::selectable(selected, pair.name.as_str())
+                .min_size(vec2(width, Self::HEIGHT))
+                .truncate();
+            let clicked = ui
+                .add_sized([width, Self::HEIGHT], button)
+                .on_hover_text(&pair.name);
+            ui.allocate_ui_with_layout(
+                vec2(58., Self::HEIGHT),
+                Layout::left_to_right(Align::Center),
+                |ui| {
+                    if let Some(key) = &pair.source {
+                        Self::checkbox(ui, checked, key, "src");
+                    }
+                },
+            );
+            Self::checkbox(ui, checked, &pair.name, "Whole folder");
+            clicked
+        })
+        .inner
+    }
+
+    const HEIGHT: f32 = 34.;
+
+    fn confirm_checks(
+        ui: &mut Ui,
+        checked: &BTreeSet<String>,
+        confirm: bool,
+    ) -> Option<Vec<String>> {
+        ui.separator();
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let select = theme::primary(ui, "Use selection   →", true).clicked();
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                let name = if checked.len() == 1 {
+                    checked.first().cloned().unwrap_or_default()
+                } else {
+                    format!("{} pairs across all matches", checked.len())
+                };
+                ui.add(Label::new(theme::title(name, 15.)).truncate())
+                    .on_hover_text(
+                        checked
+                            .iter()
+                            .map(String::as_str)
+                            .collect::<Vec<_>>()
+                            .join("\n"),
+                    );
+            });
+            (confirm || select).then(|| checked.iter().cloned().collect())
+        })
+        .inner
+    }
+
     #[expect(
         clippy::cast_precision_loss,
         reason = "Scroll offsets are in screen points"
     )]
-    pub fn show(&mut self, ui: &mut Ui, query: &mut String) -> Option<String> {
+    pub fn show(&mut self, ui: &mut Ui, query: &mut String) -> Option<Vec<String>> {
         self.header(ui);
         let response = ui.add(
             TextEdit::singleline(query)
@@ -118,6 +245,7 @@ impl FolderPairPicker {
             .iter()
             .filter(|pair| pair.matches(query))
             .collect::<Vec<_>>();
+        Self::selection_bar(ui, &matches, &mut self.checked);
         let count = matches.len();
         if count == 0 {
             ui.label(theme::secondary(if self.report.pairs.is_empty() {
@@ -125,15 +253,21 @@ impl FolderPairPicker {
             } else {
                 "No matching folders. Try a shorter name."
             }));
-            return None;
+            return if self.checked.is_empty() {
+                None
+            } else {
+                Self::confirm_checks(ui, &self.checked, false)
+            };
         }
         let previous = self.selected;
         if response.changed() {
             self.selected = 0;
         }
-        let enter = (response.has_focus()
-            || response.lost_focus()
-            || ui.memory(|mem| mem.focused().is_none()))
+        self.selected = self.selected.min(count - 1);
+        let mut confirm = ui.is_enabled()
+            && (response.has_focus()
+                || response.lost_focus()
+                || ui.memory(|mem| mem.focused().is_none()))
             && ui.input_mut(|i| {
                 if i.consume_key(Modifiers::NONE, Key::ArrowDown) {
                     self.selected = (self.selected + 1) % count;
@@ -141,21 +275,19 @@ impl FolderPairPicker {
                 if i.consume_key(Modifiers::NONE, Key::ArrowUp) {
                     self.selected = (self.selected + count - 1) % count;
                 }
+                if i.consume_key(Modifiers::COMMAND, Key::Space) {
+                    let pair = matches[self.selected];
+                    Self::toggle(
+                        &mut self.checked,
+                        pair.source.as_ref().unwrap_or(&pair.name),
+                    );
+                }
                 i.consume_key(Modifiers::NONE, Key::Enter)
             });
-        self.selected = self.selected.min(count - 1);
-        let sources = matches.iter().filter(|p| p.source.is_some()).count();
-        ui.label(
-            theme::secondary(format!(
-                "{count} shared   ·   {sources} with src    ·    ↑ ↓ to choose, Enter to select"
-            ))
-            .size(13.),
-        );
         let mut scroll = ScrollArea::vertical()
             .id_salt("folder-pairs")
             .animated(false);
-        let row_height = 34.;
-        let step = row_height + ui.spacing().item_spacing.y;
+        let step = Self::HEIGHT + ui.spacing().item_spacing.y;
         let height = ((ui.available_height() - 76.) / step).floor().max(2.) * step
             - ui.spacing().item_spacing.y;
         if focus || previous != self.selected || response.changed() {
@@ -163,35 +295,27 @@ impl FolderPairPicker {
                 ((self.selected as f32 + 0.5) * step - height * 0.5).max(0.),
             );
         }
-        let mut confirm = enter;
         scroll
             .max_height(height)
-            .show_rows(ui, row_height, count, |ui, rows| {
+            .show_rows(ui, Self::HEIGHT, count, |ui, rows| {
                 for index in rows {
-                    let pair = matches[index];
-                    let label = if pair.source.is_some() {
-                        "src"
-                    } else {
-                        "Whole folder"
-                    };
-                    let button = Button::selectable(
+                    let row = Self::row(
+                        ui,
+                        matches[index],
                         index == self.selected,
-                        (
-                            pair.name.as_str(),
-                            Atom::grow(),
-                            theme::secondary(label).monospace().size(13.),
-                        ),
-                    )
-                    .min_size(vec2(ui.available_width(), row_height))
-                    .truncate();
-                    let row = ui.add(button).on_hover_text(&pair.name);
+                        &mut self.checked,
+                    );
                     if row.clicked() {
                         self.selected = index;
-                        confirm = row.double_clicked();
+                        confirm = self.checked.is_empty() && row.double_clicked();
                     }
                 }
             });
-        Self::choose(ui, matches[self.selected], confirm)
+        if self.checked.is_empty() {
+            Self::choose(ui, matches[self.selected], confirm).map(|key| vec![key])
+        } else {
+            Self::confirm_checks(ui, &self.checked, confirm)
+        }
     }
 }
 
@@ -245,5 +369,68 @@ fn enter_prefers_shared_source_even_after_scrolling_to_the_last_version() {
         .textures_delta
         .clear();
     }
-    assert_eq!(chosen.as_deref(), Some("version-50/src"));
+    assert_eq!(chosen, Some(vec!["version-50/src".to_owned()]));
+}
+
+#[test]
+fn checking_with_the_keyboard_survives_a_version_filter() {
+    use crate::domain::FolderPair;
+    use eframe::egui::Context;
+    use eframe::egui::Event;
+    use eframe::egui::RawInput;
+    let ctx = Context::default();
+    theme::configure(&ctx);
+    let mut picker = FolderPairPicker::new(ReviewPairsReport {
+        roots: FolderPair {
+            base: "old".into(),
+            head: "new".into(),
+        },
+        pairs: ["java-8", "java-17", "java-21"]
+            .into_iter()
+            .map(|name| MatchedFolder {
+                name: name.into(),
+                source: Some(format!("{name}/src")),
+            })
+            .collect(),
+        base_only: vec![],
+        head_only: vec![],
+    });
+    let mut query = String::new();
+    let mut chosen = None;
+    let key = |value, modifiers| Event::Key {
+        key: value,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers,
+    };
+    let ctrl = Modifiers::COMMAND | Modifiers::CTRL;
+    for events in [
+        vec![],
+        vec![],
+        vec![key(Key::Space, ctrl)],
+        vec![Event::Text("21".into())],
+        vec![key(Key::Space, ctrl)],
+        vec![key(Key::Enter, Modifiers::NONE)],
+    ] {
+        ctx.run_ui(
+            RawInput {
+                events,
+                ..RawInput::default()
+            },
+            |ui| {
+                ui.set_max_size(vec2(430., 325.));
+                if let Some(selection) = picker.show(ui, &mut query) {
+                    chosen = Some(selection);
+                }
+            },
+        )
+        .textures_delta
+        .clear();
+    }
+    assert_eq!(query, "21");
+    assert_eq!(
+        chosen,
+        Some(vec!["java-21/src".to_owned(), "java-8/src".to_owned()])
+    );
 }

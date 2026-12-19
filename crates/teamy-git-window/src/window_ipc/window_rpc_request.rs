@@ -35,6 +35,7 @@ pub enum WindowRpcRequest {
     Capture,
     CaptureWithoutTooltips,
     Submit,
+    CancelBatch,
     Resize {
         width: u16,
         height: u16,
@@ -44,6 +45,7 @@ pub enum WindowRpcRequest {
         view_id: Option<ViewId>,
     },
     Launcher(LauncherOptions),
+    LauncherBatch(LauncherOptions),
     Review(ReviewAction),
 }
 

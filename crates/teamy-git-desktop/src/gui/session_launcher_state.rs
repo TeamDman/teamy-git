@@ -32,7 +32,7 @@ pub struct SessionLauncherState {
     pub advanced: bool,
     pub base_folder: String,
     pub head_folder: String,
-    pub folder_pair: Option<String>,
+    pub folder_pairs: Vec<String>,
     pub base: String,
     pub head: String,
     pub merge_base: String,
@@ -46,6 +46,47 @@ impl SessionLauncherState {
             Path::new(self.base_folder.trim()),
             Path::new(self.head_folder.trim()),
         )
+    }
+
+    pub(super) fn is_batch(&self) -> bool {
+        self.mode == LauncherMode::Folders && self.folder_pairs.len() > 1
+    }
+
+    pub(super) fn single_pair(&self) -> Option<&str> {
+        match self.folder_pairs.as_slice() {
+            [key] if self.mode == LauncherMode::Folders => Some(key.as_str()),
+            _ => None,
+        }
+    }
+
+    pub(super) fn select_folders(
+        &mut self,
+        pair: Option<String>,
+        batch: &[String],
+        all_sources: bool,
+        clear: bool,
+    ) -> eyre::Result<()> {
+        let many = all_sources || !batch.is_empty();
+        if !clear && pair.is_none() && !many {
+            return Ok(());
+        }
+        eyre::ensure!(
+            self.mode == LauncherMode::Folders,
+            "--pair, --all-sources and --clear-pair require folder mode"
+        );
+        eyre::ensure!(
+            !(clear && (many || pair.is_some()) || many && pair.is_some()),
+            "Choose --pair, --all-sources or --clear-pair."
+        );
+        if let Some(key) = pair {
+            self.pairs()?.resolve(&key)?;
+            self.folder_pairs = vec![key.replace('\\', "/")];
+        } else if many {
+            self.folder_pairs = self.pairs()?.batch_keys(batch, all_sources)?;
+        } else {
+            self.folder_pairs.clear();
+        }
+        Ok(())
     }
 
     pub(super) fn ready(&self) -> bool {
@@ -150,6 +191,10 @@ impl SessionLauncherState {
     }
 
     pub(super) fn open(&self, store: &SessionStore) -> eyre::Result<ReviewOpenReport> {
+        eyre::ensure!(
+            !self.is_batch(),
+            "A batch opens comparison results instead of a single review."
+        );
         match self.mode {
             LauncherMode::Commits => Ok(ReviewOpenOperation::execute(store, self.request()?)?),
             LauncherMode::Github => {
@@ -178,7 +223,7 @@ impl SessionLauncherState {
                             .transpose()?,
                         view_id: None,
                     }
-                    .select_pair(self.folder_pair.as_deref())?,
+                    .select_pair(self.single_pair())?,
                 )
             }
         }

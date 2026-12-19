@@ -144,3 +144,109 @@ fn mark_selected(root: &Path, win: &str) {
         ],
     );
 }
+
+#[test]
+fn launcher_compares_only_the_batch_the_user_saw_and_reuses_it_in_place() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    let version = |name: &str| {
+        for side in ["base", "head"] {
+            let folder = root.join(side).join(name);
+            fs::create_dir_all(folder.join("src")).unwrap();
+            fs::write(folder.join("src/File.java"), side).unwrap();
+            fs::write(folder.join("generated.log"), side).unwrap();
+        }
+    };
+    version("a");
+    version("b");
+    let (gui, win) = registered(root, Desktop(cli(root).spawn().unwrap()));
+    let call = |cmd: &[&str]| {
+        json::<LiveWindowSnapshot>(root, &[&["window"][..], cmd, &["--window", &win]].concat())
+    };
+    let batch = call(&[
+        "launcher",
+        "--mode",
+        "folders",
+        "--base",
+        "base",
+        "--head",
+        "head",
+        "--all-sources",
+    ]);
+    assert_eq!(batch.folder_batch, ["a/src", "b/src"]);
+    assert!(batch.folder_pair.is_none());
+    assert_eq!(batch.launcher_picker, None);
+    let selected = capture(root, &win, "batch.png");
+    let filtered = call(&["launcher", "--picker", "pairs", "--query", "a/src"]);
+    assert_eq!(filtered.matching_folder_pairs, Some(1));
+    assert_eq!(filtered.folder_batch, batch.folder_batch);
+    assert_ne!(capture(root, &win, "choices.png").sha256, selected.sha256);
+    reject_invalid_batch_actions(root, &win);
+    call(&["launcher"]);
+    version("arrived-later");
+    let results = call(&["submit"]);
+    assert_eq!(
+        results.state,
+        WindowState::Launcher {
+            saved_session_count: 2
+        }
+    );
+    assert!(results.pending_operation.is_none() && results.batch_progress.is_none());
+    let picker = results.compare_picker.unwrap();
+    assert_eq!(picker.sessions.len(), 2);
+    assert_eq!(picker.total_paths, Some(1));
+    let first = picker.next_unseen.unwrap();
+    let review = call(&[
+        "compare",
+        "--open",
+        first.session_id.as_str(),
+        "--path",
+        "File.java",
+        "--if-revision",
+        "1",
+    ]);
+    assert_eq!(review.window_id, batch.window_id);
+    assert_eq!(review.matching_files, 1);
+    mark_selected(root, &win);
+    let repeat = call(&["launcher", "--pair", "b/src", "--pair", "a/src"]);
+    assert_eq!(repeat.folder_batch, ["b/src", "a/src"]);
+    let repeated = call(&["submit"]);
+    let second = repeated.compare_picker.unwrap();
+    assert_eq!(second.reviewed_changes, 1);
+    assert_eq!(
+        second.sessions,
+        [picker.sessions[1].clone(), picker.sessions[0].clone()]
+    );
+    assert_eq!(repeated.state, results.state);
+    call(&["compare", "--dismiss"]);
+    let third = call(&["launcher", "--all-sources"]);
+    assert_eq!(third.folder_batch.len(), 3);
+    let clear = call(&["launcher", "--clear-pair"]);
+    assert_eq!(clear.folder_batch, Vec::<String>::new());
+    call(&["close"]);
+    await_exit(gui, root, &win);
+}
+
+fn reject_invalid_batch_actions(root: &Path, win: &str) {
+    for extra in [
+        &["launcher", "--session", "explicit"][..],
+        &[
+            "launcher",
+            "--pair",
+            "a/src",
+            "--pair",
+            "b/src",
+            "--clear-pair",
+        ],
+        &["launcher", "--pair", "a/src", "--all-sources"],
+        &["launcher", "--pair", "b/src", "--pair", r"b\src"],
+        &["submit", "--cancel"],
+        &["submit"],
+    ] {
+        assert!(
+            !run(root, &[&["window"][..], extra, &["--window", win]].concat())
+                .status
+                .success()
+        );
+    }
+}

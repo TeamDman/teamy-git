@@ -19,6 +19,10 @@ pub struct LauncherOptions {
     #[facet(default)]
     pub pair: Option<String>,
     #[facet(default)]
+    pub batch: Vec<String>,
+    #[facet(default)]
+    pub all_sources: bool,
+    #[facet(default)]
     pub clear_pair: bool,
     pub picker: Option<LauncherPicker>,
     #[facet(default)]

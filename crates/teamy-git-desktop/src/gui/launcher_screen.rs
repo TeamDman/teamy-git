@@ -35,6 +35,7 @@ impl LauncherScreen {
         if let Some(mode) = options.mode {
             form.mode = mode;
         }
+        let explicit_session = options.session.is_some();
         if let Some(session) = options.session {
             form.advanced = true;
             form.session_id = session;
@@ -88,20 +89,16 @@ impl LauncherScreen {
                 }
             }
         }
-        if options.clear_pair || options.pair.is_some() {
-            eyre::ensure!(
-                form.mode == LauncherMode::Folders,
-                "--pair and --clear-pair require folder mode"
-            );
-            eyre::ensure!(
-                !options.clear_pair || options.pair.is_none(),
-                "Choose --pair or --clear-pair."
-            );
-            if let Some(key) = &options.pair {
-                form.pairs()?.resolve(key)?;
-            }
-            form.folder_pair = options.pair.map(|p| p.replace('\\', "/"));
-        }
+        form.select_folders(
+            options.pair,
+            &options.batch,
+            options.all_sources,
+            options.clear_pair,
+        )?;
+        eyre::ensure!(
+            !explicit_session || !form.is_batch(),
+            "Batches assign a stable ID to each review. Omit --session."
+        );
         form.refresh(store);
         if let Some(picker) = options.picker {
             self.pick(picker)?;
@@ -117,9 +114,9 @@ impl LauncherScreen {
     fn pick(&mut self, target: LauncherPicker) -> eyre::Result<()> {
         let form = &self.form;
         let list = match (form.mode, target) {
-            (LauncherMode::Folders, LauncherPicker::Pairs) => {
-                SelectionList::Pairs(FolderPairPicker::new(form.pairs()?))
-            }
+            (LauncherMode::Folders, LauncherPicker::Pairs) => SelectionList::Pairs(
+                FolderPairPicker::new(form.pairs()?).with_selection(&form.folder_pairs),
+            ),
             (LauncherMode::Github, LauncherPicker::Pulls) => {
                 SelectionList::Pulls(PullPicker::load(form.github_repository()?)?)
             }
@@ -167,6 +164,16 @@ impl LauncherScreen {
         self.picker = Some((target, list));
         self.query.clear();
         Ok(())
+    }
+
+    pub(super) fn selected_batch(&self) -> Vec<String> {
+        if let Some((_, SelectionList::Pairs(picker))) = &self.picker {
+            picker.checked.iter().cloned().collect()
+        } else if self.form.is_batch() {
+            self.form.folder_pairs.clone()
+        } else {
+            Vec::new()
+        }
     }
 
     pub(super) fn matching_folder_pairs(&self) -> Option<usize> {
@@ -258,7 +265,7 @@ impl LauncherScreen {
             }
             LauncherPicker::WorkspaceFolder => return,
             LauncherPicker::Pulls => self.form.github_url = value,
-            LauncherPicker::Pairs => self.form.folder_pair = Some(value),
+            LauncherPicker::Pairs => self.form.folder_pairs = vec![value],
             LauncherPicker::Repository => self.form.repo_path = value,
             LauncherPicker::BaseFolder => self.form.base_folder = value,
             LauncherPicker::HeadFolder => self.form.head_folder = value,

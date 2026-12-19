@@ -54,7 +54,13 @@ impl LauncherScreen {
         });
         ui.add_space(12.);
         let selection = match list {
-            SelectionList::Pairs(picker) => picker.show(ui, &mut self.query),
+            SelectionList::Pairs(picker) => {
+                if let Some(selection) = picker.show(ui, &mut self.query) {
+                    self.form.folder_pairs = selection;
+                    self.picker = None;
+                }
+                return;
+            }
             SelectionList::Pulls(picker) => picker.show(ui, &mut self.query, action),
             SelectionList::Projects(picker) => picker.show(
                 ui,

@@ -13,6 +13,9 @@ pub struct WindowSubmitArgs {
     /// Live window ID from window list.
     #[facet(args::named)]
     pub window: String,
+    /// Cancel a folder batch before it starts saving reviews.
+    #[facet(args::named, default)]
+    pub cancel: bool,
 }
 
 impl WindowSubmitArgs {
@@ -22,6 +25,11 @@ impl WindowSubmitArgs {
         let client = WindowIpcClient::new(AppHome::resolve()?);
         let id = WindowId::parse(self.window)?;
 
-        Ok(CliOutput::facet(client.submit(&id).await?))
+        let result = if self.cancel {
+            client.cancel_batch(&id).await?
+        } else {
+            client.submit(&id).await?
+        };
+        Ok(CliOutput::facet(result))
     }
 }

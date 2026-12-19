@@ -40,9 +40,12 @@ pub struct WindowLauncherArgs {
     /// Fill in the head revision or folder.
     #[facet(args::named)]
     pub head: Option<String>,
-    /// Select a matching child name or shared src path from review pairs.
-    #[facet(args::named)]
-    pub pair: Option<String>,
+    /// Choose a name or src path from review pairs. Repeat for a batch.
+    #[facet(args::named, default)]
+    pub pair: Vec<String>,
+    /// Select all shared src folders for a batch.
+    #[facet(args::named, default)]
+    pub all_sources: bool,
     /// Compare the two complete folders again.
     #[facet(args::named, default)]
     pub clear_pair: bool,
@@ -61,6 +64,11 @@ impl WindowLauncherArgs {
         let client = WindowIpcClient::new(AppHome::resolve()?);
         let id = WindowId::parse(self.window)?;
 
+        let (pair, batch) = if self.pair.len() == 1 {
+            (self.pair.into_iter().next(), Vec::new())
+        } else {
+            (None, self.pair)
+        };
         let options = LauncherOptions {
             mode: self.mode,
             url: self.url,
@@ -70,7 +78,9 @@ impl WindowLauncherArgs {
             repo: self.repo,
             base: self.base,
             head: self.head,
-            pair: self.pair,
+            pair,
+            batch,
+            all_sources: self.all_sources,
             clear_pair: self.clear_pair,
             picker: self.picker,
             query: self.query,

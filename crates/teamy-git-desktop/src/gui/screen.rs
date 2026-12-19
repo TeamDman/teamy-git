@@ -5,6 +5,7 @@ use super::LinkPicker;
 use super::ReferenceViewer;
 use super::ReviewWindowState;
 use super::SearchPicker;
+use super::SessionLauncherState;
 use super::TreeBrowser;
 use crate::domain::Revision;
 use crate::operations::DraftExportReport;
@@ -21,5 +22,6 @@ pub(super) enum Screen {
     Preview(Box<ReferenceViewer>, Revision),
     Browse(Box<TreeBrowser>),
     Compare(Box<ComparePicker>),
+    Batch(Box<SessionLauncherState>, Box<ComparePicker>),
     Definitions(Box<FilesDefinitionsReport>, Option<Revision>),
 }

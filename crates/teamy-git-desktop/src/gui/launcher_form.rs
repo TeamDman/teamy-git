@@ -71,7 +71,12 @@ impl SessionLauncherState {
             } else {
                 "Choose two source folders"
             };
-            if theme::primary(ui, "Open review   →", ready)
+            let action_name = if self.is_batch() {
+                format!("Compare {} pairs   →", self.folder_pairs.len())
+            } else {
+                "Open review   →".to_owned()
+            };
+            if theme::primary(ui, &action_name, ready)
                 .on_disabled_hover_text(tip)
                 .clicked()
                 || ready && shortcut
@@ -133,7 +138,11 @@ impl SessionLauncherState {
             action,
         );
         ui.add_space(2.);
-        if let Some(key) = &self.folder_pair {
+        if !self.folder_pairs.is_empty() {
+            let key = self.single_pair().map_or_else(
+                || format!("{} folder pairs", self.folder_pairs.len()),
+                str::to_owned,
+            );
             let clear = ui
                 .horizontal(|ui| {
                     ui.label(theme::secondary("Compare only"));
@@ -142,22 +151,22 @@ impl SessionLauncherState {
                         [width, 28.],
                         Label::new(theme::title(key, 15.).color(theme::ACCENT)).truncate(),
                     )
-                    .on_hover_text(key);
+                    .on_hover_text(self.folder_pairs.join("\n"));
                     ui.button("Clear")
                         .on_hover_text("Compare the two whole folders instead")
                         .clicked()
                 })
                 .inner;
             if clear {
-                self.folder_pair = None;
+                self.folder_pairs.clear();
             }
         }
-        ui.label(
-            theme::secondary(
-                "Includes ignored files and skips .git metadata. Changes are saved locally.",
-            )
-            .size(13.),
-        );
+        let note = if self.is_batch() {
+            "Each pair gets a saved review. Matching snapshots keep your notes and progress."
+        } else {
+            "Includes ignored files and skips .git metadata. Changes are saved locally."
+        };
+        ui.label(theme::secondary(note).size(13.));
     }
 
     fn field(
@@ -195,23 +204,30 @@ impl SessionLauncherState {
 
     fn options(&mut self, ui: &mut Ui, commits: bool, action: &mut Option<Action>) {
         ui.horizontal_wrapped(|ui| {
-            let label = if self.advanced {
-                "−  More options"
-            } else {
-                "+  More options"
-            };
-            if ui
-                .add(Button::new(theme::secondary(label)).frame_when_inactive(false))
-                .clicked()
-            {
-                self.advanced = !self.advanced;
+            if !self.is_batch() {
+                let label = if self.advanced {
+                    "−  More options"
+                } else {
+                    "+  More options"
+                };
+                if ui
+                    .add(Button::new(theme::secondary(label)).frame_when_inactive(false))
+                    .clicked()
+                {
+                    self.advanced = !self.advanced;
+                }
             }
             if self.mode == LauncherMode::Folders
                 && ui
-                    .add_enabled(self.ready(), Button::new("Match subfolders"))
-                    .on_hover_text(
-                        "Choose a common child folder or its src directory on both sides",
+                    .add_enabled(
+                        self.ready(),
+                        Button::new(if self.is_batch() {
+                            "Edit selection"
+                        } else {
+                            "Match subfolders"
+                        }),
                     )
+                    .on_hover_text("Select shared folders or their src directories on both sides")
                     .on_disabled_hover_text("Choose both folders first")
                     .clicked()
             {
@@ -229,7 +245,7 @@ impl SessionLauncherState {
                 }
             }
         });
-        if self.advanced {
+        if self.advanced && !self.is_batch() {
             let count = if commits { 3 } else { 1 };
             ui.columns(count, |cols| {
                 let input = |ui: &mut Ui, name: &str, value: &mut String, hint: &'static str| {

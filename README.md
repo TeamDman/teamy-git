@@ -216,6 +216,16 @@ teamy-git session compare @ids --overlap different
 teamy-git review batch --base $base --head $head --pair mc-1.19.2/src --pair mc-1.21.1/src
 ```
 
+In **Match subfolders**, check **src** for source only or **Whole folder** for a full version. Press Ctrl+Space to check the highlighted row’s preferred scope. **Select 10 src** adds all ten source pairs when ten match. A filter changes the number and leaves previous checks in place. Choose **Use selection** or press Enter. Review the count, then choose **Compare** or press Ctrl+Enter. Selecting a single pair still opens a single review.
+
+```powershell
+teamy-git window launcher --window $windowId --mode folders --base $base --head $head --all-sources
+teamy-git window submit --window $windowId
+teamy-git window compare --window $windowId --overlap different --unseen
+```
+
+Repeat `--pair` here to select a subset, just as with `review batch`. The launcher records the keys in `folder_batch`. Submitting opens comparison results in that window. Use `window show` in another terminal to check `batch_progress`. Press Esc during the scan or run `window submit --window $windowId --cancel` to stop before saving. A batch assigns its own session IDs.
+
 Re-running a batch reads the inputs again. If a pair has the same locations and pinned changes as before, it reopens that batch review with its notes, progress and layout. New changes get a separate review. Earlier snapshots remain available.
 
 The batch checks every key before scanning. Cancelling a scan discards its temporary snapshots. Saving starts once all inputs are ready. If a write fails during saving, retry the same command to reuse completed reviews.

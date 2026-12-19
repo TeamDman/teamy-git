@@ -1,4 +1,5 @@
 use super::AttachedReviewSession;
+use super::BatchTask;
 use super::CheckPicker;
 use super::CloseState;
 use super::CommandPalette;
@@ -82,7 +83,11 @@ impl eframe::App for ReviewGuiApp {
             Panel::top("loading").show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label(pending.label);
+                    if let Some(batch) = &pending.batch {
+                        batch.show(ui);
+                    } else {
+                        ui.label(pending.label);
+                    }
                 });
             });
             ui.disable();
@@ -245,15 +250,11 @@ impl ReviewGuiApp {
             },
             launcher_mode: active.is_none().then_some(self.launcher.form.mode),
             workspace_root_count: self.launcher.form.workspace.roots.len(),
-            pending_operation: if self.close.busy() {
-                Some("Closing window…".into())
-            } else {
-                self.pending.as_ref().map(|task| task.label.to_owned())
-            },
+            pending_operation: self.pending_operation(),
             matching_folder_pairs: launcher.and_then(LauncherScreen::matching_folder_pairs),
-            folder_pair: launcher
-                .filter(|l| l.form.mode == LauncherMode::Folders)
-                .and_then(|l| l.form.folder_pair.clone()),
+            folder_pair: launcher.and_then(|l| l.form.single_pair().map(str::to_owned)),
+            folder_batch: launcher.map_or_else(Vec::new, LauncherScreen::selected_batch),
+            batch_progress: self.current_batch().map(BatchTask::snapshot),
             matching_pull_requests: launcher.and_then(LauncherScreen::matching_pull_requests),
             matching_repositories: launcher.and_then(LauncherScreen::matching_repositories),
             launcher_picker: launcher
@@ -315,6 +316,18 @@ impl ReviewGuiApp {
         }
     }
 
+    fn pending_operation(&self) -> Option<String> {
+        if self.close.busy() {
+            Some("Closing window…".into())
+        } else {
+            self.pending.as_ref().map(|task| task.label.to_owned())
+        }
+    }
+
+    fn current_batch(&self) -> Option<&BatchTask> {
+        self.pending.as_ref()?.batch.as_ref()
+    }
+
     fn editor_snapshot(&self) -> Option<LiveEditorSnapshot> {
         let r = &self.active.as_ref()?.state;
         let anchor = r.editor.pending_anchor.as_ref()?;
@@ -349,7 +362,7 @@ impl ReviewGuiApp {
             Request::Show => None,
             _ if self.close.busy() => Some("Window is closing"),
             _ if self.resize.is_some() => Some("Window is resizing"),
-            Request::Capture | Request::CaptureWithoutTooltips => None,
+            Request::Capture | Request::CaptureWithoutTooltips | Request::CancelBatch => None,
             _ if self.pending.is_some() => Some("A window operation is already in progress"),
             Request::Close(_) => None,
             _ if matches!(self.close, CloseState::Confirm) => {
@@ -359,7 +372,11 @@ impl ReviewGuiApp {
             _ if self.compare.picker.is_some() => {
                 Some("Close the comparison first with window compare --dismiss")
             }
-            Request::Attach { .. } | Request::Launcher(_) if self.dirty() => Some(Self::DIRTY_HINT),
+            Request::Attach { .. } | Request::Launcher(_) | Request::LauncherBatch(_)
+                if self.dirty() =>
+            {
+                Some(Self::DIRTY_HINT)
+            }
             _ => None,
         }
     }
@@ -403,6 +420,7 @@ impl ReviewGuiApp {
                     self.reload(reply);
                     continue;
                 }
+                Request::CancelBatch => self.cancel_batch(),
                 Request::Submit => {
                     if let Some(reason) = self.cannot_submit() {
                         Response::error(Kind::InvalidInput, reason)
@@ -422,7 +440,7 @@ impl ReviewGuiApp {
                     self.switch(session_id, view_id, Some(reply));
                     continue;
                 }
-                Request::Launcher(options) => {
+                Request::Launcher(options) | Request::LauncherBatch(options) => {
                     self.return_to_launcher(options, Some(reply));
                     continue;
                 }
@@ -457,6 +475,14 @@ impl ReviewGuiApp {
                 Request::Review(action) => self.review_action(action),
             };
             let _ = reply.send(response);
+        }
+    }
+
+    fn cancel_batch(&self) -> Response {
+        if self.current_batch().is_some_and(BatchTask::stop) {
+            Response::Snapshot(self.snapshot())
+        } else {
+            Response::error(Kind::InvalidInput, "No folder scan is available to cancel.")
         }
     }
 
@@ -677,6 +703,11 @@ impl ReviewGuiApp {
     fn submit(&mut self, reply: Option<oneshot::Sender<Response>>) {
         let store = self.store.clone();
         let form = self.launcher.form.clone();
+        if form.is_batch() {
+            self.pending = Some(BatchTask::start(&self.ctx, store, form, reply));
+            self.ctx.request_repaint();
+            return;
+        }
         self.pending = Some(PendingScreen::start(
             self.ctx.clone(),
             if form.mode == LauncherMode::Github {
@@ -768,6 +799,13 @@ impl ReviewGuiApp {
         }
     }
 
+    fn install_comparison(&mut self, picker: Box<super::ComparePicker>) -> Response {
+        self.compare.picker = Some(picker);
+        self.compare.error = None;
+        self.notice = None;
+        Response::Snapshot(self.snapshot())
+    }
+
     fn finish_switch(&mut self) {
         let Some(mut pending) = self.pending.take() else {
             return;
@@ -812,12 +850,12 @@ impl ReviewGuiApp {
                 active.finish_checks(*picker)
             }),
             Ok(_) if self.dirty() => Response::error(Kind::InvalidInput, Self::DIRTY_HINT),
-            Ok(Screen::Compare(picker)) => {
-                self.compare.picker = Some(picker);
-                self.compare.error = None;
-                self.notice = None;
-                Response::Snapshot(self.snapshot())
+            Ok(Screen::Batch(form, picker)) => {
+                self.launcher.form = *form;
+                self.launcher.picker = None;
+                self.install_comparison(picker)
             }
+            Ok(Screen::Compare(picker)) => self.install_comparison(picker),
             Ok(Screen::Review(review)) => {
                 self.compare.dismiss();
                 self.active = Some(AttachedReviewSession::attach(*review, &self.ctx));

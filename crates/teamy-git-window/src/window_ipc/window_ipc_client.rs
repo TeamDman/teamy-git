@@ -142,6 +142,11 @@ impl WindowIpcClient {
         self.snapshot(window_id, Request::Submit).await
     }
     /// # Errors
+    /// Requires an in-progress batch that has not begun publishing reviews.
+    pub async fn cancel_batch(&self, window_id: &WindowId) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(window_id, Request::CancelBatch).await
+    }
+    /// # Errors
     /// Returns session loading, unsaved draft or live window errors.
     pub async fn attach(
         &self,
@@ -171,7 +176,14 @@ impl WindowIpcClient {
         window_id: &WindowId,
         options: LauncherOptions,
     ) -> Result<LiveWindowSnapshot, Error> {
-        self.snapshot(window_id, Request::Launcher(options)).await
+        // Old launchers could silently ignore an unknown selection field
+        // and compare the entire parent folders. Make the request distinct.
+        let request = if options.all_sources || !options.batch.is_empty() {
+            Request::LauncherBatch(options)
+        } else {
+            Request::Launcher(options)
+        };
+        self.snapshot(window_id, request).await
     }
     /// # Errors
     /// Fails if the target is stale, communication fails or the window rejects the request.

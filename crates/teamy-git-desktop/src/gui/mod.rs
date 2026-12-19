@@ -1,3 +1,5 @@
+mod batch_task;
+use batch_task::BatchTask;
 mod pane_divider;
 use pane_divider::PaneDivider;
 mod markdown_click;
