@@ -54,6 +54,8 @@ Use Ctrl+Shift+E for Files, Ctrl+Shift+D for Drafts and Ctrl+Shift+M for Markdow
 
 ### Browse a folder tree
 
+Choose **List** or **Tree** next to Changed files, or press Ctrl+Shift+L to switch layouts. Click a folder to expand or collapse it. The number at the right shows its file count, then reviewed files out of the total once you mark something. Hover for the full path and line totals. With an active filter the sidebar temporarily lists matching files. Clear the filter to return to your open folders. Ctrl+Shift+R clears filters and reveals the current file in the tree.
+
 The **Tree** layout keeps chains like `main/java/ca/teamdman` on one row. Folder totals cover every changed file below them, even while collapsed. The order of files matches `files list`. Expand a branch by its full path or a component prefix in a compacted chain. A collapsed branch closes its descendants too. Opening a file or switching tabs reveals the new selection. The layout and open folders belong to the saved view.
 
 ```powershell
@@ -67,6 +69,13 @@ teamy-git files tree --session example --kind modified --status pending
 `files tree` pages through visible rows and defaults to 100 per page. The limit ranges from 1 to 1,000. `--all` expands folders temporarily. The `--query`, `--kind` and `--status` filters also reveal matching branches and recalculate their counts. These reports leave the view untouched.
 
 Use one option per `view explorer set` action. Use `--visibility show` or `--visibility hide` to toggle the sidebar. Use `--layout list` or `--layout tree` to show a layout. Folder actions include `--expand path`, `--collapse path`, `--expand-all`, `--collapse-all` and `--reveal`. Each shows the tree. Read the current view revision before each change. Use `--view` to target a named view.
+
+Use the same options with `window explorer set` to update a running reader. `window show` includes the saved layout and expanded directories. `visible_tree_rows` counts the rows you can scroll through while the tree is showing.
+
+```powershell
+$live = teamy-git --output-format json window show --window $id | ConvertFrom-Json
+teamy-git window explorer set --window $id --if-revision $live.view_revision --reveal
+```
 
 ## Review a public GitHub pull request
 

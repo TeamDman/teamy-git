@@ -1,0 +1,301 @@
+use super::ChangedFiles;
+use super::ReviewIcon;
+use super::ReviewWindowState;
+use super::theme;
+use crate::domain::ExplorerAction as Action;
+use crate::domain::ExplorerLayout;
+use crate::domain::FileChangeKind;
+use crate::operations::TreeEntry;
+use crate::operations::TreeRow;
+use eframe::egui::Align2;
+use eframe::egui::Button;
+use eframe::egui::Color32;
+use eframe::egui::FontId;
+use eframe::egui::Painter;
+use eframe::egui::Pos2;
+use eframe::egui::Rect;
+use eframe::egui::ScrollArea;
+use eframe::egui::Sense;
+use eframe::egui::Stroke;
+use eframe::egui::Ui;
+use eframe::egui::WidgetInfo;
+use eframe::egui::WidgetType;
+use eframe::egui::text::LayoutJob;
+use eframe::egui::text::TextWrapping;
+use eframe::egui::vec2;
+use std::mem;
+
+impl ChangedFiles {
+    const TREE_HEIGHT: f32 = 30.;
+
+    pub(super) fn menu(ui: &mut Ui, state: &mut ReviewWindowState, notice: &mut Option<String>) {
+        let layout = state.view.explorer_layout;
+        let mut action = None;
+        let label = if layout == ExplorerLayout::List {
+            "List"
+        } else {
+            "Tree"
+        };
+        ui.menu_button(label, |ui| {
+            for (value, text) in [
+                (ExplorerLayout::List, "Flat list"),
+                (ExplorerLayout::Tree, "Folder tree"),
+            ] {
+                if ui
+                    .selectable_label(layout == value, text)
+                    .on_hover_text("Switch layout   Ctrl+Shift+L")
+                    .clicked()
+                {
+                    action = Some(Action::Layout(value));
+                }
+            }
+            ui.separator();
+            if ui
+                .add_enabled(
+                    state.view.selected_file.is_some(),
+                    Button::new("Reveal current file"),
+                )
+                .on_hover_text("Clear filters and reveal the selected file   Ctrl+Shift+R")
+                .clicked()
+            {
+                action = Some(Action::Reveal);
+            }
+            if ui.button("Expand all folders").clicked() {
+                action = Some(Action::ExpandAll);
+            }
+            if ui.button("Collapse all folders").clicked() {
+                action = Some(Action::CollapseAll);
+            }
+            if action.is_some() {
+                ui.close();
+            }
+        })
+        .response
+        .on_hover_text("File layout and folder controls   Ctrl+Shift+L");
+        if let Some(action) = action
+            && let Err(error) = state.configure_explorer(action, state.view.view_revision)
+        {
+            *notice = Some(error.to_string());
+        }
+    }
+
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "Raw scroll offsets and tree depth are measured in points"
+    )]
+    pub(super) fn tree(
+        &mut self,
+        ui: &mut Ui,
+        state: &mut ReviewWindowState,
+        notice: &mut Option<String>,
+        open_first: bool,
+    ) {
+        let rows = &state.tree_rows;
+        let selected = state.view.selected_file.as_ref();
+        let mut chosen = None;
+        let mut scroll = ScrollArea::vertical()
+            .id_salt("changed-tree")
+            .auto_shrink([false, false])
+            .animated(false);
+        let height = ui.available_height();
+        let reveal = mem::take(&mut state.reveal_tree)
+            || !self.previous_filter.is_empty()
+            || height < self.viewport_height;
+        if reveal {
+            let index = rows
+                .iter()
+                .position(|row| !row.is_folder() && Some(&row.path) == selected)
+                .unwrap_or(0);
+            let stride = Self::TREE_HEIGHT + ui.spacing().item_spacing.y;
+            scroll = scroll
+                .vertical_scroll_offset(((index as f32 + 0.5) * stride - height * 0.5).max(0.));
+        }
+        self.viewport_height = height;
+        self.previous_filter.clone_from(&state.file_filter);
+        self.revealed = None;
+        scroll.show_rows(ui, Self::TREE_HEIGHT, rows.len(), |ui, visible| {
+            for i in visible {
+                let row = &rows[i];
+                let current = Some(&row.path) == selected && !row.is_folder();
+                if Self::tree_row(ui, row, current) {
+                    chosen = Some(i);
+                }
+            }
+        });
+        let result = if let Some(i) = chosen {
+            let row = &rows[i];
+            let path = row.path.clone();
+            match row.entry {
+                TreeEntry::Folder { expanded } => {
+                    let action = if expanded {
+                        Action::Collapse(path)
+                    } else {
+                        Action::Expand(path)
+                    };
+                    state.configure_explorer(action, state.view.view_revision)
+                }
+                TreeEntry::File { .. } if selected != Some(&path) => state.select_file(path, None),
+                TreeEntry::File { .. } => Ok(()),
+            }
+        } else if open_first && let Some(file) = state.files.first() {
+            state.select_file(file.path.clone(), None)
+        } else {
+            Ok(())
+        };
+        if let Err(error) = result {
+            *notice = Some(error.to_string());
+        }
+    }
+
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "Indentation is capped to keep file names visible"
+    )]
+    fn tree_row(ui: &mut Ui, row: &TreeRow, selected: bool) -> bool {
+        let (rect, response) = ui.allocate_exact_size(
+            vec2(ui.available_width(), Self::TREE_HEIGHT),
+            Sense::click(),
+        );
+        response.widget_info(|| {
+            WidgetInfo::selected(
+                WidgetType::Button,
+                ui.is_enabled(),
+                selected,
+                row.path.as_str(),
+            )
+        });
+        let painter = ui.painter();
+        if selected || response.hovered() || response.has_focus() {
+            painter.rect_filled(
+                rect,
+                5.,
+                if selected {
+                    theme::SELECTED
+                } else {
+                    theme::HOVER
+                },
+            );
+        }
+        let indent = (row.depth as f32 * 11.).min(rect.width() * 0.23);
+        let mut start = rect.left_center() + vec2(6. + indent, 0.);
+        let mut end = rect.right() - 6.;
+        let reviewed = row.reviewed_count == row.file_count;
+        let mut text_color = if selected {
+            theme::ACCENT
+        } else if reviewed {
+            theme::MUTED
+        } else {
+            theme::TEXT
+        };
+        let title = match row.entry {
+            TreeEntry::Folder { expanded } => {
+                (start, end) = Self::draw_folder(painter, row, rect, start, expanded);
+                text_color = theme::TEXT;
+                Self::folder_label(&row.label, end - start.x)
+            }
+            TreeEntry::File { change_kind } => {
+                let (label, color) = Self::marker(change_kind);
+                painter.text(
+                    start + vec2(4., 0.),
+                    Align2::CENTER_CENTER,
+                    label,
+                    FontId::monospace(13.),
+                    color,
+                );
+                start.x += 17.;
+                if reviewed {
+                    ReviewIcon::Check.paint(
+                        painter,
+                        Rect::from_center_size(rect.right_center() - vec2(10., 0.), vec2(15., 15.)),
+                        theme::ADDED,
+                    );
+                    end -= 16.;
+                }
+                row.label.clone()
+            }
+        };
+        let font = if row.is_folder() {
+            FontId::new(14., theme::heading_family())
+        } else {
+            FontId::proportional(14.)
+        };
+        let mut job = LayoutJob::simple_singleline(title, font, text_color);
+        job.wrap = TextWrapping::truncate_at_width((end - start.x).max(1.));
+        let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
+        painter.galley(start - vec2(0., galley.size().y / 2.), galley, text_color);
+        response
+            .on_hover_text(format!(
+                "{}\n{} of {} reviewed    +{}  −{}",
+                row.path,
+                row.reviewed_count,
+                row.file_count,
+                row.added_line_count,
+                row.deleted_line_count
+            ))
+            .clicked()
+    }
+
+    fn draw_folder(
+        painter: &Painter,
+        row: &TreeRow,
+        rect: Rect,
+        mut start: Pos2,
+        expanded: bool,
+    ) -> (Pos2, f32) {
+        let reviewed = row.reviewed_count == row.file_count;
+        let color = if reviewed {
+            theme::ADDED
+        } else {
+            theme::ACCENT
+        };
+        let points = if expanded {
+            [vec2(0., -2.), vec2(4., 2.), vec2(8., -2.)]
+        } else {
+            [vec2(2., -4.), vec2(6., 0.), vec2(2., 4.)]
+        };
+        for edge in points.windows(2) {
+            painter.line_segment([start + edge[0], start + edge[1]], Stroke::new(1.5, color));
+        }
+        start.x += 12.;
+        ReviewIcon::Folder.paint(
+            painter,
+            Rect::from_center_size(start + vec2(8., 0.), vec2(16., 16.)),
+            color,
+        );
+        start.x += 22.;
+        let count = if row.reviewed_count == 0 {
+            row.file_count.to_string()
+        } else {
+            format!("{}/{}", row.reviewed_count, row.file_count)
+        };
+        let stats = painter.text(
+            rect.right_center() - vec2(5., 0.),
+            Align2::RIGHT_CENTER,
+            count,
+            FontId::monospace(12.),
+            color,
+        );
+        let end = stats.left() - 6.;
+
+        (start, end)
+    }
+
+    fn folder_label(path: &str, width: f32) -> String {
+        if let Some((first, tail)) = path.split_once('/')
+            && let Some((_, last)) = tail.rsplit_once('/')
+            && path.chars().count() > if width < 180. { 19 } else { 28 }
+        {
+            return format!("{first}/…/{last}");
+        }
+        path.to_owned()
+    }
+
+    pub(super) const fn marker(kind: FileChangeKind) -> (&'static str, Color32) {
+        match kind {
+            FileChangeKind::Added => ("A", theme::ADDED),
+            FileChangeKind::Modified => ("M", theme::WARNING),
+            FileChangeKind::Deleted => ("D", theme::ERROR),
+            FileChangeKind::Renamed => ("R", theme::ACCENT),
+        }
+    }
+}

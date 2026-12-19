@@ -1,5 +1,5 @@
 use crate::cli::output::CliOutput;
-use crate::cli::view::explorer::set::ExplorerVisibilityArg;
+use crate::cli::view::explorer::set::ExplorerOptions;
 use crate::domain::Revision;
 use crate::domain::WindowId;
 use crate::paths::AppHome;
@@ -8,16 +8,16 @@ use arbitrary::Arbitrary;
 use facet::Facet;
 use figue as args;
 
-/// Show or hide the explorer.
+/// Choose one explorer setting or change the folder tree.
 #[derive(Arbitrary, Debug, Facet, PartialEq)]
 #[facet(rename_all = "kebab-case")]
 pub struct WindowExplorerSetArgs {
     /// Live window ID.
     #[facet(args::named)]
     pub window: String,
-    /// Explorer visibility (show or hide).
-    #[facet(args::named)]
-    pub visibility: ExplorerVisibilityArg,
+    /// Visibility, layout or folder adjustment.
+    #[facet(flatten)]
+    pub options: ExplorerOptions,
     /// Expected live view revision.
     #[facet(args::named)]
     pub if_revision: u64,
@@ -31,9 +31,9 @@ impl WindowExplorerSetArgs {
         let id = WindowId::parse(self.window)?;
         Ok(CliOutput::facet(
             client
-                .set_explorer_visible(
+                .configure_explorer(
                     &id,
-                    matches!(self.visibility, ExplorerVisibilityArg::Show),
+                    self.options.action()?,
                     Revision::new(self.if_revision)?,
                 )
                 .await?,

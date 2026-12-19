@@ -218,6 +218,21 @@ impl PaletteEntry {
             A::NextTab => file("Tabs", "Next tab", "window tab --action next"),
             A::PreviousTab => file("Tabs", "Previous tab", "window tab --action previous"),
             A::ToggleReviewed => Self::mark(state, binding.label),
+            A::ToggleTree if state.view.explorer_layout.is_list() => item(
+                "View",
+                "Show folder tree",
+                "window explorer set --layout tree",
+            ),
+            A::ToggleTree => item(
+                "View",
+                "Show flat list",
+                "window explorer set --layout list",
+            ),
+            A::RevealFile => file(
+                "View",
+                "Reveal current file in tree",
+                "window explorer set --reveal",
+            ),
             A::ToggleExplorer if state.view.explorer_visible => item(
                 "View",
                 "Hide changed files",

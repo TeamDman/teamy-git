@@ -9,6 +9,7 @@ use super::SearchPicker;
 use super::StoreChangeWatcher;
 use super::UiAction;
 use super::theme;
+use crate::domain::ExplorerAction;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
 use crate::domain::SourceTarget;
@@ -234,6 +235,13 @@ impl AttachedReviewSession {
                     return;
                 }
                 state.set_explorer_visible(true, None)
+            }
+            UiAction::ToggleTree => state.configure_explorer(
+                ExplorerAction::Layout(state.view.explorer_layout.toggled()),
+                state.view.view_revision,
+            ),
+            UiAction::RevealFile => {
+                state.configure_explorer(ExplorerAction::Reveal, state.view.view_revision)
             }
             UiAction::ToggleExplorer => {
                 state.set_explorer_visible(!state.view.explorer_visible, None)

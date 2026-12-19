@@ -7,6 +7,7 @@ use super::LiveEditorSnapshot;
 use super::ReviewProgress;
 use super::SearchPickerSnapshot;
 use super::WindowState;
+use crate::domain::ExplorerLayout;
 use crate::domain::FileFilter;
 use crate::domain::LauncherMode;
 use crate::domain::LauncherPicker;
@@ -42,6 +43,12 @@ pub struct LiveWindowSnapshot {
     #[facet(default)]
     pub folder_pair: Option<String>,
     pub explorer_visible: bool,
+    #[facet(default)]
+    pub explorer_layout: Option<ExplorerLayout>,
+    #[facet(default)]
+    pub expanded_dirs: Vec<RepoRelativePath>,
+    #[facet(default)]
+    pub visible_tree_rows: Option<usize>,
     pub drafts_visible: bool,
     pub file_filter: Option<FileFilter>,
     pub matching_files: usize,

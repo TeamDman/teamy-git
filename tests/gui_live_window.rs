@@ -2,6 +2,8 @@
 mod live_compare;
 #[path = "support/live_editor.rs"]
 mod live_editor;
+#[path = "support/live_tree.rs"]
+mod live_tree;
 use facet::Facet;
 use sha2::Digest;
 use sha2::Sha256;

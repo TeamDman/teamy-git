@@ -237,6 +237,11 @@ impl ReviewGuiApp {
             launcher_picker: launcher
                 .and_then(|l| l.picker.as_ref())
                 .map(|(target, _)| *target),
+            explorer_layout: active.map(|r| r.view.explorer_layout),
+            expanded_dirs: active.map_or_else(Vec::new, |r| r.view.expanded_dirs.clone()),
+            visible_tree_rows: active
+                .filter(|r| r.show_tree() && r.view.explorer_visible)
+                .map(|r| r.tree_rows.len()),
             explorer_visible: active.is_some_and(|r| r.view.explorer_visible),
             drafts_visible: active.is_some_and(|r| r.view.drafts_visible),
             file_filter: active.map(|r| r.file_filter.clone()),

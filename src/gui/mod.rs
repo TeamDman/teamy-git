@@ -1,4 +1,6 @@
 mod compare_browser;
+mod explorer_tree;
+mod tree_view;
 use compare_browser::CompareBrowser;
 mod compare_picker;
 use compare_picker::ComparePicker;

@@ -29,11 +29,13 @@ use crate::operations::DraftGetOperation;
 use crate::operations::DraftGetRequest;
 use crate::operations::DraftUpdateOperation;
 use crate::operations::DraftUpdateRequest;
+use crate::operations::FileTree;
 use crate::operations::FilesDiffOperation;
 use crate::operations::FilesListOperation;
 use crate::operations::FilesListRequest;
 use crate::operations::OperationError;
 use crate::operations::SessionShowReport;
+use crate::operations::TreeRow;
 use crate::operations::ViewSelectFileOperation;
 use crate::operations::ViewSelectFileRequest;
 use crate::operations::ViewSetDraftsOperation;
@@ -61,6 +63,9 @@ pub struct ReviewWindowState {
     pub session: SessionShowReport,
     pub view: ViewShowReport,
     pub files: Vec<ChangedFileReport>,
+    pub(super) tree: Option<FileTree>,
+    pub(super) tree_rows: Vec<TreeRow>,
+    pub(super) reveal_tree: bool,
     pub(super) file_filter: FileFilter,
     pub(super) matching_files: Vec<usize>,
     pub document: Option<ReviewDocument>,
@@ -90,7 +95,10 @@ impl ReviewWindowState {
         let (session, draft_groups) = DraftPreview::read(&store, session_id.clone())?;
         let files = FilesListOperation::execute(&store, FilesListRequest { session_id })?.files;
         let document = Self::read_document(&session, &view, &files)?;
-        Ok(Self {
+        let mut state = Self {
+            tree: None,
+            tree_rows: Vec::new(),
+            reveal_tree: true,
             store,
             session,
             view,
@@ -107,7 +115,9 @@ impl ReviewWindowState {
             draft_groups,
             jump_to_draft_id: None,
             edit_revision: None,
-        })
+        };
+        state.refresh_tree();
+        Ok(state)
     }
 
     fn read_document(
@@ -167,12 +177,14 @@ impl ReviewWindowState {
             self.history = NavigationHistory::default();
             self.files = files;
             self.rebuild_matches();
+            self.reset_tree();
             self.replace_document(document);
         } else if session.reviewed_files != self.session.reviewed_files {
             for file in &mut self.files {
                 file.status = ReviewStatus::for_path(&file.path, &session.reviewed_files);
             }
             self.rebuild_matches();
+            self.reset_tree();
         }
         if self.editor.dirty {
             self.edit_revision
@@ -215,7 +227,7 @@ impl ReviewWindowState {
         )?;
         self.apply_view(view)
     }
-    fn apply_view(&mut self, view: ViewShowReport) -> Result<(), OperationError> {
+    pub(super) fn apply_view(&mut self, view: ViewShowReport) -> Result<(), OperationError> {
         let changed = self.view.selected_file != view.selected_file;
         let from = changed.then(|| self.location()).flatten();
         self.replace_view(view)?;
@@ -231,7 +243,15 @@ impl ReviewWindowState {
         {
             self.replace_document(Self::read_document(&self.session, &view, &self.files)?);
         }
+        let rebuild = self.view.expanded_dirs != view.expanded_dirs
+            || self.view.explorer_layout != view.explorer_layout;
+        self.reveal_tree |= self.view.selected_file != view.selected_file
+            || self.view.explorer_layout != view.explorer_layout
+            || self.view.explorer_visible != view.explorer_visible;
         self.view = view;
+        if rebuild {
+            self.refresh_tree();
+        }
         Ok(())
     }
     #[must_use]
@@ -560,6 +580,10 @@ impl ReviewWindowState {
                 path,
                 expected_view_revision,
             } => self.select_file(path, Some(expected_view_revision)),
+            ReviewAction::Explorer {
+                action,
+                expected_view_revision,
+            } => self.configure_explorer(action, expected_view_revision),
             ReviewAction::SetExplorerVisible {
                 visible,
                 expected_view_revision,

@@ -32,9 +32,9 @@ use eframe::egui::vec2;
 #[derive(Debug, Default)]
 pub(super) struct ChangedFiles {
     pub focus: bool,
-    revealed: Option<RepoRelativePath>,
-    previous_filter: FileFilter,
-    viewport_height: f32,
+    pub(super) revealed: Option<RepoRelativePath>,
+    pub(super) previous_filter: FileFilter,
+    pub(super) viewport_height: f32,
     scroll_y: f32,
 }
 
@@ -75,8 +75,14 @@ impl ChangedFiles {
                     let clicked = ReviewIcon::Search
                         .button(ui, "Search across filtered files   Ctrl+Shift+F")
                         .clicked();
+                    Self::menu(ui, state, notice);
                     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                        ui.add(Label::new(theme::title("Changed files", 18.)).truncate());
+                        let heading = if ui.available_width() < 112. {
+                            "Files"
+                        } else {
+                            "Changed files"
+                        };
+                        ui.add(Label::new(theme::title(heading, 18.)).truncate());
                     });
                     clicked
                 })
@@ -100,6 +106,10 @@ impl ChangedFiles {
             return search;
         }
         ui.spacing_mut().item_spacing.y = 2.;
+        if state.show_tree() {
+            self.tree(ui, state, notice, open_first);
+            return search;
+        }
         let mut scroll = ScrollArea::vertical()
             .id_salt("changed-files")
             .auto_shrink([false, false]);
@@ -303,12 +313,7 @@ impl ChangedFiles {
                 },
             );
         }
-        let (label, color) = match file.change_kind {
-            FileChangeKind::Added => ("A", theme::ADDED),
-            FileChangeKind::Modified => ("M", theme::WARNING),
-            FileChangeKind::Deleted => ("D", theme::ERROR),
-            FileChangeKind::Renamed => ("R", theme::ACCENT),
-        };
+        let (label, color) = Self::marker(file.change_kind);
         let top = rect.left_top();
         painter.text(
             top + vec2(9., 5.),

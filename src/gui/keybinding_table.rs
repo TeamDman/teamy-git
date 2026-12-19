@@ -91,6 +91,22 @@ impl KeybindingTable {
             ),
             Keybinding::new(Action::FindFile, Global, Key::P, true, false, "Ctrl+P"),
             Keybinding::new(
+                Action::ToggleTree,
+                Global,
+                Key::L,
+                true,
+                true,
+                "Ctrl+Shift+L",
+            ),
+            Keybinding::new(
+                Action::RevealFile,
+                Global,
+                Key::R,
+                true,
+                true,
+                "Ctrl+Shift+R",
+            ),
+            Keybinding::new(
                 Action::ToggleExplorer,
                 Global,
                 Key::E,

@@ -1,5 +1,6 @@
 use super::EditorAction;
 use super::FindAction;
+use crate::domain::ExplorerAction;
 use crate::domain::FileFilter;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
@@ -37,6 +38,10 @@ pub enum ReviewAction {
     },
     SelectFile {
         path: RepoRelativePath,
+        expected_view_revision: Revision,
+    },
+    Explorer {
+        action: ExplorerAction,
         expected_view_revision: Revision,
     },
     SetExplorerVisible {

@@ -11,6 +11,7 @@ use std::process::{self};
 use std::sync::Arc;
 use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::Ordering;
+use teamy_git::domain::ExplorerAction;
 use teamy_git::domain::LauncherMode;
 use teamy_git::domain::RenderMode;
 use teamy_git::domain::Revision;
@@ -60,6 +61,9 @@ fn launcher_snapshot_has_no_review_identity() {
         state: WindowState::Launcher {
             saved_session_count: 0,
         },
+        explorer_layout: None,
+        expanded_dirs: Vec::new(),
+        visible_tree_rows: None,
         explorer_visible: false,
         file_filter: None,
         matching_files: 0,
@@ -170,6 +174,9 @@ fn host(dir: &TempDir) -> (WindowIpcServerHandle, Arc<AtomicUsize>) {
             session_revision: Revision::new(7).unwrap(),
             view_revision: Revision::INITIAL,
         }),
+        explorer_layout: None,
+        expanded_dirs: Vec::new(),
+        visible_tree_rows: None,
         explorer_visible: true,
         file_filter: None,
         matching_files: 0,
@@ -251,6 +258,10 @@ fn respond(state: &mut LiveWindowSnapshot, request: Request) -> Response {
             expected_view_revision,
             ..
         }
+        | ReviewAction::Explorer {
+            expected_view_revision,
+            ..
+        }
         | ReviewAction::SetExplorerVisible {
             expected_view_revision,
             ..
@@ -280,6 +291,15 @@ fn respond(state: &mut LiveWindowSnapshot, request: Request) -> Response {
         | ReviewAction::Editor(_)
         | ReviewAction::Find(_)
         | ReviewAction::Jump(_) => unreachable!(),
+        ReviewAction::Explorer { action, .. } => match action {
+            ExplorerAction::Visibility(visible) => {
+                state.explorer_visible = visible;
+            }
+            ExplorerAction::Layout(layout) => {
+                state.explorer_layout = Some(layout);
+            }
+            _ => unreachable!("Folder actions use a live reader"),
+        },
         ReviewAction::SetExplorerVisible { visible, .. } => state.explorer_visible = visible,
         ReviewAction::SetDraftsVisible { visible, .. } => state.drafts_visible = visible,
         ReviewAction::SetRenderMode { render_mode, .. } => state.render_mode = Some(render_mode),
