@@ -1,6 +1,7 @@
 use super::ReviewBody;
 use super::SourceNavigator;
 use super::display_row::DisplayRow;
+use super::reader_selection::ReaderSelection;
 use super::source_grid::SourceGrid;
 use super::source_rows::SourceRows;
 use super::theme;
@@ -247,14 +248,13 @@ impl ReviewBody<'_> {
             navigator.side = side;
             navigator.column = Some(index + 1);
             // Removed text supports copying, but must clear any prior head anchor.
-            self.selection = Some(
-                line.head_line
-                    .filter(|_| side != Some(DiffSide::Base))
-                    .map_or((0, 0..0), |n| {
-                        let chars = range.as_sorted_char_range();
-                        (n - 1, chars.start.0..chars.end.0)
-                    }),
-            );
+            let chars = range.as_sorted_char_range();
+            let bytes = if side == Some(DiffSide::Base) {
+                None
+            } else {
+                line.head_selection(chars.start.0..chars.end.0)
+            };
+            self.selection = Some(ReaderSelection::Source(bytes));
         } else if current && let Some(column) = navigator.column {
             let cursor = output.galley.pos_from_cursor(CCursor::new(column - 1));
             let at = cursor.translate(output.galley_pos.to_vec2());

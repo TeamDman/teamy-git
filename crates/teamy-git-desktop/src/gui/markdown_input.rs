@@ -3,6 +3,7 @@ use super::ReviewBody;
 use super::ReviewWindowState;
 use super::test_review::markdown_fixture;
 use super::theme;
+use crate::domain::RenderMode;
 use crate::window_ipc::LinkAction;
 use eframe::egui::Context;
 use eframe::egui::Event;
@@ -155,4 +156,61 @@ fn ctrl_click_targets_only_the_rendered_link_glyphs() {
     assert_eq!(click(&ctx, &mut state, point(11), command), Some(1));
     assert_eq!(click(&ctx, &mut state, point(12), command), Some(2));
     assert_eq!(click(&ctx, &mut state, point(17), command), None);
+}
+
+fn drag_text(ctx: &Context, state: &mut ReviewWindowState, line: &str, target: &str) {
+    let mut output = ctx.run_ui(input(vec![], Modifiers::NONE), |ui| {
+        ReviewBody::show(ui, state);
+    });
+    output.textures_delta.clear();
+    let text = output
+        .shapes
+        .iter()
+        .find_map(|s| match &s.shape {
+            Shape::Text(t) if t.galley.text() == line => Some(t),
+            _ => None,
+        })
+        .expect("the expected row is painted");
+    let row = &text.galley.rows[0];
+    let point = |i: usize| {
+        let glyph = &row.glyphs[i];
+        text.pos + row.pos.to_vec2() + vec2(glyph.pos.x + 0.5, glyph.logical_rect().center().y)
+    };
+    let start = line.split_once(target).unwrap().0.chars().count();
+    let from = point(start);
+    let to = point(start + target.chars().count());
+    let button = |pos, pressed| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    for events in [
+        vec![Event::PointerMoved(from), button(from, true)],
+        vec![Event::PointerMoved(to)],
+        vec![button(to, false)],
+    ] {
+        ctx.run_ui(input(events, Modifiers::NONE), |ui| {
+            ReviewBody::show(ui, state);
+        })
+        .textures_delta
+        .clear();
+    }
+}
+
+#[test]
+fn drag_a_raw_link_destination_after_multibyte_text() {
+    let raw = "café [**Read** me](b.md) after";
+    let source = format!("# Title\r\n\r\n{raw}\r\n");
+    let (_tmp, mut state) = markdown_fixture(&source);
+    state
+        .set_render_mode(RenderMode::PlainSource, None)
+        .unwrap();
+    let ctx = Context::default();
+    theme::configure(&ctx);
+    drag_text(&ctx, &mut state, raw, "b.md");
+    let selected = state.active_selection.as_ref().unwrap();
+    assert_eq!(selected.byte_range.start, source.find("b.md").unwrap());
+    assert_eq!(selected.raw_source_slice, "b.md");
+    assert_eq!(selected.rendered_quote, "b.md");
 }

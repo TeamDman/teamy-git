@@ -71,6 +71,7 @@ mod source_navigator;
 mod source_view;
 use changed_files::ChangedFiles;
 use source_navigator::SourceNavigator;
+mod reader_selection;
 mod reader_toolbar;
 mod review_body;
 pub use attached_review_session::AttachedReviewSession;

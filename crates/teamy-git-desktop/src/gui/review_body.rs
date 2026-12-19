@@ -1,6 +1,7 @@
 use super::FindBar;
 use super::MarkdownPosition;
 use super::ReviewWindowState;
+use super::reader_selection::ReaderSelection;
 use super::theme;
 use crate::document::DocumentBlock;
 use crate::document::DocumentBlockKind as Kind;
@@ -30,7 +31,6 @@ use eframe::egui::text::CCursor;
 use eframe::egui::text::LayoutJob;
 use eframe::egui::text_edit::TextEditOutput;
 use eframe::egui::{self};
-use std::ops::Range;
 
 #[derive(Debug)]
 pub(super) struct ReviewBody<'a> {
@@ -42,7 +42,7 @@ pub(super) struct ReviewBody<'a> {
     follow: Option<usize>,
     pub(super) find: Option<&'a mut FindBar>,
     pub(super) jump: &'a mut Option<DraftId>,
-    pub(super) selection: Option<(usize, Range<usize>)>,
+    pub(super) selection: Option<ReaderSelection>,
 }
 
 impl ReviewBody<'_> {
@@ -86,22 +86,15 @@ impl ReviewBody<'_> {
         } else {
             body.page(ui, doc, &mut state.markdown_position);
         }
-        if let Some((index, chars)) = body.selection {
+        if let Some(selection) = body.selection {
             state.active_selection = None;
             state.selection_error = None;
-            if !chars.is_empty() {
-                match doc.build_anchor(
-                    state.session.source.clone(),
-                    state.session.comparison.clone(),
-                    index,
-                    chars,
-                ) {
-                    Ok(anchor) => state.active_selection = Some(anchor),
-                    Err(AnchorResolutionError::AmbiguousSourceMapping { reason, .. }) => {
-                        state.selection_error = Some(format!("Ambiguous source mapping. {reason}"));
-                    }
-                    Err(e) => state.selection_error = Some(e.to_string()),
+            match selection.resolve(doc, &state.session) {
+                Ok(anchor) => state.active_selection = anchor,
+                Err(AnchorResolutionError::AmbiguousSourceMapping { reason, .. }) => {
+                    state.selection_error = Some(format!("Ambiguous source mapping. {reason}"));
                 }
+                Err(e) => state.selection_error = Some(e.to_string()),
             }
         }
         body.follow
@@ -234,7 +227,10 @@ impl ReviewBody<'_> {
             && let Some(range) = output.cursor_range
         {
             let chars = range.as_sorted_char_range();
-            self.selection = Some((index, chars.start.0..chars.end.0));
+            self.selection = Some(ReaderSelection::Passage {
+                block: index,
+                chars: chars.start.0..chars.end.0,
+            });
         }
     }
 
