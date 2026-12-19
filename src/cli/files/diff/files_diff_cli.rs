@@ -21,6 +21,9 @@ pub struct FilesDiffArgs {
     /// Keep this many unchanged lines around changes. Omit for the full file.
     #[facet(args::named)]
     pub context: Option<usize>,
+    /// Include syntax spans with UTF-8 byte offsets relative to each line.
+    #[facet(args::named, default)]
+    pub syntax: bool,
 }
 
 impl FilesDiffArgs {
@@ -33,6 +36,7 @@ impl FilesDiffArgs {
             SessionId::parse(self.session)?,
             &RepoRelativePath::parse(self.path)?,
             self.context,
+            self.syntax,
         )?))
     }
 }

@@ -1,8 +1,10 @@
 use super::ReviewBody;
 use super::theme;
 use crate::document::SourceDiff;
+use crate::domain::ByteRange;
 use crate::domain::DiffLine;
 use crate::domain::LineEnding;
+use crate::domain::SyntaxKind;
 use eframe::egui::Align;
 use eframe::egui::Align2;
 use eframe::egui::Color32;
@@ -133,44 +135,11 @@ impl ReviewBody<'_> {
     }
 
     fn source_text(&self, ui: &mut Ui, line: &DiffLine) -> TextEditOutput {
-        let tint = if line.head_line.is_some() {
-            theme::TEXT
-        } else {
-            Color32::from_rgb(248, 190, 191)
-        };
-        let content = line.text.as_str();
         let mut layout = |ui: &Ui, _: &dyn TextBuffer, _width: f32| {
-            let mut job = LayoutJob::default();
-            let mut format = TextFormat::simple(FontId::monospace(FONT_SIZE), tint);
-            let mut cursor = 0;
-            if let Some(bytes) = line.head_bytes {
-                let mut marked: Vec<_> = self
-                    .drafts
-                    .iter()
-                    .filter(|d| bytes.overlaps(&d.byte_range))
-                    .map(|d| d.byte_range)
-                    .collect();
-                marked.sort_by_key(|range| range.start);
-                for range in marked {
-                    let start = range.start.saturating_sub(bytes.start).max(cursor);
-                    let end = range.end.min(bytes.end) - bytes.start;
-                    if end <= start
-                        || !content.is_char_boundary(start)
-                        || !content.is_char_boundary(end)
-                    {
-                        continue;
-                    }
-                    job.append(&content[cursor..start], 0., format.clone());
-                    format.underline = Stroke::new(2., theme::WARNING);
-                    job.append(&content[start..end], 0., format.clone());
-                    format.underline = Stroke::NONE;
-                    cursor = end;
-                }
-            }
-            job.append(&content[cursor..], 0., format);
+            let job = source_job(line, self.drafts.iter().map(|d| d.byte_range));
             ui.fonts_mut(|fonts| fonts.layout_job(job))
         };
-        let mut text = content;
+        let mut text = line.text.as_str();
         let output = TextEdit::singleline(&mut text)
             .id(ui.make_persistent_id("source-text"))
             .frame(Frame::NONE)
@@ -194,4 +163,98 @@ impl ReviewBody<'_> {
         }
         output
     }
+}
+
+fn color(kind: SyntaxKind) -> Color32 {
+    match kind {
+        SyntaxKind::Comment => Color32::from_rgb(159, 181, 190),
+        SyntaxKind::Keyword => Color32::from_rgb(219, 173, 255),
+        SyntaxKind::Type => Color32::from_rgb(107, 225, 210),
+        SyntaxKind::Function | SyntaxKind::Heading => Color32::from_rgb(131, 197, 255),
+        SyntaxKind::Attribute => Color32::from_rgb(255, 205, 133),
+        SyntaxKind::Literal => Color32::from_rgb(199, 226, 148),
+        SyntaxKind::Number => Color32::from_rgb(255, 175, 145),
+        SyntaxKind::Field => Color32::from_rgb(175, 204, 250),
+    }
+}
+
+/// Split runs at syntax and draft boundaries. Underlining leaves both
+/// the glyph color and the text used by the editor's cursor unchanged.
+fn source_job(line: &DiffLine, drafts: impl Iterator<Item = ByteRange>) -> LayoutJob {
+    let content = line.text.as_str();
+    let mut marks = Vec::new();
+    if let Some(bytes) = line.head_bytes {
+        for range in drafts.filter(|d| bytes.overlaps(d)) {
+            let start = range.start.saturating_sub(bytes.start);
+            let end = range.end.min(bytes.end) - bytes.start;
+            if content.get(start..end).is_some() {
+                marks.push(ByteRange { start, end });
+            }
+        }
+    }
+    let mut cuts = Vec::with_capacity(2 * (marks.len() + line.syntax.len()) + 1);
+    for span in &line.syntax {
+        cuts.extend([span.bytes.start, span.bytes.end]);
+    }
+    cuts.push(content.len());
+    if !marks.is_empty() {
+        for mark in &marks {
+            cuts.extend([mark.start, mark.end]);
+        }
+        cuts.sort_unstable();
+    }
+    let mut job = LayoutJob::default();
+    let mut syntax = line.syntax.iter().peekable();
+    let mut start = 0;
+    for end in cuts {
+        if end <= start && !content.is_empty() {
+            continue;
+        }
+        while syntax.next_if(|s| s.bytes.end <= start).is_some() {}
+        let tint = syntax
+            .peek()
+            .filter(|s| s.bytes.start <= start)
+            .map_or(theme::TEXT, |s| color(s.kind));
+        let mut format = TextFormat::simple(FontId::monospace(FONT_SIZE), tint);
+        if marks.iter().any(|m| m.overlaps(&ByteRange { start, end })) {
+            format.underline = Stroke::new(2., theme::WARNING);
+        }
+        job.append(&content[start..end], 0., format);
+        start = end;
+    }
+    job
+}
+
+#[test]
+fn source_styles_and_drafts_preserve_displayed_bytes() {
+    use crate::domain::SyntaxSpan;
+    let line = DiffLine {
+        base_line: None,
+        head_line: Some(2),
+        head_bytes: Some(ByteRange { start: 20, end: 28 }),
+        text: "let 🦀".into(),
+        ending: LineEnding::Crlf,
+        syntax: vec![SyntaxSpan {
+            kind: SyntaxKind::Keyword,
+            bytes: ByteRange { start: 0, end: 3 },
+        }],
+    };
+    let job = source_job(
+        &line,
+        [
+            ByteRange { start: 21, end: 27 },
+            ByteRange { start: 22, end: 35 },
+        ]
+        .into_iter(),
+    );
+    assert_eq!(job.text, line.text);
+    assert_eq!(job.sections[0].format.color, color(SyntaxKind::Keyword));
+    assert_eq!(job.sections[0].format.underline, Stroke::NONE);
+    let underlined: String = job
+        .sections
+        .iter()
+        .filter(|s| !s.format.underline.is_empty())
+        .map(|s| &job.text[s.byte_range.start.0..s.byte_range.end.0])
+        .collect();
+    assert_eq!(underlined, "t 🦀");
 }

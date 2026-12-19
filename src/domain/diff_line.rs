@@ -1,5 +1,6 @@
 use super::ByteRange;
 use super::LineEnding;
+use super::SyntaxSpan;
 use core::fmt;
 use facet::Facet;
 
@@ -12,6 +13,8 @@ pub struct DiffLine {
     pub head_bytes: Option<ByteRange>,
     pub text: String,
     pub ending: LineEnding,
+    #[facet(default, skip_serializing_if = Vec::is_empty)]
+    pub syntax: Vec<SyntaxSpan>,
 }
 
 impl DiffLine {

@@ -7,6 +7,7 @@ use teamy_git::domain::LineEnding;
 use teamy_git::domain::NonAnchorableReason;
 use teamy_git::domain::RepoRelativePath;
 use teamy_git::domain::Revision;
+use teamy_git::domain::SyntaxKind;
 use teamy_git::operations::*;
 use teamy_git::paths::AppHome;
 use teamy_git::store::SessionStore;
@@ -182,6 +183,56 @@ fn rejects_an_app_home_inside_the_compared_folder_before_creating_it() {
 }
 
 #[test]
+fn syntax_comes_from_separate_whole_files_before_context_filtering() {
+    let temp = TempDir::new().unwrap();
+    let root = temp.path();
+    let store = SessionStore::new(AppHome(root.join("home")));
+    source(root, "base", &[("Demo.java", b"/*\r\nremoved\r\n*/\n")]);
+    source(
+        root,
+        "head",
+        &[("Demo.java", b"/*\r\n*/ public class Demo {}\n")],
+    );
+    open_pair(root, &store);
+    let out = Command::new(env!("CARGO_BIN_EXE_teamy-git"))
+        .current_dir(root)
+        .env("TEAMY_GIT_HOME", store.app_home().as_os_str())
+        .env("TEAMY_GIT_CACHE", root.join("cache"))
+        .args([
+            "--output-format",
+            "json",
+            "files",
+            "diff",
+            "--session",
+            "comparison",
+            "--path",
+            "Demo.java",
+            "--context",
+            "0",
+            "--syntax",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let report = facet_json::from_slice::<FilesDiffReport>(&out.stdout).unwrap();
+    assert_eq!(report.lines.len(), 3);
+    assert_eq!(report.lines[0].text, "removed");
+    assert_eq!(report.lines[0].syntax[0].kind, SyntaxKind::Comment);
+    let added = &report.lines[2];
+    assert_eq!(added.head_line, Some(2));
+    let keyword = added
+        .syntax
+        .iter()
+        .find(|span| span.kind == SyntaxKind::Keyword)
+        .unwrap();
+    assert_eq!(keyword.bytes.slice_utf8(&added.text).unwrap(), "public");
+}
+
+#[test]
 fn source_rows_reconstruct_both_sides_and_never_anchor_removed_lines() {
     let temp = TempDir::new().unwrap();
     let root = temp.path();
@@ -214,6 +265,7 @@ fn source_rows_reconstruct_both_sides_and_never_anchor_removed_lines() {
             report.session_id.clone(),
             &RepoRelativePath::parse(name).unwrap(),
             context,
+            false,
         )
         .unwrap()
     };

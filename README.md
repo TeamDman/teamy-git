@@ -55,6 +55,8 @@ The last command clears the live filter. Filtering leaves the saved view and cur
 
 The reader shows old and new line numbers side by side. Red rows show removals and green rows show additions. You can copy removed text and comment on head text. Code files always use source view. Switching back to a Markdown file restores the view’s Markdown preference. `window show` reports the effective mode.
 
+Arborium highlights Java, JavaScript, JSON, Markdown source, Rust, TOML and TypeScript. The reader parses the base and head separately, including multiline comments. Use `files diff --syntax` to include the same tokens. Each `syntax` entry gives a `kind` and a half-open UTF-8 byte range relative to that row’s text. Unstyled rows omit the field.
+
 ```powershell
 teamy-git --output-format json files diff --session projections --path main/java/ca/teamdman/sfml/ast/InputStatement.java --context 3
 ```

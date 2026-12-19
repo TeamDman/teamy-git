@@ -119,6 +119,7 @@ impl ReviewWindowState {
             } else {
                 RenderMode::PlainSource
             },
+            true,
         )?))
     }
 

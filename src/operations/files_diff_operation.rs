@@ -26,6 +26,7 @@ impl FilesDiffOperation {
         session_id: SessionId,
         path: &RepoRelativePath,
         context: Option<usize>,
+        syntax: bool,
     ) -> Result<FilesDiffReport, OperationError> {
         let session = store.load_session(&session_id)?;
         let (reader, files) = FilesListOperation::changes(&session)?;
@@ -35,7 +36,7 @@ impl FilesDiffOperation {
             .ok_or_else(|| OperationError::missing("changed file", path))?;
         let base_blob_id = file.base_blob_id.clone();
         let change_kind = file.change_kind;
-        let doc = Self::document(&reader, file, RenderMode::PlainSource)?;
+        let doc = Self::document(&reader, file, RenderMode::PlainSource, syntax)?;
         let reason = match doc.state {
             DocumentContentState::NonAnchorable { reason, .. } => Some(reason),
             DocumentContentState::Anchorable { .. } => None,
@@ -64,12 +65,13 @@ impl FilesDiffOperation {
         reader: &GitReviewReader,
         mut file: ChangedFile,
         mode: RenderMode,
+        syntax: bool,
     ) -> Result<ReviewDocument, OperationError> {
         let content = reader.read_change(&mut file)?;
         let before = str::from_utf8(&content.base)
             .ok()
             .filter(|text| !text.contains('\0'));
-        let source_diff = match (&content.head, mode) {
+        let mut source_diff = match (&content.head, mode) {
             (LoadedBlobContent::Utf8Text { text, .. }, RenderMode::PlainSource) => {
                 if let Some(base) = before {
                     Some(SourceDiff::build(&file, base, text))
@@ -88,6 +90,13 @@ impl FilesDiffOperation {
                 .map(|base| SourceDiff::build(&file, base, "")),
             _ => None,
         };
+        if syntax && let Some(diff) = &mut source_diff {
+            let head = match &content.head {
+                LoadedBlobContent::Utf8Text { text, .. } => Some(text.as_str()),
+                LoadedBlobContent::NonAnchorable { .. } => None,
+            };
+            diff.highlight(&file.path, before, head);
+        }
         let mut doc = match content.head {
             LoadedBlobContent::Utf8Text { blob_id, text } => ReviewDocument::from_utf8(
                 file.path,

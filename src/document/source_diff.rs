@@ -30,6 +30,7 @@ impl SourceDiff {
                 }),
                 text: text.into(),
                 ending,
+                syntax: Vec::new(),
             });
             offset += raw.len();
         }
@@ -56,6 +57,7 @@ impl SourceDiff {
                         head_bytes: None,
                         text: text.into(),
                         ending,
+                        syntax: Vec::new(),
                     });
                     old_number += 1;
                 }
@@ -74,6 +76,7 @@ impl SourceDiff {
                 }),
                 text: text.into(),
                 ending,
+                syntax: Vec::new(),
             });
             offset += raw.len();
             if !addition {
