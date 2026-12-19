@@ -628,3 +628,96 @@ fn checks_report_removed_and_added_evidence_in_the_original_order() {
         "Review checks changed the saved session."
     );
 }
+
+#[test]
+fn search_counts_excerpts_and_anchors_follow_pinned_diff_order() {
+    let temp = TempDir::new().unwrap();
+    let root = temp.path();
+    fs::create_dir(root.join("old")).unwrap();
+    fs::create_dir(root.join("new")).unwrap();
+    fs::write(
+        root.join("old/A.java"),
+        "keep Needle\r\nπ Needle = old;\r\nend\r\n",
+    )
+    .unwrap();
+    let head = "keep Needle\r\n🦀 Needle = new; // needle0\r\nend\r\n";
+    fs::write(root.join("new/A.java"), head).unwrap();
+    fs::write(
+        root.join("new/B.java"),
+        format!("needle x NEEdle{}", "界".repeat(160)),
+    )
+    .unwrap();
+    fs::write(root.join("old/C.java"), "only Needle here").unwrap();
+    fs::write(root.join("new/D.java"), [255, 0, 255]).unwrap();
+    let opened: ReviewOpenReport = json(
+        root,
+        &["review", "folders", "--base", "old", "--head", "new"],
+        None,
+    );
+    fs::write(root.join("new/A.java"), "gone").unwrap();
+    let before = snapshot(&root.join("home"));
+    let command = [
+        "files",
+        "search",
+        "--session",
+        opened.session_id.as_str(),
+        "--text",
+        "needle",
+    ];
+    let search =
+        |more: &[&str]| json::<FilesSearchReport>(root, &[&command[..], more].concat(), None);
+    let all = search(&[]);
+    assert_eq!(all.matching_files, 4);
+    assert_eq!(all.files_searched, 3);
+    assert_eq!(all.files_with_matches, 3);
+    assert_eq!(all.match_count, 7);
+    let hits = &all.matches;
+    assert_eq!(hits.len(), 7);
+    assert_eq!(hits[0].head_line, Some(1));
+    assert_eq!(hits[0].base_line, Some(1));
+    assert_eq!(hits[1].base_line, Some(2));
+    assert_eq!(hits[1].head_bytes, None);
+    assert_eq!(hits[2].head_line, Some(2));
+    assert_eq!(hits[2].column, 3);
+    let bytes = hits[2].head_bytes.unwrap();
+    assert_eq!((bytes.start, bytes.end), (18, 24));
+    assert_eq!(&head[bytes.start..bytes.end], "Needle");
+    assert_eq!(hits[3].column, 20);
+    assert!(hits[4].preview.ends_with('…'));
+    assert!(hits[4].preview.chars().count() <= 131);
+    assert_eq!(hits[6].head_line, None);
+    assert_eq!(hits[6].path.as_str(), "C.java");
+    let page = search(&["--limit", "3", "--offset", "3"]);
+    assert_eq!(page.matches, hits[3..6]);
+    assert_eq!(page.match_count, all.match_count);
+    assert_eq!(page.files_with_matches, 3);
+    assert_eq!(search(&["--offset", "6"]).matches, hits[6..]);
+    assert_eq!(search(&["--offset", &usize::MAX.to_string()]).matches, []);
+    assert_eq!(search(&["--case-sensitive"]).match_count, 2);
+    assert_eq!(search(&["--whole-word"]).match_count, 5);
+    assert_eq!(search(&["--side", "head"]).match_count, 5);
+    assert_eq!(search(&["--side", "base"]).match_count, 3);
+    assert_eq!(search(&["--side", "base", "--changes-only"]).match_count, 2);
+    assert_eq!(
+        search(&["--changes-only", "--query", "A.java", "--kind", "modified"]).match_count,
+        3
+    );
+    assert_eq!(search(&["--path", "B.java"]).match_count, 2);
+    assert_eq!(search(&["--status", "reviewed"]).matching_files, 0);
+    for bad in [
+        ["--limit", "0"],
+        ["--limit", "1001"],
+        ["--side", "all"],
+        ["--path", "absent"],
+    ] {
+        assert!(
+            !run(root, &[&command[..], &bad].concat(), None)
+                .status
+                .success()
+        );
+    }
+    assert!(
+        before == snapshot(&root.join("home")),
+        "Search modified a saved review."
+    );
+}

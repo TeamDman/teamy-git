@@ -1,0 +1,75 @@
+use crate::document::FindHit;
+use crate::domain::ByteRange;
+use crate::domain::DiffLine;
+use crate::domain::RepoRelativePath;
+use facet::Facet;
+use std::fmt;
+
+#[derive(Clone, Facet, PartialEq, Eq)]
+pub struct SearchMatch {
+    pub number: usize,
+    pub path: RepoRelativePath,
+    pub base_line: Option<usize>,
+    pub head_line: Option<usize>,
+    pub column: usize,
+    pub line_bytes: ByteRange,
+    pub head_bytes: Option<ByteRange>,
+    pub preview: String,
+}
+
+impl fmt::Debug for SearchMatch {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SearchMatch")
+            .field("number", &self.number)
+            .field("path", &self.path)
+            .field("head_line", &self.head_line)
+            .field("base_line", &self.base_line)
+            .field("column", &self.column)
+            .finish_non_exhaustive()
+    }
+}
+
+impl SearchMatch {
+    pub(super) fn new(
+        number: usize,
+        path: &RepoRelativePath,
+        line: &DiffLine,
+        hit: FindHit,
+    ) -> Self {
+        let head_bytes = line.head_bytes.map(|offset| ByteRange {
+            start: offset.start + hit.bytes.start,
+            end: offset.start + hit.bytes.end,
+        });
+        Self {
+            number,
+            path: path.clone(),
+            base_line: line.base_line,
+            head_line: line.head_line,
+            column: hit.column,
+            line_bytes: hit.bytes,
+            head_bytes,
+            preview: Self::excerpt(&line.text, hit.bytes.start),
+        }
+    }
+
+    fn excerpt(text: &str, start: usize) -> String {
+        let left = text[..start]
+            .char_indices()
+            .rev()
+            .nth(29)
+            .map_or(0, |(i, _)| i);
+        let right = text[start..]
+            .char_indices()
+            .nth(100)
+            .map_or(text.len(), |(i, _)| start + i);
+        let mut result = String::new();
+        if left > 0 {
+            result.push('…');
+        }
+        result.push_str(&text[left..right]);
+        if right < text.len() {
+            result.push('…');
+        }
+        result
+    }
+}

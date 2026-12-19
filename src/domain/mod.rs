@@ -1,3 +1,5 @@
+mod search_options;
+pub use search_options::SearchOptions;
 mod find_options;
 pub use find_options::FindOptions;
 mod anchor_resolution_error;

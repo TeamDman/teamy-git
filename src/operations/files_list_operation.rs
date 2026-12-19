@@ -5,6 +5,7 @@ use super::OperationError;
 use crate::domain::ChangedFile;
 use crate::domain::FileFilter;
 use crate::domain::LineRange;
+use crate::domain::RepoRelativePath;
 use crate::domain::ReviewStatus;
 use crate::domain::StateProvenance;
 use crate::git_review::GitReviewReader;
@@ -22,6 +23,26 @@ impl FilesListOperation {
         let reader = GitReviewReader::open(Path::new(&session.source.repo_path))?;
         let files = reader.changed_entries(&session.comparison)?;
         Ok((reader, files))
+    }
+
+    pub(super) fn matching_changes(
+        session: &StoredSession,
+        filter: &FileFilter,
+        path: Option<&RepoRelativePath>,
+    ) -> Result<(GitReviewReader, Vec<ChangedFile>), OperationError> {
+        let (reader, mut changes) = Self::changes(session)?;
+        if let Some(path) = path {
+            changes.retain(|file| &file.path == path);
+            if changes.is_empty() {
+                return Err(OperationError::missing("changed file", path));
+            }
+        }
+        let matches = filter.predicate();
+        changes.retain(|file| {
+            let status = ReviewStatus::for_path(&file.path, &session.reviewed_files);
+            matches(&file.path, file.old_path.as_ref(), file.change_kind, status)
+        });
+        Ok((reader, changes))
     }
 
     /// # Errors
@@ -43,12 +64,7 @@ impl FilesListOperation {
         filter: &FileFilter,
     ) -> Result<FilesListReport, OperationError> {
         let session = store.load_session(&request.session_id)?;
-        let (reader, mut changes) = Self::changes(&session)?;
-        let matches = filter.predicate();
-        changes.retain(|file| {
-            let status = ReviewStatus::for_path(&file.path, &session.reviewed_files);
-            matches(&file.path, file.old_path.as_ref(), file.change_kind, status)
-        });
+        let (reader, changes) = Self::matching_changes(&session, filter, None)?;
         let files = Self::map_files(&reader, changes, |reader, mut file| {
             let status = ReviewStatus::for_path(&file.path, &session.reviewed_files);
             let non_anchorable_reason = match reader.read_change(&mut file)?.head {

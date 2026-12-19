@@ -2,6 +2,7 @@ use super::checks::FilesChecksArgs;
 use super::definitions::FilesDefinitionsArgs;
 use super::diff::FilesDiffArgs;
 use super::list::FilesListArgs;
+use super::search::FilesSearchArgs;
 use crate::cli::output::CliOutput;
 use arbitrary::Arbitrary;
 use facet::Facet;
@@ -20,6 +21,8 @@ pub struct FilesArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum FilesCommand {
+    /// Search literal text across the source rows of filtered files.
+    Search(FilesSearchArgs),
     /// List line-specific review questions in the pinned comparison.
     Checks(FilesChecksArgs),
     /// Find exact declarations in changed head files or list a single file’s symbols.
@@ -35,6 +38,7 @@ impl FilesArgs {
     /// Returns an error if the command fails.
     pub async fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
+            FilesCommand::Search(args) => args.invoke(),
             FilesCommand::Checks(args) => args.invoke().await,
             FilesCommand::Definitions(args) => args.invoke().await,
             FilesCommand::List(args) => args.invoke(),

@@ -3,6 +3,7 @@ pub mod definitions;
 pub mod diff;
 mod files_cli;
 pub mod list;
+pub mod search;
 
 pub use files_cli::FilesArgs;
 pub use files_cli::FilesCommand;

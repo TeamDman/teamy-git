@@ -10,7 +10,6 @@ use crate::domain::FileChangeKind;
 use crate::domain::FileFilter;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
-use crate::domain::ReviewStatus;
 use crate::domain::SessionId;
 use crate::domain::StateProvenance;
 use crate::store::SessionStore;
@@ -36,25 +35,9 @@ impl FilesChecksOperation {
         include_new_throws: bool,
     ) -> Result<FilesChecksReport, OperationError> {
         let session = store.load_session(&session_id)?;
-        let (reader, mut files) = FilesListOperation::changes(&session)?;
-        if let Some(name) = &path {
-            files.retain(|f| &f.path == name);
-            if files.is_empty() {
-                return Err(OperationError::missing("changed file", name));
-            }
-        }
-        let matching_files = {
-            let matches = filter.predicate();
-            files.retain(|file| {
-                matches(
-                    &file.path,
-                    file.old_path.as_ref(),
-                    file.change_kind,
-                    ReviewStatus::for_path(&file.path, &session.reviewed_files),
-                )
-            });
-            files.len()
-        };
+        let (reader, files) =
+            FilesListOperation::matching_changes(&session, &filter, path.as_ref())?;
+        let matching_files = files.len();
         let results = FilesListOperation::map_files(&reader, files, |reader, mut file| {
             let content = reader.read_change(&mut file)?;
             let Some(diff) =

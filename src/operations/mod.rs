@@ -1,3 +1,11 @@
+mod files_search_operation;
+pub use files_search_operation::FilesSearchOperation;
+mod files_search_report;
+pub use files_search_report::FilesSearchReport;
+mod files_search_request;
+pub use files_search_request::FilesSearchRequest;
+mod search_match;
+pub use search_match::SearchMatch;
 mod review_check;
 pub use review_check::ReviewCheck;
 mod check_summary;

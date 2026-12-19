@@ -178,6 +178,20 @@ In a Markdown preview, the search follows displayed text within each paragraph, 
 
 `window show` includes `find` with the selected number and column. A Markdown `block` number counts the displayed blocks and individual table cells from one. In source view, `source_position` identifies the selected line. Search leaves the saved view revision unchanged. Changing documents or render modes closes the bar.
 
+### Search changed files
+
+Use `files search` to look through pinned source, including Markdown syntax and removed lines. Matching is literal and ignores case by default. Use `--case-sensitive` or `--whole-word` to narrow the results.
+
+```powershell
+teamy-git files search --session projections --text onInputStatementExecution
+teamy-git files search --session projections --text "return;" --changes-only --side base --kind modified
+teamy-git files search --session projections --text "run" --query main/java --status pending --limit 50 --offset 50
+```
+
+The path filters match `files list`. Use `--path` for one changed file. By default, context lines are counted once, with both line numbers. Restrict results with `--side head`, `--side base`, or `--changes-only` for additions and removals. Unreadable text and binary files are excluded from `files_searched`.
+
+Results follow path and diff order. Each occurrence has a one-based number and column and a short source excerpt. `line_bytes` is relative to that row. `head_bytes` gives the half-open UTF-8 byte range for a head draft, and is absent on removed lines. `match_count` and `files_with_matches` cover the whole search. Pages return 100 matches by default. Use `--offset` to skip occurrences and `--limit` to request 1–1,000 matches.
+
 ### Check a comparison
 
 ```powershell
