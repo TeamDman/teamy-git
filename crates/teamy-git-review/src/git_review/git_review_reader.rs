@@ -168,7 +168,7 @@ impl GitReviewReader {
         })
     }
 
-    fn tree(&self, oid: &GitObjectId) -> Result<Tree<'_>, Error> {
+    pub(super) fn tree(&self, oid: &GitObjectId) -> Result<Tree<'_>, Error> {
         self.commit(oid)?
             .tree()
             .map_err(Error::read("read commit tree"))
@@ -268,7 +268,7 @@ impl GitReviewReader {
     /// Resolve Git path components byte-for-byte. Stop at a symlink or
     /// gitlink instead of reading arbitrary blob data or a submodule commit
     /// as the next tree.
-    fn path_entry(
+    pub(super) fn path_entry(
         &self,
         commit: &GitObjectId,
         path: &RepoRelativePath,

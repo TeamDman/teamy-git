@@ -1,3 +1,9 @@
+mod path_query;
+pub use path_query::PathQuery;
+mod pinned_entry;
+pub use pinned_entry::PinnedEntry;
+mod pinned_entry_kind;
+pub use pinned_entry_kind::PinnedEntryKind;
 mod diff_layout;
 pub use diff_layout::DiffLayout;
 mod diff_row;

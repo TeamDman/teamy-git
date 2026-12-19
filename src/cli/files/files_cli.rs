@@ -1,3 +1,4 @@
+use super::browse::FilesBrowseArgs;
 use super::checks::FilesChecksArgs;
 use super::definitions::FilesDefinitionsArgs;
 use super::diff::FilesDiffArgs;
@@ -24,6 +25,8 @@ pub struct FilesArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum FilesCommand {
+    /// Browse folders and search files at the pinned head.
+    Browse(FilesBrowseArgs),
     /// Read a file on head or preview a numbered Markdown reference.
     Preview(FilesPreviewArgs),
     /// List Markdown headings, link labels and destinations on head.
@@ -47,6 +50,7 @@ impl FilesArgs {
     /// Returns an error if the command fails.
     pub async fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
+            FilesCommand::Browse(args) => args.invoke(),
             FilesCommand::Preview(args) => args.invoke(),
             FilesCommand::Links(args) => args.invoke(),
             FilesCommand::Tree(args) => args.invoke(),

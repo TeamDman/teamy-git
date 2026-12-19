@@ -1,3 +1,9 @@
+mod files_browse_operation;
+pub use files_browse_operation::FilesBrowseOperation;
+mod files_browse_report;
+pub use files_browse_report::FilesBrowseReport;
+mod files_browse_request;
+pub use files_browse_request::FilesBrowseRequest;
 mod preview_target;
 use preview_target::PreviewTarget;
 mod files_preview_operation;

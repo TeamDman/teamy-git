@@ -1,3 +1,5 @@
+#[path = "folder_review/browse.rs"]
+mod browse;
 #[path = "folder_review/links.rs"]
 mod links;
 use std::process::Output;

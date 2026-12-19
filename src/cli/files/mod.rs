@@ -1,3 +1,4 @@
+pub mod browse;
 pub mod checks;
 pub mod definitions;
 pub mod diff;

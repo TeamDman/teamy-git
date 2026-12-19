@@ -301,6 +301,17 @@ The report contains text and destinations from the pinned head. Link and heading
 
 A `Local` link identifies a file relative to the document or a heading in it. A `Github` link includes a full commit ID and a blob path. Web links without a pinned file are `External`. Other schemes, absolute paths and attempts to leave the tree are `Unsupported`. Listing links reads no destinations. Images, raw HTML and empty labels are omitted. Check `links_truncated` on documents with over 10,000 links or more than 4 MiB of expanded destinations.
 
+### Browse the pinned tree
+
+```powershell
+teamy-git files browse --session docs-pr-4
+teamy-git files browse --session docs-pr-4 --directory src
+teamy-git files browse --session docs-pr-4 --query "screen capture"
+teamy-git files browse --session projections --directory main/java --recursive --limit 50 --offset 50
+```
+
+A folder lists direct children with directories first. A nonempty search or `--recursive` lists regular files under it in Git traversal order. All words must match the path, ignoring case. Use `--limit` from 1 to 1,000 and `--offset` to page through the results. Entry numbers start at one and continue across pages. `skipped` counts unsupported entries such as symlinks, submodules and names that cannot be represented. No file contents or working tree are read.
+
 ### Preview pinned files
 
 Use `files preview` to read UTF-8 source from the head of a review, including unchanged files. Add `--link` to follow a numbered Markdown reference instead. For a GitHub code link, supply a local checkout with the exact commit or add that repository root to the workspace. Teamy Git checks the review repository and the saved roots without a recursive search.

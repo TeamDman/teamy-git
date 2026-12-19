@@ -1,4 +1,5 @@
 use super::FileChangeKind;
+use super::PathQuery;
 use super::RepoRelativePath;
 use super::ReviewStatus;
 use facet::Facet;
@@ -23,11 +24,7 @@ impl FileFilter {
         &self,
     ) -> impl Fn(&RepoRelativePath, Option<&RepoRelativePath>, FileChangeKind, ReviewStatus) -> bool + '_
     {
-        let words: Vec<_> = self
-            .query
-            .split_whitespace()
-            .map(|term| term.to_lowercase().replace('\\', "/"))
-            .collect();
+        let query = PathQuery::new(&self.query);
         move |path, old, kind, status| {
             if self.status.is_some_and(|wanted| wanted != status) {
                 return false;
@@ -35,14 +32,7 @@ impl FileFilter {
             if self.kind.is_some_and(|wanted| wanted != kind) {
                 return false;
             }
-            if words.is_empty() {
-                return true;
-            }
-            let name = path.as_str().to_lowercase();
-            let previous = old.map(|value| value.as_str().to_lowercase());
-            words.iter().all(|word| {
-                name.contains(word) || previous.as_ref().is_some_and(|s| s.contains(word))
-            })
+            query.matches(path, old)
         }
     }
 }
