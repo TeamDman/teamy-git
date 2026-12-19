@@ -9,4 +9,5 @@ pub enum LauncherMode {
     Commits,
     Folders,
     Github,
+    Jars,
 }

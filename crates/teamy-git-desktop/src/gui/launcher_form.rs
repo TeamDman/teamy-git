@@ -5,6 +5,7 @@ use super::SessionLauncherState;
 use super::theme;
 use crate::domain::LauncherMode;
 use crate::domain::LauncherPicker as Picker;
+use crate::operations::RepoBrowseOperation;
 use eframe::egui::Align;
 use eframe::egui::Button;
 use eframe::egui::Key;
@@ -15,11 +16,20 @@ use eframe::egui::RichText;
 use eframe::egui::TextEdit;
 use eframe::egui::Ui;
 use std::mem;
+use std::path::Path;
 
 impl SessionLauncherState {
     pub(super) fn setup(&mut self, ui: &mut Ui, action: &mut Option<Action>) {
         if ui.is_enabled() {
-            self.drop_folders(ui);
+            self.drop_inputs(ui);
+            if let Some(error) = &self.form_error {
+                ui.horizontal_wrapped(|ui| {
+                    ui.colored_label(theme::WARNING, error);
+                });
+                if ui.button("Dismiss").clicked() {
+                    self.form_error = None;
+                }
+            }
         }
         let compact = Self::short_form(ui);
         if compact {
@@ -37,17 +47,22 @@ impl SessionLauncherState {
         } else {
             ui.label(theme::title("New review", 32.));
             ui.label(
-                RichText::new("Compare changes and leave private notes on the source.")
-                    .size(16.)
-                    .color(theme::MUTED),
+                RichText::new(if self.mode == LauncherMode::Jars {
+                    "Inspect class files and resources without running either JAR."
+                } else {
+                    "Compare changes and leave private notes on the source."
+                })
+                .size(16.)
+                .color(theme::MUTED),
             );
             ui.add_space(18.);
         }
-        let tab = (ui.available_width() - 2. * ui.spacing().item_spacing.x) / 3.;
+        let tab = (ui.available_width() - 3. * ui.spacing().item_spacing.x) / 4.;
         ui.horizontal(|ui| {
             for (mode, label, icon) in [
                 (LauncherMode::Commits, "Commits", ReviewIcon::Branch),
                 (LauncherMode::Folders, "Folders", ReviewIcon::Folder),
+                (LauncherMode::Jars, "JARs", ReviewIcon::Archive),
                 (LauncherMode::Github, "GitHub", ReviewIcon::Pull),
             ] {
                 if icon.tab(ui, label, tab, self.mode == mode).clicked() {
@@ -59,6 +74,8 @@ impl SessionLauncherState {
         let commits = self.mode == LauncherMode::Commits;
         if self.mode == LauncherMode::Github {
             self.github(ui, action);
+        } else if self.mode == LauncherMode::Jars {
+            self.jars(ui, action);
         } else if commits {
             self.commits(ui, action);
         } else {
@@ -95,6 +112,8 @@ impl SessionLauncherState {
             "Enter a public pull request link"
         } else if self.mode == LauncherMode::Commits {
             "Choose a repository and two revisions"
+        } else if self.mode == LauncherMode::Jars {
+            "Choose a base JAR and a head JAR"
         } else if self.git_folder_base().is_some() {
             "Choose a repository, revision and updated folder"
         } else {
@@ -102,6 +121,8 @@ impl SessionLauncherState {
         };
         let action_name = if self.needs_match() {
             "Match tags   →".to_owned()
+        } else if self.mode == LauncherMode::Jars {
+            "Compare JARs   →".to_owned()
         } else if self.is_batch() {
             format!("Compare {} pairs   →", self.folder_pairs.len())
         } else {
@@ -114,6 +135,32 @@ impl SessionLauncherState {
         {
             *action = primary;
         }
+    }
+
+    fn jars(&mut self, ui: &mut Ui, action: &mut Option<Action>) {
+        Self::field(
+            ui,
+            "Base JAR",
+            &mut self.base_jar,
+            "Earlier build",
+            Picker::BaseJar,
+            action,
+        );
+        ui.add_space(if Self::short_form(ui) { 4. } else { 12. });
+        Self::field(
+            ui,
+            "Head JAR",
+            &mut self.head_jar,
+            "Updated build",
+            Picker::HeadJar,
+            action,
+        );
+        ui.add_space(2.);
+        ui.label(theme::secondary(if Self::short_form(ui) {
+            "Drop two JARs here. Neither archive will run."
+        } else {
+            "Drop two JARs here or browse for each build. The review keeps a snapshot of the changed entries."
+        }));
     }
 
     fn commits(&mut self, ui: &mut Ui, action: &mut Option<Action>) {
@@ -195,6 +242,48 @@ impl SessionLauncherState {
         .inner
     }
 
+    fn sides(&mut self) -> Option<(&mut String, &mut String)> {
+        match self.mode {
+            LauncherMode::Commits => Some((&mut self.base, &mut self.head)),
+            LauncherMode::Folders => Some((&mut self.base_folder, &mut self.head_folder)),
+            LauncherMode::Jars => Some((&mut self.base_jar, &mut self.head_jar)),
+            LauncherMode::Github => None,
+        }
+    }
+
+    pub(super) fn fill_sides(
+        &mut self,
+        left: Option<String>,
+        right: Option<String>,
+    ) -> eyre::Result<()> {
+        let Some((base, head)) = self.sides() else {
+            eyre::ensure!(
+                left.is_none() && right.is_none(),
+                "GitHub reviews only need --url"
+            );
+            return Ok(());
+        };
+        if let Some(value) = left {
+            *base = value;
+        }
+        if let Some(value) = right {
+            *head = value;
+        }
+        Ok(())
+    }
+
+    pub(super) fn swap_sides(&mut self) -> eyre::Result<()> {
+        eyre::ensure!(
+            !self.has_git_base(),
+            "Return to two folders before swapping sides."
+        );
+        let (base, head) = self
+            .sides()
+            .ok_or_else(|| eyre::eyre!("A GitHub pull request fixes both sides."))?;
+        mem::swap(base, head);
+        Ok(())
+    }
+
     fn options(&mut self, ui: &mut Ui, commits: bool, action: &mut Option<Action>) {
         ui.horizontal_wrapped(|ui| {
             if !self.is_batch() {
@@ -233,12 +322,9 @@ impl SessionLauncherState {
                 && ui
                     .add(Button::new(theme::secondary("Swap sides")).frame_when_inactive(false))
                     .clicked()
+                && let Err(error) = self.swap_sides()
             {
-                if commits {
-                    mem::swap(&mut self.base, &mut self.head);
-                } else {
-                    mem::swap(&mut self.base_folder, &mut self.head_folder);
-                }
+                self.form_error = Some(error.to_string());
             }
         });
         if self.advanced && !self.is_batch() {
@@ -273,32 +359,84 @@ impl SessionLauncherState {
         }
     }
 
-    fn drop_folders(&mut self, ui: &Ui) {
+    fn drop_inputs(&mut self, ui: &Ui) {
         ui.input(|input| {
-            let mut paths = input
-                .raw
-                .dropped_files
-                .iter()
-                .map(|file| file.path().display().to_string());
-            let Some(first) = paths.next() else { return };
-            if let Some(second) = paths.next() {
-                self.mode = LauncherMode::Folders;
-                self.switch_baseline(FolderBaseline::Folder);
-                self.base_folder = first;
-                self.head_folder = second;
-            } else if self.mode != LauncherMode::Folders {
-                self.mode = LauncherMode::Commits;
-                self.repo_path = first;
-            } else {
-                if self.tag_prefixes().is_some() {
-                    self.clear_pairs();
-                }
-                if self.base_folder.is_empty() {
-                    self.base_folder = first;
-                } else {
-                    self.head_folder = first;
-                }
+            let files = &input.raw.dropped_files;
+            if files.is_empty() {
+                return;
             }
+            if files.len() > 2 {
+                self.form_error = Some("Drop one path or a pair to compare.".into());
+                return;
+            }
+            self.accept_drop(
+                files[0].path().display().to_string(),
+                files.get(1).map(|f| f.path().display().to_string()),
+            );
         });
     }
+
+    fn accept_drop(&mut self, first: String, second: Option<String>) {
+        self.form_error = None;
+        let jar =
+            |path: &str| RepoBrowseOperation::is_jar(Path::new(path)) && !Path::new(path).is_dir();
+        if second
+            .as_deref()
+            .is_some_and(|path| jar(path) != jar(&first))
+        {
+            self.form_error = Some("Drop two JAR files or two folders of the same kind.".into());
+            return;
+        }
+        if jar(&first) {
+            self.mode = LauncherMode::Jars;
+            if let Some(second) = second {
+                self.base_jar = first;
+                self.head_jar = second;
+            } else if self.base_jar.is_empty() {
+                self.base_jar = first;
+            } else {
+                self.head_jar = first;
+            }
+        } else if let Some(second) = second {
+            self.mode = LauncherMode::Folders;
+            self.switch_baseline(FolderBaseline::Folder);
+            self.base_folder = first;
+            self.head_folder = second;
+        } else if self.mode != LauncherMode::Folders {
+            self.mode = LauncherMode::Commits;
+            self.repo_path = first;
+        } else {
+            if self.tag_prefixes().is_some() {
+                self.clear_pairs();
+            }
+            if self.base_folder.is_empty() {
+                self.base_folder = first;
+            } else {
+                self.head_folder = first;
+            }
+        }
+    }
+}
+
+#[test]
+fn jar_drops_use_a_separate_pair_and_keep_other_comparisons_intact() {
+    let mut form = SessionLauncherState {
+        base_folder: "old".into(),
+        head_folder: "new".into(),
+        ..SessionLauncherState::default()
+    };
+    form.accept_drop("a.jar".into(), None);
+    assert_eq!(form.mode, LauncherMode::Jars);
+    assert!(!form.ready());
+    form.accept_drop("b.JAR".into(), None);
+    assert!(form.ready());
+    form.accept_drop("old".into(), Some("c.jar".into()));
+    assert!(form.form_error.is_some());
+    assert_eq!(form.head_jar, "b.JAR");
+    form.accept_drop("base.jar".into(), Some("head.jar".into()));
+    assert!(form.form_error.is_none());
+    assert_eq!(form.base_jar, "base.jar");
+    assert_eq!(form.head_jar, "head.jar");
+    assert_eq!(form.base_folder, "old");
+    assert_eq!(form.head_folder, "new");
 }

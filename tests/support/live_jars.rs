@@ -131,3 +131,76 @@ fn check_method_selection(root: &Path, win: &str, call: impl Fn(&[&str]) -> Live
         );
     }
 }
+
+#[test]
+fn jar_picker_and_swap_open_the_same_review_without_an_extra_window() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    write_jars(root);
+    let (gui, win) = registered(root, empty_window(root));
+    let call = |cmd: &[&str]| {
+        json::<LiveWindowSnapshot>(root, &[&["window"][..], cmd, &["--window", &win]].concat())
+    };
+    let initial = call(&["show"]);
+    let form = call(&[
+        "launcher", "--mode", "jars", "--base", "head.jar", "--picker", "head-jar", "--query",
+        "BASE",
+    ]);
+    assert_eq!(form.launcher_mode, Some(LauncherMode::Jars));
+    assert_eq!(form.launcher_picker, Some(LauncherPicker::HeadJar));
+    assert_eq!(form.matching_jars, Some(1));
+    let picking = capture(root, &win, "picker.png");
+    let invalid = run(
+        root,
+        &[
+            "window",
+            "launcher",
+            "--window",
+            &win,
+            "--picker",
+            "head-folder",
+        ],
+    );
+    assert!(!invalid.status.success());
+    let filled = call(&[
+        "launcher",
+        "--head",
+        "base.jar",
+        "--swap",
+        "--session",
+        "sample",
+    ]);
+    assert!(filled.launcher_picker.is_none());
+    assert_ne!(capture(root, &win, "filled.png").sha256, picking.sha256);
+    let review = call(&["submit"]);
+    assert_eq!(review.window_id, initial.window_id);
+    assert_eq!(review.pid, initial.pid);
+    assert_eq!(review.matching_files, 3);
+    assert_eq!(review.selected_file.unwrap().as_str(), "demo/Counter.class");
+    let list: FilesListReport = json(root, &["files", "list", "--session", "sample"]);
+    assert_eq!(review.jar, list.files[1].jar);
+    assert_eq!(review.jar_counts, list.jar_counts);
+    assert_eq!(
+        json::<WindowListReport>(root, &["window", "list"])
+            .windows
+            .len(),
+        1
+    );
+    let diff: FilesDiffReport = json(
+        root,
+        &[
+            "files",
+            "diff",
+            "--session",
+            "sample",
+            "--path",
+            "demo/Counter.class",
+        ],
+    );
+    assert!(
+        diff.lines
+            .iter()
+            .any(|line| line.head_line.is_some() && line.text.contains("iconst_2"))
+    );
+    close_window(gui, root, &win);
+}

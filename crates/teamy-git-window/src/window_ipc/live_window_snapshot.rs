@@ -55,6 +55,8 @@ pub struct LiveWindowSnapshot {
     pub matching_pull_requests: Option<usize>,
     #[facet(default)]
     pub matching_folder_pairs: Option<usize>,
+    #[facet(default,skip_serializing_if=Option::is_none)]
+    pub matching_jars: Option<usize>,
     #[facet(default)]
     pub folder_pair: Option<String>,
     #[facet(default)]

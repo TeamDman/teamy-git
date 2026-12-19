@@ -13,6 +13,8 @@ pub enum LauncherPicker {
     Repository,
     BaseFolder,
     HeadFolder,
+    BaseJar,
+    HeadJar,
     BaseRevision,
     HeadRevision,
 }

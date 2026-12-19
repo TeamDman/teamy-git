@@ -6,6 +6,8 @@ use crate::operations::ReviewFoldersOperation;
 use crate::operations::ReviewFoldersRequest;
 use crate::operations::ReviewGithubOperation;
 use crate::operations::ReviewGithubRequest;
+use crate::operations::ReviewJarsOperation;
+use crate::operations::ReviewJarsRequest;
 use crate::operations::ReviewOpenOperation;
 use crate::operations::ReviewOpenReport;
 use crate::operations::ReviewOpenRequest;
@@ -34,6 +36,8 @@ pub struct SessionLauncherState {
     pub folder_baseline: FolderBaseline,
     pub folder_base_prefix: String,
     pub head_folder: String,
+    pub base_jar: String,
+    pub head_jar: String,
     pub folder_pairs: Vec<String>,
     pub base: String,
     pub head: String,
@@ -66,6 +70,9 @@ impl SessionLauncherState {
                     && !self.head_folder.trim().is_empty()
                     && self.git_folder_base().is_none_or(|r| !r.trim().is_empty())
                     && (self.tag_prefixes().is_none() || self.selected_tags().is_ok())
+            }
+            LauncherMode::Jars => {
+                !self.base_jar.trim().is_empty() && !self.head_jar.trim().is_empty()
             }
             LauncherMode::Github => PullRequestLink::parse(&self.github_url).is_ok(),
         }
@@ -158,6 +165,18 @@ impl SessionLauncherState {
         })
     }
 
+    pub(super) fn jar_request(&self) -> eyre::Result<ReviewJarsRequest> {
+        let session = self.session_id.trim();
+        Ok(ReviewJarsRequest {
+            base: self.base_jar.trim().into(),
+            head: self.head_jar.trim().into(),
+            session_id: (!session.is_empty())
+                .then(|| SessionId::parse(session))
+                .transpose()?,
+            view_id: None,
+        })
+    }
+
     pub(super) fn open(&self, store: &SessionStore) -> eyre::Result<ReviewOpenReport> {
         eyre::ensure!(
             !self.is_batch(),
@@ -165,6 +184,7 @@ impl SessionLauncherState {
         );
         match self.mode {
             LauncherMode::Commits => Ok(ReviewOpenOperation::execute(store, self.request()?)?),
+            LauncherMode::Jars => ReviewJarsOperation::execute(store, self.jar_request()?),
             LauncherMode::Github => {
                 let session = self.session_id.trim();
                 ReviewGithubOperation::execute(

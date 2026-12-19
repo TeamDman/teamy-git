@@ -34,6 +34,8 @@ impl LauncherScreen {
             LauncherPicker::Repository => "Choose a repository",
             LauncherPicker::BaseFolder => "Choose the base folder",
             LauncherPicker::HeadFolder => "Choose the head folder",
+            LauncherPicker::BaseJar => "Choose the base JAR",
+            LauncherPicker::HeadJar => "Choose the head JAR",
             LauncherPicker::BaseRevision => "Choose the base revision",
             LauncherPicker::HeadRevision => "Choose the head revision",
         };
@@ -120,68 +122,88 @@ impl LauncherScreen {
             }
         });
         ui.horizontal(|ui| {
-            let width = (ui.available_width() - 158.).max(100.);
+            let jars = data.jars.is_some();
+            let width = (ui.available_width() - if jars { 0. } else { 158. }).max(100.);
             ui.add_sized(
                 [width, 38.],
-                TextEdit::singleline(query)
-                    .margin(8)
-                    .hint_text("Filter folders"),
+                TextEdit::singleline(query).margin(8).hint_text(if jars {
+                    "Filter JARs and folders"
+                } else {
+                    "Filter folders"
+                }),
             );
-            theme::primary(ui, "Use this folder", *location == data.path)
-                .on_disabled_hover_text("Press Go to load the new path")
-                .clicked()
+            !jars
+                && theme::primary(ui, "Use this folder", *location == data.path)
+                    .on_disabled_hover_text("Press Go to load the new path")
+                    .clicked()
         })
         .inner
         .then(|| data.path.clone())
-        .or_else(|| {
-            ui.add_space(8.);
-            let filter = query.to_lowercase();
-            let matches: Vec<_> = data
-                .folders
-                .iter()
-                .filter(|entry| entry.name.to_lowercase().contains(&filter))
-                .collect();
-            if matches.is_empty() {
-                ui.label(theme::secondary(if filter.is_empty() {
-                    "No subfolders"
+        .or_else(|| Self::browse_rows(ui, data, query, action))
+    }
+
+    fn browse_rows(
+        ui: &mut Ui,
+        data: &RepoBrowseReport,
+        query: &str,
+        action: &mut Option<Action>,
+    ) -> Option<String> {
+        ui.add_space(8.);
+        let filter = query.to_lowercase();
+        let jars = data.jars.iter().flatten().map(|name| (name, "JAR", true));
+        let folders = data.folders.iter().map(|entry| {
+            (
+                &entry.name,
+                if entry.git_marker {
+                    "Git     ›"
                 } else {
-                    "No matching folders"
-                }));
-            }
-            let height = (ui.clip_rect().bottom() - ui.cursor().top() - 16.).max(140.);
-            ScrollArea::vertical()
-                .id_salt(&data.path)
-                .max_height(height)
-                .auto_shrink([false, true])
-                .show_rows(ui, 34., matches.len(), |ui, rows| {
-                    for i in rows {
-                        let entry = matches[i];
-                        let name = RichText::new(&entry.name).color(theme::TEXT).size(15.);
-                        let hint = if entry.git_marker {
-                            "Git     ›"
+                    "›"
+                },
+                false,
+            )
+        });
+        let matches: Vec<_> = jars
+            .chain(folders)
+            .filter(|(name, _, _)| name.to_lowercase().contains(&filter))
+            .collect();
+        if matches.is_empty() {
+            ui.label(theme::secondary(
+                match (data.jars.is_some(), filter.is_empty()) {
+                    (true, true) => "No JARs or subfolders",
+                    (true, false) => "No matching JARs or folders",
+                    (false, true) => "No subfolders",
+                    (false, false) => "No matching folders",
+                },
+            ));
+        }
+        let height = (ui.clip_rect().bottom() - ui.cursor().top() - 16.).max(140.);
+        let mut selected = None;
+        ScrollArea::vertical()
+            .id_salt((&data.path, data.jars.is_some()))
+            .max_height(height)
+            .auto_shrink([false, true])
+            .show_rows(ui, 34., matches.len(), |ui, rows| {
+                for i in rows {
+                    let (name, hint, jar) = matches[i];
+                    let button = Button::new((
+                        RichText::new(name).color(theme::TEXT).size(15.),
+                        Atom::grow(),
+                        RichText::new(hint).color(theme::ACCENT),
+                    ))
+                    .truncate()
+                    .min_size(vec2(ui.available_width(), 34.))
+                    .frame_when_inactive(false);
+                    if ui.add(button).on_hover_text(name).clicked() {
+                        let path = Path::new(&data.path).join(name).display().to_string();
+                        if jar {
+                            selected = Some(path);
                         } else {
-                            "›"
-                        };
-                        let button = Button::new((
-                            name,
-                            Atom::grow(),
-                            RichText::new(hint).color(theme::ACCENT),
-                        ))
-                        .truncate()
-                        .min_size(vec2(ui.available_width(), 34.))
-                        .frame_when_inactive(false);
-                        if ui.add(button).clicked() {
-                            *action = Some(Action::Browse(
-                                Path::new(&data.path)
-                                    .join(&entry.name)
-                                    .display()
-                                    .to_string(),
-                            ));
+                            *action = Some(Action::Browse(path));
                         }
                     }
-                });
-            None
-        })
+                }
+            });
+        selected
     }
 
     fn revision_choices(

@@ -13,11 +13,15 @@ use figue as args;
 /// Return to Sessions in this window, keeping the saved review.
 #[derive(Arbitrary, Debug, Facet, PartialEq)]
 #[facet(rename_all = "kebab-case")]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "Independent CLI switches can update several fields in one launcher request."
+)]
 pub struct WindowLauncherArgs {
     /// Live window ID from window list.
     #[facet(args::named)]
     pub window: String,
-    /// Select commits, folders or github without starting a review.
+    /// Select commits, folders, jars or github without starting a review.
     #[facet(args::named)]
     pub mode: Option<LauncherMode>,
     /// Set the session ID in More options.
@@ -35,12 +39,15 @@ pub struct WindowLauncherArgs {
     /// Fill in the repository path for a commit review.
     #[facet(args::named)]
     pub repo: Option<String>,
-    /// Fill in the base revision or folder.
+    /// Fill in the base revision, folder or JAR.
     #[facet(args::named)]
     pub base: Option<String>,
-    /// Fill in the head revision or folder.
+    /// Fill in the head revision, folder or JAR.
     #[facet(args::named)]
     pub head: Option<String>,
+    /// Swap base and head after filling in commits, two folders or two JARs.
+    #[facet(args::named, default)]
+    pub swap: bool,
     /// In folder mode read --base as a Git repository at this commit, branch or tag.
     #[facet(args::named)]
     pub base_commit: Option<String>,
@@ -58,7 +65,7 @@ pub struct WindowLauncherArgs {
     /// Clear the selected pairs, keeping any tag prefixes.
     #[facet(args::named, default)]
     pub clear_pair: bool,
-    /// Open a repository, workspace, indexed projects, pulls, pairs, revision or folder picker.
+    /// Open a repository, workspace, indexed projects, pulls, pairs, revision, JAR or folder picker.
     #[facet(args::named)]
     pub picker: Option<LauncherPicker>,
     /// Filter choices in the selected picker.
@@ -87,6 +94,7 @@ impl WindowLauncherArgs {
             repo: self.repo,
             base: self.base,
             head: self.head,
+            swap: self.swap,
             base_commit: self.base_commit,
             base_prefix: self.tags.base_prefix,
             tag_prefix: self.tags.tag_prefix,

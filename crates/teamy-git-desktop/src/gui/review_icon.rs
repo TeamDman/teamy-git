@@ -19,6 +19,7 @@ pub(super) enum ReviewIcon {
     Branch,
     Pull,
     Folder,
+    Archive,
     File,
     History,
     Lock,
@@ -56,6 +57,16 @@ impl ReviewIcon {
                 path(&[p(5., 7.), p(5., 17.)]);
                 path(&[p(12., 5.), p(16., 5.), p(19., 8.), p(19., 17.)]);
                 path(&[p(15., 2.), p(12., 5.), p(15., 8.)]);
+            }
+            Self::Archive => {
+                painter.rect_stroke(
+                    Rect::from_min_max(p(2., 3.), p(22., 8.)),
+                    1.,
+                    line,
+                    StrokeKind::Middle,
+                );
+                path(&[p(4., 8.), p(4., 20.), p(20., 20.), p(20., 8.)]);
+                path(&[p(9., 12.), p(15., 12.)]);
             }
             Self::File => {
                 path(&[

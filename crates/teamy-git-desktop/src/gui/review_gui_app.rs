@@ -251,6 +251,7 @@ impl ReviewGuiApp {
             launcher_mode: active.is_none().then_some(self.launcher.form.mode),
             workspace_root_count: self.launcher.form.workspace.roots.len(),
             pending_operation: self.pending_operation(),
+            matching_jars: launcher.and_then(LauncherScreen::matching_jars),
             matching_folder_pairs: launcher.and_then(LauncherScreen::matching_folder_pairs),
             folder_pair: launcher.and_then(|l| l.form.single_pair().map(str::to_owned)),
             folder_batch: launcher.map_or_else(Vec::new, LauncherScreen::selected_batch),
@@ -738,6 +739,8 @@ impl ReviewGuiApp {
             self.ctx.clone(),
             if form.mode == LauncherMode::Github {
                 "Downloading pinned GitHub comparison…"
+            } else if form.mode == LauncherMode::Jars {
+                "Comparing archive entries and JVM methods…"
             } else {
                 "Preparing comparison…"
             },

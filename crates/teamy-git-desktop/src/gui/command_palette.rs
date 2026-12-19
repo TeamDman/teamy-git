@@ -222,7 +222,7 @@ fn palette_filters_with_the_keyboard_and_ignores_unavailable_actions() {
     };
     assert_eq!(frame(&mut palette, vec![]), None);
     assert_eq!(frame(&mut palette, vec![Event::Text("mode ".into())]), None);
-    assert_eq!(palette.snapshot(&launcher, None).commands.len(), 3);
+    assert_eq!(palette.snapshot(&launcher, None).commands.len(), 4);
     assert_eq!(frame(&mut palette, vec![key(Key::ArrowDown)]), None);
     assert_eq!(palette.snapshot(&launcher, None).selected_number, Some(2));
     assert_eq!(

@@ -101,6 +101,13 @@ impl PaletteEntry {
                 "window launcher --mode folders",
             ),
             Self::new(
+                Action::Mode(Mode::Jars),
+                "Review",
+                "Compare two JAR files",
+                "",
+                "window launcher --mode jars",
+            ),
+            Self::new(
                 Action::Mode(Mode::Github),
                 "Review",
                 "Open a GitHub pull request",

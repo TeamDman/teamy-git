@@ -859,6 +859,7 @@ fn rejected_in_launcher(root: &Path, win: &str) {
         "mark --path a.md --status reviewed --if-revision 1",
         "step --direction next --if-revision 1",
         "jump --change next",
+        "class --class-view raw --if-revision 1",
         "navigate --direction back --if-revision 1",
         "definition --outline",
         "checks",
