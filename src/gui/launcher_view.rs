@@ -1,3 +1,4 @@
+use super::CommandPalette;
 use super::LauncherAction as Action;
 use super::LauncherScreen;
 use super::ReviewIcon;
@@ -181,10 +182,27 @@ impl LauncherScreen {
                     }
                 }
             });
+        self.footer(ui, action);
+    }
+
+    fn footer(&self, ui: &mut Ui, action: &mut Option<Action>) {
         ui.separator();
         ui.horizontal(|ui| {
             ReviewIcon::Lock.inline(ui, 16., theme::MUTED);
-            ui.label(theme::secondary("Drafts stay on this device"));
+            let narrow = ui.available_width() < 218.;
+            ui.label(
+                theme::secondary(if narrow {
+                    "Local drafts"
+                } else {
+                    "Drafts stay local"
+                })
+                .size(13.),
+            );
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if self.picker.is_none() && CommandPalette::button(ui, narrow) {
+                    *action = Some(Action::Commands);
+                }
+            });
         });
     }
 

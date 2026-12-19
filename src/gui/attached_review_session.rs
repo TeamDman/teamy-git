@@ -64,7 +64,12 @@ impl AttachedReviewSession {
         }
     }
 
-    pub(super) fn show_reader(&mut self, ui: &mut Ui, notice: &mut Option<String>) -> bool {
+    pub(super) fn show_reader(
+        &mut self,
+        ui: &mut Ui,
+        notice: &mut Option<String>,
+        commands: &mut bool,
+    ) -> bool {
         let mut sessions = false;
         Panel::top("toolbar")
             .frame(
@@ -79,7 +84,7 @@ impl AttachedReviewSession {
                     .fill(theme::RAIL)
                     .inner_margin(Margin::symmetric(14, 2)),
             )
-            .show(ui, |ui| self.status(ui, notice));
+            .show(ui, |ui| self.status(ui, notice, commands));
         self.state.show_find(ui, notice);
         let width = ui.available_width();
         if self.state.view.explorer_visible {
@@ -127,7 +132,12 @@ impl AttachedReviewSession {
 
         sessions
     }
-    pub(super) fn poll(&mut self, ctx: &Context, notice: &mut Option<String>) {
+    pub(super) fn poll(
+        &mut self,
+        ctx: &Context,
+        notice: &mut Option<String>,
+        allow_shortcuts: bool,
+    ) {
         let mut reloaded = false;
         while self.watcher_rx.try_recv().is_ok() {
             reloaded = true;
@@ -135,7 +145,7 @@ impl AttachedReviewSession {
         if reloaded {
             self.action(UiAction::ReloadFromStore, notice);
         }
-        if self.picker.is_none() {
+        if allow_shortcuts && self.picker.is_none() {
             self.shortcuts(ctx, notice);
         }
     }

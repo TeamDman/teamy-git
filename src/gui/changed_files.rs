@@ -168,8 +168,9 @@ impl ChangedFiles {
             response.request_focus();
             self.focus = false;
         }
-        let open_first = response.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-        if response.lost_focus() && ui.input(|i| i.key_pressed(Key::Escape)) {
+        let open_first =
+            ui.is_enabled() && response.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+        if ui.is_enabled() && response.lost_focus() && ui.input(|i| i.key_pressed(Key::Escape)) {
             filter = FileFilter::default();
         }
         ui.horizontal_wrapped(|ui| {

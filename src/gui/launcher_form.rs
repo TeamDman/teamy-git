@@ -46,17 +46,14 @@ impl SessionLauncherState {
         });
         ui.add_space(if compact { 8. } else { 20. });
         let commits = self.mode == LauncherMode::Commits;
-        let ready = if self.mode == LauncherMode::Github {
-            self.github(ui, action)
+        if self.mode == LauncherMode::Github {
+            self.github(ui, action);
         } else if commits {
             self.commits(ui, action);
-            !self.repo_path.trim().is_empty()
-                && !self.base.trim().is_empty()
-                && !self.head.trim().is_empty()
         } else {
             self.folders(ui, action);
-            !self.base_folder.trim().is_empty() && !self.head_folder.trim().is_empty()
-        };
+        }
+        let ready = self.ready();
         ui.add_space(if compact { 3. } else { 8. });
         self.options(ui, commits);
         let gap = if compact { 4. } else { 12. };

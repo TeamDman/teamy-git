@@ -1,11 +1,13 @@
 use super::AttachedReviewSession;
 use super::CheckPicker;
 use super::CloseState;
+use super::CommandPalette;
 use super::DefinitionPicker;
 use super::FindBar;
 use super::LauncherAction;
 use super::LauncherScreen;
 use super::LiveWindowCapture;
+use super::PaletteAction;
 use super::PendingResize;
 use super::PendingScreen;
 use super::PickerAction;
@@ -51,6 +53,7 @@ pub struct ReviewGuiApp {
     pending: Option<PendingScreen>,
     resize: Option<PendingResize>,
     close: CloseState,
+    commands: Option<CommandPalette>,
     notice: Option<String>,
 }
 
@@ -58,17 +61,24 @@ impl eframe::App for ReviewGuiApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         LiveWindowCapture::handle_events(&self.ctx);
         self.finish_switch();
+        if self.can_show_commands() && CommandPalette::shortcut(&self.ctx) {
+            self.commands = self
+                .commands
+                .is_none()
+                .then(|| CommandPalette::new(String::new()));
+        }
         if self.pending.is_none()
             && matches!(self.close, CloseState::Open)
             && let Some(active) = &mut self.active
         {
-            active.poll(&self.ctx, &mut self.notice);
+            active.poll(&self.ctx, &mut self.notice, self.commands.is_none());
         }
         if let Some(resize) = self.resize.take() {
             self.resize = resize.poll(&self.ctx, || self.snapshot());
         }
         self.dispatch();
         if !matches!(self.close, CloseState::Open)
+            || self.commands.is_some()
             || self.active.as_ref().is_some_and(|a| a.picker.is_some())
         {
             ui.disable();
@@ -83,12 +93,15 @@ impl eframe::App for ReviewGuiApp {
             ui.disable();
         }
         if let Some(active) = &mut self.active {
-            let to_launcher = active.show_reader(ui, &mut self.notice)
+            let mut commands = false;
+            let to_launcher = active.show_reader(ui, &mut self.notice, &mut commands)
                 || (ui.is_enabled()
                     && ui.input_mut(|input| {
                         !input.modifiers.shift && input.consume_key(Modifiers::COMMAND, Key::O)
                     }));
-            if to_launcher && self.pending.is_none() && ui.is_enabled() {
+            if commands && ui.is_enabled() {
+                self.commands = Some(CommandPalette::new(String::new()));
+            } else if to_launcher && self.pending.is_none() && ui.is_enabled() {
                 if self.dirty() {
                     self.notice = Some(Self::DIRTY_HINT.into());
                 } else {
@@ -103,7 +116,11 @@ impl eframe::App for ReviewGuiApp {
         {
             self.launcher_action(action);
         }
-        self.show_picker();
+        if self.commands.is_some() {
+            self.show_commands();
+        } else {
+            self.show_picker();
+        }
         self.close.show(
             &self.ctx,
             self.active.as_mut().map(|a| &mut a.state),
@@ -143,6 +160,7 @@ impl ReviewGuiApp {
             pending: None,
             resize: None,
             close: CloseState::default(),
+            commands: None,
         }
     }
 
@@ -157,6 +175,10 @@ impl ReviewGuiApp {
         let scale = self.ctx.pixels_per_point();
         let size = self.ctx.viewport_rect().size() * scale;
         LiveWindowSnapshot {
+            command_palette: self
+                .commands
+                .as_ref()
+                .map(|palette| palette.snapshot(&self.launcher.form, active)),
             window_id: window_id.clone(),
             pid: process::id(),
             state: active.map_or(
@@ -253,6 +275,9 @@ impl ReviewGuiApp {
             delivered,
         }) = self.ipc_rx.try_recv()
         {
+            if !request.keeps_palette_open() {
+                self.commands = None;
+            }
             let response = match request {
                 Request::Show => Response::Snapshot(self.snapshot()),
                 _ if self.close.busy() => Response::error(Kind::InvalidInput, "Window is closing"),
@@ -280,6 +305,17 @@ impl ReviewGuiApp {
                     Kind::InvalidInput,
                     "Respond to the unsaved draft prompt before continuing",
                 ),
+                Request::Commands { query } => self.configure_commands(query),
+                Request::Reload => {
+                    let Some(active) = &mut self.active else {
+                        self.return_to_launcher(LauncherOptions::default(), Some(reply));
+                        continue;
+                    };
+                    match active.state.reload_from_store() {
+                        Ok(()) => Response::Snapshot(self.snapshot()),
+                        Err(error) => Response::error(Kind::Internal, error.to_string()),
+                    }
+                }
                 Request::Submit if self.active.is_some() => Response::error(
                     Kind::InvalidInput,
                     "Return to the launcher before submitting a review",
@@ -331,6 +367,77 @@ impl ReviewGuiApp {
                 },
             };
             let _ = reply.send(response);
+        }
+    }
+
+    fn configure_commands(&mut self, query: Option<String>) -> Response {
+        if let Some(text) = &query {
+            if !self.can_show_commands() {
+                return Response::error(
+                    Kind::InvalidInput,
+                    "Close the current picker before opening commands",
+                );
+            }
+            if text.chars().any(char::is_control) || text.chars().count() > 128 {
+                return Response::error(
+                    Kind::InvalidInput,
+                    "Use a single line of up to 128 characters",
+                );
+            }
+        }
+        self.commands = query.map(CommandPalette::new);
+        Response::Snapshot(self.snapshot())
+    }
+
+    fn can_show_commands(&self) -> bool {
+        self.pending.is_none()
+            && matches!(self.close, CloseState::Open)
+            && self
+                .active
+                .as_ref()
+                .map_or_else(|| self.launcher.picker.is_none(), |a| a.picker.is_none())
+    }
+
+    fn show_commands(&mut self) {
+        if !self.can_show_commands() || self.ctx.input(|i| i.viewport().close_requested()) {
+            self.commands = None;
+            return;
+        }
+        let Some(action) = self.commands.as_mut().and_then(|commands| {
+            commands.show(
+                &self.ctx,
+                &self.launcher.form,
+                self.active.as_ref().map(|a| &a.state),
+            )
+        }) else {
+            return;
+        };
+        self.commands = None;
+        self.ctx.request_repaint();
+        match action {
+            PaletteAction::Dismiss => {}
+            PaletteAction::Mode(mode) => self.launcher.form.mode = mode,
+            PaletteAction::Pick(picker) => self.launcher_action(LauncherAction::Pick(picker)),
+            PaletteAction::Refresh => self.launcher_action(LauncherAction::Refresh),
+            PaletteAction::Submit => self.launcher_action(LauncherAction::Open),
+            PaletteAction::Reviews => self.return_to_launcher(LauncherOptions::default(), None),
+            PaletteAction::Reader(action) => {
+                if let Some(active) = &mut self.active {
+                    active.action(action, &mut self.notice);
+                }
+            }
+            PaletteAction::Comment => {
+                if let Some(active) = &mut self.active {
+                    active.start_comment(&mut self.notice);
+                }
+            }
+            PaletteAction::Save => {
+                if let Some(active) = &mut self.active
+                    && let Err(error) = active.state.save_draft()
+                {
+                    self.notice = Some(error.to_string());
+                }
+            }
         }
     }
 
@@ -444,6 +551,7 @@ impl ReviewGuiApp {
     fn launcher_action(&mut self, action: LauncherAction) {
         self.notice = None;
         match action {
+            LauncherAction::Commands => self.commands = Some(CommandPalette::new(String::new())),
             LauncherAction::Resume(id) => self.switch(id, None, None),
             LauncherAction::Refresh => self.return_to_launcher(LauncherOptions::default(), None),
             LauncherAction::Back => {

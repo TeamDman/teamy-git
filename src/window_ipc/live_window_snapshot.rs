@@ -1,4 +1,5 @@
 use super::CheckPickerSnapshot;
+use super::CommandPaletteSnapshot;
 use super::DefinitionPickerSnapshot;
 use super::FindSnapshot;
 use super::LiveEditorSnapshot;
@@ -23,6 +24,8 @@ pub struct LiveWindowSnapshot {
     #[facet(flatten)]
     pub state: WindowState,
     pub provenance: StateProvenance,
+    #[facet(default)]
+    pub command_palette: Option<CommandPaletteSnapshot>,
     #[facet(default)]
     pub pending_operation: Option<String>,
     pub launcher_mode: Option<LauncherMode>,

@@ -17,7 +17,7 @@ impl SessionLauncherState {
             .or_else(|_| GithubRepository::parse(&self.github_url))
     }
 
-    pub(super) fn github(&mut self, ui: &mut Ui, action: &mut Option<Action>) -> bool {
+    pub(super) fn github(&mut self, ui: &mut Ui, action: &mut Option<Action>) {
         let label = ui.label(theme::title("Public pull request or repository", 15.));
         let mut typing = false;
         ui.horizontal(|ui| {
@@ -61,6 +61,5 @@ impl SessionLauncherState {
         }
         ui.add_space(6.);
         ui.label(theme::secondary("Opening a PR downloads a pinned comparison from GitHub. Saved reviews work offline. Drafts stay on this device."));
-        link.is_ok()
     }
 }

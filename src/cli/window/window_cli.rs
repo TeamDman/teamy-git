@@ -2,6 +2,7 @@ use super::attach::WindowAttachArgs;
 use super::capture::WindowCaptureArgs;
 use super::checks::WindowChecksArgs;
 use super::close::WindowCloseArgs;
+use super::commands::WindowCommandsArgs;
 use super::comment::WindowCommentArgs;
 use super::definition::WindowDefinitionArgs;
 use super::drafts::WindowDraftsArgs;
@@ -14,6 +15,7 @@ use super::launcher::WindowLauncherArgs;
 use super::list::WindowListArgs;
 use super::mark::WindowMarkArgs;
 use super::navigate::WindowNavigateArgs;
+use super::reload::WindowReloadArgs;
 use super::render_mode::WindowRenderModeArgs;
 use super::resize::WindowResizeArgs;
 use super::search::WindowSearchArgs;
@@ -38,6 +40,10 @@ pub struct WindowArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum WindowCommand {
+    /// Refresh recent reviews or reload the attached session and view from disk.
+    Reload(WindowReloadArgs),
+    /// Show and filter the command palette for the current screen, or dismiss it.
+    Commands(WindowCommandsArgs),
     /// Search filtered files and open a source occurrence in this window.
     Search(WindowSearchArgs),
     /// Find literal text in the current source diff or rendered Markdown.
@@ -86,6 +92,8 @@ impl WindowArgs {
     /// Returns validation and live window errors.
     pub async fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
+            WindowCommand::Reload(args) => args.invoke().await,
+            WindowCommand::Commands(args) => args.invoke().await,
             WindowCommand::Search(args) => args.invoke().await,
             WindowCommand::Find(args) => args.invoke().await,
             WindowCommand::Checks(args) => args.invoke().await,

@@ -1,3 +1,9 @@
+mod command_palette;
+use command_palette::CommandPalette;
+mod palette_action;
+use palette_action::PaletteAction;
+mod palette_entry;
+use palette_entry::PaletteEntry;
 mod search_picker;
 use search_picker::SearchPicker;
 mod find_bar;

@@ -102,6 +102,21 @@ impl WindowIpcClient {
     pub async fn show_window(&self, window_id: &WindowId) -> Result<LiveWindowSnapshot, Error> {
         self.snapshot(window_id, Request::Show).await
     }
+    /// Open the palette with a query, or pass None to dismiss it.
+    /// # Errors
+    /// Returns input validation, window state and communication errors.
+    pub async fn commands(
+        &self,
+        window_id: &WindowId,
+        query: Option<String>,
+    ) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(window_id, Request::Commands { query }).await
+    }
+    /// # Errors
+    /// Fails if the window cannot reload its current state.
+    pub async fn reload(&self, window_id: &WindowId) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(window_id, Request::Reload).await
+    }
     /// # Errors
     /// Fails if the window is unavailable, the size is invalid, or the OS refuses it.
     pub async fn resize(

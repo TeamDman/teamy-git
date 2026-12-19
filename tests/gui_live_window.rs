@@ -297,6 +297,7 @@ fn empty_home_launcher_is_a_live_window() {
         []
     );
     rejected_in_launcher(root, &win);
+    check_commands(root, &win, &live, "launcher");
     let repo = root.join("source");
     fs::create_dir(&repo).unwrap();
     init(&repo);
@@ -336,6 +337,7 @@ fn empty_home_launcher_is_a_live_window() {
         viewport_height_px: review.height_px,
         ..attached
     };
+    check_commands(root, &win, &resized, "review");
     failed_switch_and_return(root, &win, id, &resized, &review);
     check_submit(root, &win, &repo);
     assert!(before == snapshot(&repo), "review changed the repository");
@@ -708,6 +710,59 @@ fn check_github_form(root: &Path, win: &str) {
         json::<SessionListReport>(root, &["session", "list"]).sessions,
         []
     );
+}
+
+fn check_commands(root: &Path, win: &str, before: &LiveWindowSnapshot, screen: &str) {
+    let args = ["window", "commands", "--window", win];
+    let with_query =
+        |text: &str| json::<LiveWindowSnapshot>(root, &[&args[..], &["--query", text]].concat());
+    let result = with_query("CTRL+P");
+    assert_eq!(result.state, before.state);
+    let palette = result.command_palette.unwrap();
+    assert_eq!(palette.commands.len(), 1);
+    assert_eq!(palette.selected_number, Some(1));
+    let command = &palette.commands[0];
+    assert_eq!(command.shortcut.as_deref(), Some("Ctrl+P"));
+    assert!(command.unavailable.is_none());
+    assert_eq!(
+        command.cli,
+        if before.state.review().is_some() {
+            "window filter --query"
+        } else {
+            "window launcher --picker projects"
+        }
+    );
+    let image = capture(root, win, &format!("{screen}-commands.png"));
+    assert_eq!(
+        json::<LiveWindowSnapshot>(root, &["window", "show", "--window", win])
+            .command_palette
+            .unwrap(),
+        palette
+    );
+    assert_eq!(
+        with_query("not a command")
+            .command_palette
+            .unwrap()
+            .selected_number,
+        None
+    );
+    let empty = capture(root, win, &format!("{screen}-commands-empty.png"));
+    assert_ne!(image.sha256, empty.sha256);
+    assert!(
+        !run(root, &[&args[..], &["--query", "a", "--dismiss"]].concat())
+            .status
+            .success()
+    );
+    assert!(
+        !run(root, &[&args[..], &["--query", &"a".repeat(129)]].concat())
+            .status
+            .success()
+    );
+    let closed: LiveWindowSnapshot = json(root, &[&args[..], &["--dismiss"]].concat());
+    assert!(closed.command_palette.is_none());
+    assert_eq!(closed.selected_file, before.selected_file);
+    let reload: LiveWindowSnapshot = json(root, &["window", "reload", "--window", win]);
+    assert_eq!(reload.state, before.state);
 }
 
 fn rejected_in_launcher(root: &Path, win: &str) {

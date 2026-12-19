@@ -1,10 +1,26 @@
 # Teamy Git
 
-Teamy Git reviews two commits in a local repository. It reads the pinned Git objects and saves drafts and view settings under the application home. It leaves the working tree, index and refs alone.
+Teamy Git reviews local commits, public GitHub pull requests and pairs of source folders. It reads pinned Git objects and saves drafts and view settings under the application home. It leaves the working tree, index and refs alone.
 
 Double-click `teamy-git.exe` or run `teamy-git` or `teamy-git gui` to reopen the most recently updated session. If there’s no saved session or it can’t reopen, the **New review** launcher opens. Press Ctrl+O in a review to return here.
 
 Choose **Commits** and drop a repository folder or use **Browse**. Choose a revision from the local branches, tags and commit history, or type one directly. Drop two folders to compare them. **More options** exposes session naming and optional commit metadata. Ctrl+Enter opens the review. Esc closes a picker.
+
+## Find a command
+
+Press **F1** or **Ctrl+Shift+P** on the launcher or in a review. Type part of a command, shortcut or CLI spelling. Use ↑ and ↓ to choose, Enter to run and Esc to return. Unavailable actions explain what to open or select first. Ctrl+P finds a repository on the launcher and a changed file in a review.
+
+You can inspect the same filtered actions from PowerShell. Each `cli` field is a command hint. Use that command’s `--help` for the required arguments, including the window ID and any revision checks.
+
+```powershell
+$windowId = (teamy-git --output-format json window list | ConvertFrom-Json).windows[0].window_id
+$state = teamy-git --output-format json window commands --window $windowId --query 'Ctrl+P' | ConvertFrom-Json
+$state.command_palette.commands | Format-Table
+teamy-git window commands --window $windowId --dismiss
+teamy-git window reload --window $windowId
+```
+
+Opening the palette from the CLI never runs the selected command. Show, capture and resize leave the palette open. A direct action like `window reload` closes it. Reload refreshes recent sessions in the launcher or reads the attached session and view again.
 
 ## Open a review
 

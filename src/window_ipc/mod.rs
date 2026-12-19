@@ -1,3 +1,7 @@
+mod command_info;
+pub use command_info::CommandInfo;
+mod command_palette_snapshot;
+pub use command_palette_snapshot::CommandPaletteSnapshot;
 mod search_action;
 pub use search_action::SearchAction;
 mod search_picker_snapshot;

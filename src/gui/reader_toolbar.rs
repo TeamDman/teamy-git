@@ -1,4 +1,5 @@
 use super::AttachedReviewSession;
+use super::CommandPalette;
 use super::ReviewGuiApp;
 use super::ReviewIcon;
 use super::UiAction;
@@ -149,7 +150,7 @@ impl AttachedReviewSession {
         }
     }
 
-    fn start_comment(&mut self, notice: &mut Option<String>) {
+    pub(super) fn start_comment(&mut self, notice: &mut Option<String>) {
         if !self.state.view.drafts_visible {
             self.action(UiAction::ToggleDrafts, notice);
         }
@@ -160,7 +161,8 @@ impl AttachedReviewSession {
         }
     }
 
-    pub(super) fn status(&mut self, ui: &mut Ui, notice: &mut Option<String>) {
+    pub(super) fn status(&mut self, ui: &mut Ui, notice: &mut Option<String>, commands: &mut bool) {
+        let compact = ui.available_width() < 950.;
         ui.horizontal(|ui| {
             ReviewIcon::Lock.inline(ui, 15., theme::MUTED);
             ui.label(theme::secondary("Read only").size(13.));
@@ -180,6 +182,8 @@ impl AttachedReviewSession {
                 comparison.base, comparison.merge_base, comparison.head
             ));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                *commands = CommandPalette::button(ui, compact);
+                ui.separator();
                 if ui
                     .add_enabled(
                         !self.state.matching_files.is_empty(),

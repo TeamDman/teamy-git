@@ -1,0 +1,317 @@
+use super::Keybinding;
+use super::KeybindingTable;
+use super::PaletteAction as Action;
+use super::ReviewWindowState;
+use super::SessionLauncherState;
+use super::UiAction;
+use crate::domain::LauncherMode;
+use crate::domain::LauncherPicker;
+use crate::domain::RenderMode;
+use crate::domain::ReviewStatus;
+use crate::window_ipc::CommandInfo;
+
+#[derive(Debug)]
+pub(super) struct PaletteEntry {
+    pub action: Action,
+    pub section: &'static str,
+    pub title: &'static str,
+    pub shortcut: &'static str,
+    pub cli: &'static str,
+    pub unavailable: Option<&'static str>,
+}
+
+impl PaletteEntry {
+    const fn new(
+        action: Action,
+        section: &'static str,
+        title: &'static str,
+        shortcut: &'static str,
+        cli: &'static str,
+    ) -> Self {
+        Self {
+            action,
+            section,
+            title,
+            shortcut,
+            cli,
+            unavailable: None,
+        }
+    }
+
+    fn unless(mut self, ready: bool, reason: &'static str) -> Self {
+        self.unavailable = (!ready).then_some(reason);
+        self
+    }
+
+    pub fn info(&self) -> CommandInfo {
+        CommandInfo {
+            section: self.section.into(),
+            title: self.title.into(),
+            shortcut: (!self.shortcut.is_empty()).then(|| self.shortcut.into()),
+            cli: self.cli.into(),
+            unavailable: self.unavailable.map(String::from),
+        }
+    }
+
+    pub fn matches(&self, words: &str) -> bool {
+        words.split_whitespace().all(|word| {
+            [self.title, self.section, self.shortcut, self.cli]
+                .iter()
+                .any(|s| s.to_ascii_lowercase().contains(word))
+        })
+    }
+
+    pub fn launcher(form: &SessionLauncherState) -> Vec<Self> {
+        use LauncherMode as Mode;
+        use LauncherPicker as Picker;
+        let find = if form.workspace.roots.is_empty() {
+            Self::new(
+                Action::Pick(Picker::Projects),
+                "Workspace",
+                "Find repository on this PC",
+                "Ctrl+P",
+                "window launcher --picker projects",
+            )
+        } else {
+            Self::new(
+                Action::Pick(Picker::Workspace),
+                "Workspace",
+                "Find repository in workspace",
+                "Ctrl+P",
+                "window launcher --picker workspace",
+            )
+        };
+        vec![
+            find,
+            Self::new(
+                Action::Mode(Mode::Commits),
+                "Review",
+                "Compare commits",
+                "",
+                "window launcher --mode commits",
+            ),
+            Self::new(
+                Action::Mode(Mode::Folders),
+                "Review",
+                "Compare folders",
+                "",
+                "window launcher --mode folders",
+            ),
+            Self::new(
+                Action::Mode(Mode::Github),
+                "Review",
+                "Open a GitHub pull request",
+                "",
+                "window launcher --mode github",
+            ),
+            Self::new(
+                Action::Pick(Picker::WorkspaceFolder),
+                "Workspace",
+                "Add a folder",
+                "",
+                "window launcher --picker workspace-folder",
+            ),
+            Self::new(
+                Action::Refresh,
+                "Reviews",
+                "Refresh recent reviews",
+                "Ctrl+R",
+                "window reload",
+            ),
+            Self::new(
+                Action::Submit,
+                "Review",
+                "Open review from form",
+                "Ctrl+Enter",
+                "window submit",
+            )
+            .unless(form.ready(), "Complete the comparison first"),
+        ]
+    }
+
+    fn for_binding(state: &ReviewWindowState, binding: &Keybinding) -> Self {
+        use UiAction as A;
+        let item = |section, title, cli| {
+            Self::new(
+                Action::Reader(binding.action),
+                section,
+                title,
+                binding.label,
+                cli,
+            )
+        };
+        let selected = state.view.selected_file.is_some();
+        let file =
+            |section, title, cli| item(section, title, cli).unless(selected, "Open a file first");
+        let source = |title, cli| {
+            item("Source", title, cli).unless(
+                state.source_position().is_some(),
+                "Open a source diff first",
+            )
+        };
+        match binding.action {
+            A::FindFile => item("Files", "Find a changed file", "window filter --query"),
+            A::SearchFiles => item("Search", "Search across changed files", "window search"),
+            A::FindText => file("Search", "Find text in file", "window find"),
+            A::NextMatch => file("Search", "Next match", "window find --direction next"),
+            A::PreviousMatch => file(
+                "Search",
+                "Previous match",
+                "window find --direction previous",
+            ),
+            A::ReviewChecks => item("Review", "Check filtered changes", "window checks"),
+            A::FindSymbol => item("Source", "Find a symbol", "window definition"),
+            A::GoToDefinition => source(
+                "Go to definition at cursor",
+                "window definition --at-cursor",
+            ),
+            A::FileOutline => item("Source", "Show file outline", "window definition --outline")
+                .unless(
+                    state.supports_definitions(),
+                    "Open a supported code file first",
+                ),
+            A::GoToLine => source("Go to line or change", "window jump --line"),
+            A::NextChange => source("Next change", "window jump --change next"),
+            A::PreviousChange => source("Previous change", "window jump --change previous"),
+            A::NextChangedFile => {
+                item("Files", "Next changed file", "window step --direction next")
+            }
+            A::PreviousChangedFile => item(
+                "Files",
+                "Previous changed file",
+                "window step --direction previous",
+            ),
+            A::Back => item("History", "Go back", "window navigate --direction back")
+                .unless(!state.history.back.is_empty(), "No earlier visits"),
+            A::Forward => item(
+                "History",
+                "Go forward",
+                "window navigate --direction forward",
+            )
+            .unless(!state.history.forward.is_empty(), "No later visits"),
+            A::CloseTab => file("Tabs", "Close active tab", "window tab --action close"),
+            A::CloseAllTabs => file("Tabs", "Close all tabs", "window tab --action close-all"),
+            A::NextTab => file("Tabs", "Next tab", "window tab --action next"),
+            A::PreviousTab => file("Tabs", "Previous tab", "window tab --action previous"),
+            A::ToggleReviewed => Self::mark(state, binding.label),
+            A::ToggleExplorer if state.view.explorer_visible => item(
+                "View",
+                "Hide changed files",
+                "window explorer set --visibility hide",
+            ),
+            A::ToggleExplorer => item(
+                "View",
+                "Show changed files",
+                "window explorer set --visibility show",
+            ),
+            A::ToggleDrafts if state.view.drafts_visible => {
+                item("View", "Hide drafts", "window drafts set --visibility hide")
+            }
+            A::ToggleDrafts => item("View", "Show drafts", "window drafts set --visibility show"),
+            A::ToggleRenderMode => Self::render_mode(state, binding.label),
+            A::ReloadFromStore => item("Reviews", "Reload saved state", "window reload"),
+        }
+    }
+
+    fn mark(state: &ReviewWindowState, shortcut: &'static str) -> Self {
+        let (title, cli) = if state.review_progress().selected == Some(ReviewStatus::Reviewed) {
+            ("Mark file as pending", "window mark --status pending")
+        } else {
+            ("Mark file as reviewed", "window mark --status reviewed")
+        };
+        let entry = Self::new(
+            Action::Reader(UiAction::ToggleReviewed),
+            "Review",
+            title,
+            shortcut,
+            cli,
+        );
+        if state.editor.dirty {
+            entry.unless(false, "Save or discard edits first")
+        } else {
+            entry.unless(state.view.selected_file.is_some(), "Open a file first")
+        }
+    }
+
+    fn render_mode(state: &ReviewWindowState, shortcut: &'static str) -> Self {
+        let (title, cli) = match state.view.render_mode {
+            RenderMode::PlainSource => (
+                "Show Markdown preview",
+                "window render-mode set --mode rendered-markdown",
+            ),
+            RenderMode::RenderedMarkdown => (
+                "Show Markdown source",
+                "window render-mode set --mode plain-source",
+            ),
+        };
+        Self::new(
+            Action::Reader(UiAction::ToggleRenderMode),
+            "View",
+            title,
+            shortcut,
+            cli,
+        )
+        .unless(state.can_preview_markdown(), "Open a Markdown file first")
+    }
+
+    pub fn review(state: &ReviewWindowState) -> Vec<Self> {
+        let mut entries = vec![
+            Self::new(
+                Action::Reviews,
+                "Reviews",
+                "Start or resume a review",
+                "Ctrl+O",
+                "window launcher",
+            )
+            .unless(!state.editor.dirty, "Save or discard edits first"),
+        ];
+        entries.extend(
+            KeybindingTable::default_bindings()
+                .iter()
+                .map(|b| Self::for_binding(state, b)),
+        );
+        entries.push(
+            Self::new(
+                Action::Comment,
+                "Drafts",
+                "Comment on selection",
+                "Ctrl+Enter",
+                "window comment",
+            )
+            .unless(
+                state.active_selection.is_some() && !state.editor.dirty,
+                "Select head text with no pending edits",
+            ),
+        );
+        entries.push(
+            Self::new(
+                Action::Save,
+                "Drafts",
+                "Save draft locally",
+                "Ctrl+S",
+                "window editor --action save",
+            )
+            .unless(
+                state.editor.dirty && !state.editor.is_conflict,
+                "Edit a draft first",
+            ),
+        );
+        entries.sort_by_key(|item| {
+            (
+                item.unavailable.is_some(),
+                match item.section {
+                    "Search" => 0,
+                    "Files" => 1,
+                    "Review" => 2,
+                    "Source" => 3,
+                    "View" => 4,
+                    "History" => 5,
+                    "Drafts" => 6,
+                    "Tabs" => 7,
+                    _ => 8,
+                },
+            )
+        });
+        entries
+    }
+}

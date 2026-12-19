@@ -38,6 +38,20 @@ pub struct SessionLauncherState {
     pub form_error: Option<String>,
 }
 impl SessionLauncherState {
+    pub(super) fn ready(&self) -> bool {
+        match self.mode {
+            LauncherMode::Commits => {
+                !self.repo_path.trim().is_empty()
+                    && !self.base.trim().is_empty()
+                    && !self.head.trim().is_empty()
+            }
+            LauncherMode::Folders => {
+                !self.base_folder.trim().is_empty() && !self.head_folder.trim().is_empty()
+            }
+            LauncherMode::Github => PullRequestLink::parse(&self.github_url).is_ok(),
+        }
+    }
+
     #[must_use]
     pub fn load(store: &SessionStore) -> Self {
         let mut state = Self {

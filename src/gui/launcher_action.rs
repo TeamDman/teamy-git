@@ -3,6 +3,7 @@ use crate::domain::SessionId;
 
 #[derive(Debug)]
 pub(super) enum LauncherAction {
+    Commands,
     Refresh,
     Open,
     Resume(SessionId),

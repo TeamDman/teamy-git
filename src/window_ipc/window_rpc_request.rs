@@ -14,6 +14,10 @@ use std::time::Duration;
 #[repr(u8)]
 pub enum WindowRpcRequest {
     Show,
+    Commands {
+        query: Option<String>,
+    },
+    Reload,
     Definition(DefinitionAction),
     Checks(CheckAction),
     Search(SearchAction),
@@ -33,6 +37,14 @@ pub enum WindowRpcRequest {
 }
 
 impl WindowRpcRequest {
+    /// A direct command takes the place of a palette selection.
+    pub(crate) const fn keeps_palette_open(&self) -> bool {
+        matches!(
+            self,
+            Self::Show | Self::Capture | Self::Resize { .. } | Self::Commands { .. }
+        )
+    }
+
     pub(super) const fn timeout(&self) -> Duration {
         match self {
             // Reading a large folder pair or fetching a PR can outlast a normal RPC.
