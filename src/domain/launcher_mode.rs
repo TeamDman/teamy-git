@@ -8,4 +8,5 @@ pub enum LauncherMode {
     #[default]
     Commits,
     Folders,
+    Github,
 }

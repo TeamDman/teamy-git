@@ -36,6 +36,8 @@ Use Ctrl+Shift+E for Files, Ctrl+Shift+D for Drafts and Ctrl+Shift+M for Markdow
 
 ## Review a public GitHub pull request
 
+Choose **GitHub**. Paste a pull request link, or enter a repository and choose **Browse PRs**. Filter open pull requests by number, title or branch. Choose a result and press Ctrl+Enter to open the review in place. Typing a link validates its shape locally. Browsing and opening contact GitHub.
+
 ```powershell
 $pr = 'https://github.com/TeamDman/teamy-docs/pull/4'
 teamy-git repo pulls --repo TeamDman/teamy-docs --page 1
@@ -43,6 +45,14 @@ teamy-git review github --url $pr --inspect
 teamy-git review github --url $pr --session docs-pr-4
 teamy-git files list --session docs-pr-4
 teamy-git review gui --session docs-pr-4
+```
+
+To control the same launcher from a terminal, get its ID from `window list` and use the following commands.
+
+```powershell
+teamy-git window launcher --window $windowId --mode github --url TeamDman/teamy-docs --picker pulls --query '4'
+teamy-git window launcher --window $windowId --mode github --url $pr
+teamy-git window submit --window $windowId
 ```
 
 A copied Files changed link or `'TeamDman/teamy-docs#4'` works too. `--inspect` looks up the pull request and its merge base without saving a session. Opening it downloads the pinned base, merge base and head as a shallow bare repository under `TEAMY_GIT_HOME/pulls`. The comparison uses the merge base and head. Saved sessions open offline. Open a fresh session to see later pushes.

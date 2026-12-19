@@ -8,6 +8,7 @@ pub enum LauncherPicker {
     WorkspaceFolder,
     Workspace,
     Projects,
+    Pulls,
     Repository,
     BaseFolder,
     HeadFolder,

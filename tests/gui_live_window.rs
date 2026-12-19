@@ -306,6 +306,7 @@ fn empty_home_launcher_is_a_live_window() {
     let head = commit(&repo);
     let before = snapshot(&repo);
     check_picker_states(root, &win, &repo);
+    check_github_form(root, &win);
     let opened: ReviewOpenReport = json(
         root,
         &[
@@ -642,6 +643,47 @@ fn check_picker_states(root: &Path, win: &str, repo: &Path) {
     assert!(!rejected.status.success());
     let same: LiveWindowSnapshot = json(root, &["window", "show", "--window", win]);
     assert_eq!(same.launcher_picker, folders.launcher_picker);
+    assert_eq!(
+        json::<SessionListReport>(root, &["session", "list"]).sessions,
+        []
+    );
+}
+
+fn check_github_form(root: &Path, win: &str) {
+    let launcher = [
+        "window", "launcher", "--window", win, "--mode", "github", "--url",
+    ];
+    let ready: LiveWindowSnapshot =
+        json(root, &[&launcher[..], &["TeamDman/teamy-docs#4"]].concat());
+    assert_eq!(ready.launcher_mode, Some(LauncherMode::Github));
+    assert_eq!(ready.matching_pull_requests, None);
+    let shot = capture(root, win, "github.png");
+    assert_eq!(
+        shot.state,
+        WindowState::Launcher {
+            saved_session_count: 0
+        }
+    );
+    let invalid: LiveWindowSnapshot = json(
+        root,
+        &[&launcher[..], &["https://example.org/owner/project/pull/4"]].concat(),
+    );
+    assert!(
+        !run(root, &["window", "submit", "--window", win])
+            .status
+            .success()
+    );
+    assert!(
+        !run(
+            root,
+            &[&launcher[..], &["not_a_repo", "--picker", "pulls"]].concat()
+        )
+        .status
+        .success()
+    );
+    let shown: LiveWindowSnapshot = json(root, &["window", "show", "--window", win]);
+    assert_eq!(shown, invalid);
+    assert!(!root.join("home/pulls").exists());
     assert_eq!(
         json::<SessionListReport>(root, &["session", "list"]).sessions,
         []

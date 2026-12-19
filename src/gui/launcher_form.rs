@@ -32,24 +32,23 @@ impl SessionLauncherState {
             );
             ui.add_space(18.);
         }
-        let tab = (ui.available_width() - ui.spacing().item_spacing.x) / 2.;
+        let tab = (ui.available_width() - 2. * ui.spacing().item_spacing.x) / 3.;
         ui.horizontal(|ui| {
-            if ReviewIcon::Branch
-                .tab(ui, "Commits", tab, self.mode == LauncherMode::Commits)
-                .clicked()
-            {
-                self.mode = LauncherMode::Commits;
-            }
-            if ReviewIcon::Folder
-                .tab(ui, "Folders", tab, self.mode == LauncherMode::Folders)
-                .clicked()
-            {
-                self.mode = LauncherMode::Folders;
+            for (mode, label, icon) in [
+                (LauncherMode::Commits, "Commits", ReviewIcon::Branch),
+                (LauncherMode::Folders, "Folders", ReviewIcon::Folder),
+                (LauncherMode::Github, "GitHub", ReviewIcon::Pull),
+            ] {
+                if icon.tab(ui, label, tab, self.mode == mode).clicked() {
+                    self.mode = mode;
+                }
             }
         });
         ui.add_space(if compact { 8. } else { 20. });
         let commits = self.mode == LauncherMode::Commits;
-        let ready = if commits {
+        let ready = if self.mode == LauncherMode::Github {
+            self.github(ui, action)
+        } else if commits {
             self.commits(ui, action);
             !self.repo_path.trim().is_empty()
                 && !self.base.trim().is_empty()
@@ -66,7 +65,9 @@ impl SessionLauncherState {
         ui.add_space(gap);
         let shortcut = ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Enter));
         ui.horizontal(|ui| {
-            let tip = if commits {
+            let tip = if self.mode == LauncherMode::Github {
+                "Enter a public pull request link"
+            } else if commits {
                 "Choose a repository and two revisions"
             } else {
                 "Choose two source folders"
@@ -182,9 +183,10 @@ impl SessionLauncherState {
             {
                 self.advanced = !self.advanced;
             }
-            if ui
-                .add(Button::new(theme::secondary("Swap sides")).frame_when_inactive(false))
-                .clicked()
+            if self.mode != LauncherMode::Github
+                && ui
+                    .add(Button::new(theme::secondary("Swap sides")).frame_when_inactive(false))
+                    .clicked()
             {
                 if commits {
                     mem::swap(&mut self.base, &mut self.head);
@@ -237,7 +239,8 @@ impl SessionLauncherState {
                 self.mode = LauncherMode::Folders;
                 self.base_folder = first;
                 self.head_folder = second;
-            } else if self.mode == LauncherMode::Commits {
+            } else if self.mode != LauncherMode::Folders {
+                self.mode = LauncherMode::Commits;
                 self.repo_path = first;
             } else if self.base_folder.is_empty() {
                 self.base_folder = first;

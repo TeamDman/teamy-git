@@ -1,5 +1,6 @@
 use super::LauncherAction;
 use super::ProjectPicker;
+use super::PullPicker;
 use super::Screen;
 use super::SelectionList;
 use super::SessionLauncherState;
@@ -58,15 +59,33 @@ impl LauncherScreen {
             );
             form.repo_path = path;
         }
-        let (base, head) = match form.mode {
-            LauncherMode::Commits => (&mut form.base, &mut form.head),
-            LauncherMode::Folders => (&mut form.base_folder, &mut form.head_folder),
-        };
-        if let Some(value) = options.base {
-            *base = value;
+        if let Some(url) = options.url {
+            eyre::ensure!(
+                form.mode == LauncherMode::Github,
+                "--url requires GitHub mode"
+            );
+            form.github_url = url;
         }
-        if let Some(value) = options.head {
-            *head = value;
+        match form.mode {
+            LauncherMode::Github => {
+                eyre::ensure!(
+                    options.base.is_none() && options.head.is_none(),
+                    "GitHub reviews only need --url"
+                );
+            }
+            mode => {
+                let (base, head) = if mode == LauncherMode::Commits {
+                    (&mut form.base, &mut form.head)
+                } else {
+                    (&mut form.base_folder, &mut form.head_folder)
+                };
+                if let Some(value) = options.base {
+                    *base = value;
+                }
+                if let Some(value) = options.head {
+                    *head = value;
+                }
+            }
         }
         form.refresh(store);
         if let Some(picker) = options.picker {
@@ -83,6 +102,9 @@ impl LauncherScreen {
     fn pick(&mut self, target: LauncherPicker) -> eyre::Result<()> {
         let form = &self.form;
         let list = match (form.mode, target) {
+            (LauncherMode::Github, LauncherPicker::Pulls) => {
+                SelectionList::Pulls(PullPicker::load(form.github_repository()?)?)
+            }
             (_, LauncherPicker::Projects | LauncherPicker::Workspace) => {
                 let workspace = target == LauncherPicker::Workspace;
                 let roots = if workspace {
@@ -129,6 +151,14 @@ impl LauncherScreen {
         Ok(())
     }
 
+    pub(super) fn matching_pull_requests(&self) -> Option<usize> {
+        if let Some((_, SelectionList::Pulls(picker))) = &self.picker {
+            Some(picker.count(&self.query))
+        } else {
+            None
+        }
+    }
+
     fn folder_list(path: &str) -> eyre::Result<SelectionList> {
         let path = if path.is_empty() { "." } else { path };
         Ok(SelectionList::Folders(RepoBrowseOperation::execute(
@@ -172,6 +202,9 @@ impl LauncherScreen {
                 self.query.clear();
             }
             LauncherAction::More => {
+                if let Some((_, SelectionList::Pulls(picker))) = &mut self.picker {
+                    picker.next_page()?;
+                }
                 if let Some((_, SelectionList::Revisions(history))) = &mut self.picker
                     && let Some(next) = &history.next
                 {
@@ -198,6 +231,7 @@ impl LauncherScreen {
                 self.form.mode = LauncherMode::Commits;
             }
             LauncherPicker::WorkspaceFolder => return,
+            LauncherPicker::Pulls => self.form.github_url = value,
             LauncherPicker::Repository => self.form.repo_path = value,
             LauncherPicker::BaseFolder => self.form.base_folder = value,
             LauncherPicker::HeadFolder => self.form.head_folder = value,

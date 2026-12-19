@@ -25,6 +25,8 @@ pub struct LiveWindowSnapshot {
     pub workspace_root_count: usize,
     #[facet(default)]
     pub matching_repositories: Option<usize>,
+    #[facet(default)]
+    pub matching_pull_requests: Option<usize>,
     pub explorer_visible: bool,
     pub drafts_visible: bool,
     pub file_filter: Option<FileFilter>,

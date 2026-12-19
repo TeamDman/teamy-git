@@ -12,6 +12,8 @@ pub struct LauncherOptions {
     #[facet(default)]
     pub merge_base: Option<String>,
     pub repo: Option<String>,
+    #[facet(default)]
+    pub url: Option<String>,
     pub base: Option<String>,
     pub head: Option<String>,
     pub picker: Option<LauncherPicker>,

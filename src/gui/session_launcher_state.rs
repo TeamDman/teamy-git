@@ -3,6 +3,8 @@ use crate::domain::SessionId;
 use crate::domain::ViewId;
 use crate::operations::ReviewFoldersOperation;
 use crate::operations::ReviewFoldersRequest;
+use crate::operations::ReviewGithubOperation;
+use crate::operations::ReviewGithubRequest;
 use crate::operations::ReviewOpenOperation;
 use crate::operations::ReviewOpenReport;
 use crate::operations::ReviewOpenRequest;
@@ -13,6 +15,8 @@ use crate::store::StoredWorkspace;
 use chrono::DateTime;
 use std::cmp::Reverse;
 use std::path::Path;
+use std::sync::atomic::AtomicBool;
+use teamy_git_github::PullRequestLink;
 
 #[derive(Clone, Debug, Default)]
 pub struct SessionLauncherState {
@@ -22,6 +26,7 @@ pub struct SessionLauncherState {
     pub workspace_error: Option<String>,
     pub repo_path: String,
     pub mode: LauncherMode,
+    pub github_url: String,
     pub advanced: bool,
     pub base_folder: String,
     pub head_folder: String,
@@ -123,6 +128,20 @@ impl SessionLauncherState {
     pub(super) fn open(&self, store: &SessionStore) -> eyre::Result<ReviewOpenReport> {
         match self.mode {
             LauncherMode::Commits => Ok(ReviewOpenOperation::execute(store, self.request()?)?),
+            LauncherMode::Github => {
+                let session = self.session_id.trim();
+                ReviewGithubOperation::execute(
+                    store,
+                    ReviewGithubRequest {
+                        link: PullRequestLink::parse(&self.github_url)?,
+                        session_id: (!session.is_empty())
+                            .then(|| SessionId::parse(session))
+                            .transpose()?,
+                        view_id: None,
+                    },
+                    &AtomicBool::new(false),
+                )
+            }
             LauncherMode::Folders => {
                 let session = self.session_id.trim();
                 ReviewFoldersOperation::execute(

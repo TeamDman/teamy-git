@@ -16,7 +16,7 @@ pub struct WindowLauncherArgs {
     /// Live window ID from window list.
     #[facet(args::named)]
     pub window: String,
-    /// Select commits or folders without starting a review.
+    /// Select commits, folders or github without starting a review.
     #[facet(args::named)]
     pub mode: Option<LauncherMode>,
     /// Set the session ID in More options.
@@ -28,6 +28,9 @@ pub struct WindowLauncherArgs {
     /// Optional merge base for a commit comparison.
     #[facet(args::named)]
     pub merge_base: Option<String>,
+    /// Public pull request link or repository name in GitHub mode.
+    #[facet(args::named)]
+    pub url: Option<String>,
     /// Fill in the repository path for a commit review.
     #[facet(args::named)]
     pub repo: Option<String>,
@@ -37,7 +40,7 @@ pub struct WindowLauncherArgs {
     /// Fill in the head revision or folder.
     #[facet(args::named)]
     pub head: Option<String>,
-    /// Open a repository, workspace, indexed projects, revision or folder picker.
+    /// Open a repository, workspace, indexed projects, pulls, revision or folder picker.
     #[facet(args::named)]
     pub picker: Option<LauncherPicker>,
     /// Filter choices in the selected picker.
@@ -54,6 +57,7 @@ impl WindowLauncherArgs {
 
         let options = LauncherOptions {
             mode: self.mode,
+            url: self.url,
             pr: self.pr,
             merge_base: self.merge_base,
             session: self.session,

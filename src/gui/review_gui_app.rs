@@ -7,6 +7,7 @@ use super::PendingScreen;
 use super::ReviewWindowState;
 use super::Screen;
 use super::SessionLauncherState;
+use crate::domain::LauncherMode;
 use crate::domain::SessionId;
 use crate::domain::StateProvenance;
 use crate::domain::ViewId;
@@ -144,6 +145,11 @@ impl ReviewGuiApp {
             launcher_mode: active.is_none().then_some(self.launcher.form.mode),
             workspace_root_count: self.launcher.form.workspace.roots.len(),
             pending_operation: self.pending.as_ref().map(|task| task.label.to_owned()),
+            matching_pull_requests: if active.is_none() {
+                self.launcher.matching_pull_requests()
+            } else {
+                None
+            },
             matching_repositories: if active.is_none() {
                 self.launcher.matching_repositories()
             } else {
@@ -253,7 +259,11 @@ impl ReviewGuiApp {
         let form = self.launcher.form.clone();
         self.pending = Some(PendingScreen::start(
             self.ctx.clone(),
-            "Preparing comparison…",
+            if form.mode == LauncherMode::Github {
+                "Downloading pinned GitHub comparison…"
+            } else {
+                "Preparing comparison…"
+            },
             reply,
             move || {
                 let report = form.open(&store)?;

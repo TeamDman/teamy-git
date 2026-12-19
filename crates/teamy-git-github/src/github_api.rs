@@ -17,6 +17,7 @@ use std::time::Duration;
 pub struct GithubApi(Client);
 
 impl GithubApi {
+    pub const PAGE_SIZE: usize = 30;
     /// # Errors
     /// Propagates HTTP client initialization failures.
     pub fn public() -> eyre::Result<Self> {
@@ -35,7 +36,7 @@ impl GithubApi {
         eyre::ensure!(page > 0, "Pull request pages start at 1.");
         self.get(
             repository,
-            &format!("pulls?state=open&per_page=30&page={page}"),
+            &format!("pulls?state=open&per_page={}&page={page}", Self::PAGE_SIZE),
         )
     }
 

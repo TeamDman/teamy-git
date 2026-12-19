@@ -16,6 +16,7 @@ use eframe::egui::vec2;
 #[derive(Clone, Copy, Debug)]
 pub(super) enum ReviewIcon {
     Branch,
+    Pull,
     Folder,
     History,
     Lock,
@@ -39,6 +40,14 @@ impl ReviewIcon {
                 node(6., 4.5);
                 node(18., 4.5);
                 node(6., 19.5);
+            }
+            Self::Pull => {
+                node(5., 4.5);
+                node(5., 19.5);
+                node(19., 19.5);
+                path(&[p(5., 7.), p(5., 17.)]);
+                path(&[p(12., 5.), p(16., 5.), p(19., 8.), p(19., 17.)]);
+                path(&[p(15., 2.), p(12., 5.), p(15., 8.)]);
             }
             Self::Folder => {
                 path(&[
