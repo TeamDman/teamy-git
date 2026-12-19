@@ -91,6 +91,7 @@ impl FilesDefinitionsOperation {
             symbol,
             path,
             files_searched,
+            recommendation: None,
             definitions,
             provenance: StateProvenance::Saved,
         })

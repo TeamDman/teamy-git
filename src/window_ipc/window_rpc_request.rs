@@ -33,6 +33,7 @@ impl WindowRpcRequest {
         match self {
             // Reading a large folder pair or fetching a PR can outlast a normal RPC.
             Self::Submit => Duration::from_secs(300),
+            Self::Definition(DefinitionAction::Rank) => Duration::from_secs(55),
             _ => Duration::from_secs(30),
         }
     }

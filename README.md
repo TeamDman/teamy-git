@@ -196,6 +196,24 @@ teamy-git window definition --window $id --dismiss
 
 `window show` includes the open `definition_picker` and the selected result number. Numbers follow the order from `files definitions` and start at one. Supply `--if-revision` with `--symbol` to jump if there is exactly one match. Use `window definition --window $id` alone for the search prompt.
 
+### Compare possible definitions locally
+
+When a name has 2–20 results, select **Suggest locally** to ask the native Julia model which declaration fits the call site. The picker keeps the original order and selects a suggestion only if both candidate orders yield the same single winner. **No agreement** leaves the choice to you. Even an agreed suggestion can be wrong. Press Enter to follow the selection or choose another result.
+
+This requires `teamy-llm` on PATH and its native Julia model already configured. You can set `TEAMY_GIT_LLM_EXE` to an absolute executable path. Teamy Git starts `teamy-llm decide` on the CPU without a daemon. Only an explicit ranking request sends the file name, line number, selected head line, up to six preceding lines (2,048 bytes of source in total) and declaration labels to the local process over stdin. Each pass has a 20-second timeout. Ordinary lookups run entirely in Teamy Git.
+
+```powershell
+$path = 'main/java/ca/teamdman/sfml/ast/InputStatement.java'
+teamy-git files definitions --session projections --symbol onInputStatementExecution --rank --from $path --line 81
+
+# In a window with that file selected
+teamy-git window jump --window $id --line 81
+teamy-git window definition --window $id --symbol onInputStatementExecution
+teamy-git window definition --window $id --rank
+```
+
+Read `definition_picker.suggested_number` from the live reply or `recommendation.decision.suggested_number` from the headless result. The two score lists follow the original order. Their weights are relative to these options and do not measure correctness.
+
 ## Saved views and drafts
 
 Views share session drafts and keep separate layouts. A view change takes the current view revision. Draft changes and comparison updates take the session revision. Read the corresponding `show` report before writing.

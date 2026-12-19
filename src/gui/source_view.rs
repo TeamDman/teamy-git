@@ -1,6 +1,5 @@
 use super::ReviewBody;
 use super::SourceNavigator;
-use super::definition_navigation::symbol_at;
 use super::theme;
 use crate::document::SourceDiff;
 use crate::domain::ByteRange;
@@ -25,6 +24,7 @@ use eframe::egui::pos2;
 use eframe::egui::text::LayoutJob;
 use eframe::egui::text_edit::TextEditOutput;
 use eframe::egui::vec2;
+use teamy_git_symbols::symbol_at;
 
 const FONT_SIZE: f32 = 15.;
 const REMOVED: Color32 = Color32::from_rgb(59, 33, 40);

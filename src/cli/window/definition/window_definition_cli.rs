@@ -18,6 +18,9 @@ pub struct WindowDefinitionArgs {
     /// Exact identifier. Add --if-revision to follow a unique match.
     #[facet(args::named)]
     pub symbol: Option<String>,
+    /// Ask local teamy-llm to compare open results with the current head line.
+    #[facet(args::named, default)]
+    pub rank: bool,
     /// List named declarations in the selected changed file.
     #[facet(args::named, default)]
     pub outline: bool,
@@ -39,24 +42,36 @@ impl WindowDefinitionArgs {
         let client = WindowIpcClient::new(AppHome::resolve()?);
         let id = WindowId::parse(self.window)?;
         let revision = self.if_revision.map(Revision::new).transpose()?;
-        let action = match (self.symbol, self.outline, self.pick, self.dismiss, revision) {
-            (None, false, None, false, None) => DefinitionAction::Prompt,
-            (Some(symbol), false, None, false, jump_if_unique) => DefinitionAction::Search {
-                symbol,
-                jump_if_unique,
-            },
-            (None, true, None, false, None) => DefinitionAction::Outline,
-            (None, false, Some(number), false, Some(expected_view_revision)) if number > 0 => {
-                DefinitionAction::Pick {
-                    number,
-                    expected_view_revision,
+        let action = if self.rank {
+            eyre::ensure!(
+                self.symbol.is_none()
+                    && !self.outline
+                    && self.pick.is_none()
+                    && !self.dismiss
+                    && revision.is_none(),
+                "Use --rank alone with an open definition picker."
+            );
+            DefinitionAction::Rank
+        } else {
+            match (self.symbol, self.outline, self.pick, self.dismiss, revision) {
+                (None, false, None, false, None) => DefinitionAction::Prompt,
+                (Some(symbol), false, None, false, jump_if_unique) => DefinitionAction::Search {
+                    symbol,
+                    jump_if_unique,
+                },
+                (None, true, None, false, None) => DefinitionAction::Outline,
+                (None, false, Some(number), false, Some(expected_view_revision)) if number > 0 => {
+                    DefinitionAction::Pick {
+                        number,
+                        expected_view_revision,
+                    }
                 }
-            }
-            (None, false, None, true, None) => DefinitionAction::Dismiss,
-            _ => {
-                eyre::bail!(
-                    "use --symbol, --outline, --pick NUMBER --if-revision VIEW or --dismiss"
-                );
+                (None, false, None, true, None) => DefinitionAction::Dismiss,
+                _ => {
+                    eyre::bail!(
+                        "use --symbol, --outline, --pick NUMBER --if-revision VIEW or --dismiss"
+                    );
+                }
             }
         };
         Ok(CliOutput::facet(client.definition(&id, action).await?))

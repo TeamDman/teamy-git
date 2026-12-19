@@ -333,7 +333,7 @@ impl ReviewGuiApp {
                 active
                     .definitions
                     .as_mut()
-                    .and_then(|picker| picker.show(&self.ctx, revision))
+                    .and_then(|picker| picker.show(&self.ctx, revision, active.state.call_site()))
             })
         {
             self.definition_action(action, None);

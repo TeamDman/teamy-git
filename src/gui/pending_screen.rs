@@ -18,11 +18,20 @@ impl PendingScreen {
         reply: Option<oneshot::Sender<WindowRpcResponse>>,
         load: impl FnOnce() -> eyre::Result<Screen> + Send + 'static,
     ) -> Self {
+        Self::start_async(ctx, label, reply, async move {
+            task::spawn_blocking(load).await?
+        })
+    }
+
+    pub fn start_async(
+        ctx: Context,
+        label: &'static str,
+        reply: Option<oneshot::Sender<WindowRpcResponse>>,
+        load: impl Future<Output = eyre::Result<Screen>> + Send + 'static,
+    ) -> Self {
         let (tx, result) = oneshot::channel();
         tokio::spawn(async move {
-            let loaded = task::spawn_blocking(load)
-                .await
-                .unwrap_or_else(|e| Err(e.into()));
+            let loaded = load.await;
             if tx.send(loaded).is_ok() {
                 ctx.request_repaint();
             }

@@ -1,4 +1,5 @@
 use super::DefinitionMatch;
+use super::DefinitionRecommendation;
 use crate::domain::ComparisonIdentity;
 use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
@@ -14,6 +15,8 @@ pub struct FilesDefinitionsReport {
     pub symbol: Option<String>,
     pub path: Option<RepoRelativePath>,
     pub files_searched: usize,
+    #[facet(default, skip_serializing_if = Option::is_none)]
+    pub recommendation: Option<DefinitionRecommendation>,
     pub definitions: Vec<DefinitionMatch>,
     pub provenance: StateProvenance,
 }

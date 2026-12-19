@@ -3,6 +3,8 @@
 //! numbers and relative scores can be returned to the reader.
 #![forbid(unsafe_code)]
 
+mod consensus;
+pub use consensus::Consensus;
 mod choice;
 mod content;
 mod decision;

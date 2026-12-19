@@ -21,17 +21,45 @@ pub struct FilesDefinitionsArgs {
     /// Search just this changed path.
     #[facet(args::named)]
     pub path: Option<String>,
+    /// Ask local teamy-llm for a suggestion among 2–20 matches.
+    #[facet(args::named, default)]
+    pub rank: bool,
+    /// Changed path containing the call site. Requires --rank and --line.
+    #[facet(args::named)]
+    pub from: Option<String>,
+    /// One-based head line containing the exact name.
+    #[facet(args::named)]
+    pub line: Option<usize>,
 }
 
 impl FilesDefinitionsArgs {
     /// # Errors
     /// Returns validation and operation errors.
-    pub fn invoke(self) -> eyre::Result<CliOutput> {
-        Ok(CliOutput::facet(FilesDefinitionsOperation::execute(
-            &SessionStore::new(AppHome::resolve()?),
+    pub async fn invoke(self) -> eyre::Result<CliOutput> {
+        let origin = match (self.rank, self.from, self.line) {
+            (false, None, None) => None,
+            (true, Some(path), Some(n)) if n > 0 && self.symbol.is_some() => {
+                Some((RepoRelativePath::parse(path)?, n))
+            }
+            _ => {
+                eyre::bail!(
+                    "Local ranking requires --rank --symbol NAME --from PATH --line NUMBER"
+                );
+            }
+        };
+        let store = SessionStore::new(AppHome::resolve()?);
+        let report = FilesDefinitionsOperation::execute(
+            &store,
             SessionId::parse(self.session)?,
             self.symbol,
             self.path.map(RepoRelativePath::parse).transpose()?,
-        )?))
+        )?;
+        let report = match origin {
+            Some((from, line)) => {
+                FilesDefinitionsOperation::rank(store, report, from, line).await?
+            }
+            None => report,
+        };
+        Ok(CliOutput::facet(report))
     }
 }

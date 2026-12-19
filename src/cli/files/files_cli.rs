@@ -30,9 +30,9 @@ pub enum FilesCommand {
 impl FilesArgs {
     /// # Errors
     /// Returns an error if the command fails.
-    pub fn invoke(self) -> eyre::Result<CliOutput> {
+    pub async fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
-            FilesCommand::Definitions(args) => args.invoke(),
+            FilesCommand::Definitions(args) => args.invoke().await,
             FilesCommand::List(args) => args.invoke(),
             FilesCommand::Diff(args) => args.invoke(),
         }

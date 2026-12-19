@@ -3,6 +3,7 @@ use super::DefinitionPicker;
 use super::PendingScreen;
 use super::ReviewWindowState;
 use super::Screen;
+use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
 use crate::domain::SourceTarget;
 use crate::operations::FilesDefinitionsOperation;
@@ -11,8 +12,16 @@ use crate::operations::OperationError;
 use crate::window_ipc::DefinitionAction as Action;
 use eframe::egui::Context;
 use teamy_git_symbols::SourceLanguage;
+use teamy_git_symbols::identifier_part;
 
 impl ReviewWindowState {
+    pub(super) fn call_site(&self) -> Option<(&RepoRelativePath, usize)> {
+        Some((
+            self.view.selected_file.as_ref()?,
+            self.source_position()?.head_line?,
+        ))
+    }
+
     pub(super) fn supports_definitions(&self) -> bool {
         self.document
             .as_ref()
@@ -56,6 +65,35 @@ impl AttachedReviewSession {
             } => {
                 self.pick_definition(number, expected_view_revision)?;
                 return Ok(None);
+            }
+            Action::Rank => {
+                let report = self
+                    .definitions
+                    .as_ref()
+                    .and_then(|d| d.result.as_ref())
+                    .ok_or_else(|| OperationError::InvalidInput {
+                        detail: "Look up a name before requesting a local suggestion.".into(),
+                    })?;
+                FilesDefinitionsOperation::can_rank(report)?;
+                let (path, line) =
+                    self.state
+                        .call_site()
+                        .ok_or_else(|| OperationError::InvalidInput {
+                            detail: "Select a head line containing the name to rank.".into(),
+                        })?;
+                let report = report.clone();
+                let path = path.clone();
+                let store = self.state.store.clone();
+                return Ok(Some(PendingScreen::start_async(
+                    ctx.clone(),
+                    "Asking local Julia to compare declarations…",
+                    None,
+                    async move {
+                        let ranked =
+                            FilesDefinitionsOperation::rank(store, report, path, line).await?;
+                        Ok(Screen::Definitions(Box::new(ranked), None))
+                    },
+                )));
             }
             Action::Outline => {
                 let path = self.state.view.selected_file.clone().ok_or_else(|| {
@@ -137,33 +175,4 @@ impl AttachedReviewSession {
         self.definitions = None;
         Ok(())
     }
-}
-
-fn identifier_part(c: char) -> bool {
-    c.is_alphanumeric() || matches!(c, '_' | '$' | '#')
-}
-
-/// egui positions a caret between Unicode scalar values, including just after a name.
-pub(super) fn symbol_at(text: &str, character: usize) -> Option<String> {
-    let byte = text
-        .char_indices()
-        .nth(character)
-        .map_or(text.len(), |(i, _)| i);
-    let (prefix, suffix) = text.split_at(byte);
-    let start = prefix.trim_end_matches(identifier_part).len();
-    let end = suffix
-        .find(|c| !identifier_part(c))
-        .map_or(text.len(), |i| byte + i);
-    (start < end).then(|| text[start..end].to_owned())
-}
-
-#[test]
-fn symbol_near_a_unicode_caret() {
-    assert_eq!(symbol_at("a.ƒoo(π)", 3).as_deref(), Some("ƒoo"));
-    assert_eq!(symbol_at("a.ƒoo(π)", 5).as_deref(), Some("ƒoo"));
-    assert_eq!(symbol_at("a.ƒoo(π)", 6).as_deref(), Some("π"));
-    assert_eq!(symbol_at("→ $value_2", 5).as_deref(), Some("$value_2"));
-    assert_eq!(symbol_at("a  b", 2), None);
-    assert_eq!(symbol_at("a  b", 4).as_deref(), Some("b"));
-    assert_eq!(symbol_at("", 0), None);
 }

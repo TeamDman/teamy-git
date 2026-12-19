@@ -1,6 +1,8 @@
 use super::theme;
+use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
 use crate::operations::DefinitionMatch;
+use crate::operations::FilesDefinitionsOperation;
 use crate::operations::FilesDefinitionsReport;
 use crate::window_ipc::DefinitionAction as Action;
 use crate::window_ipc::DefinitionPickerSnapshot;
@@ -45,6 +47,11 @@ impl DefinitionPicker {
 
     pub fn found(report: FilesDefinitionsReport) -> Self {
         Self {
+            selected: report
+                .recommendation
+                .as_ref()
+                .and_then(|rank| rank.decision.suggested_number)
+                .map_or(0, |n| n.saturating_sub(1)),
             query: report.symbol.clone().unwrap_or_default(),
             result: Some(report),
             reveal: true,
@@ -60,11 +67,20 @@ impl DefinitionPicker {
             path: result.and_then(|r| r.path.clone()),
             files_searched: result.map_or(0, |r| r.files_searched),
             match_count,
+            suggested_number: result
+                .and_then(|r| r.recommendation.as_ref())
+                .and_then(|rank| rank.decision.suggested_number),
+            ranked: result.is_some_and(|r| r.recommendation.is_some()),
             selected_number: (self.selected < match_count).then_some(self.selected + 1),
         }
     }
 
-    pub fn show(&mut self, ctx: &Context, revision: Revision) -> Option<Action> {
+    pub fn show(
+        &mut self,
+        ctx: &Context,
+        revision: Revision,
+        site: Option<(&RepoRelativePath, usize)>,
+    ) -> Option<Action> {
         let modal = Modal::new(Id::new("definition-search"))
             .frame(Frame::window(&ctx.global_style()).inner_margin(20.).fill(theme::CANVAS))
             .show(ctx, |ui| {
@@ -84,11 +100,9 @@ impl DefinitionPicker {
                 }
                 if let Some(result) = &self.result {
                     let count = result.definitions.len();
-                    let scope = result.path.as_ref().map_or_else(
-                        || format!("{} changed source files", result.files_searched),
-                        |p| p.as_str().to_owned(),
-                    );
-                    ui.add(Label::new(theme::secondary(format!("{count} {}   ·   {scope}", if count == 1 {"match"} else {"matches"}))).truncate());
+                    if let Some(request) = Self::summary(ui, result, site) {
+                        action = Some(request);
+                    }
                     if count == 0 {
                         ui.label("No declarations found in these head files. The definition may be unchanged or in a dependency.");
                     } else if let Some(number) = self.results(ui) {
@@ -104,6 +118,44 @@ impl DefinitionPicker {
         } else {
             modal.inner
         }
+    }
+
+    fn summary(
+        ui: &mut Ui,
+        result: &FilesDefinitionsReport,
+        site: Option<(&RepoRelativePath, usize)>,
+    ) -> Option<Action> {
+        let mut action = None;
+        let count = result.definitions.len();
+        let scope = result.path.as_ref().map_or_else(
+            || format!("{} changed source files", result.files_searched),
+            |p| p.as_str().to_owned(),
+        );
+        ui.horizontal(|ui| {
+            if count > 1 && result.symbol.is_some() {
+                if let Some(advice) = &result.recommendation {
+                    let label = advice.decision.suggested_number.map_or_else(|| "No agreement".to_owned(), |n| format!("Julia suggests #{n}"));
+                    ui.label(theme::secondary(label).color(theme::ACCENT))
+                        .on_hover_text(format!("Local suggestion for {} line {}. Check the declaration before using it.", advice.from, advice.line));
+                } else {
+                    let reason = FilesDefinitionsOperation::can_rank(result).err().map(|e| e.to_string())
+                        .or_else(|| site.is_none().then(|| "Select a head line containing the name, then search again.".to_owned()));
+                    let response = ui.add_enabled(reason.is_none(), Button::new("Suggest locally"));
+                    if response.clicked() {
+                        action = Some(Action::Rank);
+                    }
+                    if let Some(hint) = reason {
+                        response.on_disabled_hover_text(hint);
+                    } else if let Some((path, line)) = site {
+                        response.on_hover_text(format!("Ask teamy-llm to compare the declaration labels with {} line {line} and up to six previous lines. Runs locally on the CPU.", path.file_name()));
+                    }
+                }
+                ui.separator();
+            }
+            let plural = if count == 1 { "match" } else { "matches" };
+            ui.add(Label::new(theme::secondary(format!("{count} {plural}   ·   {scope}"))).truncate()).on_hover_text(scope);
+        });
+        action
     }
 
     fn input(&mut self, ui: &mut Ui) -> Option<Action> {
@@ -269,7 +321,7 @@ fn typing_a_symbol_and_pressing_enter_submits_once() {
                 ..RawInput::default()
             },
             |_| {
-                if let Some(action) = picker.show(&ctx, revision) {
+                if let Some(action) = picker.show(&ctx, revision, None) {
                     actions.push(action);
                 }
             },
@@ -336,6 +388,7 @@ fn declaration_cards_have_a_fixed_height_and_arrows_wrap_to_the_last_row() {
         symbol: Some("execute".into()),
         path: None,
         files_searched: 173,
+        recommendation: None,
         definitions: vec![hit; 173],
         provenance: StateProvenance::Saved,
     });
@@ -357,7 +410,7 @@ fn declaration_cards_have_a_fixed_height_and_arrows_wrap_to_the_last_row() {
                 ..RawInput::default()
             },
             |_| {
-                if let Some(result) = picker.show(&ctx, Revision::INITIAL) {
+                if let Some(result) = picker.show(&ctx, Revision::INITIAL, None) {
                     action = Some(result);
                 }
             },

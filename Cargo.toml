@@ -31,6 +31,7 @@ categories = ["command-line-utilities"]
 documentation = "https://github.com/TeamDman/teamy-git" # "https://docs.rs/crate/abc"
 
 [dependencies]
+teamy-git-decisions = { path = "crates/teamy-git-decisions" }
 teamy-git-github = { path = "crates/teamy-git-github" }
 teamy-git-projects = { path = "crates/teamy-git-projects" }
 arborium.workspace = true

@@ -1,3 +1,6 @@
+mod definition_recommendation;
+mod files_definition_rank;
+pub use definition_recommendation::DefinitionRecommendation;
 mod clone_location_proposal;
 mod parallel_files;
 mod workspace_operation;

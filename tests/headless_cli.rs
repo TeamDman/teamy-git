@@ -492,3 +492,62 @@ fn headless_review_preserves_source_and_private_text() {
     assert!(empty(&root.join("cache")));
     assert!(before == snapshot(&repo), "fixture repository changed");
 }
+
+#[test]
+fn local_ranking_requires_opt_in_and_does_not_log_source_on_errors() {
+    let temp = TempDir::new().unwrap();
+    let root = temp.path();
+    fs::create_dir(root.join("old")).unwrap();
+    fs::create_dir(root.join("new")).unwrap();
+    fs::write(
+        root.join("new/One.java"),
+        format!("class One {{\n  void pick() {{}}\n  void run() {{pick();}} // {CONTEXT}\n}}"),
+    )
+    .unwrap();
+    fs::write(root.join("new/Two.java"), "class Two { void pick() {} }").unwrap();
+    let opened: ReviewOpenReport = json(
+        root,
+        &["review", "folders", "--base", "old", "--head", "new"],
+        None,
+    );
+    let args = [
+        "files",
+        "definitions",
+        "--session",
+        opened.session_id.as_str(),
+        "--symbol",
+        "pick",
+    ];
+    let result: FilesDefinitionsReport = json(root, &args, None);
+    assert_eq!(result.definitions.len(), 2);
+    assert!(result.recommendation.is_none());
+    let check = |extra: &[&str], reason: &str| {
+        let output = cli(root)
+            .env("TEAMY_GIT_LLM_EXE", root.join("missing.exe"))
+            .args(args)
+            .args(extra)
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains(reason),
+            "{output:?}"
+        );
+        for bytes in [
+            output.stdout,
+            output.stderr,
+            fs::read(root.join("events.ndjson")).unwrap(),
+        ] {
+            assert!(!String::from_utf8_lossy(&bytes).contains(CONTEXT));
+        }
+    };
+    check(&["--rank"], "requires");
+    check(
+        &["--rank", "--from", "One.java", "--line", "1"],
+        "does not contain",
+    );
+    check(
+        &["--rank", "--from", "One.java", "--line", "3"],
+        "TEAMY_GIT_LLM_EXE",
+    );
+}

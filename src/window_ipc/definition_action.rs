@@ -12,6 +12,7 @@ pub enum DefinitionAction {
         jump_if_unique: Option<Revision>,
     },
     Outline,
+    Rank,
     Pick {
         number: usize,
         expected_view_revision: Revision,

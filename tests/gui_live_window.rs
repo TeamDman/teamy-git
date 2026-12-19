@@ -988,6 +988,8 @@ fn definitions_inspect_and_navigate_the_same_pinned_review() {
         |args: &[&str]| assert!(!run(root, &[&command[..], args].concat()).status.success());
     reject(&["--pick", "1", "--if-revision", "1"]);
     reject(&["--symbol", "act", "--outline"]);
+    reject(&["--rank"]);
+    reject(&["--rank", "--symbol", "act"]);
     assert_eq!(lookup(&[]).definition_picker.unwrap().match_count, 0);
     assert!(lookup(&["--dismiss"]).definition_picker.is_none());
     let results = lookup(&["--symbol", "act", "--if-revision", "1"]);
@@ -996,6 +998,8 @@ fn definitions_inspect_and_navigate_the_same_pinned_review() {
     assert_eq!(picker.match_count, 2);
     assert_eq!(picker.files_searched, 2);
     assert_eq!(picker.selected_number, Some(1));
+    assert!(!picker.ranked);
+    reject(&["--rank"]);
     assert_eq!(results.state.review().unwrap().view_revision.value(), 1);
     reject(&["--pick", "0", "--if-revision", "1"]);
     reject(&["--pick", "2"]);

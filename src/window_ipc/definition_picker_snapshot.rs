@@ -8,4 +8,8 @@ pub struct DefinitionPickerSnapshot {
     pub files_searched: usize,
     pub match_count: usize,
     pub selected_number: Option<usize>,
+    #[facet(default)]
+    pub suggested_number: Option<usize>,
+    #[facet(default)]
+    pub ranked: bool,
 }
