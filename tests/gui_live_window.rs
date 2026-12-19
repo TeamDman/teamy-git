@@ -336,6 +336,7 @@ fn empty_home_launcher_is_a_live_window() {
         ..attached
     };
     failed_switch_and_return(root, &win, id, &resized, &review);
+    check_submit(root, &win, &repo);
     assert!(before == snapshot(&repo), "review changed the repository");
     #[cfg(windows)]
     close_window(gui, root, &win);
@@ -711,6 +712,58 @@ fn rejected_in_launcher(root: &Path, win: &str) {
         assert!(error.contains("no review attached"), "{error}");
     }
 }
+fn check_submit(root: &Path, win: &str, repo: &Path) {
+    let submit = ["window", "submit", "--window", win];
+    let launcher = ["window", "launcher", "--window", win];
+    let filled =
+        |extra: &[&str]| json::<LiveWindowSnapshot>(root, &[&launcher[..], extra].concat());
+    let busy = filled(&[
+        "--mode",
+        "commits",
+        "--repo",
+        repo.to_str().unwrap(),
+        "--picker",
+        "head-revision",
+    ]);
+    assert!(!run(root, &submit).status.success());
+    let invalid = filled(&["--head", "absent-ref", "--session", "from-form"]);
+    assert_eq!(invalid.state, busy.state);
+    assert!(!run(root, &submit).status.success());
+    assert_eq!(invalid, json(root, &["window", "show", "--window", win]));
+    let ready = filled(&[
+        "--base",
+        "HEAD^",
+        "--head",
+        "HEAD",
+        "--pr",
+        "4",
+        "--merge-base",
+        "HEAD^",
+    ]);
+    let attached: LiveWindowSnapshot = json(root, &submit);
+    assert_eq!(attached.window_id, ready.window_id);
+    assert_eq!(attached.pid, ready.pid);
+    assert_eq!(
+        attached.state.review().unwrap().session_id.as_str(),
+        "from-form"
+    );
+    assert_eq!(attached.selected_file.unwrap().as_str(), "test.md");
+    assert!(attached.pending_operation.is_none());
+    assert_eq!(
+        json::<SessionListReport>(root, &["session", "list"])
+            .sessions
+            .len(),
+        2
+    );
+    assert!(!run(root, &submit).status.success());
+    assert_eq!(
+        json::<WindowListReport>(root, &["window", "list"])
+            .windows
+            .len(),
+        1
+    );
+}
+
 fn failed_switch_and_return(
     root: &Path,
     win: &str,

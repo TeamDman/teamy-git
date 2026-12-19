@@ -10,6 +10,7 @@ use super::render_mode::WindowRenderModeArgs;
 use super::resize::WindowResizeArgs;
 use super::select_file::WindowSelectFileArgs;
 use super::show::WindowShowArgs;
+use super::submit::WindowSubmitArgs;
 use super::tab::WindowTabArgs;
 use crate::cli::output::CliOutput;
 use arbitrary::Arbitrary;
@@ -27,6 +28,8 @@ pub struct WindowArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum WindowCommand {
+    /// Open the visible launcher form in this window and wait for the review.
+    Submit(WindowSubmitArgs),
     /// Cycle or close file tabs without modifying drafts.
     Tab(WindowTabArgs),
     /// Resize the live window in logical points and wait for its new viewport.
@@ -53,6 +56,7 @@ impl WindowArgs {
     /// Returns validation and live window errors.
     pub async fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
+            WindowCommand::Submit(args) => args.invoke().await,
             WindowCommand::Tab(args) => args.invoke().await,
             WindowCommand::Resize(args) => args.invoke().await,
             WindowCommand::Jump(args) => args.invoke().await,

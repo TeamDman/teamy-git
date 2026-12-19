@@ -195,14 +195,8 @@ impl WindowIpcServer {
             let wake = Arc::clone(&wake);
             tasks.spawn(async move {
                 let _permit = permit;
-                match timeout(
-                    Duration::from_secs(30),
-                    Self::handle(stream, &marker, tx, wake),
-                )
-                .await {
-                    Ok(Ok(())) => {}
-                    Ok(Err(error)) => {tracing::debug!(window_id = %marker.window_id, %error, "window request failed");}
-                    Err(error) => {tracing::warn!(window_id = %marker.window_id, %error, "window request timed out");}
+                if let Err(error) = Self::handle(stream, &marker, tx, wake).await {
+                    tracing::debug!(window_id = %marker.window_id, %error, "window request failed");
                 }
             });
         }
@@ -213,7 +207,10 @@ impl WindowIpcServer {
         tx: mpsc::Sender<IncomingWindowRequest>,
         wake: Arc<dyn Fn() + Send + Sync>,
     ) -> Result<(), Error> {
-        let envelope: WindowRpcEnvelope = Codec::read_frame(&mut stream).await?;
+        let envelope: WindowRpcEnvelope =
+            timeout(Duration::from_secs(10), Codec::read_frame(&mut stream))
+                .await
+                .map_err(Error::transport)??;
         let rejection = if envelope.protocol_version != WINDOW_IPC_PROTOCOL_VERSION {
             Some((Kind::ProtocolMismatch, "protocol mismatch"))
         } else if envelope.window_id != marker.window_id {
@@ -235,15 +232,24 @@ impl WindowIpcServer {
             }
         } else {
             let (reply, rx) = oneshot::channel();
-            tx.send(IncomingWindowRequest {
-                request: envelope.request,
-                reply,
+            timeout(envelope.request.timeout(), async {
+                tx.send(IncomingWindowRequest {
+                    request: envelope.request,
+                    reply,
+                })
+                .await
+                .map_err(Error::transport)?;
+                wake();
+                rx.await.map_err(Error::transport)
             })
             .await
-            .map_err(Error::transport)?;
-            wake();
-            rx.await.map_err(Error::transport)?
+            .map_err(Error::transport)??
         };
-        Codec::write_response(&mut stream, &response).await
+        timeout(
+            Duration::from_secs(30),
+            Codec::write_response(&mut stream, &response),
+        )
+        .await
+        .map_err(Error::transport)?
     }
 }

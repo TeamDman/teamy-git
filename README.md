@@ -169,6 +169,9 @@ teamy-git window show --window $windowId
 # Wait for the new viewport before capturing. Dimensions are logical points (minimum 760 × 460).
 teamy-git window resize --window $windowId --width 960 --height 640
 teamy-git window capture --window $windowId --out launcher.png
+# Submit the same form as Ctrl+Enter. The reply identifies the new review.
+teamy-git window launcher --window $windowId --mode commits --repo "$PWD" --base HEAD^ --head HEAD --session from-launcher
+teamy-git window submit --window $windowId
 teamy-git window launcher --window $windowId --mode commits --repo "$PWD" --picker base-revision
 teamy-git window capture --window $windowId --out history.png
 teamy-git window launcher --window $windowId --mode folders --base "$PWD" --picker base-folder

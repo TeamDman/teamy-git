@@ -143,6 +143,7 @@ impl ReviewGuiApp {
             },
             launcher_mode: active.is_none().then_some(self.launcher.form.mode),
             workspace_root_count: self.launcher.form.workspace.roots.len(),
+            pending_operation: self.pending.as_ref().map(|task| task.label.to_owned()),
             matching_repositories: if active.is_none() {
                 self.launcher.matching_repositories()
             } else {
@@ -189,6 +190,18 @@ impl ReviewGuiApp {
                     Kind::InvalidInput,
                     "A window operation is already in progress",
                 ),
+                Request::Submit if self.active.is_some() => Response::error(
+                    Kind::InvalidInput,
+                    "Return to the launcher before submitting a review",
+                ),
+                Request::Submit if self.launcher.picker.is_some() => Response::error(
+                    Kind::InvalidInput,
+                    "Finish choosing a source before submitting the launcher form",
+                ),
+                Request::Submit => {
+                    self.submit(Some(reply));
+                    continue;
+                }
                 Request::Resize { width, height } => {
                     self.resize = PendingResize::begin(&self.ctx, width, height, reply);
                     continue;
@@ -235,6 +248,26 @@ impl ReviewGuiApp {
         self.ctx.request_repaint();
     }
 
+    fn submit(&mut self, reply: Option<oneshot::Sender<Response>>) {
+        let store = self.store.clone();
+        let form = self.launcher.form.clone();
+        self.pending = Some(PendingScreen::start(
+            self.ctx.clone(),
+            "Preparing comparison…",
+            reply,
+            move || {
+                let report = form.open(&store)?;
+                Ok(Screen::Review(Box::new(ReviewWindowState::load(
+                    store,
+                    report.session_id,
+                    report.view_id,
+                )?)))
+            },
+        ));
+
+        self.ctx.request_repaint();
+    }
+
     fn launcher_action(&mut self, action: LauncherAction) {
         self.notice = None;
         match action {
@@ -245,23 +278,7 @@ impl ReviewGuiApp {
                     self.switch(id, Some(view), None);
                 }
             }
-            LauncherAction::Open => {
-                let store = self.store.clone();
-                let form = self.launcher.form.clone();
-                self.pending = Some(PendingScreen::start(
-                    self.ctx.clone(),
-                    "Preparing comparison…",
-                    None,
-                    move || {
-                        let report = form.open(&store)?;
-                        Ok(Screen::Review(Box::new(ReviewWindowState::load(
-                            store,
-                            report.session_id,
-                            report.view_id,
-                        )?)))
-                    },
-                ));
-            }
+            LauncherAction::Open => self.submit(None),
             navigation => {
                 let launcher = self.launcher.clone();
                 let store = self.store.clone();

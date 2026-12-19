@@ -107,6 +107,11 @@ impl WindowIpcClient {
             .await
     }
     /// # Errors
+    /// Requires the launcher form and reports validation or loading errors.
+    pub async fn submit(&self, window_id: &WindowId) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(window_id, Request::Submit).await
+    }
+    /// # Errors
     /// Returns session loading, unsaved draft or live window errors.
     pub async fn attach(
         &self,
@@ -384,7 +389,7 @@ impl WindowIpcClient {
             auth_token: marker.auth_token,
             request,
         };
-        let response = timeout(Duration::from_secs(30), async {
+        let response = timeout(envelope.request.timeout(), async {
             Codec::write_frame(&mut stream, &envelope).await?;
             Codec::read_response(&mut stream).await
         })

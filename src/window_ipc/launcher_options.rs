@@ -5,6 +5,12 @@ use facet::Facet;
 #[derive(Clone, Debug, Default, Facet, PartialEq, Eq)]
 pub struct LauncherOptions {
     pub mode: Option<LauncherMode>,
+    #[facet(default)]
+    pub session: Option<String>,
+    #[facet(default)]
+    pub pr: Option<u64>,
+    #[facet(default)]
+    pub merge_base: Option<String>,
     pub repo: Option<String>,
     pub base: Option<String>,
     pub head: Option<String>,

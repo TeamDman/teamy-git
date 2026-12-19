@@ -17,6 +17,8 @@ pub struct LiveWindowSnapshot {
     #[facet(flatten)]
     pub state: WindowState,
     pub provenance: StateProvenance,
+    #[facet(default)]
+    pub pending_operation: Option<String>,
     pub launcher_mode: Option<LauncherMode>,
     pub launcher_picker: Option<LauncherPicker>,
     #[facet(default)]

@@ -3,6 +3,7 @@ use super::ReviewAction;
 use crate::domain::SessionId;
 use crate::domain::ViewId;
 use facet::Facet;
+use std::time::Duration;
 
 #[derive(Clone, Debug, Facet, PartialEq, Eq)]
 #[facet(rename_all = "kebab-case")]
@@ -10,6 +11,7 @@ use facet::Facet;
 pub enum WindowRpcRequest {
     Show,
     Capture,
+    Submit,
     Resize {
         width: u16,
         height: u16,
@@ -20,4 +22,14 @@ pub enum WindowRpcRequest {
     },
     Launcher(LauncherOptions),
     Review(ReviewAction),
+}
+
+impl WindowRpcRequest {
+    pub(super) const fn timeout(&self) -> Duration {
+        match self {
+            // Reading a large folder pair or fetching a PR can outlast a normal RPC.
+            Self::Submit => Duration::from_secs(300),
+            _ => Duration::from_secs(30),
+        }
+    }
 }

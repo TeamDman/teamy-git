@@ -33,6 +33,24 @@ impl LauncherScreen {
         if let Some(mode) = options.mode {
             form.mode = mode;
         }
+        if let Some(session) = options.session {
+            form.advanced = true;
+            form.session_id = session;
+        }
+        if options.pr.is_some() || options.merge_base.is_some() {
+            eyre::ensure!(
+                form.mode == LauncherMode::Commits,
+                "--pr and --merge-base require commit mode"
+            );
+            form.advanced = true;
+        }
+        if let Some(pr) = options.pr {
+            eyre::ensure!(pr > 0, "The PR number must be positive.");
+            form.pr_number = pr.to_string();
+        }
+        if let Some(merge) = options.merge_base {
+            form.merge_base = merge;
+        }
         if let Some(path) = options.repo {
             eyre::ensure!(
                 form.mode == LauncherMode::Commits,

@@ -10,6 +10,7 @@ pub mod render_mode;
 pub mod resize;
 pub mod select_file;
 pub mod show;
+pub mod submit;
 pub mod tab;
 mod window_cli;
 pub use window_cli::WindowArgs;

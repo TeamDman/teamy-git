@@ -19,6 +19,15 @@ pub struct WindowLauncherArgs {
     /// Select commits or folders without starting a review.
     #[facet(args::named)]
     pub mode: Option<LauncherMode>,
+    /// Set the session ID in More options.
+    #[facet(args::named)]
+    pub session: Option<String>,
+    /// Optional pull request number for a commit comparison.
+    #[facet(args::named)]
+    pub pr: Option<u64>,
+    /// Optional merge base for a commit comparison.
+    #[facet(args::named)]
+    pub merge_base: Option<String>,
     /// Fill in the repository path for a commit review.
     #[facet(args::named)]
     pub repo: Option<String>,
@@ -45,6 +54,9 @@ impl WindowLauncherArgs {
 
         let options = LauncherOptions {
             mode: self.mode,
+            pr: self.pr,
+            merge_base: self.merge_base,
+            session: self.session,
             repo: self.repo,
             base: self.base,
             head: self.head,
