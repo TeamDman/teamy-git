@@ -22,6 +22,7 @@ use chrono::DateTime;
 use chrono::Local;
 use chrono::Utc;
 use std::env;
+use std::io::BufWriter;
 use std::io::IsTerminal;
 use std::io::{self};
 use teamy_cancellation::CtrlCHandler;
@@ -112,12 +113,19 @@ pub fn main() -> eyre::Result<()> {
         cancellation.bail_if_cancelled()?;
         let stdout = io::stdout();
         let output_is_terminal = stdout.is_terminal();
-        output.emit_to(
-            &mut stdout.lock(),
+        // Redirected stdout is still line-buffered. Combine the many small
+        // writes and newlines in a report before handing them to the pipe.
+        let mut writer = BufWriter::with_capacity(64 * 1024, stdout.lock());
+        let result = output.emit_to(
+            &mut writer,
             requested_output_format,
             output_is_terminal,
             &cancellation,
-        )?;
+        );
+        // emit_to flushes on success. Never retry a failed or cancelled
+        // partial write from BufWriter's destructor.
+        let _ = writer.into_parts();
+        result?;
         cancellation.bail_if_cancelled()?;
         Ok(())
     })
