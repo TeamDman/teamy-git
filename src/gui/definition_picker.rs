@@ -10,12 +10,10 @@ use eframe::egui::Align;
 use eframe::egui::Button;
 use eframe::egui::Context;
 use eframe::egui::Frame;
-use eframe::egui::Id;
 use eframe::egui::Key;
 use eframe::egui::Label;
 use eframe::egui::Layout;
 use eframe::egui::Margin;
-use eframe::egui::Modal;
 use eframe::egui::Modifiers;
 use eframe::egui::ScrollArea;
 use eframe::egui::Sense;
@@ -81,7 +79,7 @@ impl DefinitionPicker {
         revision: Revision,
         site: Option<(&RepoRelativePath, usize)>,
     ) -> Option<Action> {
-        let modal = Modal::new(Id::new("definition-search"))
+        let modal = theme::modal("definition-search")
             .frame(Frame::window(&ctx.global_style()).inner_margin(20.).fill(theme::CANVAS))
             .show(ctx, |ui| {
                 ui.set_width((ctx.viewport_rect().width() - 108.).min(676.));

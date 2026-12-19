@@ -5,7 +5,9 @@ use eframe::egui::Context;
 use eframe::egui::FontDefinitions;
 use eframe::egui::FontFamily;
 use eframe::egui::FontId;
+use eframe::egui::Id;
 use eframe::egui::Label;
+use eframe::egui::Modal;
 use eframe::egui::Response;
 use eframe::egui::RichText;
 use eframe::egui::Stroke;
@@ -167,4 +169,11 @@ pub(super) fn primary(ui: &mut Ui, text: &str, enabled: bool) -> Response {
 
 pub(super) fn action(ui: &mut Ui, text: &str) -> Response {
     ui.add(Button::new(text).min_size(vec2(82., 38.)))
+}
+
+/// Render the dialog at full opacity immediately so CLI captures taken
+/// just after opening it keep the underlying source out of the foreground.
+pub(super) fn modal(name: &'static str) -> Modal {
+    let id = Id::new(name);
+    Modal::new(id).area(Modal::default_area(id).fade_in(false))
 }

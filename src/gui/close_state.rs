@@ -4,9 +4,7 @@ use crate::operations::OperationError;
 use crate::window_ipc::CloseAction;
 use eframe::egui::Context;
 use eframe::egui::Frame;
-use eframe::egui::Id;
 use eframe::egui::Label;
-use eframe::egui::Modal;
 use eframe::egui::ViewportCommand;
 use std::time::Duration;
 use tokio::sync::oneshot;
@@ -103,7 +101,7 @@ impl CloseState {
     fn dialog(ctx: &Context, state: &ReviewWindowState) -> Option<CloseAction> {
         let edit = state.editor.revision?;
         let mut action = None;
-        let modal = Modal::new(Id::new("unsaved-draft"))
+        let modal = theme::modal("unsaved-draft")
             .frame(Frame::window(&ctx.global_style()).inner_margin(22.).fill(theme::SURFACE))
             .show(ctx, |ui| {
                 ui.set_width(450.);
