@@ -60,12 +60,26 @@ impl<'a> EditToken<'a> {
         let mut removed = Vec::new();
         let mut added = Vec::new();
         if before != after {
+            // Do not paint the entire indentation on both sides of
+            // a statement which moved in or out by one level.
+            let prefix = before
+                .chars()
+                .zip(after.chars())
+                .take_while(|(a, b)| a == b && a.is_whitespace())
+                .map(|(c, _)| c.len_utf8())
+                .sum::<usize>();
+            let before = &before[prefix..];
+            let after = &after[prefix..];
             let left: Vec<_> = Self::from_line(0, before).take(LIMIT + 1).collect();
             let right: Vec<_> = Self::from_line(0, after).take(LIMIT + 1).collect();
             if left.len() + right.len() <= LIMIT {
                 for edit in Self::diff(&left, &right).hunks() {
                     removed.extend(Self::range(&left, edit.before));
                     added.extend(Self::range(&right, edit.after));
+                }
+                for range in removed.iter_mut().chain(&mut added) {
+                    range.start += prefix;
+                    range.end += prefix;
                 }
             }
         }

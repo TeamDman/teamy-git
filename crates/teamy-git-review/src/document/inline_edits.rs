@@ -120,6 +120,17 @@ mod tests {
     }
 
     #[test]
+    fn shared_indentation_is_not_an_edit() {
+        let diff = replaced("\u{2003}    call(old)", "\u{2003}        call(new)");
+        assert_eq!(changed(&diff.lines[0]), ["old"]);
+        assert_eq!(changed(&diff.lines[1]), ["    ", "new"]);
+        assert_eq!(
+            diff.lines[1].inline.as_ref().unwrap().ranges[0],
+            ByteRange { start: 7, end: 11 }
+        );
+    }
+
+    #[test]
     fn insertion_does_not_shift_subsequent_replacements() {
         let old = "first(old);\nsecond(old);\nthird(old);";
         let new = "first(new);\nextra();\nsecond(new);\nthird(new);";

@@ -29,6 +29,8 @@ use teamy_git_symbols::identifier_part;
 use teamy_git_symbols::symbol_at;
 
 const FONT_SIZE: f32 = 15.;
+const REMOVED_EDIT: Color32 = Color32::from_rgb(115, 47, 59);
+const ADDED_EDIT: Color32 = Color32::from_rgb(25, 91, 65);
 const REMOVED: Color32 = Color32::from_rgb(59, 33, 40);
 
 impl ReviewBody<'_> {
@@ -248,12 +250,22 @@ impl ReviewBody<'_> {
             .font(FontId::monospace(FONT_SIZE))
             .layouter(&mut layout)
             .show(ui);
-        if line.ending == LineEnding::Missing {
+        if line.ending == LineEnding::Missing
+            || line
+                .inline
+                .as_ref()
+                .is_some_and(|edits| edits.ending_changed)
+        {
+            let ending = match line.ending {
+                LineEnding::Missing => "No newline",
+                LineEnding::Crlf => "CRLF",
+                LineEnding::Lf => "LF",
+            };
             let at = output.galley_pos + vec2(output.galley.size().x + 10., 0.);
             let label = ui.painter().text(
                 at,
                 Align2::LEFT_TOP,
-                "No newline",
+                ending,
                 FontId::proportional(12.),
                 theme::WARNING,
             );
@@ -290,19 +302,24 @@ fn source_job(line: &DiffLine, drafts: impl Iterator<Item = ByteRange>) -> Layou
             }
         }
     }
-    let mut cuts = Vec::with_capacity(2 * (marks.len() + line.syntax.len()) + 1);
+    let edits = line
+        .inline
+        .as_ref()
+        .map_or(&[][..], |pair| pair.ranges.as_slice());
+    let mut cuts = Vec::with_capacity(2 * (marks.len() + line.syntax.len() + edits.len()) + 1);
     for span in &line.syntax {
         cuts.extend([span.bytes.start, span.bytes.end]);
     }
     cuts.push(content.len());
-    if !marks.is_empty() {
-        for mark in &marks {
+    if !marks.is_empty() || !edits.is_empty() {
+        for mark in marks.iter().chain(edits) {
             cuts.extend([mark.start, mark.end]);
         }
         cuts.sort_unstable();
     }
     let mut job = LayoutJob::default();
     let mut syntax = line.syntax.iter().peekable();
+    let mut changes = edits.iter().peekable();
     let mut start = 0;
     for end in cuts {
         if end <= start && !content.is_empty() {
@@ -314,6 +331,17 @@ fn source_job(line: &DiffLine, drafts: impl Iterator<Item = ByteRange>) -> Layou
             .filter(|s| s.bytes.start <= start)
             .map_or(theme::TEXT, |s| color(s.kind));
         let mut format = TextFormat::simple(FontId::monospace(FONT_SIZE), tint);
+        while changes.next_if(|edit| edit.end <= start).is_some() {}
+        if changes
+            .peek()
+            .is_some_and(|edit| edit.start <= start && edit.len() != content.len())
+        {
+            format.background = if line.head_line.is_some() {
+                ADDED_EDIT
+            } else {
+                REMOVED_EDIT
+            };
+        }
         if marks.iter().any(|m| m.overlaps(&ByteRange { start, end })) {
             format.underline = Stroke::new(2., theme::WARNING);
         }
@@ -325,6 +353,7 @@ fn source_job(line: &DiffLine, drafts: impl Iterator<Item = ByteRange>) -> Layou
 
 #[test]
 fn source_styles_and_drafts_preserve_displayed_bytes() {
+    use crate::domain::LineEdits;
     use crate::domain::SyntaxSpan;
     let line = DiffLine {
         base_line: None,
@@ -332,7 +361,11 @@ fn source_styles_and_drafts_preserve_displayed_bytes() {
         head_bytes: Some(ByteRange { start: 20, end: 28 }),
         text: "let 🦀".into(),
         ending: LineEnding::Crlf,
-        inline: None,
+        inline: Some(Box::new(LineEdits {
+            counterpart_line: 3,
+            ranges: vec![ByteRange { start: 0, end: 3 }],
+            ending_changed: false,
+        })),
         syntax: vec![SyntaxSpan {
             kind: SyntaxKind::Keyword,
             bytes: ByteRange { start: 0, end: 3 },
@@ -349,6 +382,12 @@ fn source_styles_and_drafts_preserve_displayed_bytes() {
     assert_eq!(job.text, line.text);
     assert_eq!(job.sections[0].format.color, color(SyntaxKind::Keyword));
     assert_eq!(job.sections[0].format.underline, Stroke::NONE);
+    assert_eq!(job.sections[0].format.background, ADDED_EDIT);
+    assert_eq!(job.sections[1].format.background, ADDED_EDIT);
+    assert_eq!(
+        job.sections.last().unwrap().format.background,
+        Color32::TRANSPARENT
+    );
     let underlined: String = job
         .sections
         .iter()

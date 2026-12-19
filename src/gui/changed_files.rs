@@ -244,7 +244,11 @@ impl ChangedFiles {
         ui.horizontal_wrapped(|ui| {
             let n = state.matching_files.len();
             let summary = if state.file_filter.is_empty() {
-                format!("{n} files")
+                if n == 1 {
+                    "1 file".to_owned()
+                } else {
+                    format!("{n} files")
+                }
             } else {
                 format!("{n} of {}", state.files.len())
             };
@@ -361,7 +365,7 @@ impl ChangedFiles {
             .path
             .as_str()
             .rsplit_once('/')
-            .map_or(".", |(dir, _)| dir);
+            .map_or("Root", |(dir, _)| dir);
         let parent = match parent.rsplit_once('/') {
             Some((prefix, last)) if prefix.contains('/') => {
                 format!("…/{}/{last}", prefix.rsplit('/').next().unwrap_or_default())

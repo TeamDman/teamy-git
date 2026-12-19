@@ -211,7 +211,13 @@ impl AttachedReviewSession {
                 }
                 let count = self.state.matching_files.len();
                 let position = self.state.file_position().map_or_else(
-                    || format!("{count} matches"),
+                    || {
+                        if count == 1 {
+                            "1 match".to_owned()
+                        } else {
+                            format!("{count} matches")
+                        }
+                    },
                     |i| format!("{} of {count}", i + 1),
                 );
                 ui.label(theme::secondary(position).size(13.))

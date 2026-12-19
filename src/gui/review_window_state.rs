@@ -132,7 +132,7 @@ impl ReviewWindowState {
         let Some(file) = files.iter().find(|file| file.path == *path) else {
             return Ok(None);
         };
-        Ok(Some(FilesDiffOperation::document(
+        let mut doc = FilesDiffOperation::document(
             &reader,
             file.entry(),
             if path.is_markdown() {
@@ -141,7 +141,11 @@ impl ReviewWindowState {
                 RenderMode::PlainSource
             },
             true,
-        )?))
+        )?;
+        if let Some(diff) = doc.source_diff.as_mut() {
+            diff.mark_inline_edits();
+        }
+        Ok(Some(doc))
     }
 
     pub(super) fn can_preview_markdown(&self) -> bool {
