@@ -17,6 +17,8 @@ pub struct ViewShowReport {
     pub view_id: ViewId,
     pub view_revision: Revision,
     pub explorer_visible: bool,
+    #[facet(default)]
+    pub drafts_visible: bool,
     pub expanded_dirs: Vec<RepoRelativePath>,
     pub selected_file: Option<RepoRelativePath>,
     pub open_tabs: Vec<RepoRelativePath>,
@@ -34,6 +36,7 @@ impl ViewShowReport {
             view_revision: view.revision,
             provenance: StateProvenance::Saved,
             explorer_visible: view.explorer_visible,
+            drafts_visible: view.drafts_visible,
             expanded_dirs: view.expanded_dirs,
             selected_file: view.selected_file,
             open_tabs: view.open_tabs,

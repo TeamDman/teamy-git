@@ -581,6 +581,7 @@ fn failed_switch_and_return(
     assert!(!failed.status.success());
     let shown: LiveWindowSnapshot = json(root, &["window", "show", "--window", win]);
     assert_eq!(&shown, attached);
+    check_drafts_panel(root, win, id, attached);
     let back: LiveWindowSnapshot = json(root, &["window", "launcher", "--window", win]);
     assert_eq!(
         back.state,
@@ -592,4 +593,50 @@ fn failed_switch_and_return(
     let shot = capture(root, win, "sessions.png");
     assert_eq!(shot.state, back.state);
     assert_ne!(shot.sha256, review.sha256);
+}
+
+fn check_drafts_panel(root: &Path, win: &str, id: &str, attached: &LiveWindowSnapshot) {
+    assert!(!attached.drafts_visible);
+    let view_rev = attached
+        .state
+        .review()
+        .unwrap()
+        .view_revision
+        .value()
+        .to_string();
+    let show = [
+        "window",
+        "drafts",
+        "set",
+        "--window",
+        win,
+        "--visibility",
+        "show",
+        "--if-revision",
+        &view_rev,
+    ];
+    let live: LiveWindowSnapshot = json(root, &show);
+    assert!(live.drafts_visible);
+    assert!(!run(root, &show).status.success());
+    let saved: ViewShowReport = json(root, &["view", "show", "--session", id]);
+    assert!(saved.drafts_visible);
+    assert_eq!(
+        saved.view_revision,
+        live.state.review().unwrap().view_revision
+    );
+    let hidden: ViewShowReport = json(
+        root,
+        &[
+            "view",
+            "drafts",
+            "set",
+            "--session",
+            id,
+            "--visibility",
+            "hide",
+            "--if-revision",
+            &saved.view_revision.value().to_string(),
+        ],
+    );
+    assert!(!hidden.drafts_visible);
 }

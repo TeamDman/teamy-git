@@ -21,9 +21,9 @@ teamy-git view show --session example
 teamy-git review gui --session example
 ```
 
-Select text within one passage and choose **Comment on selection**. Green shading marks added text. Deletion markers describe base lines and cannot take comments. If the selection has no unambiguous source mapping, choose **Switch to Plain Source** and select it again.
+Select text within one passage or table cell and choose **Comment** or press Ctrl+Enter. A green bar marks added passages. Inline shading marks additions within a passage. Deletion markers describe base lines and cannot take comments. For an ambiguous selection, choose **Show source** and select it again.
 
-Use Ctrl+Shift+E for Explorer and Ctrl+Shift+M for Markdown or source. Outside text input, backtick moves to the next file, Shift+backtick moves back and Ctrl+R reloads saved state.
+Use Ctrl+Shift+E for Files, Ctrl+Shift+D for Drafts and Ctrl+Shift+M for Markdown or source. Outside text input, backtick moves to the next file, Shift+backtick moves back and Ctrl+R reloads saved state. New views start with Drafts hidden to leave more space for the document.
 
 ## Compare generated source folders
 
@@ -46,6 +46,7 @@ Views share session drafts and keep separate layouts. A view change takes the cu
 ```powershell
 teamy-git view open --session example --view second
 teamy-git view explorer set --session example --view second --visibility hide --if-revision 1
+teamy-git view drafts set --session example --view second --visibility show --if-revision 2
 teamy-git review gui --session example --view second
 ```
 
@@ -75,6 +76,7 @@ teamy-git window launcher --window $windowId --mode commits --repo "$PWD" --pick
 teamy-git window capture --window $windowId --out history.png
 teamy-git window launcher --window $windowId --mode folders --base "$PWD" --picker base-folder
 teamy-git window attach --window $windowId --session example
+teamy-git window drafts set --window $windowId --visibility show --if-revision 1
 teamy-git window capture --window $windowId --out review.png
 teamy-git window launcher --window $windowId
 ```

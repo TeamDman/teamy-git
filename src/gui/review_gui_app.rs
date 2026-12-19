@@ -143,6 +143,7 @@ impl ReviewGuiApp {
                 .filter(|_| active.is_none())
                 .map(|(target, _)| *target),
             explorer_visible: active.is_some_and(|r| r.view.explorer_visible),
+            drafts_visible: active.is_some_and(|r| r.view.drafts_visible),
             selected_file: active.and_then(|r| r.view.selected_file.clone()),
             open_tabs: active.map_or_else(Vec::new, |r| r.view.open_tabs.clone()),
             render_mode: active.map(|r| r.view.render_mode),

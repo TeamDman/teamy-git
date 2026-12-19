@@ -18,6 +18,14 @@ impl KeybindingTable {
                 label: "Ctrl+Shift+E",
             },
             Keybinding {
+                action: UiAction::ToggleDrafts,
+                scope: FocusScope::Global,
+                key: Key::D,
+                ctrl: true,
+                shift: true,
+                label: "Ctrl+Shift+D",
+            },
+            Keybinding {
                 action: UiAction::ToggleRenderMode,
                 scope: FocusScope::Global,
                 key: Key::M,

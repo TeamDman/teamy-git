@@ -61,6 +61,7 @@ fn launcher_snapshot_has_no_review_identity() {
             saved_session_count: 0,
         },
         explorer_visible: false,
+        drafts_visible: false,
         launcher_mode: Some(LauncherMode::Commits),
         launcher_picker: None,
         selected_file: None,
@@ -151,6 +152,7 @@ fn host(dir: &TempDir) -> (WindowIpcServerHandle, Arc<AtomicUsize>) {
             view_revision: Revision::INITIAL,
         }),
         explorer_visible: true,
+        drafts_visible: false,
         launcher_mode: None,
         launcher_picker: None,
         selected_file: None,
@@ -193,6 +195,10 @@ fn respond(state: &mut LiveWindowSnapshot, request: Request) -> Response {
             expected_view_revision,
             ..
         }
+        | ReviewAction::SetDraftsVisible {
+            expected_view_revision,
+            ..
+        }
         | ReviewAction::SetRenderMode {
             expected_view_revision,
             ..
@@ -209,6 +215,7 @@ fn respond(state: &mut LiveWindowSnapshot, request: Request) -> Response {
     match request {
         ReviewAction::SelectFile { path, .. } => state.selected_file = Some(path),
         ReviewAction::SetExplorerVisible { visible, .. } => state.explorer_visible = visible,
+        ReviewAction::SetDraftsVisible { visible, .. } => state.drafts_visible = visible,
         ReviewAction::SetRenderMode { render_mode, .. } => state.render_mode = Some(render_mode),
     }
     identity.view_revision = expected.next().unwrap();

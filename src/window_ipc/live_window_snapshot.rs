@@ -18,6 +18,7 @@ pub struct LiveWindowSnapshot {
     pub launcher_mode: Option<LauncherMode>,
     pub launcher_picker: Option<LauncherPicker>,
     pub explorer_visible: bool,
+    pub drafts_visible: bool,
     pub selected_file: Option<RepoRelativePath>,
     pub open_tabs: Vec<RepoRelativePath>,
     pub render_mode: Option<RenderMode>,

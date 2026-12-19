@@ -1,9 +1,9 @@
 use super::KeybindingTable;
 use super::ReviewBody;
-use super::ReviewGuiApp;
 use super::ReviewWindowState;
 use super::StoreChangeWatcher;
 use super::UiAction;
+use super::theme;
 use crate::domain::DraftStaleness;
 use crate::domain::FileChangeKind;
 use crate::domain::RenderMode;
@@ -46,24 +46,59 @@ impl AttachedReviewSession {
 
     pub(super) fn show_reader(&mut self, ui: &mut Ui, notice: &mut Option<String>) -> bool {
         let mut sessions = false;
-        Panel::top("toolbar").show(ui, |ui| self.toolbar(ui, notice, &mut sessions));
+        Panel::top("toolbar")
+            .frame(
+                Frame::new()
+                    .fill(theme::SURFACE)
+                    .inner_margin(Margin::symmetric(14, 9)),
+            )
+            .show(ui, |ui| self.toolbar(ui, notice, &mut sessions));
+        Panel::bottom("status")
+            .frame(
+                Frame::new()
+                    .fill(theme::RAIL)
+                    .inner_margin(Margin::symmetric(14, 2)),
+            )
+            .show(ui, |ui| self.status(ui, notice));
+        let width = ui.available_width();
         if self.state.view.explorer_visible {
             Panel::left("explorer")
-                .default_size(240.)
+                .default_size((width * 0.24).clamp(206., 304.))
+                .size_range(162. ..=(width * 0.44).max(162.))
+                .frame(
+                    Frame::new()
+                        .fill(theme::RAIL)
+                        .inner_margin(Margin::symmetric(12, 16)),
+                )
                 .resizable(true)
                 .show(ui, |ui| self.explorer(ui, notice));
         }
-        Panel::right("comments")
-            .default_size(310.)
-            .resizable(true)
-            .show(ui, |ui| {
-                ScrollArea::vertical()
-                    .id_salt("drafts")
-                    .show(ui, |ui| self.comments(ui, notice));
-            });
+        if self.state.view.drafts_visible {
+            Panel::right("comments")
+                .default_size(304.)
+                .size_range(200. ..=(ui.available_width() * 0.45).max(200.))
+                .frame(
+                    Frame::new()
+                        .fill(theme::RAIL)
+                        .inner_margin(Margin::symmetric(16, 16)),
+                )
+                .resizable(true)
+                .show(ui, |ui| {
+                    ScrollArea::vertical()
+                        .id_salt("drafts")
+                        .show(ui, |ui| self.comments(ui, notice));
+                });
+        }
+        Panel::top("tabs")
+            .frame(
+                Frame::new()
+                    .fill(theme::CANVAS)
+                    .inner_margin(Margin::symmetric(18, 6)),
+            )
+            .show(ui, |ui| self.tabs(ui, notice));
         CentralPanel::default()
             .frame(Frame::central_panel(ui.style()).inner_margin(Margin::symmetric(20, 14)))
-            .show(ui, |ui| self.reader(ui));
+            .show(ui, |ui| ReviewBody::show(ui, &mut self.state));
 
         sessions
     }
@@ -98,12 +133,13 @@ impl AttachedReviewSession {
             self.action(action, notice);
         }
     }
-    fn action(&mut self, action: UiAction, notice: &mut Option<String>) {
+    pub(super) fn action(&mut self, action: UiAction, notice: &mut Option<String>) {
         let state = &mut self.state;
         let result = match action {
             UiAction::ToggleExplorer => {
                 state.set_explorer_visible(!state.view.explorer_visible, None)
             }
+            UiAction::ToggleDrafts => state.set_drafts_visible(!state.view.drafts_visible, None),
             UiAction::ToggleRenderMode => state.set_render_mode(
                 match state.view.render_mode {
                     RenderMode::PlainSource => RenderMode::RenderedMarkdown,
@@ -123,61 +159,6 @@ impl AttachedReviewSession {
         };
         if let Err(e) = result {
             *notice = Some(e.to_string());
-        }
-    }
-    fn toolbar(&mut self, ui: &mut Ui, notice: &mut Option<String>, sessions: &mut bool) {
-        ui.horizontal_wrapped(|ui| {
-            *sessions = ui
-                .add_enabled(!self.state.editor.dirty, egui::Button::new("Sessions"))
-                .on_disabled_hover_text(ReviewGuiApp::DIRTY_HINT)
-                .clicked();
-            for binding in KeybindingTable::default_bindings() {
-                let label = match binding.action {
-                    UiAction::ToggleExplorer => "Explorer",
-                    UiAction::ToggleRenderMode => match self.state.view.render_mode {
-                        RenderMode::PlainSource => "Show Markdown",
-                        RenderMode::RenderedMarkdown => "Show source",
-                    },
-                    UiAction::NextChangedFile => "Next",
-                    UiAction::PreviousChangedFile => "Previous",
-                    UiAction::ReloadFromStore => "Reload",
-                };
-                if ui.button(label).on_hover_text(binding.label).clicked() {
-                    self.action(binding.action, notice);
-                }
-            }
-            ui.separator();
-            ui.strong(format!(
-                "{} / {}",
-                self.state.session.session_id, self.state.view.view_id
-            ));
-            ui.weak(format!(
-                "{}..{} · Read only",
-                self.state.session.comparison.merge_base.short(),
-                self.state.session.comparison.head.short(),
-            ));
-        });
-        if !self.state.view.open_tabs.is_empty() {
-            ui.horizontal_wrapped(|ui| {
-                let mut chosen = None;
-                for tab in &self.state.view.open_tabs {
-                    let active = Some(tab) == self.state.view.selected_file.as_ref();
-                    if ui.selectable_label(active, tab.as_str()).clicked() && !active {
-                        chosen = Some(tab.clone());
-                    }
-                }
-                if let Some(path) = chosen
-                    && let Err(e) = self.state.select_file(path, None)
-                {
-                    *notice = Some(e.to_string());
-                }
-            });
-        }
-        if let Some(message) = notice.as_ref() {
-            ui.colored_label(ui.visuals().warn_fg_color, message);
-            if ui.button("Dismiss").clicked() {
-                *notice = None;
-            }
         }
     }
     fn explorer(&mut self, ui: &mut Ui, notice: &mut Option<String>) {
@@ -210,7 +191,7 @@ impl AttachedReviewSession {
         });
     }
     fn comments(&mut self, ui: &mut Ui, notice: &mut Option<String>) {
-        ui.heading("Local drafts");
+        ui.label(theme::title("Local drafts", 18.));
         if let Some(message) = &self.state.selection_error {
             ui.colored_label(ui.visuals().warn_fg_color, message);
             if self.state.view.render_mode == RenderMode::RenderedMarkdown
@@ -343,13 +324,5 @@ impl AttachedReviewSession {
                 *notice = Some(e.to_string());
             }
         });
-    }
-
-    fn reader(&mut self, ui: &mut Ui) {
-        if let Some(file) = &self.state.view.selected_file {
-            ui.heading(file.as_str());
-            ui.separator();
-        }
-        ReviewBody::show(ui, &mut self.state);
     }
 }

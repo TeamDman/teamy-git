@@ -195,6 +195,7 @@ mod tests {
             revision: Revision::INITIAL,
             updated_at: updated_at.into(),
             explorer_visible: true,
+            drafts_visible: false,
             expanded_dirs: vec![],
             selected_file: None,
             open_tabs: vec![],

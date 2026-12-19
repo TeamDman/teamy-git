@@ -28,6 +28,8 @@ use crate::operations::SessionShowReport;
 use crate::operations::SessionShowRequest;
 use crate::operations::ViewSelectFileOperation;
 use crate::operations::ViewSelectFileRequest;
+use crate::operations::ViewSetDraftsOperation;
+use crate::operations::ViewSetDraftsRequest;
 use crate::operations::ViewSetExplorerOperation;
 use crate::operations::ViewSetExplorerRequest;
 use crate::operations::ViewSetRenderModeOperation;
@@ -242,6 +244,24 @@ impl ReviewWindowState {
     }
     /// # Errors
     /// Propagates operation conflicts and document read failures.
+    pub fn set_drafts_visible(
+        &mut self,
+        visible: bool,
+        expected_view_revision: Option<Revision>,
+    ) -> Result<(), OperationError> {
+        let view = ViewSetDraftsOperation::execute(
+            &self.store,
+            ViewSetDraftsRequest {
+                session_id: self.session.session_id.clone(),
+                view_id: self.view.view_id.clone(),
+                visible,
+                expected_revision: expected_view_revision.unwrap_or(self.view.view_revision),
+            },
+        )?;
+        self.apply_view(view)
+    }
+    /// # Errors
+    /// Propagates operation conflicts and document read failures.
     pub fn set_render_mode(
         &mut self,
         mode: RenderMode,
@@ -413,6 +433,10 @@ impl ReviewWindowState {
                 visible,
                 expected_view_revision,
             } => self.set_explorer_visible(visible, Some(expected_view_revision)),
+            ReviewAction::SetDraftsVisible {
+                visible,
+                expected_view_revision,
+            } => self.set_drafts_visible(visible, Some(expected_view_revision)),
             ReviewAction::SetRenderMode {
                 render_mode,
                 expected_view_revision,

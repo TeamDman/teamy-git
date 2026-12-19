@@ -38,6 +38,7 @@ impl ViewOpenOperation {
             revision: Revision::INITIAL,
             updated_at: Utc::now().to_rfc3339(),
             explorer_visible: true,
+            drafts_visible: false,
             expanded_dirs: selected_file
                 .as_ref()
                 .map_or_else(Vec::new, RepoRelativePath::parent_dirs),

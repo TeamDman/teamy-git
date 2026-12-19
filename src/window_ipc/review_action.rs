@@ -16,6 +16,10 @@ pub enum ReviewAction {
         visible: bool,
         expected_view_revision: Revision,
     },
+    SetDraftsVisible {
+        visible: bool,
+        expected_view_revision: Revision,
+    },
     SetRenderMode {
         render_mode: RenderMode,
         expected_view_revision: Revision,

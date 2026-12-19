@@ -1,5 +1,6 @@
 use super::attach::WindowAttachArgs;
 use super::capture::WindowCaptureArgs;
+use super::drafts::WindowDraftsArgs;
 use super::explorer::WindowExplorerArgs;
 use super::launcher::WindowLauncherArgs;
 use super::list::WindowListArgs;
@@ -22,6 +23,8 @@ pub struct WindowArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum WindowCommand {
+    /// Show or hide the drafts panel in a review.
+    Drafts(WindowDraftsArgs),
     List(WindowListArgs),
     Show(WindowShowArgs),
     Capture(WindowCaptureArgs),
@@ -38,6 +41,7 @@ impl WindowArgs {
     /// Returns validation and live window errors.
     pub async fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
+            WindowCommand::Drafts(args) => args.invoke().await,
             WindowCommand::List(args) => args.invoke().await,
             WindowCommand::Show(args) => args.invoke().await,
             WindowCommand::Capture(args) => args.invoke().await,

@@ -160,6 +160,23 @@ impl WindowIpcClient {
     }
     /// # Errors
     /// Fails if the target is stale, communication fails or the window rejects the request.
+    pub async fn set_drafts_visible(
+        &self,
+        window_id: &WindowId,
+        visible: bool,
+        expected_view_revision: Revision,
+    ) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(
+            window_id,
+            Request::Review(ReviewAction::SetDraftsVisible {
+                visible,
+                expected_view_revision,
+            }),
+        )
+        .await
+    }
+    /// # Errors
+    /// Fails if the target is stale, communication fails or the window rejects the request.
     pub async fn set_render_mode(
         &self,
         window_id: &WindowId,

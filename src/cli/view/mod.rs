@@ -1,3 +1,4 @@
+pub mod drafts;
 pub mod explorer;
 pub mod open;
 pub mod render_mode;

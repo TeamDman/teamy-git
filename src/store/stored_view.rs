@@ -18,6 +18,8 @@ pub struct StoredView {
     pub revision: Revision,
     pub updated_at: String,
     pub explorer_visible: bool,
+    #[facet(default)]
+    pub drafts_visible: bool,
     pub expanded_dirs: Vec<RepoRelativePath>,
     pub selected_file: Option<RepoRelativePath>,
     pub open_tabs: Vec<RepoRelativePath>,

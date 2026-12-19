@@ -1,4 +1,5 @@
 mod attached_review_session;
+mod reader_toolbar;
 mod review_body;
 pub use attached_review_session::AttachedReviewSession;
 use review_body::ReviewBody;
