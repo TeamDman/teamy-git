@@ -3,13 +3,30 @@ use std::error::Error;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GitReviewError {
-    RepositoryNotFound { path: String, detail: String },
-    MissingGitObject { oid: String, repo_path: String },
-    InvalidComparison { detail: String },
-    GitCommandFailed { command: String, detail: String },
+    RepositoryNotFound {
+        path: String,
+        detail: String,
+    },
+    MissingGitObject {
+        oid: String,
+        repo_path: String,
+    },
+    InvalidComparison {
+        detail: String,
+    },
+    ReadFailed {
+        operation: &'static str,
+        detail: String,
+    },
 }
 
 impl GitReviewError {
+    pub(super) fn read(operation: &'static str) -> impl FnOnce(gix::Error) -> Self {
+        move |error| Self::ReadFailed {
+            operation,
+            detail: error.to_string(),
+        }
+    }
     pub(super) fn invalid(detail: impl Into<String>) -> Self {
         Self::InvalidComparison {
             detail: detail.into(),
@@ -27,8 +44,8 @@ impl fmt::Display for GitReviewError {
                 write!(f, "missing Git object {oid} in {repo_path}")
             }
             Self::InvalidComparison { detail } => write!(f, "invalid comparison: {detail}"),
-            Self::GitCommandFailed { command, detail } => {
-                write!(f, "git {command} failed: {detail}")
+            Self::ReadFailed { operation, detail } => {
+                write!(f, "could not {operation}: {detail}")
             }
         }
     }

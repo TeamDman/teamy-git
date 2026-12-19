@@ -99,13 +99,14 @@ impl ReviewWindowState {
             return Ok(None);
         };
         let reader = GitReviewReader::open(Path::new(&session.source.repo_path))?;
-        let Some(file) = reader
-            .list_changed_files(&session.comparison)?
+        let Some(mut file) = reader
+            .changed_entries(&session.comparison)?
             .into_iter()
             .find(|file| file.path == *path)
         else {
             return Ok(None);
         };
+        reader.populate_hunks(&mut file)?;
         let mode = view.render_mode;
         Ok(Some(match reader.load_head_content(&file)? {
             LoadedBlobContent::Utf8Text { blob_id, text } => ReviewDocument::from_utf8(

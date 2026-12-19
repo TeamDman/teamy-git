@@ -18,7 +18,7 @@ impl FilesListOperation {
         session: &StoredSession,
     ) -> Result<(GitReviewReader, Vec<ChangedFile>), OperationError> {
         let reader = GitReviewReader::open(Path::new(&session.source.repo_path))?;
-        let files = reader.list_changed_files(&session.comparison)?;
+        let files = reader.changed_entries(&session.comparison)?;
         Ok((reader, files))
     }
 
@@ -31,7 +31,8 @@ impl FilesListOperation {
         let session = store.load_session(&request.session_id)?;
         let (reader, changes) = Self::changes(&session)?;
         let mut files = Vec::with_capacity(changes.len());
-        for file in changes {
+        for mut file in changes {
+            reader.populate_hunks(&mut file)?;
             let non_anchorable_reason = match reader.load_head_content(&file)? {
                 LoadedBlobContent::Utf8Text { .. } => None,
                 LoadedBlobContent::NonAnchorable { reason, .. } => Some(reason),

@@ -1,112 +1,62 @@
+use super::FileHunkSummary;
 use super::GitReviewError as Error;
 use super::LoadedBlobContent;
-use super::UnifiedDiffParser;
 use crate::domain::BlobId;
 use crate::domain::ChangedFile;
 use crate::domain::ComparisonIdentity;
+use crate::domain::FileChangeKind;
+use crate::domain::GitFileMode;
 use crate::domain::GitObjectId;
 use crate::domain::NonAnchorableReason;
-#[cfg(windows)]
-use std::os::windows::process::CommandExt;
+use crate::domain::RepoRelativePath;
+use gix::ObjectId;
+use gix::Repository;
+use gix::Tree;
+use gix::bstr::BStr;
+use gix::bstr::ByteSlice;
+use gix::diff;
+use gix::diff::blob::pipeline::Mode;
+use gix::diff::blob::pipeline::WorktreeRoots;
+use gix::diff::tree::State;
+use gix::diff::tree_with_rewrites::Change;
+use gix::discover::upwards::Options;
+use gix::index;
+use gix::objs::TreeRefIter;
+use gix::objs::tree::EntryKind;
+use gix::open;
+use gix::worktree::stack::state::attributes::Source;
+use std::ops::ControlFlow;
 use std::path::Path;
 use std::path::PathBuf;
-use std::process::Command;
-#[cfg(windows)]
-use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 
 #[derive(Clone, Debug)]
 pub struct GitReviewReader {
     repo_path: PathBuf,
-    git_dir: PathBuf,
+    repo: Repository,
 }
 
 impl GitReviewReader {
-    // Git for Windows rejects the verbatim prefix returned by canonicalize.
-    // Keep canonical paths in the API and translate only at the Git boundary.
-    fn git_path(path: &Path) -> PathBuf {
-        if cfg!(windows)
-            && let Some(verbatim) = path.to_str().and_then(|s| s.strip_prefix(r"\\?\"))
-        {
-            if let Some(unc) = verbatim.strip_prefix(r"UNC\") {
-                return PathBuf::from(format!(r"\\{unc}"));
-            }
-            return PathBuf::from(verbatim);
-        }
-        path.to_owned()
-    }
-
-    fn git() -> Command {
-        let mut cmd = Command::new("git");
-        // These noninteractive reads use pipes. After Explorer launch, Windows
-        // would otherwise allocate a fresh console for each Git subprocess.
-        #[cfg(windows)]
-        cmd.creation_flags(CREATE_NO_WINDOW.0);
-        cmd.env("LC_ALL", "C")
-            .env("GIT_OPTIONAL_LOCKS", "0")
-            .env("GIT_TERMINAL_PROMPT", "0")
-            .env("GIT_NO_LAZY_FETCH", "1")
-            .env("GIT_NO_REPLACE_OBJECTS", "1")
-            .env_remove("GIT_DIR")
-            .env_remove("GIT_WORK_TREE")
-            .env_remove("GIT_INDEX_FILE")
-            .env_remove("GIT_OBJECT_DIRECTORY")
-            .args([
-                "-c",
-                "core.fsmonitor=false",
-                "-c",
-                "gc.auto=0",
-                "-c",
-                "core.quotepath=false",
-            ]);
-        cmd
-    }
-
-    fn run(cmd: &mut Command, args: &[&str]) -> Result<Vec<u8>, Error> {
-        let failed = |detail| Error::GitCommandFailed {
-            command: args.join(" "),
-            detail,
-        };
-        let output = cmd.args(args).output().map_err(|e| failed(e.to_string()))?;
-        if !output.status.success() {
-            return Err(failed(
-                String::from_utf8_lossy(&output.stderr).trim().to_owned(),
-            ));
-        }
-        Ok(output.stdout)
-    }
-
-    fn read(&self, args: &[&str]) -> Result<Vec<u8>, Error> {
-        Self::run(
-            Self::git()
-                .arg("--git-dir")
-                .arg(Self::git_path(&self.git_dir)),
-            args,
-        )
-    }
-
     /// # Errors
-    /// Fails if Git cannot locate the repository or its metadata directory.
+    /// Fails if the path does not lead to a readable repository.
     pub fn open(repo_path: &Path) -> Result<Self, Error> {
         let missing = |detail| Error::RepositoryNotFound {
             path: repo_path.display().to_string(),
             detail,
         };
-        let bytes = Self::run(
-            Self::git().arg("-C").arg(Self::git_path(repo_path)),
-            &["rev-parse", "--git-dir"],
-        )
-        .map_err(|e| missing(e.to_string()))?;
-        let dir = str::from_utf8(&bytes)
-            .map_err(|e| missing(e.to_string()))?
-            .trim_end_matches(['\r', '\n']);
-        let git_dir = repo_path
-            .join(dir)
+        let options = open::Options::isolated().config_overrides([
+            "core.useReplaceRefs=false",
+            "gitoxide.objects.noReplace=true",
+        ]);
+        let mut repo = gix::discover_opts(repo_path, Options::default(), options)
+            .map_err(|e| missing(e.to_string()))?;
+        // Reuse decompressed objects between tree, line and content reads.
+        repo.object_cache_size_if_unset(8 * 1024 * 1024);
+        let repo_path = repo
+            .workdir()
+            .unwrap_or_else(|| repo.git_dir())
             .canonicalize()
             .map_err(|e| missing(e.to_string()))?;
-        let repo_path = repo_path
-            .canonicalize()
-            .map_err(|e| missing(e.to_string()))?;
-        Ok(Self { repo_path, git_dir })
+        Ok(Self { repo_path, repo })
     }
 
     #[must_use]
@@ -116,30 +66,38 @@ impl GitReviewReader {
 
     #[must_use]
     pub fn git_dir(&self) -> &Path {
-        &self.git_dir
+        self.repo.git_dir()
     }
 
-    fn verify(&self, oid: &str, kind: &str) -> Result<(), Error> {
-        GitObjectId::parse(oid).map_err(|e| Error::invalid(e.to_string()))?;
-        match self.read(&["cat-file", "-t", oid]) {
-            Ok(bytes) if bytes.trim_ascii() == kind.as_bytes() => Ok(()),
-            Err(Error::GitCommandFailed { command, detail })
-                if !detail.contains("could not get object info")
-                    && !detail.contains("Not a valid object name") =>
-            {
-                Err(Error::GitCommandFailed { command, detail })
-            }
-            _ => Err(Error::MissingGitObject {
-                oid: oid.to_owned(),
-                repo_path: self.repo_path.display().to_string(),
-            }),
+    fn missing(&self, oid: &str) -> Error {
+        Error::MissingGitObject {
+            oid: oid.to_owned(),
+            repo_path: self.repo_path.display().to_string(),
         }
     }
 
+    fn object(&self, oid: &str) -> Result<gix::Object<'_>, Error> {
+        let id = ObjectId::from_hex(oid.as_bytes()).map_err(|e| Error::invalid(e.to_string()))?;
+        if id.kind() != self.repo.object_hash() {
+            return Err(self.missing(oid));
+        }
+        self.repo
+            .try_find_object(id)
+            .map_err(Error::read("read Git object"))?
+            .ok_or_else(|| self.missing(oid))
+    }
+
+    fn commit(&self, oid: &GitObjectId) -> Result<gix::Commit<'_>, Error> {
+        self.object(oid.as_str())?
+            .try_into_commit()
+            .map_err(Error::read("read commit"))
+    }
+
     /// # Errors
-    /// Reports a missing object if the ID does not identify a local commit.
+    /// Reports a missing object or an object of the wrong type.
     pub fn verify_commit(&self, oid: &GitObjectId) -> Result<(), Error> {
-        self.verify(oid.as_str(), "commit")
+        self.commit(oid)?;
+        Ok(())
     }
 
     /// # Errors
@@ -150,21 +108,18 @@ impl GitReviewReader {
         merge_base: Option<GitObjectId>,
         head: GitObjectId,
     ) -> Result<ComparisonIdentity, Error> {
-        self.verify_commit(&base)?;
-        self.verify_commit(&head)?;
+        let base_id = self.commit(&base)?.id;
+        let head_id = self.commit(&head)?.id;
         let merge_base = if let Some(id) = merge_base {
             self.verify_commit(&id)?;
             id
         } else {
-            let output = self
-                .read(&["merge-base", base.as_str(), head.as_str()])
-                .map_err(|e| Error::invalid(e.to_string()))?;
-            GitObjectId::parse(
-                str::from_utf8(&output)
-                    .map_err(|e| Error::invalid(e.to_string()))?
-                    .trim(),
-            )
-            .map_err(|e| Error::invalid(e.to_string()))?
+            let common = self
+                .repo
+                .merge_base(base_id, head_id)
+                .map_err(Error::read("find merge base"))?
+                .ok_or_else(|| Error::invalid("commits have no common ancestor"))?;
+            GitObjectId::parse(common.to_string()).map_err(|e| Error::invalid(e.to_string()))?
         };
         Ok(ComparisonIdentity {
             base,
@@ -173,56 +128,152 @@ impl GitReviewReader {
         })
     }
 
+    fn tree(&self, oid: &GitObjectId) -> Result<Tree<'_>, Error> {
+        self.commit(oid)?
+            .tree()
+            .map_err(Error::read("read commit tree"))
+    }
+
+    fn changes(&self, comparison: &ComparisonIdentity) -> Result<Vec<Change>, Error> {
+        let base = self.tree(&comparison.merge_base)?;
+        let head = self.tree(&comparison.head)?;
+        let hash = self.repo.object_hash();
+        // A committed comparison must work even while the user's index is
+        // missing, being rewritten or corrupt. Feed the rename engine only
+        // object IDs. Never use checkout filters, textconv or worktree bytes.
+        let attributes = self
+            .repo
+            .attributes_only(&index::State::new(hash), Source::IdMapping)
+            .map_err(Error::read("prepare diff attributes"))?;
+        let mut cache = diff::resource_cache(
+            &self.repo,
+            Mode::ToGit,
+            attributes.detach(),
+            WorktreeRoots::default(),
+        )
+        .map_err(Error::read("prepare tree comparison"))?;
+        let mut changes = Vec::new();
+        diff::tree_with_rewrites(
+            TreeRefIter::from_bytes(&base.data, hash),
+            TreeRefIter::from_bytes(&head.data, hash),
+            &mut cache,
+            &mut State::default(),
+            &self.repo.objects,
+            |change| -> gix::Result<_> {
+                if !change.entry_mode().is_tree() {
+                    changes.push(change.into_owned());
+                }
+                Ok(ControlFlow::Continue(()))
+            },
+            diff::Options::default()
+                .with_rewrites(Some(diff::Rewrites::default()))
+                .into(),
+        )
+        .map_err(|e| Error::ReadFailed {
+            operation: "compare trees",
+            detail: e.to_string(),
+        })?;
+        Ok(changes)
+    }
+
+    fn path(name: &BStr) -> Result<RepoRelativePath, Error> {
+        let raw = name
+            .to_str()
+            .map_err(|e| Error::invalid(format!("Git path is not UTF-8: {e}")))?;
+        RepoRelativePath::parse(raw).map_err(|e| Error::invalid(e.to_string()))
+    }
+
+    fn entry(change: &Change) -> Result<ChangedFile, Error> {
+        let path = Self::path(change.location())?;
+        let (old_mode, old_id) = change.source_entry_mode_and_id();
+        let (new_mode, new_id) = change.entry_mode_and_id();
+        let change_kind = match change {
+            Change::Addition { .. } => FileChangeKind::Added,
+            Change::Deletion { .. } => FileChangeKind::Deleted,
+            Change::Modification { .. } => FileChangeKind::Modified,
+            Change::Rewrite { .. } => FileChangeKind::Renamed,
+        };
+        let old_path = (change_kind == FileChangeKind::Renamed)
+            .then(|| Self::path(change.source_location()))
+            .transpose()?;
+        let head_mode = match new_mode.kind() {
+            _ if change_kind == FileChangeKind::Deleted => None,
+            EntryKind::Blob => Some(GitFileMode::Regular),
+            EntryKind::BlobExecutable => Some(GitFileMode::Executable),
+            EntryKind::Link => Some(GitFileMode::Symlink),
+            EntryKind::Commit => Some(GitFileMode::Submodule),
+            EntryKind::Tree => return Err(Error::invalid("unexpected directory in file changes")),
+        };
+        let blob = |id: &gix::oid| {
+            BlobId::parse(id.to_string()).map_err(|e| Error::invalid(e.to_string()))
+        };
+        Ok(ChangedFile {
+            path,
+            old_path,
+            change_kind,
+            head_mode,
+            base_blob_id: (change_kind != FileChangeKind::Added && old_mode.is_blob_or_symlink())
+                .then(|| blob(old_id))
+                .transpose()?,
+            head_blob_id: (change_kind != FileChangeKind::Deleted)
+                .then(|| blob(new_id))
+                .transpose()?,
+            added_lines: Vec::new(),
+            deletions: Vec::new(),
+        })
+    }
+
+    pub(crate) fn changed_entries(
+        &self,
+        comparison: &ComparisonIdentity,
+    ) -> Result<Vec<ChangedFile>, Error> {
+        let mut files = self
+            .changes(comparison)?
+            .iter()
+            .map(Self::entry)
+            .collect::<Result<Vec<_>, _>>()?;
+        files.sort_by(|a, b| a.path.cmp(&b.path));
+        Ok(files)
+    }
+
+    pub(crate) fn populate_hunks(&self, file: &mut ChangedFile) -> Result<(), Error> {
+        if file.base_blob_id == file.head_blob_id || file.head_mode == Some(GitFileMode::Submodule)
+        {
+            return Ok(());
+        }
+        let read = |id: &Option<BlobId>| id.as_ref().map(|id| self.read_blob_bytes(id)).transpose();
+        let base = read(&file.base_blob_id)?;
+        let head = read(&file.head_blob_id)?;
+        let summary = FileHunkSummary::compare(
+            base.as_deref().unwrap_or_default(),
+            head.as_deref().unwrap_or_default(),
+        )?;
+        file.added_lines = summary.added_lines;
+        file.deletions = summary.deletions;
+        Ok(())
+    }
+
     /// # Errors
-    /// Fails if the committed trees cannot be compared or decoded.
+    /// Fails if the committed trees or their blobs cannot be compared.
     pub fn list_changed_files(
         &self,
         comparison: &ComparisonIdentity,
     ) -> Result<Vec<ChangedFile>, Error> {
-        let diff = |options: &[&str]| {
-            let mut args = vec![
-                "diff-tree",
-                "-r",
-                "-M",
-                "--no-commit-id",
-                "--no-abbrev",
-                "--no-ext-diff",
-                "--no-textconv",
-            ];
-            args.extend_from_slice(options);
-            args.extend([
-                comparison.merge_base.as_str(),
-                comparison.head.as_str(),
-                "--",
-            ]);
-            self.read(&args)
-        };
-        self.verify_commit(&comparison.merge_base)?;
-        self.verify_commit(&comparison.head)?;
-        let mut files = UnifiedDiffParser::parse_diff_tree_raw(&diff(&["-z"])?)?;
-        let mut summaries = UnifiedDiffParser::parse_unified_zero_patch(&diff(&[
-            "-p",
-            "--unified=0",
-            "--inter-hunk-context=0",
-            "--no-color",
-            "--src-prefix=a/",
-            "--dst-prefix=b/",
-        ])?)?;
+        let mut files = self.changed_entries(comparison)?;
         for file in &mut files {
-            if let Some(summary) = summaries.remove(&file.path) {
-                file.added_lines = summary.added_lines;
-                file.deletions = summary.deletions;
-            }
+            self.populate_hunks(file)?;
         }
-        files.sort_by(|a, b| a.path.cmp(&b.path));
         Ok(files)
     }
 
     /// # Errors
     /// Fails if the object is unavailable or is not a blob.
     pub fn read_blob_bytes(&self, blob_id: &BlobId) -> Result<Vec<u8>, Error> {
-        self.verify(blob_id.as_str(), "blob")?;
-        self.read(&["cat-file", "blob", blob_id.as_str()])
+        let mut blob = self
+            .object(blob_id.as_str())?
+            .try_into_blob()
+            .map_err(Error::read("read blob"))?;
+        Ok(blob.take_data())
     }
 
     /// # Errors

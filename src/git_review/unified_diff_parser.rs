@@ -10,7 +10,7 @@ use crate::domain::RepoRelativePath;
 use std::collections::BTreeMap;
 
 #[derive(Debug)]
-pub struct UnifiedDiffParser;
+pub(super) struct UnifiedDiffParser;
 
 impl UnifiedDiffParser {
     fn oid(s: &str) -> Result<Option<BlobId>, Error> {

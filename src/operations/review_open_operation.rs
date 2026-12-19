@@ -35,7 +35,7 @@ impl ReviewOpenOperation {
         source.validate().map_err(OperationError::invalid)?;
         let comparison =
             reader.resolve_comparison(request.base, request.merge_base, request.head)?;
-        let files = reader.list_changed_files(&comparison)?;
+        let files = reader.changed_entries(&comparison)?;
         let now = Utc::now().to_rfc3339();
         let session = StoredSession {
             schema_version: CURRENT_SCHEMA_VERSION,

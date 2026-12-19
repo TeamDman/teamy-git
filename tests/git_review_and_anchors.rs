@@ -325,6 +325,60 @@ fn committed_review_is_read_only() {
 }
 
 #[test]
+fn pinned_objects_ignore_replacements_worktree_filters_and_broken_index() {
+    let (dir, base, head) = fixture();
+    let root = dir.path();
+    // A different commit and a broken index must not affect a pinned comparison.
+    git(root, &["replace", head.as_str(), base.as_str()]);
+    git(root, &["config", "core.useReplaceRefs", "true"]);
+    git(
+        root,
+        &["config", "diff.test.textconv", "touch ran-converter"],
+    );
+    fs::write(root.join(".gitattributes"), "*.md diff=test\n").unwrap();
+    fs::write(root.join(".git/index"), b"not an index").unwrap();
+    let before = snapshot(root);
+    let reader = GitReviewReader::open(root).unwrap();
+    let comparison = reader.resolve_comparison(base.clone(), None, head).unwrap();
+    assert_eq!(comparison.merge_base, base);
+    let files = reader.list_changed_files(&comparison).unwrap();
+    assert_eq!(files.len(), 6);
+    let file = files.iter().find(|f| f.path.as_str() == "edit.md").unwrap();
+    assert_eq!(file.added_lines, [LineRange::new(3, 4).unwrap()]);
+    assert_eq!(snapshot(root), before);
+}
+
+#[test]
+fn sha256_commit_and_linked_worktree_can_be_reviewed_from_a_child_directory() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    git(
+        root,
+        &["init", "-q", "--object-format=sha256", "-b", "main"],
+    );
+    fs::create_dir(root.join("docs")).unwrap();
+    fs::write(root.join("docs/test.txt"), "old\n").unwrap();
+    let base = commit(root);
+    fs::write(root.join("docs/test.txt"), "new\n").unwrap();
+    let head = commit(root);
+    assert_eq!(head.as_str().len(), 64);
+    git(root, &["worktree", "add", "-q", "--detach", "other"]);
+    let before = snapshot(root);
+    let reader = GitReviewReader::open(&root.join("other/docs")).unwrap();
+    assert_eq!(
+        reader.repo_path(),
+        root.join("other").canonicalize().unwrap()
+    );
+    let comparison = reader.resolve_comparison(base, None, head).unwrap();
+    let files = reader.list_changed_files(&comparison).unwrap();
+    assert_eq!(files.len(), 1);
+    assert_eq!(files[0].path.as_str(), "docs/test.txt");
+    assert_eq!(files[0].added_lines, [LineRange::new(1, 1).unwrap()]);
+    assert_eq!(files[0].head_blob_id.as_ref().unwrap().as_str().len(), 64);
+    assert_eq!(snapshot(root), before);
+}
+
+#[test]
 fn rendered_breaks_images_and_line_projection() {
     let doc = ReviewDocument::from_utf8(
         RepoRelativePath::parse("file.md").unwrap(),

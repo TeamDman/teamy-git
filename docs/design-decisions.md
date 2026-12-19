@@ -12,6 +12,8 @@ This record captures the concrete architecture, dependency audit, and transport 
 
 ## 2. Dependency Audit & Justification
 
+The in-process reader supersedes the system Git entry below. [gix](https://crates.io/crates/gix/0.91.0) provides SHA-1 and SHA-256 objects, merge bases, paths, rename detection and line diffs without a child process per blob. The package is dual MIT/Apache-2.0, maintained by Sebastian Thiel and GitoxideLabs. The registry showed 63.6 million downloads since February 2023 and three releases in October and November 2026. The [upstream issue list](https://github.com/GitoxideLabs/gitoxide/issues) flags compilation cost and ongoing pre-1.0 work. This review found no indication of a maintainer handoff or an abandoned package. Use the lockfile, disable default features and keep the review path independent of checkout, network and credentials. Compare fixtures against Git for Windows and verify that the source repository stays unchanged.
+
 Gate 1 adds **zero new external crates** beyond the repository's existing `Cargo.lock`:
 
 | Capability | Choice | Justification & Audit |
