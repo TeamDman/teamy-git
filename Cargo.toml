@@ -77,6 +77,11 @@ crossterm = { version = "0.29", optional = true }
 ratatui = { version = "0.30.2", default-features = false, features = ["crossterm"], optional = true }
 unicode-width = { version = "0.2", optional = true }
 
+# Parsing the full command tree dominates the CLI roundtrip suite in debug.
+# Optimize the parser once while keeping application code easy to rebuild.
+[profile.dev.package.teamy-figue]
+opt-level = 2
+
 # Keep high-DPI CLI captures responsive when iterating on the native UI.
 [profile.dev.package.png]
 opt-level = 2
