@@ -1,10 +1,12 @@
 use super::GitReviewError;
 use crate::domain::BaseDeletionIndicator;
+use crate::domain::EolMode;
 use crate::domain::LineRange;
 use gix::bstr::ByteSlice;
 use gix::diff::blob::Algorithm;
 use gix::diff::blob::InternedInput;
 use gix::diff::blob::diff_with_slider_heuristics;
+use std::borrow::Cow;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FileHunkSummary {
@@ -20,6 +22,12 @@ impl FileHunkSummary {
     /// # Errors
     /// Returns an error if line numbers cannot be represented in the review.
     pub fn compare(base: &[u8], head: &[u8]) -> Result<Self, GitReviewError> {
+        Self::aligned(base, head, EolMode::Exact)
+    }
+
+    // Transform only the inputs to gix. Line indices still address the
+    // unmodified blobs used by the reader, syntax parser and draft editor.
+    pub(crate) fn aligned(base: &[u8], head: &[u8], eol: EolMode) -> Result<Self, GitReviewError> {
         let mut summary = Self::default();
         if base == head || base.contains(&0) || head.contains(&0) {
             return Ok(summary);
@@ -41,7 +49,12 @@ impl FileHunkSummary {
             }
             return Ok(summary);
         }
-        let input = InternedInput::new(base, head);
+        let before = Self::keys(base, eol);
+        let after = Self::keys(head, eol);
+        if !eol.is_exact() && before == after {
+            return Ok(summary);
+        }
+        let input = InternedInput::new(before.as_ref(), after.as_ref());
         let diff = diff_with_slider_heuristics(Algorithm::Myers, &input);
         for hunk in diff.hunks() {
             let anchor = hunk.after.start as usize;
@@ -63,6 +76,14 @@ impl FileHunkSummary {
             }
         }
         Ok(summary)
+    }
+
+    fn keys(text: &[u8], eol: EolMode) -> Cow<'_, [u8]> {
+        if eol == EolMode::IgnoreCrlf && text.find(b"\r\n").is_some() {
+            Cow::Owned(text.replace(b"\r\n", b"\n"))
+        } else {
+            Cow::Borrowed(text)
+        }
     }
 }
 

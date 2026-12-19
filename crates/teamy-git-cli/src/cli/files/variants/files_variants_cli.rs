@@ -1,5 +1,6 @@
 use crate::cli::output::CliOutput;
 use crate::domain::DiffSide;
+use crate::domain::EolMode;
 use crate::domain::RepoRelativePath;
 use crate::domain::SessionId;
 use crate::operations::DiffOptions;
@@ -30,6 +31,9 @@ pub struct FilesVariantsArgs {
     /// Include this many context lines around each change. Default to the full file.
     #[facet(args::named)]
     pub context: Option<usize>,
+    /// Compare exact endings (default) or align CRLF with LF (ignore-crlf).
+    #[facet(args::named)]
+    pub eol: Option<EolMode>,
     /// Include syntax token ranges.
     #[facet(args::named, default)]
     pub syntax: bool,
@@ -57,6 +61,7 @@ impl FilesVariantsArgs {
                     syntax: self.syntax,
                     inline: self.inline,
                     split: self.split,
+                    eol: self.eol.unwrap_or_default(),
                     context: self.context,
                 },
             },

@@ -7,6 +7,7 @@ use crate::domain::BlobId;
 use crate::domain::ChangedFile;
 use crate::domain::ComparisonIdentity;
 use crate::domain::DiffSide;
+use crate::domain::EolMode;
 use crate::domain::FileChangeKind;
 use crate::domain::GitFileMode;
 use crate::domain::GitObjectId;
@@ -399,7 +400,7 @@ impl GitReviewReader {
     ) -> Result<Option<ChangedFile>, Error> {
         let mut file = self.changed_entry(comparison, path)?;
         if let Some(file) = &mut file {
-            self.populate_hunks(file)?;
+            self.populate_hunks(file, EolMode::Exact)?;
         }
         Ok(file)
     }
@@ -419,7 +420,7 @@ impl GitReviewReader {
 
     /// Populate line ranges and keep the already decoded head for the next
     /// consumer. Reopening each object a second time is costly for loose blobs.
-    fn populate_hunks(&self, file: &mut ChangedFile) -> Result<BlobPair, Error> {
+    fn populate_hunks(&self, file: &mut ChangedFile, eol: EolMode) -> Result<BlobPair, Error> {
         if file.base_blob_id == file.head_blob_id || file.head_mode == Some(GitFileMode::Submodule)
         {
             // A regular file can turn into a link, even with identical
@@ -441,9 +442,10 @@ impl GitReviewReader {
             read(&file.base_blob_id)?
         };
         let head = read(&file.head_blob_id)?;
-        let summary = FileHunkSummary::compare(
+        let summary = FileHunkSummary::aligned(
             base.as_deref().unwrap_or_default(),
             head.as_deref().unwrap_or_default(),
+            eol,
         )?;
         file.added_lines = summary.added_lines;
         file.deletions = summary.deletions;
@@ -451,7 +453,15 @@ impl GitReviewReader {
     }
 
     pub(crate) fn read_change(&self, file: &mut ChangedFile) -> Result<ChangeContent, Error> {
-        let pair = self.populate_hunks(file)?;
+        self.read_aligned(file, EolMode::Exact)
+    }
+
+    pub(crate) fn read_aligned(
+        &self,
+        file: &mut ChangedFile,
+        eol: EolMode,
+    ) -> Result<ChangeContent, Error> {
+        let pair = self.populate_hunks(file, eol)?;
         Ok(ChangeContent {
             base: pair.base.unwrap_or_default(),
             head: self.content(file, DiffSide::Head, pair.head)?,
@@ -466,7 +476,7 @@ impl GitReviewReader {
     ) -> Result<Vec<ChangedFile>, Error> {
         let mut files = self.changed_entries(comparison)?;
         for file in &mut files {
-            self.populate_hunks(file)?;
+            self.populate_hunks(file, EolMode::Exact)?;
         }
         Ok(files)
     }

@@ -52,7 +52,8 @@ impl FilesVariantsOperation {
         let read = |id: &SessionId| Self::source(store, id, &request.path, request.side);
         let (left, before) = read(&request.left)?;
         let (right, after) = read(&request.right)?;
-        let hunks = FileHunkSummary::compare(before.as_bytes(), after.as_bytes())?;
+        let hunks =
+            FileHunkSummary::aligned(before.as_bytes(), after.as_bytes(), request.options.eol)?;
         let mut diff = SourceDiff::from_hunks(
             &before,
             &after,
@@ -79,6 +80,8 @@ impl FilesVariantsOperation {
             added_line_count: hunks.added_lines.iter().map(LineRange::line_count).sum(),
             deleted_line_count: hunks.deletions.iter().map(|d| d.deleted_line_count).sum(),
             change_count: diff.changes.len(),
+            aligned_crlf_lines: diff.aligned_crlf_lines,
+            eol: options.eol,
         };
         Ok((summary, diff))
     }

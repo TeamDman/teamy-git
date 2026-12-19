@@ -174,6 +174,7 @@ mod tests {
                 head_bytes: None,
                 text: n.to_string(),
                 ending: LineEnding::Lf,
+                base_ending: None,
                 syntax: Vec::new(),
                 inline: None,
             };

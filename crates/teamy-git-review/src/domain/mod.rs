@@ -16,6 +16,8 @@ mod diff_settings;
 pub use diff_settings::DiffSettings;
 mod diff_update;
 pub use diff_update::DiffUpdate;
+mod eol_mode;
+pub use eol_mode::EolMode;
 mod explorer_layout;
 pub use explorer_layout::ExplorerLayout;
 mod explorer_action;

@@ -17,7 +17,11 @@ pub struct DiffLine {
     pub base_bytes: Option<ByteRange>,
     pub head_bytes: Option<ByteRange>,
     pub text: String,
+    /// Original terminator on the head, or on the base for a removed line.
     pub ending: LineEnding,
+    /// Only present on a shared line whose original base ending differs.
+    #[facet(default, skip_serializing_if = Option::is_none)]
+    pub base_ending: Option<LineEnding>,
     #[facet(default, skip_serializing_if = Vec::is_empty)]
     pub syntax: Vec<SyntaxSpan>,
     #[facet(default, skip_serializing_if=Option::is_none)]
@@ -70,6 +74,7 @@ impl fmt::Debug for DiffLine {
             .field("base_bytes", &self.base_bytes)
             .field("head_bytes", &self.head_bytes)
             .field("ending", &self.ending)
+            .field("base_ending", &self.base_ending)
             .finish_non_exhaustive()
     }
 }

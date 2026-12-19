@@ -1,6 +1,7 @@
 use crate::domain::BlobId;
 use crate::domain::DiffLine;
 use crate::domain::DiffRow;
+use crate::domain::EolMode;
 use crate::domain::FileChangeKind;
 use crate::domain::GitFileMode;
 use crate::domain::NonAnchorableReason;
@@ -18,6 +19,11 @@ pub struct FilesDiffReport {
     pub old_path: Option<RepoRelativePath>,
     pub change_kind: FileChangeKind,
     pub base_text_unavailable: bool,
+    #[facet(default)]
+    pub eol: EolMode,
+    /// Matched lines with different original terminators, before folding.
+    #[facet(default)]
+    pub aligned_crlf_lines: usize,
     #[facet(default)]
     pub base_mode: Option<GitFileMode>,
     #[facet(default)]

@@ -507,6 +507,7 @@ fn source_styles_and_drafts_preserve_displayed_bytes() {
         head_bytes: Some(ByteRange { start: 20, end: 28 }),
         text: "let 🦀".into(),
         ending: LineEnding::Crlf,
+        base_ending: None,
         inline: Some(Box::new(LineEdits {
             counterpart_line: 3,
             ranges: vec![ByteRange { start: 0, end: 3 }],

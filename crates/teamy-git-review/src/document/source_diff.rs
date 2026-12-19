@@ -14,6 +14,7 @@ pub struct SourceDiff {
     /// Zero-based row indices of the start of each contiguous change.
     pub changes: Vec<usize>,
     pub max_columns: usize,
+    pub aligned_crlf_lines: usize,
 }
 
 impl SourceDiff {
@@ -35,6 +36,7 @@ impl SourceDiff {
                 }),
                 text: text.into(),
                 ending,
+                base_ending: None,
                 syntax: Vec::new(),
                 inline: None,
             });
@@ -67,8 +69,9 @@ impl SourceDiff {
         let mut added = additions.iter().peekable();
         let mut offset = 0;
         let mut old_number = 1;
-        // Unchanged lines advance both byte cursors, including CRLF. Using
-        // their head text also covers exact renames with no second blob read.
+        // A matched line may have different CRLF and LF lengths. Advance
+        // each cursor by its own raw length. An exact rename reuses the
+        // head content because it has no separate base read.
         let mut base_offset = 0;
         let before: Vec<_> = base.split_inclusive('\n').collect();
         let mut after = head.split_inclusive('\n');
@@ -86,6 +89,7 @@ impl SourceDiff {
                         head_bytes: None,
                         text: text.into(),
                         ending,
+                        base_ending: None,
                         syntax: Vec::new(),
                         inline: None,
                     });
@@ -98,6 +102,9 @@ impl SourceDiff {
             while added.next_if(|range| range.end_line < line).is_some() {}
             let addition = added.peek().is_some_and(|range| range.contains_line(line));
             let (text, ending) = LineEnding::split(raw);
+            let original = before.get(old_number - 1).copied().unwrap_or(raw);
+            let base_ending =
+                (!addition && original.len() != raw.len()).then(|| LineEnding::split(original).1);
             result.push(DiffLine {
                 base_line: (!addition).then_some(old_number),
                 base_bytes: (base_bytes && !addition && !text.is_empty()).then_some(ByteRange {
@@ -111,12 +118,13 @@ impl SourceDiff {
                 }),
                 text: text.into(),
                 ending,
+                base_ending,
                 syntax: Vec::new(),
                 inline: None,
             });
             offset += raw.len();
             if !addition {
-                base_offset += raw.len();
+                base_offset += original.len();
                 old_number += 1;
             }
         }
@@ -124,6 +132,7 @@ impl SourceDiff {
     }
 
     fn push(&mut self, line: DiffLine) {
+        self.aligned_crlf_lines += usize::from(line.base_ending.is_some());
         if line.is_change() && !self.lines.last().is_some_and(DiffLine::is_change) {
             self.changes.push(self.lines.len());
         }

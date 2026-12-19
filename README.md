@@ -412,6 +412,14 @@ teamy-git --output-format json files diff --session projections --path main/java
 
 A stronger background in the reader marks the changed parts of paired lines. Labels for LF, CRLF or a missing final newline make changes to line endings visible. Add `--inline` to `files diff` to see the same comparisons. A paired line has an `inline.counterpart_line` on the other side, `ranges` of changed UTF-8 bytes within this line, and `ending_changed` for newline-only differences. These ranges are half-open and exclude line endings. A pure insertion or removal has no partner. Teamy Git bounds the extra work on very large replacements, so a line can have no marks even when its text changed. You can combine this with `--syntax` and `--context`.
 
+To review a CRLF-to-LF conversion alongside code edits, align the terminators first.
+
+```powershell
+teamy-git files diff --session minecraft --path main/java/ca/teamdman/sfm/client/screen/ManagerScreen.java --eol ignore-crlf --split --context 3
+```
+
+Both `files diff` and `files variants` default to `--eol exact`. With `--eol ignore-crlf`, a shared line keeps its original head `ending` and reports `base_ending` if different. The `aligned_crlf_lines` count covers all such matches before folding context. Each side still has its original line numbers and byte offsets. A missing final newline, blank line, trailing space or lone carriage return remains a change. File list totals stay exact.
+
 Use `--split` for aligned columns. This implies `--inline` and adds `split_rows`. Each row has `base_index` and `head_index`, zero-based references into the returned `lines`. A blank side has no index. Both columns point to the same row for unchanged text. Alignment is computed before context filtering.
 
 ```powershell

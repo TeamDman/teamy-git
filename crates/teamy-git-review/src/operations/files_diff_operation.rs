@@ -7,6 +7,7 @@ use crate::document::DocumentContentState;
 use crate::document::ReviewDocument;
 use crate::document::SourceDiff;
 use crate::domain::ChangedFile;
+use crate::domain::EolMode;
 use crate::domain::GitFileMode;
 use crate::domain::NonAnchorableReason;
 use crate::domain::RenderMode;
@@ -39,8 +40,7 @@ impl FilesDiffOperation {
             DiffOptions {
                 context,
                 syntax,
-                inline: false,
-                split: false,
+                ..DiffOptions::default()
             },
         )
     }
@@ -57,6 +57,7 @@ impl FilesDiffOperation {
         let DiffOptions {
             context,
             syntax,
+            eol,
             inline,
             split,
         } = options;
@@ -66,7 +67,7 @@ impl FilesDiffOperation {
         let change_kind = file.change_kind;
         let base_mode = file.base_mode;
         let head_mode = file.head_mode;
-        let mut doc = Self::document(&reader, file, RenderMode::PlainSource, syntax)?;
+        let mut doc = Self::aligned_document(&reader, file, RenderMode::PlainSource, syntax, eol)?;
         if (inline || split)
             && let Some(diff) = doc.source_diff.as_mut()
         {
@@ -78,6 +79,7 @@ impl FilesDiffOperation {
         };
         let diff = doc.source_diff.unwrap_or_default();
         let base_text_unavailable = diff.base_text_unavailable;
+        let aligned_crlf_lines = diff.aligned_crlf_lines;
         let (lines, split_rows) = diff.into_rows(context, split);
         Ok(FilesDiffReport {
             session_id,
@@ -88,6 +90,8 @@ impl FilesDiffOperation {
             base_mode,
             head_mode,
             base_text_unavailable,
+            eol,
+            aligned_crlf_lines,
             base_blob_id,
             head_blob_id: doc.blob_id,
             non_anchorable_reason: reason,
@@ -99,14 +103,27 @@ impl FilesDiffOperation {
 
     /// # Errors
     /// Returns failures reading the pinned objects or constructing the review document.
-    #[tracing::instrument(name = "load_pinned_document", level = "info", skip_all)]
     pub fn document(
+        reader: &GitReviewReader,
+        file: ChangedFile,
+        mode: RenderMode,
+        syntax: bool,
+    ) -> Result<ReviewDocument, OperationError> {
+        Self::aligned_document(reader, file, mode, syntax, EolMode::Exact)
+    }
+
+    /// Choose the line comparison used to build source and rendered hunks.
+    /// # Errors
+    /// Returns errors reading or comparing the original pinned text.
+    #[tracing::instrument(name = "load_pinned_document", level = "info", skip_all)]
+    pub fn aligned_document(
         reader: &GitReviewReader,
         mut file: ChangedFile,
         mode: RenderMode,
         syntax: bool,
+        eol: EolMode,
     ) -> Result<ReviewDocument, OperationError> {
-        let content = reader.read_change(&mut file)?;
+        let content = reader.read_aligned(&mut file, eol)?;
         let source_diff = tracing::info_span!("build_source_diff")
             .in_scope(|| Self::source_diff(&file, &content, mode, syntax));
         let shared = content.shared_text(&file);
