@@ -498,6 +498,27 @@ impl WindowIpcClient {
         window_id: &WindowId,
         output_path: &Path,
     ) -> Result<WindowCaptureReport, Error> {
+        self.capture(window_id, output_path, Request::Capture).await
+    }
+
+    /// Save the current frame excluding tooltip layers.
+    /// # Errors
+    /// Refuses existing outputs, invalid PNG data, IPC failures and file errors.
+    pub async fn capture_window_without_tooltips(
+        &self,
+        window_id: &WindowId,
+        output_path: &Path,
+    ) -> Result<WindowCaptureReport, Error> {
+        self.capture(window_id, output_path, Request::CaptureWithoutTooltips)
+            .await
+    }
+
+    async fn capture(
+        &self,
+        window_id: &WindowId,
+        output_path: &Path,
+        request: Request,
+    ) -> Result<WindowCaptureReport, Error> {
         let io_error = |e| Error::io(output_path, e);
         let exists = || Error::OutputAlreadyExists {
             path: output_path.display().to_string(),
@@ -505,7 +526,7 @@ impl WindowIpcClient {
         if output_path.try_exists().map_err(io_error)? {
             return Err(exists());
         }
-        let Response::Capture(payload) = self.call(window_id, Request::Capture).await? else {
+        let Response::Capture(payload) = self.call(window_id, request).await? else {
             return Err(Error::transport("expected capture"));
         };
         let bytes = payload.png_bytes;

@@ -7,8 +7,10 @@ use eframe::egui::Color32;
 use eframe::egui::ColorImage;
 use eframe::egui::Context;
 use eframe::egui::Event;
+use eframe::egui::Order;
 use eframe::egui::UserData;
 use eframe::egui::ViewportCommand;
+use eframe::egui::layers::PaintList;
 use image::ColorType;
 use image::ImageEncoder;
 use image::codecs::png::PngEncoder;
@@ -34,6 +36,24 @@ impl LiveWindowCapture {
         })));
         ctx.request_repaint();
     }
+    /// Omit only tooltip paint lists, after UI interaction and layout.
+    /// Leave the input stream, open popups and tooltip timing untouched.
+    pub(super) fn omit_tooltips(ctx: &Context) {
+        let tooltips: Vec<_> = ctx.memory(|memory| {
+            memory
+                .layer_ids()
+                .filter(|layer| layer.order == Order::Tooltip)
+                .collect()
+        });
+        ctx.graphics_mut(|layers| {
+            for layer in tooltips {
+                if let Some(paint) = layers.get_mut(layer) {
+                    *paint = PaintList::default();
+                }
+            }
+        });
+    }
+
     pub fn handle_events(ctx: &Context) {
         let target = ctx.viewport_id();
         ctx.input(|input| {
@@ -100,4 +120,37 @@ impl LiveWindowCapture {
             png_bytes,
         })
     }
+}
+
+#[test]
+fn capture_can_hide_only_the_tooltip_without_dismissing_it() {
+    use eframe::egui::RawInput;
+    use eframe::egui::Shape;
+    use eframe::egui::Tooltip;
+
+    let ctx = Context::default();
+    let frame = |hide| {
+        let mut output = ctx.run_ui(RawInput::default(), |ui| {
+            let widget = ui.label("File browser");
+            Tooltip::for_widget(&widget).show(|ui| {
+                ui.label("Hover hint");
+            });
+            if hide {
+                LiveWindowCapture::omit_tooltips(&ctx);
+            }
+        });
+        output.textures_delta.clear();
+        let drawn = |value: &str| {
+            output.shapes.iter().any(
+                |shape| matches!(&shape.shape, Shape::Text(text) if text.galley.text() == value),
+            )
+        };
+        assert!(drawn("File browser"));
+        drawn("Hover hint")
+    };
+    // Let the popup measure itself before inspecting its visible text.
+    frame(false);
+    assert!(frame(false));
+    assert!(!frame(true));
+    assert!(frame(false));
 }

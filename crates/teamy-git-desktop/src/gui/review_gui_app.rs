@@ -60,40 +60,17 @@ pub struct ReviewGuiApp {
     commands: Option<CommandPalette>,
     compare: CompareBrowser,
     notice: Option<String>,
+    omit_tooltips: bool,
 }
 
 impl eframe::App for ReviewGuiApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
-        LiveWindowCapture::handle_events(&self.ctx);
-        self.finish_switch();
-        if self.can_show_commands()
-            && self.commands.is_none()
-            && self
-                .ctx
-                .input_mut(|i| i.consume_key(Modifiers::NONE, Key::F6))
-        {
-            self.compare_action(CompareAction::Resume, None);
+        // An egui frame may need several layout passes. Commands queued after
+        // a capture must wait until its final pass has reached the renderer.
+        if self.ctx.current_pass_index() == 0 {
+            self.omit_tooltips = false;
+            self.begin_frame();
         }
-        if self.can_show_commands() && CommandPalette::shortcut(&self.ctx) {
-            self.commands = self
-                .commands
-                .is_none()
-                .then(|| CommandPalette::new(String::new()));
-        }
-        if self.pending.is_none()
-            && matches!(self.close, CloseState::Open)
-            && let Some(active) = &mut self.active
-        {
-            active.poll(
-                &self.ctx,
-                &mut self.notice,
-                self.commands.is_none() && self.compare.picker.is_none(),
-            );
-        }
-        if let Some(resize) = self.resize.take() {
-            self.resize = resize.poll(&self.ctx, || self.snapshot());
-        }
-        self.dispatch();
         if !matches!(self.close, CloseState::Open)
             || self.commands.is_some()
             || self.compare.picker.is_some()
@@ -154,10 +131,46 @@ impl eframe::App for ReviewGuiApp {
             self.active.as_mut().map(|a| &mut a.state),
             &mut self.notice,
         );
+        if self.omit_tooltips {
+            LiveWindowCapture::omit_tooltips(&self.ctx);
+        }
     }
 }
 
 impl ReviewGuiApp {
+    fn begin_frame(&mut self) {
+        LiveWindowCapture::handle_events(&self.ctx);
+        self.finish_switch();
+        if self.can_show_commands()
+            && self.commands.is_none()
+            && self
+                .ctx
+                .input_mut(|i| i.consume_key(Modifiers::NONE, Key::F6))
+        {
+            self.compare_action(CompareAction::Resume, None);
+        }
+        if self.can_show_commands() && CommandPalette::shortcut(&self.ctx) {
+            self.commands = self
+                .commands
+                .is_none()
+                .then(|| CommandPalette::new(String::new()));
+        }
+        if self.pending.is_none()
+            && matches!(self.close, CloseState::Open)
+            && let Some(active) = &mut self.active
+        {
+            active.poll(
+                &self.ctx,
+                &mut self.notice,
+                self.commands.is_none() && self.compare.picker.is_none(),
+            );
+        }
+        if let Some(resize) = self.resize.take() {
+            self.resize = resize.poll(&self.ctx, || self.snapshot());
+        }
+        self.dispatch();
+    }
+
     pub(super) const DIRTY_HINT: &str = "Save or discard draft edits before switching sessions";
 
     fn dirty(&self) -> bool {
@@ -190,6 +203,7 @@ impl ReviewGuiApp {
             close: CloseState::default(),
             commands: None,
             compare: CompareBrowser::default(),
+            omit_tooltips: false,
         }
     }
 
@@ -334,7 +348,7 @@ impl ReviewGuiApp {
             Request::Show => None,
             _ if self.close.busy() => Some("Window is closing"),
             _ if self.resize.is_some() => Some("Window is resizing"),
-            Request::Capture => None,
+            Request::Capture | Request::CaptureWithoutTooltips => None,
             _ if self.pending.is_some() => Some("A window operation is already in progress"),
             Request::Close(_) => None,
             _ if matches!(self.close, CloseState::Confirm) => {
@@ -365,7 +379,8 @@ impl ReviewGuiApp {
             }
             let response = match request {
                 Request::Show => Response::Snapshot(self.snapshot()),
-                Request::Capture => {
+                Request::Capture | Request::CaptureWithoutTooltips => {
+                    self.omit_tooltips = matches!(request, Request::CaptureWithoutTooltips);
                     LiveWindowCapture::request(&self.ctx, self.snapshot(), reply);
                     // Render this surface before applying further queued changes.
                     break;

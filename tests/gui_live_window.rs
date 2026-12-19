@@ -743,6 +743,21 @@ fn check_commands(root: &Path, win: &str, before: &LiveWindowSnapshot, screen: &
         }
     );
     let image = capture(root, win, &format!("{screen}-commands.png"));
+    let clean: WindowCaptureReport = json(
+        root,
+        &[
+            "window",
+            "capture",
+            "--window",
+            win,
+            "--out",
+            &format!("{screen}-no-hints.png"),
+            "--no-tooltips",
+        ],
+    );
+    assert_eq!(clean.state, before.state);
+    assert_eq!(clean.width_px, image.width_px);
+    assert_eq!(clean.height_px, image.height_px);
     assert_eq!(
         json::<LiveWindowSnapshot>(root, &["window", "show", "--window", win])
             .command_palette
@@ -777,6 +792,10 @@ fn check_commands(root: &Path, win: &str, before: &LiveWindowSnapshot, screen: &
 
 fn rejected_in_launcher(root: &Path, win: &str) {
     for command in [
+        "export",
+        "links",
+        "browse",
+        "preview --path a.md --if-revision 1",
         "comment --draft absent --if-revision 1",
         "editor --action discard --if-edit 1",
         "tab --action close --if-revision 1",

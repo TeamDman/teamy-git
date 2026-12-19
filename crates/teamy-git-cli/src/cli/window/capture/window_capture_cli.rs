@@ -17,6 +17,9 @@ pub struct WindowCaptureArgs {
     /// New PNG output path.
     #[facet(args::named)]
     pub out: String,
+    /// Omit hover tooltips from this frame. Open menus and dialogs stay visible.
+    #[facet(args::named, default)]
+    pub no_tooltips: bool,
 }
 
 impl WindowCaptureArgs {
@@ -25,8 +28,12 @@ impl WindowCaptureArgs {
     pub async fn invoke(self) -> eyre::Result<CliOutput> {
         let client = WindowIpcClient::new(AppHome::resolve()?);
         let id = WindowId::parse(self.window)?;
-        Ok(CliOutput::facet(
-            client.capture_window(&id, Path::new(&self.out)).await?,
-        ))
+        let path = Path::new(&self.out);
+        let capture = if self.no_tooltips {
+            client.capture_window_without_tooltips(&id, path).await?
+        } else {
+            client.capture_window(&id, path).await?
+        };
+        Ok(CliOutput::facet(capture))
     }
 }

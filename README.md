@@ -612,6 +612,8 @@ The text form is Markdown. JSON includes `markdown` and counts. With `--out`, Te
 
 ## Inspect a live window
 
+Use `window capture --no-tooltips` to omit hover hints from one PNG. Open menus, dialogs, selections and visible comments remain in the image. Ordinary captures include the tooltips.
+
 In a second terminal, use the window ID from `window list`. It belongs to the native window and stays the same when you switch sessions. The `state` field is `Launcher` or `Review`. Only a review has a session ID, view ID and revisions.
 
 ```powershell

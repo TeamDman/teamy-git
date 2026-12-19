@@ -33,6 +33,7 @@ pub enum WindowRpcRequest {
     Browse(BrowseAction),
     Close(CloseAction),
     Capture,
+    CaptureWithoutTooltips,
     Submit,
     Resize {
         width: u16,
@@ -52,7 +53,11 @@ impl WindowRpcRequest {
     pub const fn keeps_palette_open(&self) -> bool {
         matches!(
             self,
-            Self::Show | Self::Capture | Self::Resize { .. } | Self::Commands { .. }
+            Self::Show
+                | Self::Capture
+                | Self::CaptureWithoutTooltips
+                | Self::Resize { .. }
+                | Self::Commands { .. }
         )
     }
 

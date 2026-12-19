@@ -233,7 +233,7 @@ fn host(dir: &TempDir) -> (WindowIpcServerHandle, Arc<AtomicUsize>) {
 fn respond(state: &mut LiveWindowSnapshot, request: Request) -> Response {
     let request = match request {
         Request::Show => return Response::Snapshot(state.clone()),
-        Request::Capture => {
+        Request::Capture | Request::CaptureWithoutTooltips => {
             return Response::Capture(LiveWindowCapturePayload {
                 snapshot: state.clone(),
                 png_bytes: png(),
