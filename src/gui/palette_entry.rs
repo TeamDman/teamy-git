@@ -81,7 +81,7 @@ impl PaletteEntry {
                 "window launcher --picker workspace",
             )
         };
-        vec![
+        let mut entries = vec![
             find,
             Self::new(
                 Action::Mode(Mode::Commits),
@@ -126,7 +126,20 @@ impl PaletteEntry {
                 "window submit",
             )
             .unless(form.ready(), "Complete the comparison first"),
-        ]
+        ];
+        if form.mode == Mode::Folders {
+            entries.push(
+                Self::new(
+                    Action::Pick(Picker::Pairs),
+                    "Review",
+                    "Match subfolders or src directories",
+                    "",
+                    "window launcher --picker pairs",
+                )
+                .unless(form.ready(), "Choose two parent folders first"),
+            );
+        }
+        entries
     }
 
     fn for_binding(state: &ReviewWindowState, binding: &Keybinding) -> Self {

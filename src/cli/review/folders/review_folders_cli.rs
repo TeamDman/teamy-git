@@ -1,16 +1,13 @@
 use crate::cli::output::CliOutput;
-use crate::domain::FolderPair;
 use crate::domain::SessionId;
 use crate::domain::ViewId;
 use crate::operations::ReviewFoldersOperation;
 use crate::operations::ReviewFoldersRequest;
-use crate::operations::ReviewPairsOperation;
 use crate::paths::AppHome;
 use crate::store::SessionStore;
 use arbitrary::Arbitrary;
 use facet::Facet;
 use figue as args;
-use std::path::Path;
 
 /// Snapshot changed files from two local directories, including ignored files. Excludes .git metadata.
 #[derive(Arbitrary, Debug, Facet, PartialEq)]
@@ -37,24 +34,16 @@ impl ReviewFoldersArgs {
     /// # Errors
     /// Returns validation and operation errors.
     pub fn invoke(self) -> eyre::Result<CliOutput> {
-        let FolderPair { base, head } = if let Some(pair) = self.pair {
-            ReviewPairsOperation::execute(Path::new(&self.base), Path::new(&self.head))?
-                .resolve(&pair)?
-        } else {
-            FolderPair {
-                base: self.base,
-                head: self.head,
-            }
-        };
         let store = SessionStore::new(AppHome::resolve()?);
         Ok(CliOutput::facet(ReviewFoldersOperation::execute(
             &store,
             ReviewFoldersRequest {
-                base: base.into(),
-                head: head.into(),
+                base: self.base.into(),
+                head: self.head.into(),
                 session_id: self.session.map(SessionId::parse).transpose()?,
                 view_id: self.view.map(ViewId::parse).transpose()?,
-            },
+            }
+            .select_pair(self.pair.as_deref())?,
         )?))
     }
 }

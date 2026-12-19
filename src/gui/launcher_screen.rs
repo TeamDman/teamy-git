@@ -1,3 +1,4 @@
+use super::FolderPairPicker;
 use super::LauncherAction;
 use super::ProjectPicker;
 use super::PullPicker;
@@ -87,6 +88,20 @@ impl LauncherScreen {
                 }
             }
         }
+        if options.clear_pair || options.pair.is_some() {
+            eyre::ensure!(
+                form.mode == LauncherMode::Folders,
+                "--pair and --clear-pair require folder mode"
+            );
+            eyre::ensure!(
+                !options.clear_pair || options.pair.is_none(),
+                "Choose --pair or --clear-pair."
+            );
+            if let Some(key) = &options.pair {
+                form.pairs()?.resolve(key)?;
+            }
+            form.folder_pair = options.pair.map(|p| p.replace('\\', "/"));
+        }
         form.refresh(store);
         if let Some(picker) = options.picker {
             self.pick(picker)?;
@@ -102,6 +117,9 @@ impl LauncherScreen {
     fn pick(&mut self, target: LauncherPicker) -> eyre::Result<()> {
         let form = &self.form;
         let list = match (form.mode, target) {
+            (LauncherMode::Folders, LauncherPicker::Pairs) => {
+                SelectionList::Pairs(FolderPairPicker::new(form.pairs()?))
+            }
             (LauncherMode::Github, LauncherPicker::Pulls) => {
                 SelectionList::Pulls(PullPicker::load(form.github_repository()?)?)
             }
@@ -149,6 +167,14 @@ impl LauncherScreen {
         self.picker = Some((target, list));
         self.query.clear();
         Ok(())
+    }
+
+    pub(super) fn matching_folder_pairs(&self) -> Option<usize> {
+        if let Some((_, SelectionList::Pairs(picker))) = &self.picker {
+            Some(picker.count(&self.query))
+        } else {
+            None
+        }
     }
 
     pub(super) fn matching_pull_requests(&self) -> Option<usize> {
@@ -232,6 +258,7 @@ impl LauncherScreen {
             }
             LauncherPicker::WorkspaceFolder => return,
             LauncherPicker::Pulls => self.form.github_url = value,
+            LauncherPicker::Pairs => self.form.folder_pair = Some(value),
             LauncherPicker::Repository => self.form.repo_path = value,
             LauncherPicker::BaseFolder => self.form.base_folder = value,
             LauncherPicker::HeadFolder => self.form.head_folder = value,

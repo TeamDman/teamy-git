@@ -26,6 +26,7 @@ impl LauncherScreen {
             return;
         };
         let label = match target {
+            LauncherPicker::Pairs => "Match subfolders",
             LauncherPicker::Pulls => "Choose a pull request",
             LauncherPicker::WorkspaceFolder => "Add a workspace folder",
             LauncherPicker::Workspace | LauncherPicker::Projects => "Find a repository",
@@ -53,6 +54,7 @@ impl LauncherScreen {
         });
         ui.add_space(12.);
         let selection = match list {
+            SelectionList::Pairs(picker) => picker.show(ui, &mut self.query),
             SelectionList::Pulls(picker) => picker.show(ui, &mut self.query, action),
             SelectionList::Projects(picker) => picker.show(
                 ui,

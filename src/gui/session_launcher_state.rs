@@ -8,6 +8,8 @@ use crate::operations::ReviewGithubRequest;
 use crate::operations::ReviewOpenOperation;
 use crate::operations::ReviewOpenReport;
 use crate::operations::ReviewOpenRequest;
+use crate::operations::ReviewPairsOperation;
+use crate::operations::ReviewPairsReport;
 use crate::operations::SessionListEntry;
 use crate::operations::SessionListOperation;
 use crate::store::SessionStore;
@@ -30,6 +32,7 @@ pub struct SessionLauncherState {
     pub advanced: bool,
     pub base_folder: String,
     pub head_folder: String,
+    pub folder_pair: Option<String>,
     pub base: String,
     pub head: String,
     pub merge_base: String,
@@ -38,6 +41,13 @@ pub struct SessionLauncherState {
     pub form_error: Option<String>,
 }
 impl SessionLauncherState {
+    pub(super) fn pairs(&self) -> eyre::Result<ReviewPairsReport> {
+        ReviewPairsOperation::execute(
+            Path::new(self.base_folder.trim()),
+            Path::new(self.head_folder.trim()),
+        )
+    }
+
     pub(super) fn ready(&self) -> bool {
         match self.mode {
             LauncherMode::Commits => {
@@ -167,7 +177,8 @@ impl SessionLauncherState {
                             .then(|| SessionId::parse(session))
                             .transpose()?,
                         view_id: None,
-                    },
+                    }
+                    .select_pair(self.folder_pair.as_deref())?,
                 )
             }
         }

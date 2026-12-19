@@ -36,6 +36,10 @@ pub struct LiveWindowSnapshot {
     pub matching_repositories: Option<usize>,
     #[facet(default)]
     pub matching_pull_requests: Option<usize>,
+    #[facet(default)]
+    pub matching_folder_pairs: Option<usize>,
+    #[facet(default)]
+    pub folder_pair: Option<String>,
     pub explorer_visible: bool,
     pub drafts_visible: bool,
     pub file_filter: Option<FileFilter>,

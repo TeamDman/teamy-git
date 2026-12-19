@@ -1417,3 +1417,74 @@ fn search_pages_follow_filters_and_reopen_at_the_same_occurrence() {
     reject(&["--pick", "101", "--if-revision", "3"]);
     assert!(search(&["--dismiss"]).search_picker.is_none());
 }
+
+#[test]
+fn launcher_narrows_folder_roots_and_never_falls_back_to_the_whole_project() {
+    let temp = TempDir::new().unwrap();
+    let root = temp.path();
+    for side in ["base", "head"] {
+        for version in ["mc-1.20", "mc-1.21"] {
+            let path = root.join(side).join(version);
+            fs::create_dir_all(path.join("src")).unwrap();
+            fs::write(path.join("src/Main.java"), side).unwrap();
+            fs::write(path.join("log"), side).unwrap();
+        }
+    }
+    let gui = Desktop(cli(root).arg("gui").spawn().unwrap());
+    let (gui, win) = registered(root, gui);
+    let launch = ["window", "launcher", "--window", &win];
+    let form = |args: &[&str]| json::<LiveWindowSnapshot>(root, &[&launch[..], args].concat());
+    let pairs = form(&[
+        "--mode", "folders", "--base", "base", "--head", "head", "--picker", "pairs", "--query",
+        "1.21 src",
+    ]);
+    assert_eq!(pairs.matching_folder_pairs, Some(1));
+    assert_eq!(pairs.launcher_picker, Some(LauncherPicker::Pairs));
+    let before = capture(root, &win, "pairs.png");
+    assert!(
+        !run(root, &[&launch[..], &["--pair", "mc-1.21/build"]].concat())
+            .status
+            .success()
+    );
+    assert_eq!(
+        json::<LiveWindowSnapshot>(root, &["window", "show", "--window", &win])
+            .matching_folder_pairs,
+        Some(1)
+    );
+    let selected = form(&["--pair", "mc-1.21/src"]);
+    assert_eq!(selected.folder_pair.as_deref(), Some("mc-1.21/src"));
+    assert_eq!(selected.matching_folder_pairs, None);
+    assert_ne!(capture(root, &win, "chosen.png").sha256, before.sha256);
+    assert!(form(&["--clear-pair"]).folder_pair.is_none());
+    assert!(
+        !run(
+            root,
+            &[&launch[..], &["--pair", "mc-1.21", "--clear-pair"]].concat()
+        )
+        .status
+        .success()
+    );
+    form(&["--pair", "mc-1.21/src"]);
+    fs::rename(
+        root.join("head/mc-1.21/src"),
+        root.join("head/mc-1.21/gone"),
+    )
+    .unwrap();
+    let submit = ["window", "submit", "--window", &win];
+    let failed = run(root, &submit);
+    assert!(!failed.status.success());
+    assert!(String::from_utf8_lossy(&failed.stderr).contains("No matching folder pair"));
+    assert_eq!(
+        json::<SessionListReport>(root, &["session", "list"]).sessions,
+        []
+    );
+    form(&["--pair", "mc-1.20/src"]);
+    let ready: LiveWindowSnapshot = json(root, &submit);
+    assert_eq!(ready.selected_file.unwrap().as_str(), "Main.java");
+    assert_eq!(ready.matching_files, 1);
+    assert!(ready.folder_pair.is_none());
+    #[cfg(windows)]
+    close_window(gui, root, &win);
+    #[cfg(not(windows))]
+    drop(gui);
+}

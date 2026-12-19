@@ -6,6 +6,7 @@ use crate::domain::LauncherMode;
 use crate::domain::LauncherPicker as Picker;
 use eframe::egui::Button;
 use eframe::egui::Key;
+use eframe::egui::Label;
 use eframe::egui::Margin;
 use eframe::egui::Modifiers;
 use eframe::egui::RichText;
@@ -55,7 +56,7 @@ impl SessionLauncherState {
         }
         let ready = self.ready();
         ui.add_space(if compact { 3. } else { 8. });
-        self.options(ui, commits);
+        self.options(ui, commits, action);
         let gap = if compact { 4. } else { 12. };
         ui.add_space(gap);
         ui.separator();
@@ -131,7 +132,31 @@ impl SessionLauncherState {
             action,
         );
         ui.add_space(2.);
-        ui.label(theme::secondary("Teamy Git saves changed files locally, including ignored files. It skips .git metadata."));
+        if let Some(key) = &self.folder_pair {
+            let clear = ui
+                .horizontal(|ui| {
+                    ui.label(theme::secondary("Compare only"));
+                    let width = (ui.available_width() - 96.).max(55.);
+                    ui.add_sized(
+                        [width, 28.],
+                        Label::new(theme::title(key, 15.).color(theme::ACCENT)).truncate(),
+                    )
+                    .on_hover_text(key);
+                    ui.button("Clear")
+                        .on_hover_text("Compare the two whole folders instead")
+                        .clicked()
+                })
+                .inner;
+            if clear {
+                self.folder_pair = None;
+            }
+        }
+        ui.label(
+            theme::secondary(
+                "Includes ignored files and skips .git metadata. Changes are saved locally.",
+            )
+            .size(13.),
+        );
     }
 
     fn field(
@@ -167,7 +192,7 @@ impl SessionLauncherState {
         });
     }
 
-    fn options(&mut self, ui: &mut Ui, commits: bool) {
+    fn options(&mut self, ui: &mut Ui, commits: bool, action: &mut Option<Action>) {
         ui.horizontal_wrapped(|ui| {
             let label = if self.advanced {
                 "−  More options"
@@ -179,6 +204,17 @@ impl SessionLauncherState {
                 .clicked()
             {
                 self.advanced = !self.advanced;
+            }
+            if self.mode == LauncherMode::Folders
+                && ui
+                    .add_enabled(self.ready(), Button::new("Match subfolders"))
+                    .on_hover_text(
+                        "Choose a common child folder or its src directory on both sides",
+                    )
+                    .on_disabled_hover_text("Choose both folders first")
+                    .clicked()
+            {
+                *action = Some(Action::Pick(Picker::Pairs));
             }
             if self.mode != LauncherMode::Github
                 && ui

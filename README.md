@@ -135,6 +135,18 @@ teamy-git review folders --base .\sfm-4.35.0 --head .\sfm-dev --pair mc-1.21.1/s
 
 `review pairs` lists matching child names, the shared `src` path where available, and folders found on only one side. Use `--query '1.21 src'` to filter. It skips links and `.git` inside the roots and reads no file contents. Pass an exact `source` value to limit the review to source code, or a `name` to include the entire child folder. An unknown key fails before a snapshot is created.
 
+In **Folders**, choose the two parent folders and click **Match subfolders**. Filter by version, use ↑ and ↓, then press Enter. When both sides have a `src` folder, Enter selects it. **Whole folder** includes that version’s build and run directories too. Check **Compare only** before opening. Returning to the launcher with Ctrl+O keeps the parent folders and selected pair. **Clear** removes the restriction.
+
+```powershell
+$base = (Resolve-Path .\sfm-4.35.0).Path
+$head = (Resolve-Path .\sfm-dev).Path
+teamy-git window launcher --window $windowId --mode folders --base $base --head $head --picker pairs --query '1.21'
+teamy-git window launcher --window $windowId --pair 'mc-1.21.1/src'
+teamy-git window submit --window $windowId
+```
+
+`window show` reports `matching_folder_pairs` in the picker and `folder_pair` on the form. Use `window launcher --window $windowId --clear-pair` for the full roots. Opening the form checks the selected pair again. If it has gone away, correct the selection before retrying.
+
 Paths are relative to the selected folders. Choose the narrowest useful directories. This reads ignored files too, skips `.git` metadata and compares links by target. Line endings count. Finish generating both trees first so files stay consistent during the scan.
 
 Teamy Git keeps both sides of changed files in a private Git repository under `snapshots` in the application home. New snapshots store those objects in indexed packs, written in batches. Existing sessions with loose objects still open. Treat that directory as a copy of your source, including any secrets in the changes. Saved drafts and comparisons survive regeneration or removal of either input. Create a fresh session for the next run.

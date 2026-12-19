@@ -1,3 +1,5 @@
+mod folder_pair_picker;
+use folder_pair_picker::FolderPairPicker;
 mod command_palette;
 use command_palette::CommandPalette;
 mod palette_action;

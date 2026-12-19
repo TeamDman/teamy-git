@@ -16,6 +16,10 @@ pub struct LauncherOptions {
     pub url: Option<String>,
     pub base: Option<String>,
     pub head: Option<String>,
+    #[facet(default)]
+    pub pair: Option<String>,
+    #[facet(default)]
+    pub clear_pair: bool,
     pub picker: Option<LauncherPicker>,
     #[facet(default)]
     pub query: Option<String>,

@@ -40,7 +40,13 @@ pub struct WindowLauncherArgs {
     /// Fill in the head revision or folder.
     #[facet(args::named)]
     pub head: Option<String>,
-    /// Open a repository, workspace, indexed projects, pulls, revision or folder picker.
+    /// Select a matching child name or shared src path from review pairs.
+    #[facet(args::named)]
+    pub pair: Option<String>,
+    /// Compare the two complete folders again.
+    #[facet(args::named, default)]
+    pub clear_pair: bool,
+    /// Open a repository, workspace, indexed projects, pulls, pairs, revision or folder picker.
     #[facet(args::named)]
     pub picker: Option<LauncherPicker>,
     /// Filter choices in the selected picker.
@@ -64,6 +70,8 @@ impl WindowLauncherArgs {
             repo: self.repo,
             base: self.base,
             head: self.head,
+            pair: self.pair,
+            clear_pair: self.clear_pair,
             picker: self.picker,
             query: self.query,
         };

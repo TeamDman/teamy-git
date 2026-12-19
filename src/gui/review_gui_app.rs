@@ -172,6 +172,8 @@ impl ReviewGuiApp {
     fn snapshot(&self) -> LiveWindowSnapshot {
         let window_id = self.server.window_id();
         let active = self.active.as_ref().map(|a| &a.state);
+        let picker = self.active.as_ref().and_then(|a| a.picker.as_ref());
+        let launcher = active.is_none().then_some(&self.launcher);
         let scale = self.ctx.pixels_per_point();
         let size = self.ctx.viewport_rect().size() * scale;
         LiveWindowSnapshot {
@@ -197,43 +199,27 @@ impl ReviewGuiApp {
             } else {
                 self.pending.as_ref().map(|task| task.label.to_owned())
             },
-            matching_pull_requests: if active.is_none() {
-                self.launcher.matching_pull_requests()
-            } else {
-                None
-            },
-            matching_repositories: if active.is_none() {
-                self.launcher.matching_repositories()
-            } else {
-                None
-            },
-            launcher_picker: self
-                .launcher
-                .picker
-                .as_ref()
-                .filter(|_| active.is_none())
+            matching_folder_pairs: launcher.and_then(LauncherScreen::matching_folder_pairs),
+            folder_pair: launcher
+                .filter(|l| l.form.mode == LauncherMode::Folders)
+                .and_then(|l| l.form.folder_pair.clone()),
+            matching_pull_requests: launcher.and_then(LauncherScreen::matching_pull_requests),
+            matching_repositories: launcher.and_then(LauncherScreen::matching_repositories),
+            launcher_picker: launcher
+                .and_then(|l| l.picker.as_ref())
                 .map(|(target, _)| *target),
             explorer_visible: active.is_some_and(|r| r.view.explorer_visible),
             drafts_visible: active.is_some_and(|r| r.view.drafts_visible),
             file_filter: active.map(|r| r.file_filter.clone()),
             progress: active.map(ReviewWindowState::review_progress),
             matching_files: active.map_or(0, |r| r.matching_files.len()),
-            definition_picker: self
-                .active
-                .as_ref()
-                .and_then(|a| a.picker.as_ref())
+            definition_picker: picker
                 .and_then(ReviewPicker::definitions)
                 .map(DefinitionPicker::snapshot),
-            search_picker: self
-                .active
-                .as_ref()
-                .and_then(|a| a.picker.as_ref())
+            search_picker: picker
                 .and_then(ReviewPicker::search)
                 .map(SearchPicker::snapshot),
-            check_picker: self
-                .active
-                .as_ref()
-                .and_then(|a| a.picker.as_ref())
+            check_picker: picker
                 .and_then(ReviewPicker::checks)
                 .map(CheckPicker::snapshot),
             source_position: active.and_then(ReviewWindowState::source_position),
