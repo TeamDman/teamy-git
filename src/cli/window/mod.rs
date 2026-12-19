@@ -2,6 +2,7 @@ pub mod attach;
 pub mod capture;
 pub mod drafts;
 pub mod explorer;
+pub mod filter;
 pub mod launcher;
 pub mod list;
 pub mod render_mode;

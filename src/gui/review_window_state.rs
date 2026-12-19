@@ -2,6 +2,7 @@ use super::DraftEditorState;
 use crate::document::ReviewDocument;
 use crate::domain::DraftId;
 use crate::domain::DraftStaleness;
+use crate::domain::FileFilter;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
 use crate::domain::ReviewAnchor;
@@ -51,6 +52,8 @@ pub struct ReviewWindowState {
     pub session: SessionShowReport,
     pub view: ViewShowReport,
     pub files: Vec<ChangedFileReport>,
+    pub(super) file_filter: FileFilter,
+    pub(super) matching_files: Vec<usize>,
     pub document: Option<ReviewDocument>,
     pub active_selection: Option<ReviewAnchor>,
     pub selection_error: Option<String>,
@@ -83,6 +86,8 @@ impl ReviewWindowState {
             store,
             session,
             view,
+            file_filter: FileFilter::default(),
+            matching_files: (0..files.len()).collect(),
             files,
             document,
             active_selection: None,
@@ -164,6 +169,7 @@ impl ReviewWindowState {
                 FilesListOperation::execute(&self.store, FilesListRequest { session_id })?.files;
             let document = Self::read_document(&session, &self.view)?;
             self.files = files;
+            self.rebuild_matches();
             self.replace_document(document);
         }
         if self.editor.dirty {
@@ -278,21 +284,35 @@ impl ReviewWindowState {
         )?;
         self.apply_view(view)
     }
+    pub(super) fn rebuild_matches(&mut self) {
+        self.matching_files.clear();
+        let matches = self.file_filter.predicate();
+        self.matching_files
+            .extend(self.files.iter().enumerate().filter_map(|(i, f)| {
+                matches(&f.path, f.old_path.as_ref(), f.change_kind).then_some(i)
+            }));
+    }
+
+    pub(super) fn file_position(&self) -> Option<usize> {
+        let path = self.view.selected_file.as_ref()?;
+        self.matching_files
+            .binary_search_by(|&i| self.files[i].path.cmp(path))
+            .ok()
+    }
+
     pub fn step_changed_file(&mut self, forward: bool) {
-        let len = self.files.len();
+        let len = self.matching_files.len();
         if len == 0 {
             return;
         }
-        let current = self
-            .files
-            .iter()
-            .position(|f| Some(&f.path) == self.view.selected_file.as_ref());
+        let current = self.file_position();
         let next = if forward {
             current.map_or(0, |i| (i + 1) % len)
         } else {
             current.unwrap_or(0).checked_sub(1).unwrap_or(len - 1)
         };
-        if let Err(e) = self.select_file(self.files[next].path.clone(), None) {
+        let file = &self.files[self.matching_files[next]];
+        if let Err(e) = self.select_file(file.path.clone(), None) {
             self.selection_error = Some(e.to_string());
         }
     }
@@ -425,6 +445,11 @@ impl ReviewWindowState {
     /// Reports invalid paths and optimistic concurrency conflicts to the live caller.
     pub fn apply_action(&mut self, request: ReviewAction) -> Result<(), OperationError> {
         match request {
+            ReviewAction::Filter(filter) => {
+                self.file_filter = filter;
+                self.rebuild_matches();
+                Ok(())
+            }
             ReviewAction::SelectFile {
                 path,
                 expected_view_revision,

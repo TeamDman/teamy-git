@@ -1,4 +1,6 @@
 mod attached_review_session;
+mod changed_files;
+use changed_files::ChangedFiles;
 mod reader_toolbar;
 mod review_body;
 pub use attached_review_session::AttachedReviewSession;

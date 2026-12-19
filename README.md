@@ -39,6 +39,18 @@ Paths are relative to the selected folders. Choose the narrowest useful director
 
 Teamy Git keeps both sides of changed files in a private Git repository under `snapshots` in the application home. Treat that directory as a copy of your source, including any secrets in the changes. Saved drafts and comparisons survive regeneration or removal of either input. Create a fresh session for the next run.
 
+### Find changes
+
+Press Ctrl+P to search changed files. Every word must match the current or previous path, in any order. Search ignores case and accepts either slash. Use Enter for the first match, Esc to clear, or choose Added, Modified, Renamed or Deleted. Previous and Next follow the filtered list.
+
+```powershell
+teamy-git files list --session projections --query "main/java ast" --kind modified
+teamy-git window filter --window $windowId --query "main/java ast" --kind modified
+teamy-git window filter --window $windowId
+```
+
+The last command clears the live filter. Filtering leaves the saved view and current selection unchanged. The changed-file report distinguishes the number of lines removed (`deleted_line_count`) from the number of deletion ranges (`deletion_count`).
+
 ## Saved views and drafts
 
 Views share session drafts and keep separate layouts. A view change takes the current view revision. Draft changes and comparison updates take the session revision. Read the corresponding `show` report before writing.

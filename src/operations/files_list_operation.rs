@@ -3,6 +3,7 @@ use super::FilesListReport;
 use super::FilesListRequest;
 use super::OperationError;
 use crate::domain::ChangedFile;
+use crate::domain::FileFilter;
 use crate::domain::LineRange;
 use crate::domain::StateProvenance;
 use crate::git_review::GitReviewReader;
@@ -28,10 +29,26 @@ impl FilesListOperation {
         store: &SessionStore,
         request: FilesListRequest,
     ) -> Result<FilesListReport, OperationError> {
+        Self::filtered(store, request, &FileFilter::default())
+    }
+
+    /// Narrow the path set before reading any blob content for line counts.
+    ///
+    /// # Errors
+    /// Propagates session, comparison and blob read errors.
+    pub fn filtered(
+        store: &SessionStore,
+        request: FilesListRequest,
+        filter: &FileFilter,
+    ) -> Result<FilesListReport, OperationError> {
         let session = store.load_session(&request.session_id)?;
         let (reader, changes) = Self::changes(&session)?;
         let mut files = Vec::with_capacity(changes.len());
-        for mut file in changes {
+        let matches = filter.predicate();
+        for mut file in changes
+            .into_iter()
+            .filter(|f| matches(&f.path, f.old_path.as_ref(), f.change_kind))
+        {
             let non_anchorable_reason = match reader.read_change(&mut file)? {
                 LoadedBlobContent::Utf8Text { .. } => None,
                 LoadedBlobContent::NonAnchorable { reason, .. } => Some(reason),

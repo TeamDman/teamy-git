@@ -1,0 +1,255 @@
+use super::ReviewWindowState;
+use super::theme;
+use crate::domain::FileChangeKind;
+use crate::domain::FileFilter;
+use crate::domain::RepoRelativePath;
+use crate::operations::ChangedFileReport;
+use eframe::egui::Align2;
+use eframe::egui::Button;
+use eframe::egui::Color32;
+use eframe::egui::ComboBox;
+use eframe::egui::FontId;
+use eframe::egui::Key;
+use eframe::egui::RichText;
+use eframe::egui::ScrollArea;
+use eframe::egui::Sense;
+use eframe::egui::TextEdit;
+use eframe::egui::Ui;
+use eframe::egui::WidgetInfo;
+use eframe::egui::WidgetType;
+use eframe::egui::text::LayoutJob;
+use eframe::egui::text::TextWrapping;
+use eframe::egui::vec2;
+
+#[derive(Debug, Default)]
+pub(super) struct ChangedFiles {
+    pub focus: bool,
+    revealed: Option<RepoRelativePath>,
+    previous_filter: FileFilter,
+}
+
+impl ChangedFiles {
+    const HEIGHT: f32 = 49.;
+
+    pub fn show(
+        &mut self,
+        ui: &mut Ui,
+        state: &mut ReviewWindowState,
+        notice: &mut Option<String>,
+    ) {
+        ui.label(theme::title("Changed files", 18.));
+        ui.add_space(3.);
+        let open_first = self.filter(ui, state);
+        ui.separator();
+        if state.matching_files.is_empty() {
+            ui.label(theme::secondary(if state.files.is_empty() {
+                "This comparison has no changes."
+            } else {
+                "No files match this filter."
+            }));
+            return;
+        }
+        ui.spacing_mut().item_spacing.y = 2.;
+        let mut scroll = ScrollArea::vertical()
+            .id_salt("changed-files")
+            .auto_shrink([false, false]);
+        if self.previous_filter != state.file_filter || self.revealed != state.view.selected_file {
+            self.previous_filter.clone_from(&state.file_filter);
+            self.revealed.clone_from(&state.view.selected_file);
+            let offset = Self::offset(ui, state.file_position().unwrap_or(0));
+            scroll = scroll.vertical_scroll_offset(offset);
+        }
+        let mut chosen = open_first.then_some(0);
+        scroll.show_rows(ui, Self::HEIGHT, state.matching_files.len(), |ui, rows| {
+            for i in rows {
+                let file = &state.files[state.matching_files[i]];
+                let selected = Some(&file.path) == state.view.selected_file.as_ref();
+                if Self::row(ui, file, selected) {
+                    chosen = Some(i);
+                }
+            }
+        });
+        if let Some(i) = chosen {
+            let path = &state.files[state.matching_files[i]].path;
+            if Some(path) != state.view.selected_file.as_ref()
+                && let Err(error) = state.select_file(path.clone(), None)
+            {
+                *notice = Some(error.to_string());
+            }
+        }
+    }
+
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "Offsets only position visible rows within the scroll area"
+    )]
+    fn offset(ui: &Ui, index: usize) -> f32 {
+        let stride = Self::HEIGHT + ui.spacing().item_spacing.y;
+        ((index as f32 + 0.5) * stride - ui.available_height() / 2.).max(0.)
+    }
+
+    fn filter(&mut self, ui: &mut Ui, state: &mut ReviewWindowState) -> bool {
+        let mut filter = state.file_filter.clone();
+        let response = ui.add(
+            TextEdit::singleline(&mut filter.query)
+                .desired_width(f32::INFINITY)
+                .margin(8)
+                .hint_text("Find a file     Ctrl+P"),
+        );
+        if self.focus {
+            response.request_focus();
+            self.focus = false;
+        }
+        let open_first = response.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+        if response.lost_focus() && ui.input(|i| i.key_pressed(Key::Escape)) {
+            filter = FileFilter::default();
+        }
+        ui.horizontal_wrapped(|ui| {
+            let kinds = [
+                (None, "All changes"),
+                (Some(FileChangeKind::Added), "Added"),
+                (Some(FileChangeKind::Modified), "Modified"),
+                (Some(FileChangeKind::Renamed), "Renamed"),
+                (Some(FileChangeKind::Deleted), "Deleted"),
+            ];
+            let current = kinds
+                .iter()
+                .find(|(kind, _)| *kind == filter.kind)
+                .map_or("All changes", |(_, label)| *label);
+            ComboBox::from_id_salt("change-kind")
+                .selected_text(current)
+                .width(110.)
+                .show_ui(ui, |ui| {
+                    for (kind, label) in kinds {
+                        ui.selectable_value(&mut filter.kind, kind, label);
+                    }
+                });
+            if !filter.is_empty()
+                && ui
+                    .add(Button::new("Clear").frame_when_inactive(false))
+                    .clicked()
+            {
+                filter = FileFilter::default();
+            }
+        });
+        if filter != state.file_filter {
+            state.file_filter = filter;
+            state.rebuild_matches();
+        }
+        let mut plus = 0;
+        let mut minus = 0;
+        for &i in &state.matching_files {
+            plus += state.files[i].added_line_count;
+            minus += state.files[i].deleted_line_count;
+        }
+        ui.horizontal_wrapped(|ui| {
+            let n = state.matching_files.len();
+            let summary = if state.file_filter.is_empty() {
+                format!("{n} files")
+            } else {
+                format!("{n} of {}", state.files.len())
+            };
+            ui.label(theme::secondary(summary).size(13.));
+            ui.label(
+                RichText::new(format!("+{plus}"))
+                    .color(theme::ADDED)
+                    .size(13.),
+            );
+            ui.label(
+                RichText::new(format!("−{minus}"))
+                    .color(theme::ERROR)
+                    .size(13.),
+            );
+        });
+        open_first
+    }
+
+    fn row(ui: &mut Ui, file: &ChangedFileReport, selected: bool) -> bool {
+        let (rect, response) =
+            ui.allocate_exact_size(vec2(ui.available_width(), Self::HEIGHT), Sense::click());
+        response.widget_info(|| {
+            WidgetInfo::selected(
+                WidgetType::Button,
+                ui.is_enabled(),
+                selected,
+                file.path.as_str(),
+            )
+        });
+        let painter = ui.painter();
+        if selected || response.hovered() || response.has_focus() {
+            painter.rect_filled(
+                rect,
+                6.,
+                if selected {
+                    theme::SELECTED
+                } else {
+                    theme::HOVER
+                },
+            );
+        }
+        let (label, color) = match file.change_kind {
+            FileChangeKind::Added => ("A", theme::ADDED),
+            FileChangeKind::Modified => ("M", theme::WARNING),
+            FileChangeKind::Deleted => ("D", theme::ERROR),
+            FileChangeKind::Renamed => ("R", theme::ACCENT),
+        };
+        let top = rect.left_top();
+        painter.text(
+            top + vec2(9., 5.),
+            Align2::LEFT_TOP,
+            label,
+            FontId::monospace(14.),
+            color,
+        );
+        let draw = |pos, text: String, width: f32, font: FontId, tint: Color32| {
+            let mut row = LayoutJob::simple_singleline(text, font, tint);
+            row.wrap = TextWrapping::truncate_at_width(width.max(1.));
+            let galley = ui.fonts_mut(|fonts| fonts.layout_job(row));
+            painter.galley(pos, galley, tint);
+        };
+        let width = rect.width() - 34.;
+        draw(
+            top + vec2(26., 3.),
+            file.path.file_name().into(),
+            width,
+            FontId::new(14., theme::heading_family()),
+            if selected { theme::ACCENT } else { theme::TEXT },
+        );
+        let stats = format!("+{}  −{}", file.added_line_count, file.deleted_line_count);
+        let stat_rect = painter.text(
+            rect.right_bottom() - vec2(8., 5.),
+            Align2::RIGHT_BOTTOM,
+            stats,
+            FontId::monospace(12.),
+            theme::MUTED,
+        );
+        let parent = file
+            .path
+            .as_str()
+            .rsplit_once('/')
+            .map_or(".", |(dir, _)| dir);
+        let parent = match parent.rsplit_once('/') {
+            Some((prefix, last)) if prefix.contains('/') => {
+                format!("…/{}/{last}", prefix.rsplit('/').next().unwrap_or_default())
+            }
+            _ => parent.to_owned(),
+        };
+        draw(
+            top + vec2(26., 24.),
+            parent,
+            width - stat_rect.width() - 8.,
+            FontId::proportional(12.5),
+            theme::MUTED,
+        );
+        let path = file.old_path.as_ref().map_or_else(
+            || file.path.to_string(),
+            |old| format!("{old}\n→ {}", file.path),
+        );
+        let tip = if file.anchorable {
+            path
+        } else {
+            format!("{path}\nRead only · comments unavailable")
+        };
+        response.on_hover_text(tip).clicked()
+    }
+}

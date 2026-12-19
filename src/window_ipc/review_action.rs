@@ -1,3 +1,4 @@
+use crate::domain::FileFilter;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
@@ -8,6 +9,7 @@ use facet::Facet;
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum ReviewAction {
+    Filter(FileFilter),
     SelectFile {
         path: RepoRelativePath,
         expected_view_revision: Revision,

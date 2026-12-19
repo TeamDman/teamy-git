@@ -470,6 +470,22 @@ fn headless_review_preserves_source_and_private_text() {
         BTreeMap::from([("a.md", true), (FILE, true), ("binary", false)])
     );
     check_views(root, id);
+    let filtered: FilesListReport = json(
+        root,
+        &[
+            "files",
+            "list",
+            "--session",
+            id,
+            "--query",
+            "REVIEW md",
+            "--kind",
+            "added",
+        ],
+        None,
+    );
+    assert_eq!(filtered.files.len(), 1);
+    assert_eq!(filtered.files[0].path.as_str(), FILE);
     let draft = check_drafts(root, id, &blob);
     check_comparison(root, id, &draft, &base, &next);
 

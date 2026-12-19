@@ -10,6 +10,14 @@ impl KeybindingTable {
     pub fn default_bindings() -> &'static [Keybinding] {
         &[
             Keybinding {
+                action: UiAction::FindFile,
+                scope: FocusScope::Global,
+                key: Key::P,
+                ctrl: true,
+                shift: false,
+                label: "Ctrl+P",
+            },
+            Keybinding {
                 action: UiAction::ToggleExplorer,
                 scope: FocusScope::Global,
                 key: Key::E,

@@ -1,3 +1,4 @@
+use super::ChangedFiles;
 use super::KeybindingTable;
 use super::ReviewBody;
 use super::ReviewWindowState;
@@ -5,7 +6,6 @@ use super::StoreChangeWatcher;
 use super::UiAction;
 use super::theme;
 use crate::domain::DraftStaleness;
-use crate::domain::FileChangeKind;
 use crate::domain::RenderMode;
 use eframe::egui::CentralPanel;
 use eframe::egui::Context;
@@ -22,6 +22,7 @@ use tokio::sync::mpsc;
 #[derive(Debug)]
 pub struct AttachedReviewSession {
     pub(super) state: ReviewWindowState,
+    pub(super) explorer: ChangedFiles,
     pub(super) watcher_rx: mpsc::Receiver<()>,
     pub(super) _watcher: StoreChangeWatcher,
 }
@@ -39,6 +40,7 @@ impl AttachedReviewSession {
         );
         Self {
             state,
+            explorer: ChangedFiles::default(),
             watcher_rx,
             _watcher: watcher,
         }
@@ -71,7 +73,7 @@ impl AttachedReviewSession {
                         .inner_margin(Margin::symmetric(12, 16)),
                 )
                 .resizable(true)
-                .show(ui, |ui| self.explorer(ui, notice));
+                .show(ui, |ui| self.explorer.show(ui, &mut self.state, notice));
         }
         if self.state.view.drafts_visible {
             Panel::right("comments")
@@ -136,6 +138,13 @@ impl AttachedReviewSession {
     pub(super) fn action(&mut self, action: UiAction, notice: &mut Option<String>) {
         let state = &mut self.state;
         let result = match action {
+            UiAction::FindFile => {
+                self.explorer.focus = true;
+                if state.view.explorer_visible {
+                    return;
+                }
+                state.set_explorer_visible(true, None)
+            }
             UiAction::ToggleExplorer => {
                 state.set_explorer_visible(!state.view.explorer_visible, None)
             }
@@ -160,35 +169,6 @@ impl AttachedReviewSession {
         if let Err(e) = result {
             *notice = Some(e.to_string());
         }
-    }
-    fn explorer(&mut self, ui: &mut Ui, notice: &mut Option<String>) {
-        ui.heading("Changed files");
-        ui.separator();
-        ScrollArea::vertical().show(ui, |ui| {
-            let mut chosen = None;
-            for file in &self.state.files {
-                let selected = Some(&file.path) == self.state.view.selected_file.as_ref();
-                let badge = match file.change_kind {
-                    FileChangeKind::Added => "A",
-                    FileChangeKind::Modified => "M",
-                    FileChangeKind::Deleted => "D",
-                    FileChangeKind::Renamed => "R",
-                };
-                let label = if file.anchorable {
-                    format!("[{badge}] {}", file.path)
-                } else {
-                    format!("[{badge}] {} (read-only)", file.path)
-                };
-                if ui.selectable_label(selected, label).clicked() {
-                    chosen = Some(file.path.clone());
-                }
-            }
-            if let Some(path) = chosen
-                && let Err(e) = self.state.select_file(path, None)
-            {
-                *notice = Some(e.to_string());
-            }
-        });
     }
     fn comments(&mut self, ui: &mut Ui, notice: &mut Option<String>) {
         ui.label(theme::title("Local drafts", 18.));

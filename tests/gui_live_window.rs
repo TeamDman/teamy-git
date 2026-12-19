@@ -519,6 +519,18 @@ fn check_picker_states(root: &Path, win: &str, repo: &Path) {
 
 fn rejected_in_launcher(root: &Path, win: &str) {
     for args in [
+        vec!["window", "filter", "--window", win, "--query", "readme"],
+        vec![
+            "window",
+            "drafts",
+            "set",
+            "--window",
+            win,
+            "--visibility",
+            "show",
+            "--if-revision",
+            "1",
+        ],
         vec![
             "window",
             "select-file",
@@ -581,6 +593,7 @@ fn failed_switch_and_return(
     assert!(!failed.status.success());
     let shown: LiveWindowSnapshot = json(root, &["window", "show", "--window", win]);
     assert_eq!(&shown, attached);
+    check_filter(root, win, attached);
     check_drafts_panel(root, win, id, attached);
     let back: LiveWindowSnapshot = json(root, &["window", "launcher", "--window", win]);
     assert_eq!(
@@ -593,6 +606,25 @@ fn failed_switch_and_return(
     let shot = capture(root, win, "sessions.png");
     assert_eq!(shot.state, back.state);
     assert_ne!(shot.sha256, review.sha256);
+}
+
+fn check_filter(root: &Path, win: &str, attached: &LiveWindowSnapshot) {
+    let filtered: LiveWindowSnapshot = json(
+        root,
+        &[
+            "window", "filter", "--window", win, "--query", "TEST.md", "--kind", "modified",
+        ],
+    );
+    assert_eq!(filtered.matching_files, 1);
+    assert_eq!(filtered.state, attached.state);
+    let empty: LiveWindowSnapshot = json(
+        root,
+        &["window", "filter", "--window", win, "--kind", "added"],
+    );
+    assert_eq!(empty.matching_files, 0);
+    assert_eq!(empty.selected_file, attached.selected_file);
+    let clear: LiveWindowSnapshot = json(root, &["window", "filter", "--window", win]);
+    assert_eq!(&clear, attached);
 }
 
 fn check_drafts_panel(root: &Path, win: &str, id: &str, attached: &LiveWindowSnapshot) {

@@ -168,14 +168,10 @@ impl AttachedReviewSession {
                 {
                     self.action(UiAction::NextChangedFile, notice);
                 }
-                let position = self
-                    .state
-                    .files
-                    .iter()
-                    .position(|f| Some(&f.path) == self.state.view.selected_file.as_ref())
-                    .map_or(0, |i| i + 1);
+                let position = self.state.file_position().map_or(0, |i| i + 1);
                 ui.label(
-                    theme::secondary(format!("{position} of {}", self.state.files.len())).size(13.),
+                    theme::secondary(format!("{position} of {}", self.state.matching_files.len()))
+                        .size(13.),
                 );
                 if ui
                     .add(Button::new("←  Previous").frame_when_inactive(false))

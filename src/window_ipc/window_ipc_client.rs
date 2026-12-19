@@ -12,6 +12,7 @@ use super::WindowRpcEnvelope;
 use super::WindowRpcErrorKind as Kind;
 use super::WindowRpcRequest as Request;
 use super::WindowRpcResponse as Response;
+use crate::domain::FileFilter;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
@@ -157,6 +158,16 @@ impl WindowIpcClient {
             }),
         )
         .await
+    }
+    /// # Errors
+    /// Fails if the target is stale, communication fails or the window rejects the request.
+    pub async fn set_filter(
+        &self,
+        window_id: &WindowId,
+        filter: FileFilter,
+    ) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(window_id, Request::Review(ReviewAction::Filter(filter)))
+            .await
     }
     /// # Errors
     /// Fails if the target is stale, communication fails or the window rejects the request.

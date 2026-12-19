@@ -61,6 +61,8 @@ fn launcher_snapshot_has_no_review_identity() {
             saved_session_count: 0,
         },
         explorer_visible: false,
+        file_filter: None,
+        matching_files: 0,
         drafts_visible: false,
         launcher_mode: Some(LauncherMode::Commits),
         launcher_picker: None,
@@ -152,6 +154,8 @@ fn host(dir: &TempDir) -> (WindowIpcServerHandle, Arc<AtomicUsize>) {
             view_revision: Revision::INITIAL,
         }),
         explorer_visible: true,
+        file_filter: None,
+        matching_files: 0,
         drafts_visible: false,
         launcher_mode: None,
         launcher_picker: None,
@@ -187,6 +191,10 @@ fn respond(state: &mut LiveWindowSnapshot, request: Request) -> Response {
         panic!("fixture needs a review")
     };
     let expected = match &request {
+        ReviewAction::Filter(filter) => {
+            state.file_filter = Some(filter.clone());
+            return Response::Snapshot(state.clone());
+        }
         ReviewAction::SelectFile {
             expected_view_revision,
             ..
@@ -214,6 +222,7 @@ fn respond(state: &mut LiveWindowSnapshot, request: Request) -> Response {
     }
     match request {
         ReviewAction::SelectFile { path, .. } => state.selected_file = Some(path),
+        ReviewAction::Filter(_) => unreachable!(),
         ReviewAction::SetExplorerVisible { visible, .. } => state.explorer_visible = visible,
         ReviewAction::SetDraftsVisible { visible, .. } => state.drafts_visible = visible,
         ReviewAction::SetRenderMode { render_mode, .. } => state.render_mode = Some(render_mode),

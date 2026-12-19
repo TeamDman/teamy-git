@@ -2,6 +2,7 @@ use super::attach::WindowAttachArgs;
 use super::capture::WindowCaptureArgs;
 use super::drafts::WindowDraftsArgs;
 use super::explorer::WindowExplorerArgs;
+use super::filter::WindowFilterArgs;
 use super::launcher::WindowLauncherArgs;
 use super::list::WindowListArgs;
 use super::render_mode::WindowRenderModeArgs;
@@ -34,6 +35,8 @@ pub enum WindowCommand {
     Launcher(WindowLauncherArgs),
     SelectFile(WindowSelectFileArgs),
     Explorer(WindowExplorerArgs),
+    /// Filter changed files by path or change kind without modifying a saved view.
+    Filter(WindowFilterArgs),
     RenderMode(WindowRenderModeArgs),
 }
 impl WindowArgs {
@@ -49,6 +52,7 @@ impl WindowArgs {
             WindowCommand::Launcher(args) => args.invoke().await,
             WindowCommand::SelectFile(args) => args.invoke().await,
             WindowCommand::Explorer(args) => args.invoke().await,
+            WindowCommand::Filter(args) => args.invoke().await,
             WindowCommand::RenderMode(args) => args.invoke().await,
         }
     }

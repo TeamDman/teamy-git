@@ -8,6 +8,8 @@ mod diff_side;
 mod draft_id;
 mod draft_staleness;
 mod file_change_kind;
+mod file_filter;
+pub use file_filter::FileFilter;
 mod folder_pair;
 pub use folder_pair::FolderPair;
 mod git_file_mode;

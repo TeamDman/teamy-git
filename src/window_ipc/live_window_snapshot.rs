@@ -1,4 +1,5 @@
 use super::WindowState;
+use crate::domain::FileFilter;
 use crate::domain::LauncherMode;
 use crate::domain::LauncherPicker;
 use crate::domain::RenderMode;
@@ -19,6 +20,8 @@ pub struct LiveWindowSnapshot {
     pub launcher_picker: Option<LauncherPicker>,
     pub explorer_visible: bool,
     pub drafts_visible: bool,
+    pub file_filter: Option<FileFilter>,
+    pub matching_files: usize,
     pub selected_file: Option<RepoRelativePath>,
     pub open_tabs: Vec<RepoRelativePath>,
     pub render_mode: Option<RenderMode>,
