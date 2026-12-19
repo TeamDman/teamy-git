@@ -126,6 +126,15 @@ teamy-git files list --session projections
 teamy-git review gui --session projections
 ```
 
+For parallel version directories, list matching subfolders before taking a snapshot. This example runs in the SFM `projections` directory.
+
+```powershell
+teamy-git review pairs --base .\sfm-4.35.0 --head .\sfm-dev
+teamy-git review folders --base .\sfm-4.35.0 --head .\sfm-dev --pair mc-1.21.1/src --session mc-1-21-1
+```
+
+`review pairs` lists matching child names, the shared `src` path where available, and folders found on only one side. Use `--query '1.21 src'` to filter. It skips links and `.git` inside the roots and reads no file contents. Pass an exact `source` value to limit the review to source code, or a `name` to include the entire child folder. An unknown key fails before a snapshot is created.
+
 Paths are relative to the selected folders. Choose the narrowest useful directories. This reads ignored files too, skips `.git` metadata and compares links by target. Line endings count. Finish generating both trees first so files stay consistent during the scan.
 
 Teamy Git keeps both sides of changed files in a private Git repository under `snapshots` in the application home. New snapshots store those objects in indexed packs, written in batches. Existing sessions with loose objects still open. Treat that directory as a copy of your source, including any secrets in the changes. Saved drafts and comparisons survive regeneration or removal of either input. Create a fresh session for the next run.

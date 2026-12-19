@@ -2,6 +2,7 @@ use super::folders::ReviewFoldersArgs;
 use super::github::ReviewGithubArgs;
 use super::gui::ReviewGuiArgs;
 use super::open::ReviewOpenArgs;
+use super::pairs::ReviewPairsArgs;
 use crate::cli::output::CliOutput;
 use arbitrary::Arbitrary;
 use facet::Facet;
@@ -21,6 +22,8 @@ pub struct ReviewArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum ReviewCommand {
+    /// List matching child directories and shared src folders without opening a review.
+    Pairs(ReviewPairsArgs),
     /// Pin a public GitHub pull request in an app-owned snapshot.
     Github(ReviewGithubArgs),
     /// Create a saved session and view without opening a window.
@@ -36,6 +39,7 @@ impl ReviewArgs {
     /// Returns an error if the command fails.
     pub async fn invoke(self, cancel: &CancellationScope) -> eyre::Result<CliOutput> {
         match self.command {
+            ReviewCommand::Pairs(args) => args.invoke(),
             ReviewCommand::Github(args) => args.invoke(cancel).await,
             ReviewCommand::Open(args) => args.invoke(),
             ReviewCommand::Folders(args) => args.invoke(),

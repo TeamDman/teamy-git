@@ -1,3 +1,9 @@
+mod matched_folder;
+pub use matched_folder::MatchedFolder;
+mod review_pairs_operation;
+pub use review_pairs_operation::ReviewPairsOperation;
+mod review_pairs_report;
+pub use review_pairs_report::ReviewPairsReport;
 mod files_search_operation;
 pub use files_search_operation::FilesSearchOperation;
 mod files_search_report;

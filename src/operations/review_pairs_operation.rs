@@ -1,0 +1,88 @@
+use super::MatchedFolder;
+use super::ReviewFoldersOperation;
+use super::ReviewPairsReport;
+use crate::domain::FolderPair;
+use eyre::WrapErr;
+use std::collections::BTreeSet;
+use std::fs;
+use std::io::ErrorKind;
+use std::path::Path;
+use std::path::absolute;
+
+#[derive(Debug)]
+pub struct ReviewPairsOperation;
+
+impl ReviewPairsOperation {
+    /// Inspect only immediate children and the src directory at each common
+    /// name. Do not load file contents or follow links inside either root.
+    /// # Errors
+    /// Reports unreadable directories or names that cannot be represented.
+    pub fn execute(base: &Path, head: &Path) -> eyre::Result<ReviewPairsReport> {
+        eyre::ensure!(
+            !base.as_os_str().is_empty() && !head.as_os_str().is_empty(),
+            "Choose two parent folders first"
+        );
+        let base = absolute(base)?;
+        let head = absolute(head)?;
+        let before = Self::names(&base)?;
+        let after = Self::names(&head)?;
+        let mut pairs = Vec::new();
+        for name in before.intersection(&after) {
+            let has_source = Self::source(&base.join(name))? && Self::source(&head.join(name))?;
+            pairs.push(MatchedFolder {
+                name: name.clone(),
+                source: has_source.then(|| format!("{name}/src")),
+            });
+        }
+        Ok(ReviewPairsReport {
+            roots: FolderPair {
+                base: base.display().to_string(),
+                head: head.display().to_string(),
+            },
+            pairs,
+            base_only: before.difference(&after).cloned().collect(),
+            head_only: after.difference(&before).cloned().collect(),
+        })
+    }
+
+    fn names(root: &Path) -> eyre::Result<BTreeSet<String>> {
+        let mut children = BTreeSet::new();
+        for item in
+            fs::read_dir(root).wrap_err_with(|| format!("Cannot list {}", root.display()))?
+        {
+            let entry = item?;
+            let ty = entry.file_type()?;
+            if !ty.is_dir()
+                || entry.file_name().eq_ignore_ascii_case(".git")
+                || ReviewFoldersOperation::is_link(&entry, ty)?
+            {
+                continue;
+            }
+            let name = entry.file_name().into_string().map_err(|name| {
+                eyre::eyre!("Folder name {name:?} in {} is not UTF-8", root.display())
+            })?;
+            children.insert(name);
+        }
+        Ok(children)
+    }
+
+    fn source(root: &Path) -> eyre::Result<bool> {
+        let path = root.join("src");
+        let metadata = match fs::symlink_metadata(&path) {
+            Ok(meta) => meta,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(false),
+            Err(error) => {
+                return Err(error).wrap_err_with(|| format!("Cannot inspect {}", path.display()));
+            }
+        };
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
+            if metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0 {
+                return Ok(false);
+            }
+        }
+        Ok(metadata.is_dir())
+    }
+}

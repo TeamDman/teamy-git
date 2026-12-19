@@ -432,3 +432,117 @@ fn declarations_observe_only_pinned_head_source_and_skip_deleted_or_binary_files
     query(None, None).unwrap_err();
     query(Some("run run"), None).unwrap_err();
 }
+
+#[test]
+fn matched_children_keep_build_outputs_out_of_source_reviews() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    for side in ["base", "head"] {
+        source(
+            root,
+            side,
+            &[
+                ("mc-1.21.1/src/main/File.java", side.as_bytes()),
+                ("mc-1.21.1/build/output", side.as_bytes()),
+                ("plain/README", side.as_bytes()),
+                (".git/HEAD", b"ref: refs/heads/main"),
+                ("file", b"file"),
+            ],
+        );
+    }
+    source(
+        root,
+        "base",
+        &[("only-old/src/Old.java", b"a"), ("plain/src/test", b"b")],
+    );
+    source(root, "head", &[("only-new/src/New.java", b"c")]);
+    let run = |cmd: &str, extra: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_teamy-git"))
+            .current_dir(root)
+            .env("TEAMY_GIT_HOME", root.join("home"))
+            .env("TEAMY_GIT_CACHE", root.join("cache"))
+            .args([
+                "--output-format",
+                "json",
+                "review",
+                cmd,
+                "--base",
+                "base",
+                "--head",
+                "head",
+            ])
+            .args(extra)
+            .output()
+            .unwrap()
+    };
+    let pairs = |extra: &[&str]| {
+        let output = run("pairs", extra);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        facet_json::from_slice::<ReviewPairsReport>(&output.stdout).unwrap()
+    };
+    let listed = pairs(&[]);
+    assert_eq!(listed.base_only, ["only-old"]);
+    assert_eq!(listed.head_only, ["only-new"]);
+    assert_eq!(listed.pairs.len(), 2);
+    assert_eq!(listed.pairs[0].source.as_deref(), Some("mc-1.21.1/src"));
+    assert_eq!(listed.pairs[1].name, "plain");
+    assert_eq!(listed.pairs[1].source, None);
+    assert_eq!(pairs(&["--query", "SRC MC-1.21"]).pairs, &listed.pairs[..1]);
+    assert_eq!(pairs(&["--query", "only"]).base_only, ["only-old"]);
+    assert!(!root.join("home/snapshots").exists());
+    assert_eq!(
+        Path::new(&listed.resolve("plain").unwrap().head),
+        root.join("head/plain")
+    );
+    for invalid in [
+        "",
+        "only-new",
+        "plain/src",
+        "mc-1.21.1/build",
+        ".git",
+        "../base",
+        r"..\head",
+        "/absolute",
+        "C:/",
+    ] {
+        assert!(listed.resolve(invalid).is_err(), "accepted {invalid}");
+    }
+    let bad = run("folders", &["--pair", "only-old"]);
+    assert!(!bad.status.success());
+    assert!(String::from_utf8_lossy(&bad.stderr).contains("No matching folder pair"));
+    assert!(!root.join("home/snapshots").exists());
+    let output = run("folders", &["--pair", r"mc-1.21.1\src"]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let opened = facet_json::from_slice::<ReviewOpenReport>(&output.stdout).unwrap();
+    assert_eq!(opened.file_count, 1);
+    assert_eq!(
+        Path::new(&opened.source.folders.unwrap().head),
+        root.join("head/mc-1.21.1/src").canonicalize().unwrap()
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn matched_children_skip_symlinks_at_both_levels() {
+    use std::os::unix::fs::symlink;
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    for side in ["base", "head"] {
+        let parent = root.join(side);
+        fs::create_dir_all(parent.join("version")).unwrap();
+        symlink(root, parent.join("version/src")).unwrap();
+        symlink(root, parent.join("loop")).unwrap();
+    }
+    let listed = ReviewPairsOperation::execute(&root.join("base"), &root.join("head")).unwrap();
+    assert_eq!(listed.pairs.len(), 1);
+    assert_eq!(listed.pairs[0].name, "version");
+    assert_eq!(listed.pairs[0].source, None);
+}

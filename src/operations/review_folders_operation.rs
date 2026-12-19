@@ -158,7 +158,7 @@ impl ReviewFoldersOperation {
         Ok(result)
     }
 
-    fn is_link(entry: &fs::DirEntry, ty: fs::FileType) -> eyre::Result<bool> {
+    pub(super) fn is_link(entry: &fs::DirEntry, ty: fs::FileType) -> eyre::Result<bool> {
         // Directory junctions also redirect traversal on Windows. Treat them
         // as links, including junctions back into an ancestor of this folder.
         #[cfg(windows)]
