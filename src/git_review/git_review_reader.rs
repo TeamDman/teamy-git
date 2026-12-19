@@ -1,3 +1,5 @@
+use super::BlobPair;
+use super::ChangeContent;
 use super::FileHunkSummary;
 use super::GitReviewError as Error;
 use super::LoadedBlobContent;
@@ -263,10 +265,10 @@ impl GitReviewReader {
 
     /// Populate line ranges and keep the already decoded head for the next
     /// consumer. Reopening each object a second time is costly for loose blobs.
-    fn populate_hunks(&self, file: &mut ChangedFile) -> Result<Option<Vec<u8>>, Error> {
+    fn populate_hunks(&self, file: &mut ChangedFile) -> Result<BlobPair, Error> {
         if file.base_blob_id == file.head_blob_id || file.head_mode == Some(GitFileMode::Submodule)
         {
-            return Ok(None);
+            return Ok(BlobPair::default());
         }
         let read = |id: &Option<BlobId>| id.as_ref().map(|id| self.read_blob_bytes(id)).transpose();
         let base = read(&file.base_blob_id)?;
@@ -277,12 +279,15 @@ impl GitReviewReader {
         )?;
         file.added_lines = summary.added_lines;
         file.deletions = summary.deletions;
-        Ok(head)
+        Ok(BlobPair { base, head })
     }
 
-    pub(crate) fn read_change(&self, file: &mut ChangedFile) -> Result<LoadedBlobContent, Error> {
-        let head = self.populate_hunks(file)?;
-        self.head_content(file, head)
+    pub(crate) fn read_change(&self, file: &mut ChangedFile) -> Result<ChangeContent, Error> {
+        let pair = self.populate_hunks(file)?;
+        Ok(ChangeContent {
+            base: pair.base.unwrap_or_default(),
+            head: self.head_content(file, pair.head)?,
+        })
     }
 
     /// # Errors

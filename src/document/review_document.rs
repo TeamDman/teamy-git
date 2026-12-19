@@ -2,6 +2,7 @@ use super::CharSpanMapping as Mapping;
 use super::DocumentBlock;
 use super::DocumentBlockKind as Kind;
 use super::DocumentContentState as State;
+use super::SourceDiff;
 use super::SourceLineIndex;
 use super::TextStyle;
 use crate::domain::AnchorResolutionError as Error;
@@ -30,6 +31,7 @@ pub struct ReviewDocument {
     pub blob_id: Option<BlobId>,
     pub render_mode: RenderMode,
     pub state: State,
+    pub source_diff: Option<SourceDiff>,
 }
 
 impl ReviewDocument {
@@ -89,6 +91,7 @@ impl ReviewDocument {
             path,
             old_path,
             blob_id: Some(blob_id),
+            source_diff: None,
             render_mode,
             state: State::Anchorable {
                 source,
@@ -114,6 +117,7 @@ impl ReviewDocument {
             blob_id,
             render_mode,
             state: State::NonAnchorable { reason, byte_len },
+            source_diff: None,
         }
     }
 

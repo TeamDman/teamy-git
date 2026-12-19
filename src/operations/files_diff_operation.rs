@@ -1,0 +1,117 @@
+use super::FilesDiffReport;
+use super::FilesListOperation;
+use super::OperationError;
+use crate::document::DocumentContentState;
+use crate::document::ReviewDocument;
+use crate::document::SourceDiff;
+use crate::domain::ChangedFile;
+use crate::domain::NonAnchorableReason;
+use crate::domain::RenderMode;
+use crate::domain::RepoRelativePath;
+use crate::domain::SessionId;
+use crate::domain::StateProvenance;
+use crate::git_review::GitReviewReader;
+use crate::git_review::LoadedBlobContent;
+use crate::store::SessionStore;
+use std::str;
+
+#[derive(Debug)]
+pub struct FilesDiffOperation;
+
+impl FilesDiffOperation {
+    /// # Errors
+    /// Returns saved session, missing path or pinned object read failures.
+    pub fn execute(
+        store: &SessionStore,
+        session_id: SessionId,
+        path: &RepoRelativePath,
+        context: Option<usize>,
+    ) -> Result<FilesDiffReport, OperationError> {
+        let session = store.load_session(&session_id)?;
+        let (reader, files) = FilesListOperation::changes(&session)?;
+        let file = files
+            .into_iter()
+            .find(|file| &file.path == path)
+            .ok_or_else(|| OperationError::missing("changed file", path))?;
+        let base_blob_id = file.base_blob_id.clone();
+        let change_kind = file.change_kind;
+        let doc = Self::document(&reader, file, RenderMode::PlainSource)?;
+        let reason = match doc.state {
+            DocumentContentState::NonAnchorable { reason, .. } => Some(reason),
+            DocumentContentState::Anchorable { .. } => None,
+        };
+        Ok(FilesDiffReport {
+            session_id,
+            session_revision: session.revision,
+            path: doc.path,
+            old_path: doc.old_path,
+            change_kind,
+            base_text_unavailable: doc
+                .source_diff
+                .as_ref()
+                .is_some_and(|d| d.base_text_unavailable),
+            base_blob_id,
+            head_blob_id: doc.blob_id,
+            non_anchorable_reason: reason,
+            lines: doc
+                .source_diff
+                .map_or_else(Vec::new, |diff| diff.into_lines(context)),
+            provenance: StateProvenance::Saved,
+        })
+    }
+
+    pub(crate) fn document(
+        reader: &GitReviewReader,
+        mut file: ChangedFile,
+        mode: RenderMode,
+    ) -> Result<ReviewDocument, OperationError> {
+        let content = reader.read_change(&mut file)?;
+        let before = str::from_utf8(&content.base)
+            .ok()
+            .filter(|text| !text.contains('\0'));
+        let source_diff = match (&content.head, mode) {
+            (LoadedBlobContent::Utf8Text { text, .. }, RenderMode::PlainSource) => {
+                if let Some(base) = before {
+                    Some(SourceDiff::build(&file, base, text))
+                } else {
+                    Some(SourceDiff::head_only(text))
+                }
+            }
+            (
+                LoadedBlobContent::NonAnchorable {
+                    reason: NonAnchorableReason::DeletedOnHead,
+                    ..
+                },
+                _,
+            ) => before
+                .filter(|_| file.base_blob_id.is_some())
+                .map(|base| SourceDiff::build(&file, base, "")),
+            _ => None,
+        };
+        let mut doc = match content.head {
+            LoadedBlobContent::Utf8Text { blob_id, text } => ReviewDocument::from_utf8(
+                file.path,
+                file.old_path,
+                blob_id,
+                text,
+                &file.added_lines,
+                &file.deletions,
+                mode,
+            ),
+            LoadedBlobContent::NonAnchorable {
+                blob_id,
+                reason,
+                byte_len,
+            } => ReviewDocument::non_anchorable(
+                file.path,
+                file.old_path,
+                blob_id,
+                reason,
+                byte_len,
+                mode,
+            ),
+        };
+        doc.source_diff = source_diff;
+        Ok(doc)
+    }
+}

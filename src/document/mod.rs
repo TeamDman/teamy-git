@@ -3,7 +3,9 @@ mod document_block;
 mod document_block_kind;
 mod document_content_state;
 mod review_document;
+mod source_diff;
 mod source_line_index;
+pub use source_diff::SourceDiff;
 mod styled_run;
 mod text_style;
 

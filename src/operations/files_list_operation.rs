@@ -49,7 +49,7 @@ impl FilesListOperation {
             .into_iter()
             .filter(|f| matches(&f.path, f.old_path.as_ref(), f.change_kind))
         {
-            let non_anchorable_reason = match reader.read_change(&mut file)? {
+            let non_anchorable_reason = match reader.read_change(&mut file)?.head {
                 LoadedBlobContent::Utf8Text { .. } => None,
                 LoadedBlobContent::NonAnchorable { reason, .. } => Some(reason),
             };

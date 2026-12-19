@@ -3,6 +3,7 @@ use std::path::Path;
 use std::process::Command;
 use teamy_git::domain::ByteRange;
 use teamy_git::domain::FileChangeKind;
+use teamy_git::domain::LineEnding;
 use teamy_git::domain::NonAnchorableReason;
 use teamy_git::domain::RepoRelativePath;
 use teamy_git::domain::Revision;
@@ -178,4 +179,94 @@ fn rejects_an_app_home_inside_the_compared_folder_before_creating_it() {
     let error = ReviewFoldersOperation::execute(&store, request).unwrap_err();
     assert!(error.to_string().contains("application home"));
     assert!(!root.join("nested").exists());
+}
+
+#[test]
+fn source_rows_reconstruct_both_sides_and_never_anchor_removed_lines() {
+    let temp = TempDir::new().unwrap();
+    let root = temp.path();
+    let store = SessionStore::new(AppHome(root.join("home")));
+    let before = "first\r\nold\n\nsame\nlast\n";
+    let after = "first\r\nnew 🦀\r\n\nsame\nlast";
+    source(
+        root,
+        "base",
+        &[
+            ("file", before.as_bytes()),
+            ("gone", b"bye\nnow\n"),
+            ("binary", &[0, 1]),
+            ("mixed", b"\xff\n"),
+        ],
+    );
+    source(
+        root,
+        "head",
+        &[
+            ("file", after.as_bytes()),
+            ("binary", &[0, 2]),
+            ("mixed", b"text\n"),
+        ],
+    );
+    let report = open_pair(root, &store);
+    let diff = |name: &str, context: Option<usize>| {
+        FilesDiffOperation::execute(
+            &store,
+            report.session_id.clone(),
+            &RepoRelativePath::parse(name).unwrap(),
+            context,
+        )
+        .unwrap()
+    };
+    let full = diff("file", None);
+    assert_eq!(full.lines.len(), 7);
+    let mut old = String::new();
+    let mut new = String::new();
+    for line in &full.lines {
+        let end = match line.ending {
+            LineEnding::Lf => "\n",
+            LineEnding::Crlf => "\r\n",
+            LineEnding::Missing => "",
+        };
+        if line.base_line.is_some() {
+            old.push_str(&line.text);
+            old.push_str(end);
+        }
+        if line.head_line.is_some() {
+            new.push_str(&line.text);
+            new.push_str(end);
+        }
+        if let Some(bytes) = line.head_bytes {
+            assert_eq!(bytes.slice_utf8(after).unwrap(), line.text);
+            assert!(line.head_line.is_some());
+        }
+    }
+    assert_eq!(old, before);
+    assert_eq!(new, after);
+    let changes = diff("file", Some(0));
+    assert_eq!(changes.lines.len(), 4);
+    assert_eq!(changes.lines[0].head_bytes, None);
+    assert_eq!(changes.lines[1].head_line, Some(2));
+    assert_eq!(changes.lines[1].ending, LineEnding::Crlf);
+    assert_eq!(changes.lines[3].ending, LineEnding::Missing);
+    assert_eq!(diff("file", Some(1)).lines, full.lines);
+    assert_eq!(diff("file", Some(usize::MAX)).lines, full.lines);
+    let deleted = diff("gone", None);
+    assert_eq!(
+        deleted.non_anchorable_reason,
+        Some(NonAnchorableReason::DeletedOnHead)
+    );
+    assert_eq!(deleted.lines.len(), 2);
+    assert!(
+        deleted
+            .lines
+            .iter()
+            .all(|row| row.head_bytes.is_none() && row.head_line.is_none())
+    );
+    let binary = diff("binary", None);
+    assert_eq!(binary.lines, []);
+    assert_eq!(
+        binary.non_anchorable_reason,
+        Some(NonAnchorableReason::BinaryContent)
+    );
+    assert!(diff("mixed", None).base_text_unavailable);
 }

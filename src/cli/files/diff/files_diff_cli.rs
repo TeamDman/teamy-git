@@ -1,0 +1,38 @@
+use crate::cli::output::CliOutput;
+use crate::domain::RepoRelativePath;
+use crate::domain::SessionId;
+use crate::operations::FilesDiffOperation;
+use crate::paths::AppHome;
+use crate::store::SessionStore;
+use arbitrary::Arbitrary;
+use facet::Facet;
+use figue as args;
+
+/// Read the pinned text diff, including removed lines. Output contains source code.
+#[derive(Arbitrary, Debug, Facet, PartialEq)]
+#[facet(rename_all = "kebab-case")]
+pub struct FilesDiffArgs {
+    /// Review session ID.
+    #[facet(args::named)]
+    pub session: String,
+    /// Changed path relative to the review root.
+    #[facet(args::named)]
+    pub path: String,
+    /// Keep this many unchanged lines around changes. Omit for the full file.
+    #[facet(args::named)]
+    pub context: Option<usize>,
+}
+
+impl FilesDiffArgs {
+    /// # Errors
+    /// Returns validation and operation errors.
+    pub fn invoke(self) -> eyre::Result<CliOutput> {
+        let store = SessionStore::new(AppHome::resolve()?);
+        Ok(CliOutput::facet(FilesDiffOperation::execute(
+            &store,
+            SessionId::parse(self.session)?,
+            &RepoRelativePath::parse(self.path)?,
+            self.context,
+        )?))
+    }
+}

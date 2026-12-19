@@ -1,3 +1,4 @@
+use super::diff::FilesDiffArgs;
 use super::list::FilesListArgs;
 use crate::cli::output::CliOutput;
 use arbitrary::Arbitrary;
@@ -19,6 +20,8 @@ pub struct FilesArgs {
 pub enum FilesCommand {
     /// List changed files and whether they support draft anchors.
     List(FilesListArgs),
+    /// Read old and new lines from a changed file.
+    Diff(FilesDiffArgs),
 }
 
 impl FilesArgs {
@@ -27,6 +30,7 @@ impl FilesArgs {
     pub fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
             FilesCommand::List(args) => args.invoke(),
+            FilesCommand::Diff(args) => args.invoke(),
         }
     }
 }

@@ -1,4 +1,5 @@
 use crate::domain::BlobId;
+use crate::domain::ChangedFile;
 use crate::domain::FileChangeKind;
 use crate::domain::GitFileMode;
 use crate::domain::NonAnchorableReason;
@@ -20,4 +21,19 @@ pub struct ChangedFileReport {
     pub deleted_line_count: usize,
     pub anchorable: bool,
     pub non_anchorable_reason: Option<NonAnchorableReason>,
+}
+
+impl ChangedFileReport {
+    pub(crate) fn entry(&self) -> ChangedFile {
+        ChangedFile {
+            path: self.path.clone(),
+            old_path: self.old_path.clone(),
+            change_kind: self.change_kind,
+            head_mode: self.head_mode,
+            base_blob_id: self.base_blob_id.clone(),
+            head_blob_id: self.head_blob_id.clone(),
+            added_lines: Vec::new(),
+            deletions: Vec::new(),
+        }
+    }
 }

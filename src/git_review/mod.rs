@@ -1,4 +1,8 @@
+mod change_content;
 mod file_hunk_summary;
+pub(crate) use change_content::ChangeContent;
+mod blob_pair;
+use blob_pair::BlobPair;
 mod git_review_error;
 mod git_review_reader;
 mod loaded_blob_content;

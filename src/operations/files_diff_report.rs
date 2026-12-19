@@ -1,0 +1,24 @@
+use crate::domain::BlobId;
+use crate::domain::DiffLine;
+use crate::domain::FileChangeKind;
+use crate::domain::NonAnchorableReason;
+use crate::domain::RepoRelativePath;
+use crate::domain::Revision;
+use crate::domain::SessionId;
+use crate::domain::StateProvenance;
+use facet::Facet;
+
+#[derive(Clone, Debug, Facet, PartialEq, Eq)]
+pub struct FilesDiffReport {
+    pub session_id: SessionId,
+    pub session_revision: Revision,
+    pub path: RepoRelativePath,
+    pub old_path: Option<RepoRelativePath>,
+    pub change_kind: FileChangeKind,
+    pub base_text_unavailable: bool,
+    pub base_blob_id: Option<BlobId>,
+    pub head_blob_id: Option<BlobId>,
+    pub non_anchorable_reason: Option<NonAnchorableReason>,
+    pub lines: Vec<DiffLine>,
+    pub provenance: StateProvenance,
+}

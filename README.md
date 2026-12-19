@@ -51,6 +51,14 @@ teamy-git window filter --window $windowId
 
 The last command clears the live filter. Filtering leaves the saved view and current selection unchanged. The changed-file report distinguishes the number of lines removed (`deleted_line_count`) from the number of deletion ranges (`deletion_count`).
 
+### Read a source diff
+
+```powershell
+teamy-git --output-format json files diff --session projections --path main/java/ca/teamdman/sfml/ast/InputStatement.java --context 3
+```
+
+Omit `--context` for the full file, or use `--context 0` for changes alone. This command returns source text. Each row has one-based `base_line` and `head_line` numbers. Additions have no base number and removals have no head number. The `ending` field distinguishes `lf`, `crlf` and `missing`. Use `head_bytes` for a draft on nonempty head text. Its end is exclusive and excludes the line terminator.
+
 ## Saved views and drafts
 
 Views share session drafts and keep separate layouts. A view change takes the current view revision. Draft changes and comparison updates take the session revision. Read the corresponding `show` report before writing.

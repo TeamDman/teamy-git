@@ -1,3 +1,4 @@
+pub mod diff;
 mod files_cli;
 pub mod list;
 

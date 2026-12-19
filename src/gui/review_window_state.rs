@@ -10,7 +10,6 @@ use crate::domain::Revision;
 use crate::domain::SessionId;
 use crate::domain::ViewId;
 use crate::git_review::GitReviewReader;
-use crate::git_review::LoadedBlobContent;
 use crate::operations::ChangedFileReport;
 use crate::operations::DraftCreateOperation;
 use crate::operations::DraftCreateRequest;
@@ -21,6 +20,7 @@ use crate::operations::DraftGetOperation;
 use crate::operations::DraftGetRequest;
 use crate::operations::DraftUpdateOperation;
 use crate::operations::DraftUpdateRequest;
+use crate::operations::FilesDiffOperation;
 use crate::operations::FilesListOperation;
 use crate::operations::FilesListRequest;
 use crate::operations::OperationError;
@@ -81,7 +81,7 @@ impl ReviewWindowState {
             },
         )?;
         let files = FilesListOperation::execute(&store, FilesListRequest { session_id })?.files;
-        let document = Self::read_document(&session, &view)?;
+        let document = Self::read_document(&session, &view, &files)?;
         Ok(Self {
             store,
             session,
@@ -101,42 +101,20 @@ impl ReviewWindowState {
     fn read_document(
         session: &SessionShowReport,
         view: &ViewShowReport,
+        files: &[ChangedFileReport],
     ) -> Result<Option<ReviewDocument>, OperationError> {
         let Some(path) = &view.selected_file else {
             return Ok(None);
         };
         let reader = GitReviewReader::open(Path::new(&session.source.repo_path))?;
-        let Some(mut file) = reader
-            .changed_entries(&session.comparison)?
-            .into_iter()
-            .find(|file| file.path == *path)
-        else {
+        let Some(file) = files.iter().find(|file| file.path == *path) else {
             return Ok(None);
         };
-        let mode = view.render_mode;
-        Ok(Some(match reader.read_change(&mut file)? {
-            LoadedBlobContent::Utf8Text { blob_id, text } => ReviewDocument::from_utf8(
-                file.path,
-                file.old_path,
-                blob_id,
-                text,
-                &file.added_lines,
-                &file.deletions,
-                mode,
-            ),
-            LoadedBlobContent::NonAnchorable {
-                blob_id,
-                reason,
-                byte_len,
-            } => ReviewDocument::non_anchorable(
-                file.path,
-                file.old_path,
-                blob_id,
-                reason,
-                byte_len,
-                mode,
-            ),
-        }))
+        Ok(Some(FilesDiffOperation::document(
+            &reader,
+            file.entry(),
+            view.render_mode,
+        )?))
     }
 
     /// # Errors
@@ -167,7 +145,7 @@ impl ReviewWindowState {
         if session.comparison != self.session.comparison {
             let files =
                 FilesListOperation::execute(&self.store, FilesListRequest { session_id })?.files;
-            let document = Self::read_document(&session, &self.view)?;
+            let document = Self::read_document(&session, &self.view, &files)?;
             self.files = files;
             self.rebuild_matches();
             self.replace_document(document);
@@ -198,7 +176,7 @@ impl ReviewWindowState {
         if view.selected_file != self.view.selected_file
             || view.render_mode != self.view.render_mode
         {
-            self.replace_document(Self::read_document(&self.session, &view)?);
+            self.replace_document(Self::read_document(&self.session, &view, &self.files)?);
         }
         self.view = view;
         Ok(())
