@@ -2,6 +2,7 @@ pub mod attach;
 pub mod browse;
 pub mod capture;
 pub mod checks;
+pub mod class;
 pub mod close;
 pub mod commands;
 pub mod comment;

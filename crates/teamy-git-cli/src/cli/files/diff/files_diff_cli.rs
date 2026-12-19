@@ -1,6 +1,5 @@
+use crate::cli::files::ClassSelectionArgs;
 use crate::cli::output::CliOutput;
-use crate::domain::ClassSelection;
-use crate::domain::ClassView;
 use crate::domain::EolMode;
 use crate::domain::RepoRelativePath;
 use crate::domain::SessionId;
@@ -37,15 +36,8 @@ pub struct FilesDiffArgs {
     /// Include aligned base and head indices into the returned lines. Implies --inline.
     #[facet(args::named, default)]
     pub split: bool,
-    /// Show JVM bytecode (default) or differing raw class bytes.
-    #[facet(args::named)]
-    pub class_view: Option<ClassView>,
-    /// Restrict JVM evidence to one changed method name. Requires --descriptor.
-    #[facet(args::named)]
-    pub method: Option<String>,
-    /// Full JVM method descriptor, including return type, e.g. '(I)I'.
-    #[facet(args::named)]
-    pub descriptor: Option<String>,
+    #[facet(flatten, default)]
+    pub evidence: ClassSelectionArgs,
 }
 
 impl FilesDiffArgs {
@@ -53,7 +45,7 @@ impl FilesDiffArgs {
     /// Returns validation and operation errors.
     pub fn invoke(self) -> eyre::Result<CliOutput> {
         let store = SessionStore::new(AppHome::resolve()?);
-        let selection = ClassSelection::parse(self.class_view, self.method, self.descriptor)?;
+        let selection = self.evidence.parse()?;
         Ok(CliOutput::facet(FilesDiffOperation::with_selection(
             &store,
             SessionId::parse(self.session)?,

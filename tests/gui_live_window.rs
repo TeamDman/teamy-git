@@ -11,6 +11,8 @@ mod live_diff;
 mod live_editor;
 #[path = "support/live_eol.rs"]
 mod live_eol;
+#[path = "support/live_jars.rs"]
+mod live_jars;
 #[path = "support/live_links.rs"]
 mod live_links;
 #[path = "support/live_tree.rs"]

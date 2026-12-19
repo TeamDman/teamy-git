@@ -1,5 +1,6 @@
 use super::EditorAction;
 use super::FindAction;
+use crate::domain::ClassSelection;
 use crate::domain::DiffUpdate;
 use crate::domain::ExplorerAction;
 use crate::domain::FileFilter;
@@ -46,6 +47,10 @@ pub enum ReviewAction {
     },
     ExpandDiff {
         head_line: usize,
+    },
+    Class {
+        selection: ClassSelection,
+        expected_view_revision: Revision,
     },
     Filter(FileFilter),
     Find(FindAction),

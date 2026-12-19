@@ -112,7 +112,10 @@ impl AttachedReviewSession {
                     .fill(theme::CANVAS)
                     .inner_margin(Margin::symmetric(if narrow { 10 } else { 18 }, 6)),
             )
-            .show(ui, |ui| self.tabs(ui, notice));
+            .show(ui, |ui| {
+                self.tabs(ui, notice);
+                self.state.class_controls(ui, notice);
+            });
         let click = CentralPanel::default()
             .frame(
                 Frame::central_panel(ui.style()).inner_margin(Margin::symmetric(

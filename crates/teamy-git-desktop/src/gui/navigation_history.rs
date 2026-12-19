@@ -65,6 +65,11 @@ impl ReviewWindowState {
         Some(NavigationPoint {
             path: self.view.selected_file.clone()?,
             mode: self.view.render_mode,
+            class: self
+                .document
+                .as_ref()
+                .and_then(|doc| doc.class.as_ref())
+                .map(|c| c.selection.clone()),
             row: self.navigator.row,
             target: self
                 .document
@@ -110,6 +115,18 @@ impl ReviewWindowState {
     }
 
     pub(super) fn restore_location(&mut self, destination: &NavigationPoint) {
+        // Raw offsets, listing rows and rows in one method are different coordinates.
+        if let Some(selection) = &destination.class
+            && self
+                .document
+                .as_ref()
+                .and_then(|doc| doc.class.as_ref())
+                .is_none_or(|c| &c.selection != selection)
+            && let Err(error) = self.select_class(selection)
+        {
+            self.selection_error = Some(error.to_string());
+            return;
+        }
         if let Some(diff) = self
             .document
             .as_ref()

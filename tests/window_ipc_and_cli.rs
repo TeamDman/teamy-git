@@ -276,59 +276,11 @@ fn respond_to_review(state: &mut LiveWindowSnapshot, request: ReviewAction) -> R
     let WindowState::Review(identity) = &mut state.state else {
         panic!("fixture needs a review")
     };
-    let expected = match &request {
-        ReviewAction::Mark { .. }
-        | ReviewAction::Editor(_)
-        | ReviewAction::Find(_)
-        | ReviewAction::ExpandDiff { .. }
-        | ReviewAction::RevealSource { .. }
-        | ReviewAction::Jump(_) => {
-            return Response::Snapshot(state.clone());
+    let Some(expected) = expected_view_revision(&request) else {
+        if let ReviewAction::Filter(filter) = request {
+            state.file_filter = Some(filter);
         }
-        ReviewAction::Filter(filter) => {
-            state.file_filter = Some(filter.clone());
-            return Response::Snapshot(state.clone());
-        }
-        ReviewAction::Tab {
-            expected_view_revision,
-            ..
-        }
-        | ReviewAction::Navigate {
-            expected_view_revision,
-            ..
-        }
-        | ReviewAction::Step {
-            expected_view_revision,
-            ..
-        }
-        | ReviewAction::SelectFile {
-            expected_view_revision,
-            ..
-        }
-        | ReviewAction::SetLayout {
-            expected_view_revision,
-            ..
-        }
-        | ReviewAction::SetDiff {
-            expected_view_revision,
-            ..
-        }
-        | ReviewAction::Explorer {
-            expected_view_revision,
-            ..
-        }
-        | ReviewAction::SetExplorerVisible {
-            expected_view_revision,
-            ..
-        }
-        | ReviewAction::SetDraftsVisible {
-            expected_view_revision,
-            ..
-        }
-        | ReviewAction::SetRenderMode {
-            expected_view_revision,
-            ..
-        } => *expected_view_revision,
+        return Response::Snapshot(state.clone());
     };
     if expected != identity.view_revision {
         return Response::Error {
@@ -344,6 +296,10 @@ fn respond_to_review(state: &mut LiveWindowSnapshot, request: ReviewAction) -> R
         | ReviewAction::Tab { .. }
         | ReviewAction::Step { .. }
         | ReviewAction::Navigate { .. } => {}
+        ReviewAction::Class { selection, .. } => {
+            state.class_selection = Some(selection);
+            return Response::Snapshot(state.clone());
+        }
         ReviewAction::SelectFile { path, .. } => state.selected_file = Some(path),
         ReviewAction::Filter(_)
         | ReviewAction::Mark { .. }
@@ -581,4 +537,60 @@ async fn shutdown_and_stale_marker() {
     assert_eq!(ok::<WindowListReport>(&dir, &["list"]).await.windows, []);
     #[cfg(windows)]
     assert!(!path.exists());
+}
+
+fn expected_view_revision(request: &ReviewAction) -> Option<Revision> {
+    match request {
+        ReviewAction::Mark { .. }
+        | ReviewAction::Editor(_)
+        | ReviewAction::Find(_)
+        | ReviewAction::ExpandDiff { .. }
+        | ReviewAction::RevealSource { .. }
+        | ReviewAction::Jump(_)
+        | ReviewAction::Filter(_) => None,
+        ReviewAction::Tab {
+            expected_view_revision,
+            ..
+        }
+        | ReviewAction::Navigate {
+            expected_view_revision,
+            ..
+        }
+        | ReviewAction::Step {
+            expected_view_revision,
+            ..
+        }
+        | ReviewAction::SelectFile {
+            expected_view_revision,
+            ..
+        }
+        | ReviewAction::SetLayout {
+            expected_view_revision,
+            ..
+        }
+        | ReviewAction::Class {
+            expected_view_revision,
+            ..
+        }
+        | ReviewAction::SetDiff {
+            expected_view_revision,
+            ..
+        }
+        | ReviewAction::Explorer {
+            expected_view_revision,
+            ..
+        }
+        | ReviewAction::SetExplorerVisible {
+            expected_view_revision,
+            ..
+        }
+        | ReviewAction::SetDraftsVisible {
+            expected_view_revision,
+            ..
+        }
+        | ReviewAction::SetRenderMode {
+            expected_view_revision,
+            ..
+        } => Some(*expected_view_revision),
+    }
 }

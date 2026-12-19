@@ -226,7 +226,7 @@ impl ReviewWindowState {
         self.session = snapshot.session;
         Ok(())
     }
-    fn replace_document(&mut self, doc: Option<ReviewDocument>) {
+    pub(super) fn replace_document(&mut self, doc: Option<ReviewDocument>) {
         self.document = doc;
         self.find_bar = None;
         // Override any egui scroll memory for a previously closed tab.
@@ -267,8 +267,9 @@ impl ReviewWindowState {
 
     fn needs_document(&self, view: &ViewShowReport) -> bool {
         view.selected_file != self.view.selected_file
-            || view.render_mode != self.view.render_mode
-            || view.diff.eol != self.view.diff.eol
+            || (self.document.as_ref().is_none_or(|doc| doc.class.is_none())
+                && (view.render_mode != self.view.render_mode
+                    || view.diff.eol != self.view.diff.eol))
     }
 
     pub(super) fn replace_view(&mut self, view: ViewShowReport) -> Result<(), OperationError> {
@@ -723,6 +724,13 @@ impl ReviewWindowState {
                 forward,
                 expected_view_revision,
             } => self.navigate(forward, expected_view_revision),
+            ReviewAction::Class {
+                selection,
+                expected_view_revision,
+            } => {
+                self.require_view(expected_view_revision)?;
+                self.select_class(&selection)
+            }
             ReviewAction::Find(action) => self.find(action),
             ReviewAction::SetLayout {
                 update,
@@ -787,7 +795,10 @@ impl ReviewWindowState {
         };
         WindowRpcResponse::Error {
             kind,
-            message: e.to_string(),
+            message: match e {
+                OperationError::InvalidInput { detail } => detail.clone(),
+                _ => e.to_string(),
+            },
             expected_revision,
             actual_revision,
         }

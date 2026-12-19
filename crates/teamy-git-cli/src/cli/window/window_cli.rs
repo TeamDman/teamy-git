@@ -2,6 +2,7 @@ use super::attach::WindowAttachArgs;
 use super::browse::WindowBrowseArgs;
 use super::capture::WindowCaptureArgs;
 use super::checks::WindowChecksArgs;
+use super::class::WindowClassArgs;
 use super::close::WindowCloseArgs;
 use super::commands::WindowCommandsArgs;
 use super::comment::WindowCommentArgs;
@@ -48,6 +49,8 @@ pub struct WindowArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum WindowCommand {
+    /// Inspect a changed JVM class or select one changed method by name and descriptor.
+    Class(WindowClassArgs),
     /// Inspect two versions in the active comparison.
     Variants(WindowVariantsArgs),
     /// Size the Explorer, Drafts and Markdown panes.
@@ -116,6 +119,7 @@ impl WindowArgs {
     /// Returns validation and live window errors.
     pub async fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
+            WindowCommand::Class(args) => args.invoke().await,
             WindowCommand::Variants(args) => args.invoke().await,
             WindowCommand::Layout(args) => args.invoke().await,
             WindowCommand::Export(args) => args.invoke().await,

@@ -1,4 +1,5 @@
 use super::MarkdownPosition;
+use crate::domain::ClassSelection;
 use crate::domain::DiffSettings;
 use crate::domain::DiffSide;
 use crate::domain::RenderMode;
@@ -12,6 +13,7 @@ use eframe::egui::Vec2;
 pub(super) struct NavigationPoint {
     pub path: RepoRelativePath,
     pub mode: RenderMode,
+    pub class: Option<ClassSelection>,
     pub row: Option<usize>,
     /// Survives a change in CRLF alignment that moves this row in the diff.
     pub target: Option<SourceTarget>,

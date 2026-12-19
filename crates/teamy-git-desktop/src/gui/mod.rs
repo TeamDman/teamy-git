@@ -1,3 +1,4 @@
+mod class_controls;
 mod variant_view;
 mod variant_viewer;
 use variant_viewer::VariantViewer;

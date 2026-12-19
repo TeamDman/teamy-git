@@ -1,3 +1,5 @@
+mod class_selection_args;
+pub use class_selection_args::ClassSelectionArgs;
 mod file_filter_args;
 pub use file_filter_args::FileFilterArgs;
 pub mod browse;

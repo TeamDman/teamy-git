@@ -23,6 +23,7 @@ use super::WindowRpcEnvelope;
 use super::WindowRpcErrorKind as Kind;
 use super::WindowRpcRequest as Request;
 use super::WindowRpcResponse as Response;
+use crate::domain::ClassSelection;
 use crate::domain::DiffUpdate;
 use crate::domain::ExplorerAction;
 use crate::domain::FileFilter;
@@ -467,6 +468,23 @@ impl WindowIpcClient {
             window_id,
             Request::Review(ReviewAction::RevealSource {
                 target,
+                expected_view_revision,
+            }),
+        )
+        .await
+    }
+    /// # Errors
+    /// Fails if the target is stale, communication fails or the window rejects the request.
+    pub async fn select_class(
+        &self,
+        window_id: &WindowId,
+        selection: ClassSelection,
+        expected_view_revision: Revision,
+    ) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(
+            window_id,
+            Request::Review(ReviewAction::Class {
+                selection,
                 expected_view_revision,
             }),
         )
