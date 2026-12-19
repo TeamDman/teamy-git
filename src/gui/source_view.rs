@@ -1,5 +1,6 @@
 use super::ReviewBody;
 use super::SourceNavigator;
+use super::definition_navigation::symbol_at;
 use super::theme;
 use crate::document::SourceDiff;
 use crate::domain::ByteRange;
@@ -104,9 +105,20 @@ impl ReviewBody<'_> {
                 let mut cell = ui.new_child(UiBuilder::new().id_salt(i).max_rect(text_rect));
                 let output = self.source_text(&mut cell, line);
                 ui.expand_to_include_x(cell.min_rect().right());
+                if line.head_line.is_some()
+                    && output.response.clicked()
+                    && ui.input(|input| input.modifiers.command)
+                    && let Some(pos) = output.response.interact_pointer_pos()
+                {
+                    let cursor = output.galley.cursor_from_pos(pos - output.galley_pos);
+                    navigator.definition_to_open = symbol_at(&line.text, cursor.index.0);
+                }
                 if output.response.has_focus()
                     && let Some(range) = output.cursor_range
                 {
+                    navigator.caret = line
+                        .head_line
+                        .and_then(|_| symbol_at(&line.text, range.primary.index.0));
                     self.selection = line.head_line.map(|n| {
                         let chars = range.as_sorted_char_range();
                         (n - 1, chars.start.0..chars.end.0)

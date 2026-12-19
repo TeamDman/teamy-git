@@ -2,6 +2,7 @@ pub mod attach;
 pub mod capture;
 pub mod close;
 pub mod comment;
+pub mod definition;
 pub mod drafts;
 pub mod editor;
 pub mod explorer;

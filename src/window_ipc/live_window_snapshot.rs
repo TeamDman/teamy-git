@@ -1,3 +1,4 @@
+use super::DefinitionPickerSnapshot;
 use super::LiveEditorSnapshot;
 use super::ReviewProgress;
 use super::WindowState;
@@ -35,6 +36,8 @@ pub struct LiveWindowSnapshot {
     pub matching_files: usize,
     #[facet(default)]
     pub progress: Option<ReviewProgress>,
+    #[facet(default)]
+    pub definition_picker: Option<DefinitionPickerSnapshot>,
     pub selected_file: Option<RepoRelativePath>,
     pub open_tabs: Vec<RepoRelativePath>,
     pub render_mode: Option<RenderMode>,

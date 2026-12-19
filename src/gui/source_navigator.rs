@@ -10,6 +10,8 @@ use eframe::egui::Ui;
 
 #[derive(Debug, Default)]
 pub(super) struct SourceNavigator {
+    pub caret: Option<String>,
+    pub definition_to_open: Option<String>,
     pub row: Option<usize>,
     pub reveal: bool,
     input: Option<String>,
@@ -89,6 +91,7 @@ impl ReviewWindowState {
                 .map_err(|e| OperationError::InvalidInput {
                     detail: e.to_string(),
                 })?;
+        self.navigator.caret = None;
         self.navigator.row = Some(row);
         self.navigator.reveal = true;
         self.jump_to_draft_id = None;

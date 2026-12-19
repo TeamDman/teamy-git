@@ -2,6 +2,7 @@ use super::attach::WindowAttachArgs;
 use super::capture::WindowCaptureArgs;
 use super::close::WindowCloseArgs;
 use super::comment::WindowCommentArgs;
+use super::definition::WindowDefinitionArgs;
 use super::drafts::WindowDraftsArgs;
 use super::editor::WindowEditorArgs;
 use super::explorer::WindowExplorerArgs;
@@ -33,6 +34,8 @@ pub struct WindowArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum WindowCommand {
+    /// Look up an exact declaration, browse the current outline or jump to a result.
+    Definition(WindowDefinitionArgs),
     /// Select the next or previous file matching this window’s filters.
     Step(WindowStepArgs),
     /// Mark changed paths reviewed or pending in a pinned session.
@@ -71,6 +74,7 @@ impl WindowArgs {
     /// Returns validation and live window errors.
     pub async fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
+            WindowCommand::Definition(args) => args.invoke().await,
             WindowCommand::Step(args) => args.invoke().await,
             WindowCommand::Mark(args) => args.invoke().await,
             WindowCommand::Close(args) => args.invoke().await,

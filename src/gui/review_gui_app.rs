@@ -1,5 +1,6 @@
 use super::AttachedReviewSession;
 use super::CloseState;
+use super::DefinitionPicker;
 use super::LauncherAction;
 use super::LauncherScreen;
 use super::LiveWindowCapture;
@@ -13,6 +14,7 @@ use crate::domain::SessionId;
 use crate::domain::StateProvenance;
 use crate::domain::ViewId;
 use crate::store::SessionStore;
+use crate::window_ipc::DefinitionAction;
 use crate::window_ipc::IncomingWindowRequest;
 use crate::window_ipc::LauncherOptions;
 use crate::window_ipc::LiveEditorSnapshot;
@@ -60,7 +62,12 @@ impl eframe::App for ReviewGuiApp {
             self.resize = resize.poll(&self.ctx, || self.snapshot());
         }
         self.dispatch();
-        if !matches!(self.close, CloseState::Open) {
+        if !matches!(self.close, CloseState::Open)
+            || self
+                .active
+                .as_ref()
+                .is_some_and(|a| a.definitions.is_some())
+        {
             ui.disable();
         }
         if let Some(pending) = &self.pending {
@@ -74,7 +81,10 @@ impl eframe::App for ReviewGuiApp {
         }
         if let Some(active) = &mut self.active {
             let to_launcher = active.show_reader(ui, &mut self.notice)
-                || ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::O));
+                || (ui.is_enabled()
+                    && ui.input_mut(|input| {
+                        !input.modifiers.shift && input.consume_key(Modifiers::COMMAND, Key::O)
+                    }));
             if to_launcher && self.pending.is_none() && ui.is_enabled() {
                 if self.dirty() {
                     self.notice = Some(Self::DIRTY_HINT.into());
@@ -90,6 +100,7 @@ impl eframe::App for ReviewGuiApp {
         {
             self.launcher_action(action);
         }
+        self.show_definitions();
         self.close.show(
             &self.ctx,
             self.active.as_mut().map(|a| &mut a.state),
@@ -182,6 +193,11 @@ impl ReviewGuiApp {
             file_filter: active.map(|r| r.file_filter.clone()),
             progress: active.map(ReviewWindowState::review_progress),
             matching_files: active.map_or(0, |r| r.matching_files.len()),
+            definition_picker: self
+                .active
+                .as_ref()
+                .and_then(|a| a.definitions.as_ref())
+                .map(DefinitionPicker::snapshot),
             source_position: active.and_then(ReviewWindowState::source_position),
             selected_file: active.and_then(|r| r.view.selected_file.clone()),
             open_tabs: active.map_or_else(Vec::new, |r| r.view.open_tabs.clone()),
@@ -273,6 +289,10 @@ impl ReviewGuiApp {
                     self.return_to_launcher(options, Some(reply));
                     continue;
                 }
+                Request::Definition(action) => {
+                    self.definition_action(action, Some(reply));
+                    continue;
+                }
                 Request::Review(action) => match &mut self.active {
                     None => Response::error(Kind::NoReviewAttached, "no review attached"),
                     Some(active) => match active.state.apply_action(action) {
@@ -282,6 +302,75 @@ impl ReviewGuiApp {
                 },
             };
             let _ = reply.send(response);
+        }
+    }
+
+    fn show_definitions(&mut self) {
+        if self.pending.is_some() || !matches!(self.close, CloseState::Open) {
+            return;
+        }
+        let Some(active) = &mut self.active else {
+            return;
+        };
+        let revision = active.state.view.view_revision;
+        if let Some(action) = active
+            .definition_action
+            .take()
+            .or_else(|| {
+                active
+                    .state
+                    .navigator
+                    .definition_to_open
+                    .take()
+                    .map(|symbol| DefinitionAction::Search {
+                        symbol,
+                        jump_if_unique: Some(revision),
+                    })
+            })
+            .or_else(|| {
+                active
+                    .definitions
+                    .as_mut()
+                    .and_then(|picker| picker.show(&self.ctx, revision))
+            })
+        {
+            self.definition_action(action, None);
+        }
+    }
+
+    fn definition_action(
+        &mut self,
+        action: DefinitionAction,
+        reply: Option<oneshot::Sender<Response>>,
+    ) {
+        self.ctx.request_repaint();
+        let response = match &mut self.active {
+            None => Response::error(Kind::NoReviewAttached, "no review attached"),
+            Some(active) => match active.definition(&self.ctx, action) {
+                Ok(Some(mut pending)) => {
+                    pending.reply = reply;
+                    self.pending = Some(pending);
+                    return;
+                }
+                Ok(None) => Response::Snapshot(self.snapshot()),
+                Err(error) => {
+                    if reply.is_none() {
+                        self.show_definition_error(error.to_string());
+                    }
+                    ReviewWindowState::rpc_error(&error)
+                }
+            },
+        };
+        if let Some(reply) = reply {
+            let _ = reply.send(response);
+        }
+    }
+
+    fn show_definition_error(&mut self, message: String) {
+        if let Some(picker) = self.active.as_mut().and_then(|a| a.definitions.as_mut()) {
+            picker.error = Some(message);
+        } else {
+            self.notice = Some(message);
         }
     }
 
@@ -387,28 +476,38 @@ impl ReviewGuiApp {
             Err(error) => Err(error.into()),
         };
         let response = match result {
-            Ok(state) if !self.dirty() => {
-                match state {
-                    Screen::Review(review) => {
-                        self.active = Some(AttachedReviewSession::attach(*review, &self.ctx));
-                        self.launcher.picker = None;
-                        self.launcher.form.session_id.clear();
-                    }
-                    Screen::Launcher(launcher) => {
-                        if let Some(active) = self.active.take() {
-                            self.previous =
-                                Some((active.state.session.session_id, active.state.view.view_id));
+            Ok(Screen::Definitions(report, revision)) => match &mut self.active {
+                None => Response::error(Kind::NoReviewAttached, "no review attached"),
+                Some(active) => match active.finish_definitions(*report, revision) {
+                    Ok(()) => Response::Snapshot(self.snapshot()),
+                    Err(error) => {
+                        if pending.reply.is_none() {
+                            self.show_definition_error(error.to_string());
                         }
-                        self.launcher = *launcher;
+                        ReviewWindowState::rpc_error(&error)
                     }
-                }
+                },
+            },
+            Ok(_) if self.dirty() => Response::error(Kind::InvalidInput, Self::DIRTY_HINT),
+            Ok(Screen::Review(review)) => {
+                self.active = Some(AttachedReviewSession::attach(*review, &self.ctx));
+                self.launcher.picker = None;
+                self.launcher.form.session_id.clear();
                 self.notice = None;
                 Response::Snapshot(self.snapshot())
             }
-            Ok(_) => Response::error(Kind::InvalidInput, Self::DIRTY_HINT),
+            Ok(Screen::Launcher(launcher)) => {
+                if let Some(active) = self.active.take() {
+                    self.previous =
+                        Some((active.state.session.session_id, active.state.view.view_id));
+                }
+                self.launcher = *launcher;
+                self.notice = None;
+                Response::Snapshot(self.snapshot())
+            }
             Err(error) => {
                 if pending.reply.is_none() {
-                    self.notice = Some(error.to_string());
+                    self.show_definition_error(error.to_string());
                 }
                 Response::error(Kind::InvalidInput, error.to_string())
             }

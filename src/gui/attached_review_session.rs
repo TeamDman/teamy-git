@@ -1,4 +1,5 @@
 use super::ChangedFiles;
+use super::DefinitionPicker;
 use super::DraftPreview;
 use super::KeybindingTable;
 use super::ReviewBody;
@@ -10,6 +11,7 @@ use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
 use crate::domain::SourceTarget;
 use crate::domain::TabAction;
+use crate::window_ipc::DefinitionAction;
 use eframe::egui::CentralPanel;
 use eframe::egui::Context;
 use eframe::egui::Frame;
@@ -26,6 +28,8 @@ use tokio::sync::mpsc;
 pub struct AttachedReviewSession {
     pub(super) state: ReviewWindowState,
     pub(super) explorer: ChangedFiles,
+    pub(super) definitions: Option<DefinitionPicker>,
+    pub(super) definition_action: Option<DefinitionAction>,
     pub(super) last_painted_tab: Option<RepoRelativePath>,
     pub(super) watcher_rx: mpsc::Receiver<()>,
     pub(super) _watcher: StoreChangeWatcher,
@@ -45,6 +49,8 @@ impl AttachedReviewSession {
         Self {
             state,
             explorer: ChangedFiles::default(),
+            definitions: None,
+            definition_action: None,
             last_painted_tab: None,
             watcher_rx,
             _watcher: watcher,
@@ -117,7 +123,9 @@ impl AttachedReviewSession {
         if reloaded {
             self.action(UiAction::ReloadFromStore, notice);
         }
-        self.shortcuts(ctx, notice);
+        if self.definitions.is_none() {
+            self.shortcuts(ctx, notice);
+        }
     }
     fn shortcuts(&mut self, ctx: &Context, notice: &mut Option<String>) {
         let focused = ctx.egui_wants_keyboard_input();
@@ -143,6 +151,14 @@ impl AttachedReviewSession {
     pub(super) fn action(&mut self, action: UiAction, notice: &mut Option<String>) {
         let state = &mut self.state;
         let result = match action {
+            UiAction::FindSymbol | UiAction::GoToDefinition | UiAction::FileOutline => {
+                self.definition_action = Some(match action {
+                    UiAction::GoToDefinition => state.current_definition(),
+                    UiAction::FileOutline => DefinitionAction::Outline,
+                    _ => DefinitionAction::Prompt,
+                });
+                return;
+            }
             UiAction::ToggleReviewed => state.toggle_reviewed(),
             UiAction::CloseTab => state.tab(TabAction::Close(None), state.view.view_revision),
             UiAction::CloseAllTabs => state.tab(TabAction::CloseAll, state.view.view_revision),

@@ -7,11 +7,14 @@ use eframe::egui::Modifiers;
 pub struct KeybindingTable;
 impl KeybindingTable {
     #[must_use]
-    pub fn default_bindings() -> &'static [Keybinding] {
+    pub const fn default_bindings() -> &'static [Keybinding] {
+        Self::BINDINGS
+    }
+    const BINDINGS: &'static [Keybinding] = {
         use FocusScope::Global;
         use FocusScope::NonTextInput;
         use UiAction as Action;
-        const BINDINGS: &[Keybinding] = &[
+        &[
             Keybinding::new(Action::CloseTab, Global, Key::W, true, false, "Ctrl+W"),
             Keybinding::new(
                 Action::CloseAllTabs,
@@ -47,6 +50,23 @@ impl KeybindingTable {
                 false,
                 false,
                 "V",
+            ),
+            Keybinding::new(Action::FindSymbol, Global, Key::T, true, false, "Ctrl+T"),
+            Keybinding::new(
+                Action::GoToDefinition,
+                Global,
+                Key::F12,
+                false,
+                false,
+                "F12",
+            ),
+            Keybinding::new(
+                Action::FileOutline,
+                Global,
+                Key::O,
+                true,
+                true,
+                "Ctrl+Shift+O",
             ),
             Keybinding::new(Action::FindFile, Global, Key::P, true, false, "Ctrl+P"),
             Keybinding::new(
@@ -97,9 +117,8 @@ impl KeybindingTable {
                 false,
                 "Ctrl+R",
             ),
-        ];
-        BINDINGS
-    }
+        ]
+    };
     #[must_use]
     pub fn resolve(key: Key, modifiers: Modifiers, text_input_focused: bool) -> Option<UiAction> {
         Self::default_bindings()
@@ -118,6 +137,20 @@ impl KeybindingTable {
 #[test]
 fn focus_scopes() {
     for focused in [true, false] {
+        for (key, modifiers, action) in [
+            (Key::F12, Modifiers::NONE, UiAction::GoToDefinition),
+            (
+                Key::O,
+                Modifiers::CTRL | Modifiers::SHIFT,
+                UiAction::FileOutline,
+            ),
+            (Key::T, Modifiers::CTRL, UiAction::FindSymbol),
+        ] {
+            assert_eq!(
+                KeybindingTable::resolve(key, modifiers, focused),
+                Some(action)
+            );
+        }
         assert_eq!(
             KeybindingTable::resolve(Key::V, Modifiers::NONE, focused),
             (!focused).then_some(UiAction::ToggleReviewed)

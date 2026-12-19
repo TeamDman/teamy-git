@@ -709,6 +709,7 @@ fn rejected_in_launcher(root: &Path, win: &str) {
         "mark --path a.md --status reviewed --if-revision 1",
         "step --direction next --if-revision 1",
         "jump --change next",
+        "definition --outline",
         "filter --query readme",
         "drafts set --visibility show --if-revision 1",
         "select-file --path test.md --if-revision 1",
@@ -956,4 +957,75 @@ fn window_marks_and_steps_through_pending_files() {
     }
     let _: LiveWindowSnapshot = json(root, &["window", "close", "--window", &win]);
     await_exit(gui, root, &win);
+}
+
+#[test]
+fn definitions_inspect_and_navigate_the_same_pinned_review() {
+    let temp = TempDir::new().unwrap();
+    let root = temp.path();
+    fs::create_dir(root.join("old")).unwrap();
+    fs::create_dir(root.join("new")).unwrap();
+    fs::write(root.join("new/A.java"), "class A {\n  void act() {}\n}\n").unwrap();
+    fs::write(
+        root.join("new/B.java"),
+        "class B {\n  int n;\n  void act() {}\n}\n",
+    )
+    .unwrap();
+    let opened: ReviewOpenReport = json(
+        root,
+        &["review", "folders", "--base", "old", "--head", "new"],
+    );
+    let id = opened.session_id.as_str();
+    let matches: FilesDefinitionsReport = json(
+        root,
+        &["files", "definitions", "--session", id, "--symbol", "act"],
+    );
+    assert_eq!(matches.definitions.len(), 2);
+    fs::write(root.join("new/B.java"), "moved on disk").unwrap();
+    let (_gui, win) = launch(root, id);
+    let command = ["window", "definition", "--window", &win];
+    let lookup = |args: &[&str]| json::<LiveWindowSnapshot>(root, &[&command[..], args].concat());
+    let reject =
+        |args: &[&str]| assert!(!run(root, &[&command[..], args].concat()).status.success());
+    reject(&["--pick", "1", "--if-revision", "1"]);
+    reject(&["--symbol", "act", "--outline"]);
+    assert_eq!(lookup(&[]).definition_picker.unwrap().match_count, 0);
+    assert!(lookup(&["--dismiss"]).definition_picker.is_none());
+    let results = lookup(&["--symbol", "act", "--if-revision", "1"]);
+    let picker = results.definition_picker.unwrap();
+    assert_eq!(picker.symbol.as_deref(), Some("act"));
+    assert_eq!(picker.match_count, 2);
+    assert_eq!(picker.files_searched, 2);
+    assert_eq!(picker.selected_number, Some(1));
+    assert_eq!(results.state.review().unwrap().view_revision.value(), 1);
+    reject(&["--pick", "0", "--if-revision", "1"]);
+    reject(&["--pick", "2"]);
+    reject(&["--pick", "3", "--if-revision", "1"]);
+    reject(&["--pick", "2", "--if-revision", "99"]);
+    let jump = lookup(&["--pick", "2", "--if-revision", "1"]);
+    assert!(jump.definition_picker.is_none());
+    let b = &matches.definitions[1];
+    assert_eq!(jump.selected_file.as_ref(), Some(&b.path));
+    assert_eq!(
+        jump.source_position.unwrap().head_line,
+        Some(b.declaration.line)
+    );
+    let revision = jump
+        .state
+        .review()
+        .unwrap()
+        .view_revision
+        .value()
+        .to_string();
+    let outline = lookup(&["--outline"]).definition_picker.unwrap();
+    assert_eq!(outline.path.as_ref(), Some(&b.path));
+    assert_eq!(outline.files_searched, 1);
+    assert!(outline.match_count >= 2);
+    let empty = lookup(&["--symbol", "Missing"]);
+    assert_eq!(empty.definition_picker.unwrap().selected_number, None);
+    assert_eq!(empty.selected_file.as_ref(), Some(&b.path));
+    let unique = lookup(&["--symbol", "A", "--if-revision", &revision]);
+    assert!(unique.definition_picker.is_none());
+    assert_eq!(unique.selected_file.unwrap().as_str(), "A.java");
+    assert_eq!(unique.source_position.unwrap().head_line, Some(1));
 }

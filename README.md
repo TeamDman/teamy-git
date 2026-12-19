@@ -173,6 +173,17 @@ The first command finds exact, case-sensitive declaration names. The second list
 
 Arborium parses Java, Rust, JavaScript and TypeScript. Lookup covers named declarations such as types, methods, fields and functions in changed UTF-8 head files. It skips deleted files, links and binaries. The `files_searched` count describes this scope. An empty result can mean a definition lives in an unchanged file or a dependency. Overloads and names in tests can yield several candidates.
 
+In the reader, press Ctrl+T to search or Ctrl+Shift+O for the current file’s outline. Ctrl+click a name in head text, or put the caret on it and press F12. A single match opens immediately. For multiple matches, use ↑ and ↓ to choose, Enter to open and Esc to dismiss.
+
+```powershell
+$hits = teamy-git --output-format json window definition --window $id --symbol onInputStatementExecution | ConvertFrom-Json
+teamy-git window definition --window $id --pick 1 --if-revision $hits.view_revision
+teamy-git window definition --window $id --outline
+teamy-git window definition --window $id --dismiss
+```
+
+`window show` includes the open `definition_picker` and the selected result number. Numbers follow the order from `files definitions` and start at one. Supply `--if-revision` with `--symbol` to jump if there is exactly one match. Use `window definition --window $id` alone for the search prompt.
+
 ## Saved views and drafts
 
 Views share session drafts and keep separate layouts. A view change takes the current view revision. Draft changes and comparison updates take the session revision. Read the corresponding `show` report before writing.

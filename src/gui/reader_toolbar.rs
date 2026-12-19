@@ -87,6 +87,13 @@ impl AttachedReviewSession {
                 {
                     self.action(UiAction::ToggleExplorer, notice);
                 }
+                if self.state.supports_definitions() &&
+                    ui.button("Symbols")
+                        .on_hover_text("Find a declaration   Ctrl+T\nGo to definition   F12 or Ctrl+click\nFile outline   Ctrl+Shift+O")
+                        .clicked()
+                {
+                    self.action(UiAction::FindSymbol, notice);
+                }
                 let mode = match self.state.view.render_mode {
                     RenderMode::RenderedMarkdown => "Show source",
                     RenderMode::PlainSource => "Show Markdown",
@@ -99,7 +106,7 @@ impl AttachedReviewSession {
                 {
                     self.action(UiAction::ToggleRenderMode, notice);
                 }
-                if self.state.active_selection.is_some()
+                if ui.is_enabled() && self.state.active_selection.is_some()
                     && !self.state.editor.dirty
                     && (ui
                         .button("Comment")

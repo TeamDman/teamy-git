@@ -79,6 +79,7 @@ fn launcher_snapshot_has_no_review_identity() {
         pixels_per_point: 1.0,
         dirty_draft_editor: false,
         progress: None,
+        definition_picker: None,
         editor: None,
     };
     let snapshot = Response::Snapshot(state);
@@ -179,6 +180,7 @@ fn host(dir: &TempDir) -> (WindowIpcServerHandle, Arc<AtomicUsize>) {
         pixels_per_point: 1.5,
         dirty_draft_editor: false,
         progress: None,
+        definition_picker: None,
         editor: None,
     };
     tokio::spawn(async move {

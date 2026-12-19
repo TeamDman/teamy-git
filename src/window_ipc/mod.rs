@@ -1,3 +1,7 @@
+mod definition_action;
+pub use definition_action::DefinitionAction;
+mod definition_picker_snapshot;
+pub use definition_picker_snapshot::DefinitionPickerSnapshot;
 mod review_progress;
 pub use review_progress::ReviewProgress;
 mod close_action;
