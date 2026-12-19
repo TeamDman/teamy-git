@@ -1,3 +1,4 @@
+use super::LinkPicker;
 use super::MarkdownPosition;
 use super::PickerAction;
 use super::ReviewBody;
@@ -9,6 +10,7 @@ use crate::domain::RenderMode;
 use crate::operations::FilesPreviewReport;
 use crate::operations::OperationError;
 use crate::window_ipc::BrowseAction;
+use crate::window_ipc::LinkAction;
 use crate::window_ipc::PreviewAction;
 use crate::window_ipc::PreviewSnapshot;
 use eframe::egui::Align;
@@ -28,6 +30,7 @@ use std::mem;
 #[derive(Debug)]
 pub(super) struct ReferenceViewer {
     pub report: FilesPreviewReport,
+    pub links: Option<Box<LinkPicker>>,
     document: Option<ReviewDocument>,
     position: MarkdownPosition,
     mode: RenderMode,
@@ -67,6 +70,7 @@ impl ReferenceViewer {
             position: MarkdownPosition::jump(report.heading),
             mode,
             report,
+            links: None,
             reveal: true,
             error: None,
         }
@@ -114,7 +118,7 @@ impl ReferenceViewer {
             .inner_margin(18.)
             .fill(theme::CANVAS);
         let mut action = None;
-        let mut browse = false;
+        let mut return_to = None;
         let modal = theme::modal("pinned-reference")
             .frame(frame)
             .show(ctx, |ui| {
@@ -177,7 +181,11 @@ impl ReferenceViewer {
                     let lines = self.report.line_count;
                     ui.label(theme::secondary(format!("{lines} lines   ·   Read only")));
                     if self.report.link.is_none() {
-                        browse = ui.button("Browse files").clicked();
+                        if ui.button("Browse files").clicked() {
+                            return_to = Some(PickerAction::Browse(BrowseAction::Resume));
+                        }
+                    } else if self.links.is_some() && ui.button("Back to links").clicked() {
+                        return_to = Some(PickerAction::Links(LinkAction::Resume));
                     }
                     if self.document.is_some() {
                         let (next, title) = match self.mode {
@@ -199,10 +207,8 @@ impl ReferenceViewer {
             });
         if modal.should_close() {
             Some(PickerAction::Preview(PreviewAction::Dismiss))
-        } else if browse {
-            Some(PickerAction::Browse(BrowseAction::Resume))
         } else {
-            action.map(PickerAction::Preview)
+            return_to.or_else(|| action.map(PickerAction::Preview))
         }
     }
 

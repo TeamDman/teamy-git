@@ -6,8 +6,10 @@ use super::ReferenceViewer;
 use super::ReviewPicker;
 use super::ReviewWindowState;
 use super::Screen;
+use crate::document::DocumentContentState;
 use crate::document::DocumentNavigation;
 use crate::document::LinkTarget;
+use crate::domain::DiffSide;
 use crate::domain::RenderMode;
 use crate::domain::Revision;
 use crate::domain::SourceTarget;
@@ -109,6 +111,35 @@ impl ReviewWindowState {
         Ok(())
     }
 
+    fn link_source(&mut self, number: usize, revision: Revision) -> Result<(), Error> {
+        self.require_view(revision)?;
+        let link = number
+            .checked_sub(1)
+            .and_then(|n| self.markdown()?.links.get(n))
+            .ok_or_else(|| invalid("Choose a link number in this document."))?;
+        let doc = self
+            .document
+            .as_ref()
+            .ok_or_else(|| invalid("Open Markdown first."))?;
+        let DocumentContentState::Anchorable { source, .. } = &doc.state else {
+            return Err(invalid("The current document has no source text."));
+        };
+        // SourceTarget columns are Unicode characters, not Markdown byte offsets.
+        let column = source
+            .get(..link.source_bytes.start)
+            .and_then(|prefix| prefix.rsplit('\n').next())
+            .ok_or_else(|| invalid("The link has no matching source location."))?
+            .chars()
+            .count()
+            + 1;
+        let target = SourceTarget::Column {
+            side: DiffSide::Head,
+            line: link.line,
+            column,
+        };
+        self.visit_source(doc.path.clone(), target, revision)
+    }
+
     fn jump_heading(&mut self, number: usize, expected: Revision) -> Result<(), Error> {
         self.require_view(expected)?;
         if number == 0
@@ -142,6 +173,44 @@ impl AttachedReviewSession {
         })
     }
 
+    fn link_list(
+        picker: &mut Option<ReviewPicker>,
+        nav: &DocumentNavigation,
+        number: usize,
+        inspecting: bool,
+    ) -> Box<LinkPicker> {
+        let previous = match picker.take() {
+            Some(ReviewPicker::Links(list)) => Some(list),
+            Some(ReviewPicker::Preview(viewer)) => viewer.links,
+            _ => None,
+        };
+        if let Some(mut list) = previous
+            && list.select_number(number, inspecting)
+        {
+            return list;
+        }
+        let mut list = LinkPicker::new(nav, false, String::new());
+        list.select_number(number, inspecting);
+        Box::new(list)
+    }
+
+    fn resume_links(&mut self) -> Result<(), Error> {
+        if let Some(ReviewPicker::Links(list)) = &mut self.picker
+            && list.resume()
+        {
+            return Ok(());
+        }
+        if let Some(ReviewPicker::Preview(viewer)) = &mut self.picker
+            && let Some(list) = viewer.links.take()
+        {
+            self.picker = Some(ReviewPicker::Links(list));
+            return Ok(());
+        }
+        Err(invalid(
+            "Open a pinned reference or link address before resuming links.",
+        ))
+    }
+
     pub(super) fn links(
         &mut self,
         ctx: &Context,
@@ -161,6 +230,14 @@ impl AttachedReviewSession {
             .markdown()
             .ok_or_else(|| invalid("Open rendered Markdown to follow links and headings."))?;
         match action {
+            Action::Resume => self.resume_links()?,
+            Action::Source {
+                number,
+                expected_view_revision,
+            } => {
+                state.link_source(number, expected_view_revision)?;
+                self.picker = None;
+            }
             Action::Show { query, headings } => {
                 self.picker = Some(ReviewPicker::Links(Box::new(LinkPicker::new(
                     nav, headings, query,
@@ -194,14 +271,8 @@ impl AttachedReviewSession {
                     return Err(invalid("Only a pinned GitHub code link takes --repo."));
                 }
                 if matches!(link.target, LinkTarget::External | LinkTarget::Unsupported) {
-                    if let Some(ReviewPicker::Links(picker)) = &mut self.picker
-                        && picker.inspect_number(number)
-                    {
-                        return Ok(None);
-                    }
-                    self.picker = Some(ReviewPicker::Links(Box::new(LinkPicker::address(
-                        nav, number,
-                    ))));
+                    let picker = Self::link_list(&mut self.picker, nav, number, true);
+                    self.picker = Some(ReviewPicker::Links(picker));
                     return Ok(None);
                 }
                 let path = state
@@ -279,7 +350,7 @@ impl AttachedReviewSession {
 
     pub(super) fn finish_preview(
         &mut self,
-        viewer: Box<ReferenceViewer>,
+        mut viewer: Box<ReferenceViewer>,
         revision: Revision,
     ) -> Result<(), Error> {
         let state = &mut self.state;
@@ -295,6 +366,11 @@ impl AttachedReviewSession {
             .and_then(|n| state.markdown()?.links.get(n.checked_sub(1)?))
             .is_some_and(|item| matches!(item.target, LinkTarget::Local { .. }));
         if !local || !state.files.iter().any(|file| file.path == report.path) {
+            if let Some(number) = report.link
+                && let Some(nav) = state.markdown()
+            {
+                viewer.links = Some(Self::link_list(&mut self.picker, nav, number, false));
+            }
             self.remember_browser();
             self.picker = Some(ReviewPicker::Preview(viewer));
             return Ok(());

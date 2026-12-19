@@ -13,6 +13,10 @@ use std::path;
 /// Browse or follow links and headings in rendered Markdown.
 #[derive(Arbitrary, Debug, Facet, PartialEq)]
 #[facet(rename_all = "kebab-case")]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "The CLI flags are validated together and converted into one LinkAction."
+)]
 pub struct WindowLinksArgs {
     /// Live window ID from window list.
     #[facet(args::named)]
@@ -32,13 +36,19 @@ pub struct WindowLinksArgs {
     /// Jump to this numbered heading from files links.
     #[facet(args::named)]
     pub heading: Option<usize>,
+    /// Open plain source at the beginning of this numbered Markdown link.
+    #[facet(args::named)]
+    pub source: Option<usize>,
+    /// Return to the original result list from a citation or address.
+    #[facet(args::named, default)]
+    pub resume: bool,
     /// Follow this numbered link from files links.
     #[facet(args::named)]
     pub link: Option<usize>,
     /// Local repository for cited GitHub commits. Requires --link or --check.
     #[facet(args::named)]
     pub repo: Option<String>,
-    /// Expected view revision, required for --heading and --link.
+    /// Expected view revision, required for --heading, --source and --link.
     #[facet(args::named)]
     pub if_revision: Option<u64>,
     /// Return to the reader.
@@ -69,37 +79,58 @@ impl WindowLinksArgs {
         } else {
             None
         };
-        let action = match (self.link, self.heading, self.if_revision, self.dismiss) {
-            (None, None, None, false) if checking => {
-                eyre::ensure!(!self.headings, "choose --headings or --check");
-                LinkAction::Check {
-                    query: self.query.unwrap_or_default(),
-                    filter: self.status.unwrap_or_default(),
-                    repo,
-                }
-            }
-            (None, None, None, false) => LinkAction::Show {
-                headings: self.headings,
-                query: self.query.unwrap_or_default(),
-            },
-            (None, None, None, true) if !browsing => LinkAction::Dismiss,
-            (Some(number), None, Some(rev), false) if !browsing && number > 0 => {
-                LinkAction::Follow {
-                    number,
-                    expected_view_revision: Revision::new(rev)?,
-                    repo,
-                }
-            }
-            (None, Some(number), Some(rev), false) if !browsing && number > 0 => {
+        let actions = [
+            self.resume,
+            self.dismiss,
+            self.heading.is_some(),
+            self.link.is_some(),
+            self.source.is_some(),
+            browsing,
+        ];
+        eyre::ensure!(
+            actions.into_iter().filter(|v| *v).count() <= 1,
+            "choose a list, --resume, --dismiss, --heading, --link or --source"
+        );
+        let numbered = self.link.or(self.heading).or(self.source);
+        eyre::ensure!(
+            numbered.is_some() == self.if_revision.is_some(),
+            "--if-revision is required only for --link, --heading and --source"
+        );
+        let action = if let Some((number, revision)) = numbered.zip(self.if_revision) {
+            eyre::ensure!(number > 0, "link and heading numbers start at 1");
+            let expected_view_revision = Revision::new(revision)?;
+            if self.heading.is_some() {
                 LinkAction::Heading {
                     number,
-                    expected_view_revision: Revision::new(rev)?,
+                    expected_view_revision,
+                }
+            } else if self.source.is_some() {
+                LinkAction::Source {
+                    number,
+                    expected_view_revision,
+                }
+            } else {
+                LinkAction::Follow {
+                    number,
+                    expected_view_revision,
+                    repo,
                 }
             }
-            _ => {
-                eyre::bail!(
-                    "choose a list (--headings, --check or --query), --dismiss, or one positive --link or --heading with --if-revision"
-                );
+        } else if self.dismiss {
+            LinkAction::Dismiss
+        } else if self.resume {
+            LinkAction::Resume
+        } else if checking {
+            eyre::ensure!(!self.headings, "choose --headings or --check");
+            LinkAction::Check {
+                query: self.query.unwrap_or_default(),
+                filter: self.status.unwrap_or_default(),
+                repo,
+            }
+        } else {
+            LinkAction::Show {
+                headings: self.headings,
+                query: self.query.unwrap_or_default(),
             }
         };
         Ok(CliOutput::facet(client.links(&id, action).await?))

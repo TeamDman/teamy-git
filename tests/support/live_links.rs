@@ -125,6 +125,63 @@ fn links_preserve_review_identity_and_history_across_reference_previews() {
 }
 
 #[test]
+fn resuming_a_citation_and_jumping_to_a_link_use_the_original_position() {
+    let temp = TempDir::new().unwrap();
+    let root = temp.path();
+    let prefix = "café 🌱 [one](b.md) then ";
+    article_with_extra(root, &format!("{prefix}[second](missing.md)\n"));
+    let (gui, win) = launch(root, "book");
+    let call = |command: &[&str]| {
+        json::<LiveWindowSnapshot>(
+            root,
+            &[&["window"][..], command, &["--window", &win]].concat(),
+        )
+    };
+    let query = call(&["links", "--status", "verified", "--query", "example"]);
+    let preview = call(&["links", "--link", "2", "--if-revision", "1"]);
+    assert_eq!(preview.preview.unwrap().link, Some(2));
+    let resumed = call(&["links", "--resume"]);
+    assert_eq!(resumed, query);
+    let web = call(&["links", "--status", "unchecked"]);
+    let _ = call(&["links", "--link", "3", "--if-revision", "1"]);
+    assert_eq!(call(&["links", "--resume"]), web);
+    let bad = call(&["links", "--status", "problems"]);
+    assert_eq!(
+        bad.markdown.unwrap().picker.unwrap().selected_number,
+        Some(6)
+    );
+    for args in [
+        &["--source", "6"][..],
+        &["--source", "6", "--if-revision", "2"],
+        &["--source", "7", "--if-revision", "1"],
+        &["--source", "6", "--link", "1", "--if-revision", "1"],
+        &["--resume", "--check"],
+        &["--resume"],
+    ] {
+        assert!(
+            !run(
+                root,
+                &[&["window", "links", "--window", &win][..], args].concat()
+            )
+            .status
+            .success()
+        );
+    }
+    let source = call(&["links", "--source", "6", "--if-revision", "1"]);
+    let position = source.source_position.unwrap();
+    assert_eq!(position.head_line, Some(11));
+    assert_eq!(position.column, Some(prefix.chars().count() + 1));
+    assert_eq!(source.render_mode, Some(RenderMode::PlainSource));
+    assert!(source.markdown.is_none());
+    assert_eq!(source.back_count, 1);
+    let back = call(&["navigate", "--direction", "back", "--if-revision", "2"]);
+    assert_eq!(back.render_mode, Some(RenderMode::RenderedMarkdown));
+    assert_eq!(back.markdown.unwrap().link_count, 6);
+    call(&["close"]);
+    await_exit(gui, root, &win);
+}
+
+#[test]
 fn changing_the_document_dismisses_its_link_list_and_preview() {
     let temp = TempDir::new().unwrap();
     let root = temp.path();

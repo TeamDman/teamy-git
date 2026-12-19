@@ -18,8 +18,10 @@ use eframe::egui::Align;
 use eframe::egui::Button;
 use eframe::egui::Context;
 use eframe::egui::Frame;
+use eframe::egui::Key;
 use eframe::egui::Label;
 use eframe::egui::Layout;
+use eframe::egui::Modifiers;
 use eframe::egui::ScrollArea;
 use eframe::egui::TextEdit;
 use eframe::egui::Ui;
@@ -82,13 +84,15 @@ impl LinkPicker {
         picker
     }
 
-    /// Inspect an address without losing the existing query and check results.
-    pub fn inspect_number(&mut self, number: usize) -> bool {
+    /// Retain the original query, verification results and selected row.
+    pub fn select_number(&mut self, number: usize, inspecting: bool) -> bool {
         if !self.headings
             && let Some(index) = self.matching.iter().position(|n| *n + 1 == number)
         {
             self.list = PickerList::at(index);
-            self.inspecting = true;
+            self.inspecting = inspecting;
+            self.focus = !inspecting;
+            self.error = None;
             return true;
         }
         false
@@ -152,11 +156,14 @@ impl LinkPicker {
         })
     }
 
-    pub fn address(nav: &DocumentNavigation, number: usize) -> Self {
-        let mut picker = Self::new(nav, false, String::new());
-        picker.list = PickerList::at(number - 1);
-        picker.inspecting = true;
-        picker
+    pub fn resume(&mut self) -> bool {
+        if !self.inspecting {
+            return false;
+        }
+        self.inspecting = false;
+        self.focus = true;
+        self.list = PickerList::at(self.list.selected);
+        true
     }
 
     pub fn snapshot(&self) -> LinkPickerSnapshot {
@@ -265,6 +272,7 @@ impl LinkPicker {
             .fill(theme::CANVAS);
         let modal = theme::modal("document-links").frame(frame).show(ctx, |ui| {
             ui.set_width((ctx.viewport_rect().width() - 108.).min(750.));
+            let mut source = false;
             ui.horizontal(|ui| {
                 ui.label(theme::title(
                     if self.inspecting {
@@ -281,8 +289,21 @@ impl LinkPicker {
                     {
                         ui.close();
                     }
+                    if !self.headings && !self.matching.is_empty() {
+                        source = ui
+                            .button("Show source")
+                            .on_hover_text("Jump to this link in Markdown source   Ctrl+Enter")
+                            .clicked()
+                            || ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Enter));
+                    }
                 });
             });
+            if source && let Some(&index) = self.matching.get(self.list.selected) {
+                return Some(Action::Source {
+                    number: index + 1,
+                    expected_view_revision: state.view.view_revision,
+                });
+            }
             ui.add_space(6.);
             if self.inspecting {
                 let link = self
@@ -291,9 +312,7 @@ impl LinkPicker {
                     .and_then(|i| nav.links.get(*i));
                 if let Some(link) = link {
                     if Self::inspect(ui, link) {
-                        self.inspecting = false;
-                        self.focus = true;
-                        self.list = PickerList::at(self.list.selected);
+                        return Some(Action::Resume);
                     }
                     return None;
                 }

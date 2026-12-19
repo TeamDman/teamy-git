@@ -391,6 +391,8 @@ teamy-git window links --window $windowId --dismiss
 
 In **Links**, choose **Check links** to verify the current document in the background. Pick **Verified**, **Problems** or **Unchecked** to narrow the list. **Recheck** picks up newly added workspace roots. The CLI accepts `--status all|verified|problems|unchecked` to run the same check and filter it. Use `--repo` to specify the local repository for code citations. The counts cover the whole document even when you type a query.
 
+**Back to links** (`window links --window $windowId --resume`) restores the selected result, query and checks after inspecting a pinned reference or external address. To see the Markdown that created a link, choose **Show source** or press Ctrl+Enter in the link list. The equivalent command is `window links --window $windowId --source 3 --if-revision $window.view_revision`. It jumps to the opening character of link 3. Alt+Left returns to the rendered page.
+
 Numbers match `files links` for the current document even when filtered. A GitHub link also accepts `--repo`. Use `window show` to check the current `view_revision`, `markdown` counts, picker selection and `preview` location. Status replies omit the document, URL and search text.
 
 ### Find in the current file

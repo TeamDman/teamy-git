@@ -67,6 +67,39 @@ fn typing_then_choosing_a_link_uses_the_original_document_number() {
     );
 }
 
+#[test]
+fn ctrl_enter_jumps_to_the_source_of_the_filtered_link() {
+    let (_tmp, state) = markdown_fixture("[one](a.md) [two](b.md)");
+    let ctx = Context::default();
+    theme::configure(&ctx);
+    let mut picker = LinkPicker::new(state.markdown().unwrap(), false, "two".to_owned());
+    let mut result = None;
+    let command = Modifiers::CTRL | Modifiers::COMMAND;
+    let enter = Event::Key {
+        key: Key::Enter,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: command,
+    };
+    for events in [vec![], vec![], vec![enter]] {
+        ctx.run_ui(input(events, command), |_| {
+            if let Some(action) = picker.show(&ctx, &state) {
+                result = Some(action);
+            }
+        })
+        .textures_delta
+        .clear();
+    }
+    assert_eq!(
+        result,
+        Some(LinkAction::Source {
+            number: 2,
+            expected_view_revision: state.view.view_revision
+        })
+    );
+}
+
 fn click(
     ctx: &Context,
     state: &mut ReviewWindowState,

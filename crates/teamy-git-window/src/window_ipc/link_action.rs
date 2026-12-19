@@ -15,6 +15,11 @@ pub enum LinkAction {
         filter: LinkFilter,
         repo: Option<String>,
     },
+    Resume,
+    Source {
+        number: usize,
+        expected_view_revision: Revision,
+    },
     Heading {
         number: usize,
         expected_view_revision: Revision,
