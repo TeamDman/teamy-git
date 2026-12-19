@@ -1,6 +1,9 @@
+use gix::Repository;
+use gix::bstr::ByteSlice;
+use gix::open::Options;
 use std::env;
 use std::fmt;
-use std::process::Command;
+use std::path::Path;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
@@ -25,6 +28,9 @@ fn add_build_script_inputs() {
     cargo_instruction(format_args!("rerun-if-changed=build.rs"));
     cargo_instruction(format_args!("rerun-if-changed=Cargo.toml"));
     cargo_instruction(format_args!("rerun-if-changed=src"));
+    if Path::new("crates").is_dir() {
+        cargo_instruction(format_args!("rerun-if-changed=crates"));
+    }
 }
 
 /// Embeds the Windows manifest and icon into binaries, examples, and tests.
@@ -43,26 +49,34 @@ fn add_exe_resources() {
         .expect("failed to embed resources");
 }
 
-/// In your code you can now access git metadata using
-/// ```rust
-/// let git_rev = option_env!("GIT_REVISION").unwrap_or("unknown");
-/// ```
+/// Use the package's own checkout, even when Cargo runs in a larger workspace.
+/// An exported source tree may legitimately have no Git metadata.
 fn add_git_metadata() {
-    add_git_metadata_inputs();
+    let options = Options::isolated()
+        .filter_config_section(|_| false)
+        .config_overrides([
+            "core.useReplaceRefs=false",
+            "gitoxide.objects.noReplace=true",
+        ]);
+    let repo = gix::open_opts(env!("CARGO_MANIFEST_DIR"), options).ok();
+    if let Some(repo) = &repo {
+        watch_repository(repo);
+    }
 
-    // Try to get a short git revision; on failure, set to "unknown".
-    let rev =
-        git_output(&["rev-parse", "--short", "HEAD"]).unwrap_or_else(|| "unknown".to_string());
-    let branch = git_output(&["branch", "--show-current"]).unwrap_or_else(|| {
-        git_output(&["describe", "--tags", "--exact-match"])
-            .unwrap_or_else(|| "detached".to_string())
-    });
-    let repository = git_output(&["remote", "get-url", "origin"])
+    let repo = repo.as_ref();
+    let rev = repo
+        .and_then(|repo| repo.head_id().ok())
+        .map_or_else(|| "unknown".to_owned(), |id| id.shorten_or_id().to_string());
+    let branch = repo
+        .and_then(branch_or_tag)
+        .unwrap_or_else(|| "detached".to_owned());
+    let repository = repo
+        .and_then(origin)
         .or_else(|| env::var("CARGO_PKG_REPOSITORY").ok())
-        .unwrap_or_else(|| "unknown".to_string());
-    let dirty = match git_output_allow_empty(&["status", "--short", "--untracked-files=no"]) {
-        Some(status) if status.is_empty() => "clean",
-        Some(_) => "dirty",
+        .unwrap_or_else(|| "unknown".to_owned());
+    let dirty = match repo.and_then(|repo| repo.is_dirty().ok()) {
+        Some(false) => "clean",
+        Some(true) => "dirty",
         None => "unknown",
     };
 
@@ -72,39 +86,56 @@ fn add_git_metadata() {
     cargo_instruction(format_args!("rustc-env=GIT_WORKTREE_STATUS={dirty}"));
 }
 
-/// Re-run the build script when the current git metadata changes.
-fn add_git_metadata_inputs() {
-    if let Some(git_config_path) = git_output(&["rev-parse", "--git-path", "config"]) {
-        cargo_instruction(format_args!("rerun-if-changed={git_config_path}"));
+fn branch_or_tag(repo: &Repository) -> Option<String> {
+    if let Some(name) = repo.head_name().ok()? {
+        return Some(name.shorten().to_string());
     }
+    let head = repo.head_id().ok()?;
+    let refs = repo.references().ok()?;
+    refs.tags().ok()?.flatten().find_map(|reference| {
+        let tag = reference.name().shorten().to_string();
+        (reference.into_fully_peeled_id().ok()? == head).then_some(tag)
+    })
+}
 
-    if let Some(head_path) = git_output(&["rev-parse", "--git-path", "HEAD"]) {
-        cargo_instruction(format_args!("rerun-if-changed={head_path}"));
-    }
-
-    if let Some(index_path) = git_output(&["rev-parse", "--git-path", "index"]) {
-        cargo_instruction(format_args!("rerun-if-changed={index_path}"));
-    }
-
-    if let Some(head_ref) = git_output(&["symbolic-ref", "--quiet", "HEAD"])
-        && let Some(head_ref_path) = git_output(&["rev-parse", "--git-path", &head_ref])
+fn origin(repo: &Repository) -> Option<String> {
+    let config = repo.config_snapshot();
+    let url = config.plumbing().string("remote.origin.url")?;
+    let url = url.to_str().ok()?.trim();
+    // Do not embed credentials, query parameters or extra Cargo instructions.
+    if url.is_empty()
+        || url.contains(['?', '#', '\n', '\r'])
+        || url.strip_prefix("git@").unwrap_or(url).contains('@')
     {
-        cargo_instruction(format_args!("rerun-if-changed={head_ref_path}"));
+        return None;
     }
+    Some(url.to_owned())
 }
 
-fn git_output(args: &[&str]) -> Option<String> {
-    git_output_allow_empty(args).filter(|s| !s.is_empty())
-}
-
-fn git_output_allow_empty(args: &[&str]) -> Option<String> {
-    Command::new("git")
-        .args(args)
-        .output()
-        .ok()
-        .and_then(|o| o.status.success().then_some(o.stdout))
-        .and_then(|v| String::from_utf8(v).ok())
-        .map(|s| s.trim().to_string())
+fn watch_repository(repo: &Repository) {
+    let watch = |path: &Path| {
+        // A missing path would trigger a new build every time.
+        if path.exists() {
+            cargo_instruction(format_args!("rerun-if-changed={}", path.display()));
+        }
+    };
+    for file in ["HEAD", "index", "config.worktree"] {
+        watch(&repo.git_dir().join(file));
+    }
+    for file in ["config", "packed-refs"] {
+        watch(&repo.common_dir().join(file));
+    }
+    if let Ok(Some(name)) = repo.head_name() {
+        let path = repo.common_dir().join(name.to_string());
+        if path.is_file() {
+            watch(&path);
+        } else if let Some(parent) = path.parent() {
+            // A packed branch becomes a loose ref after the next commit.
+            watch(parent);
+        }
+    } else {
+        watch(&repo.common_dir().join("refs/tags"));
+    }
 }
 
 /// Capture build time as a UTC instant so the runtime can render it in the user's local timezone.

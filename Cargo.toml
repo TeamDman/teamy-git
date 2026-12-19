@@ -102,6 +102,7 @@ path = "tests/support/ui_child_fixture.rs"
 required-features = ["ui-process-fixtures"]
 
 [build-dependencies]
+gix = { workspace = true, features = ["status"] }
 embed-resource = { package = "teamy-embed-resource", version = "=0.1.0", default-features = false }
 
 [lints]
