@@ -22,10 +22,12 @@ use std::path::Path;
 
 impl LauncherScreen {
     pub(super) fn choices(&mut self, ui: &mut Ui, action: &mut Option<Action>) {
-        let Some((target, list)) = &self.picker else {
+        let Some((target, list)) = &mut self.picker else {
             return;
         };
         let label = match target {
+            LauncherPicker::WorkspaceFolder => "Add a workspace folder",
+            LauncherPicker::Workspace | LauncherPicker::Projects => "Find a repository",
             LauncherPicker::Repository => "Choose a repository",
             LauncherPicker::BaseFolder => "Choose the base folder",
             LauncherPicker::HeadFolder => "Choose the head folder",
@@ -50,6 +52,12 @@ impl LauncherScreen {
         });
         ui.add_space(12.);
         let selection = match list {
+            SelectionList::Projects(picker) => picker.show(
+                ui,
+                &mut self.query,
+                !self.form.workspace.roots.is_empty(),
+                action,
+            ),
             SelectionList::Folders(data) => {
                 Self::folder_choices(ui, data, &mut self.query, &mut self.location, action)
             }
@@ -58,7 +66,12 @@ impl LauncherScreen {
             }
         };
         if let Some(value) = selection {
-            self.accept(*target, value);
+            let target = *target;
+            if target == LauncherPicker::WorkspaceFolder {
+                *action = Some(Action::AddRoot(value));
+            } else {
+                self.accept(target, value);
+            }
         }
     }
 

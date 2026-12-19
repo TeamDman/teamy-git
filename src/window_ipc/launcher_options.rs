@@ -9,4 +9,6 @@ pub struct LauncherOptions {
     pub base: Option<String>,
     pub head: Option<String>,
     pub picker: Option<LauncherPicker>,
+    #[facet(default)]
+    pub query: Option<String>,
 }

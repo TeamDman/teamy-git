@@ -28,9 +28,12 @@ pub struct WindowLauncherArgs {
     /// Fill in the head revision or folder.
     #[facet(args::named)]
     pub head: Option<String>,
-    /// Open a repository, base-folder, head-folder, base-revision or head-revision picker.
+    /// Open a repository, workspace, indexed projects, revision or folder picker.
     #[facet(args::named)]
     pub picker: Option<LauncherPicker>,
+    /// Filter choices in the selected picker.
+    #[facet(args::named)]
+    pub query: Option<String>,
 }
 
 impl WindowLauncherArgs {
@@ -46,6 +49,7 @@ impl WindowLauncherArgs {
             base: self.base,
             head: self.head,
             picker: self.picker,
+            query: self.query,
         };
         Ok(CliOutput::facet(
             client.configure_launcher(&id, options).await?,

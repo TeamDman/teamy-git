@@ -52,6 +52,8 @@ teamy-git workspace remove --root 'G:\Programming\Repos\teamy-docs'
 
 Workspace roots are folder references stored in `workspace.json` under the app home. Removing a root leaves its files untouched and works after the folder disappears. An empty `--workspace` fails without searching other drives.
 
+On the launcher, use **Add folder** or browse a saved root from the sidebar. Ctrl+P opens **Find repository**. Type a few path fragments, move with the arrow keys and press Enter to fill the repository field. **This PC** queries the published index. To preview those same results through the CLI, use `window launcher --window $id --picker workspace --query teamy` or `--picker projects` for the index. The live snapshot reports the workspace root count and number of matching repositories.
+
 `repo list` returns checkout candidates from Git markers. Use it for quick path searches. `locate` also reads Cargo package and Git metadata. Both commands accept `--workspace`, repeated `--root` paths, or no scope for Teamy MFT. A path from a published index can be stale. Use `repo inspect` to check the current repository and its revisions.
 
 ## Propose a checkout path

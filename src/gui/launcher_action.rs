@@ -9,5 +9,8 @@ pub(super) enum LauncherAction {
     Back,
     Pick(LauncherPicker),
     Browse(String),
+    Root(String),
+    AddRoot(String),
+    RemoveRoot(String),
     More,
 }

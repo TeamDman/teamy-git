@@ -19,6 +19,10 @@ pub struct LiveWindowSnapshot {
     pub provenance: StateProvenance,
     pub launcher_mode: Option<LauncherMode>,
     pub launcher_picker: Option<LauncherPicker>,
+    #[facet(default)]
+    pub workspace_root_count: usize,
+    #[facet(default)]
+    pub matching_repositories: Option<usize>,
     pub explorer_visible: bool,
     pub drafts_visible: bool,
     pub file_filter: Option<FileFilter>,

@@ -498,6 +498,17 @@ fn check_picker_states(root: &Path, win: &str, repo: &Path) {
         );
         live
     };
+    let added = run(root, &["workspace", "add", "--root", repo]);
+    assert!(added.status.success());
+    let paths = choose(&["--picker", "workspace"]);
+    assert_eq!(paths.workspace_root_count, 1);
+    assert_eq!(paths.matching_repositories, Some(1));
+    assert_eq!(paths.launcher_picker, Some(LauncherPicker::Workspace));
+    let empty = choose(&["--picker", "workspace", "--query", "not-a-project-12345"]);
+    assert_eq!(empty.matching_repositories, Some(0));
+    let removed = run(root, &["workspace", "remove", "--root", repo]);
+    assert!(removed.status.success());
+    assert_eq!(choose(&[]).workspace_root_count, 0);
     let revisions = choose(&[
         "--mode",
         "commits",

@@ -136,6 +136,12 @@ impl ReviewGuiApp {
                 window_id: window_id.to_string(),
             },
             launcher_mode: active.is_none().then_some(self.launcher.form.mode),
+            workspace_root_count: self.launcher.form.workspace.roots.len(),
+            matching_repositories: if active.is_none() {
+                self.launcher.matching_repositories()
+            } else {
+                None
+            },
             launcher_picker: self
                 .launcher
                 .picker
@@ -245,11 +251,12 @@ impl ReviewGuiApp {
             }
             navigation => {
                 let launcher = self.launcher.clone();
+                let store = self.store.clone();
                 self.pending = Some(PendingScreen::start(
                     self.ctx.clone(),
                     "Loading choices…",
                     None,
-                    move || launcher.navigate(navigation),
+                    move || launcher.navigate(&store, navigation),
                 ));
             }
         }

@@ -9,6 +9,7 @@ use crate::operations::ReviewOpenRequest;
 use crate::operations::SessionListEntry;
 use crate::operations::SessionListOperation;
 use crate::store::SessionStore;
+use crate::store::StoredWorkspace;
 use chrono::DateTime;
 use std::cmp::Reverse;
 use std::path::Path;
@@ -17,6 +18,8 @@ use std::path::Path;
 pub struct SessionLauncherState {
     pub sessions: Vec<SessionListEntry>,
     pub load_error: Option<String>,
+    pub workspace: StoredWorkspace,
+    pub workspace_error: Option<String>,
     pub repo_path: String,
     pub mode: LauncherMode,
     pub advanced: bool,
@@ -42,6 +45,16 @@ impl SessionLauncherState {
     }
 
     pub fn refresh(&mut self, store: &SessionStore) {
+        match store.workspace() {
+            Ok(workspace) => {
+                self.workspace = workspace;
+                self.workspace_error = None;
+            }
+            Err(error) => {
+                self.workspace = StoredWorkspace::default();
+                self.workspace_error = Some(error.to_string());
+            }
+        }
         match SessionListOperation::execute(store) {
             Ok(mut report) => {
                 report.sessions.sort_by_cached_key(|entry| {

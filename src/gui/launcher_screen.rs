@@ -1,4 +1,5 @@
 use super::LauncherAction;
+use super::ProjectPicker;
 use super::Screen;
 use super::SelectionList;
 use super::SessionLauncherState;
@@ -6,6 +7,7 @@ use crate::domain::LauncherMode;
 use crate::domain::LauncherPicker;
 use crate::operations::RepoBrowseOperation;
 use crate::operations::RepoInspectOperation;
+use crate::operations::WorkspaceOperation;
 use crate::store::SessionStore;
 use crate::window_ipc::LauncherOptions;
 use std::path::Path;
@@ -51,6 +53,11 @@ impl LauncherScreen {
         form.refresh(store);
         if let Some(picker) = options.picker {
             self.pick(picker)?;
+            if let Some(query) = options.query {
+                self.query = query;
+            }
+        } else {
+            eyre::ensure!(options.query.is_none(), "use --query with --picker");
         }
         Ok(Screen::Launcher(Box::new(self)))
     }
@@ -58,6 +65,16 @@ impl LauncherScreen {
     fn pick(&mut self, target: LauncherPicker) -> eyre::Result<()> {
         let form = &self.form;
         let list = match (form.mode, target) {
+            (_, LauncherPicker::Projects | LauncherPicker::Workspace) => {
+                let workspace = target == LauncherPicker::Workspace;
+                let roots = if workspace {
+                    form.workspace.search_roots()?
+                } else {
+                    Vec::new()
+                };
+                SelectionList::Projects(ProjectPicker::load(roots)?)
+            }
+            (_, LauncherPicker::WorkspaceFolder) => Self::folder_list(form.repo_path.trim())?,
             (
                 LauncherMode::Commits,
                 LauncherPicker::BaseRevision | LauncherPicker::HeadRevision,
@@ -101,8 +118,27 @@ impl LauncherScreen {
         )?))
     }
 
-    pub fn navigate(mut self, action: LauncherAction) -> eyre::Result<Screen> {
+    pub fn navigate(
+        mut self,
+        store: &SessionStore,
+        action: LauncherAction,
+    ) -> eyre::Result<Screen> {
         match action {
+            LauncherAction::Root(path) => {
+                self.form.mode = LauncherMode::Commits;
+                self.form.repo_path = path;
+                self.pick(LauncherPicker::Repository)?;
+            }
+            LauncherAction::AddRoot(path) => {
+                self.form.workspace = WorkspaceOperation::add(store, &[path])?;
+                self.form.workspace_error = None;
+                self.picker = None;
+            }
+            LauncherAction::RemoveRoot(path) => {
+                self.form.workspace = WorkspaceOperation::remove(store, &[path])?;
+                self.form.workspace_error = None;
+                self.picker = None;
+            }
             LauncherAction::Pick(target) => self.pick(target)?,
             LauncherAction::Browse(path) => {
                 let target = self
@@ -139,6 +175,11 @@ impl LauncherScreen {
 
     pub fn accept(&mut self, target: LauncherPicker, value: String) {
         match target {
+            LauncherPicker::Projects | LauncherPicker::Workspace => {
+                self.form.repo_path = value;
+                self.form.mode = LauncherMode::Commits;
+            }
+            LauncherPicker::WorkspaceFolder => return,
             LauncherPicker::Repository => self.form.repo_path = value,
             LauncherPicker::BaseFolder => self.form.base_folder = value,
             LauncherPicker::HeadFolder => self.form.head_folder = value,

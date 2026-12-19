@@ -91,7 +91,7 @@ impl LauncherScreen {
             ui.add_space(3.);
             ui.label(theme::title("Teamy Git", 22.));
         });
-        ui.add_space(26.);
+        ui.add_space(18.);
         if previous {
             if ui
                 .add_sized([ui.available_width(), 36.], Button::new("Back to review"))
@@ -101,6 +101,7 @@ impl LauncherScreen {
             }
             ui.add_space(12.);
         }
+        self.workspace_rail(ui, action);
         let refresh = ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::R));
         ui.horizontal(|ui| {
             ui.label(theme::title("Recent reviews", 15.));
