@@ -570,7 +570,7 @@ if ($line) {
 }
 ```
 
-Set `$draftId` to the ID from the list. Only `draft get` reveals the full body and anchor in draft reports. Use `draft update` with `--body-stdin` or `--body-file`, or `draft delete`, with the draft ID and current session revision.
+Set `$draftId` to the ID from the list. Verified draft reports include `lines` with one-based, inclusive `start_line` and `end_line` values on the indicated side. Stale comments omit this range. Only `draft get` reveals the full body and anchor in draft reports. Use `draft update` with `--body-stdin` or `--body-file`, or `draft delete`, with the draft ID and current session revision.
 
 To comment in the reader, select text in a source line or rendered passage and press Ctrl+Enter. A removed line in a unified diff or any selection in the left pane of a split diff uses the base blob. A shared line in a unified diff uses head. Opening a saved base comment on Markdown shows the source alongside the preview.
 

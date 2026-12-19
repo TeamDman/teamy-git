@@ -1,5 +1,4 @@
 use super::theme;
-use crate::domain::DiffSide;
 use crate::domain::DraftId;
 use crate::domain::DraftStaleness;
 use crate::domain::RepoRelativePath;
@@ -96,9 +95,16 @@ impl DraftPreview {
         if let Some(reason) = stale {
             inner.colored_label(theme::WARNING, reason);
         }
-        let text = match self.summary.side {
-            DiffSide::Base => format!("Base  ·  {}", self.quote),
-            DiffSide::Head => self.quote.clone(),
+        let side = self.summary.side;
+        let text = match self.summary.lines {
+            Some(lines) if lines.line_count() == 1 => {
+                format!("{side:?} {}  ·  {}", lines.start_line, self.quote)
+            }
+            Some(lines) => format!(
+                "{side:?} {}–{}  ·  {}",
+                lines.start_line, lines.end_line, self.quote
+            ),
+            None => format!("{side:?}  ·  {}", self.quote),
         };
         let quote = theme::secondary(text).italics().color(if active {
             theme::ACCENT

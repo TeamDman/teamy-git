@@ -13,6 +13,7 @@ pub struct SchemaHeader {
 impl SchemaHeader {
     /// # Errors
     /// Rejects malformed headers and versions this reader cannot interpret.
+    #[tracing::instrument(name = "check_schema_header", level = "info", skip_all)]
     pub fn preflight(path: &Path, json: &str) -> Result<u32, StoreError> {
         let header: Self = facet_json::from_str(json).map_err(|e| StoreError::corrupt(path, e))?;
         if header.schema_version != CURRENT_SCHEMA_VERSION {

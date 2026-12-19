@@ -350,6 +350,8 @@ fn base_comments_validate_the_pinned_side_even_after_a_file_disappears() {
         );
         assert_eq!(detail.anchor.side, DiffSide::Base);
         assert_eq!(detail.staleness, DraftStaleness::Fresh);
+        assert_eq!(detail.lines, reply.draft.lines);
+        assert_eq!(detail.lines.unwrap().start_line, 1);
         assert_eq!(detail.anchor.blob_id.as_str(), blob);
         Some(detail.anchor)
     };

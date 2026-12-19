@@ -414,6 +414,9 @@ fn same_blob_under_new_comparison_is_stale_and_preserved() {
         },
     )
     .unwrap();
+    assert_eq!(created.draft.lines, Some(LineRange::new(1, 1).unwrap()));
+    assert_eq!(result.drafts[0].lines, None);
+    assert_eq!(get(&store, &created).lines, None);
     assert_eq!(
         result.drafts[0].staleness,
         DraftStaleness::StaleComparisonChanged
@@ -609,6 +612,55 @@ fn view_versions_and_invalid_ratios_fail_closed() {
         Err(StoreError::UnsupportedSchemaVersion { found: 99, .. })
     ));
     assert_eq!(fs::read(&target).unwrap(), future);
+}
+
+#[test]
+fn shared_blob_validation_keeps_order_and_rechecks_every_range() {
+    let (_root, store, opened) = fixture();
+    let id = &opened.session_id;
+    let first = create(&store, id);
+    let initial = first.draft;
+    let other = files(&store, id)
+        .into_iter()
+        .find(|f| f.path.as_str() == OTHER)
+        .unwrap();
+    let second = DraftCreateOperation::execute(
+        &store,
+        DraftCreateRequest {
+            path: path(OTHER),
+            blob_id: other.head_blob_id.unwrap(),
+            byte_range: ByteRange::new(0, 5).unwrap(),
+            expected_revision: first.session_revision,
+            ..create_request(&store, id)
+        },
+    )
+    .unwrap();
+    let third = DraftCreateOperation::execute(
+        &store,
+        DraftCreateRequest {
+            expected_revision: second.session_revision,
+            ..create_request(&store, id)
+        },
+    )
+    .unwrap();
+    store
+        .mutate_session(id, third.session_revision, |session| {
+            session.drafts[2].anchor.raw_source_slice.clear();
+            Ok(())
+        })
+        .unwrap();
+    let list = DraftListOperation::execute(
+        &store,
+        DraftListRequest {
+            session_id: id.clone(),
+        },
+    )
+    .unwrap();
+    assert_eq!(list.drafts[0], initial);
+    assert_eq!(list.drafts[1], second.draft);
+    assert_eq!(list.drafts[2].draft_id, third.draft.draft_id);
+    assert_eq!(list.drafts[2].staleness, DraftStaleness::StaleRangeInvalid);
+    assert!(list.drafts[2].lines.is_none());
 }
 
 #[test]

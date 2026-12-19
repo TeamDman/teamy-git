@@ -1,6 +1,7 @@
 use super::ChangedFileReport;
 use super::DraftDetail;
 use super::DraftListOperation;
+use super::DraftLocation;
 use super::DraftSummary;
 use super::FilesListOperation;
 use super::OperationError;
@@ -126,7 +127,10 @@ impl ReviewSnapshot {
                     self.session.session_id.clone(),
                     self.session.session_revision,
                     draft,
-                    summary.staleness,
+                    DraftLocation {
+                        staleness: summary.staleness,
+                        lines: summary.lines,
+                    },
                 )
             })
     }

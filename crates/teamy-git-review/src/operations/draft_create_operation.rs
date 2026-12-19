@@ -1,13 +1,14 @@
 use super::DraftCreateReport;
 use super::DraftCreateRequest;
+use super::DraftLocation;
 use super::DraftSummary;
 use super::FilesListOperation;
 use super::OperationError;
+use crate::document::SourceLineIndex;
 use crate::domain::AnchorResolutionError;
 use crate::domain::AnchorText;
 use crate::domain::DiffSide;
 use crate::domain::DraftId;
-use crate::domain::DraftStaleness;
 use crate::domain::StateProvenance;
 use crate::git_review::LoadedBlobContent;
 use crate::store::SessionStore;
@@ -72,7 +73,10 @@ impl DraftCreateOperation {
             created_at: now.clone(),
             updated_at: now,
         };
-        let summary = DraftSummary::new(&draft, DraftStaleness::Fresh);
+        let summary = DraftSummary::new(
+            &draft,
+            DraftLocation::verified(&SourceLineIndex::new(&text), draft.anchor.byte_range),
+        );
         let (session, ()) =
             store.mutate_session(&request.session_id, request.expected_revision, |session| {
                 session.drafts.push(draft);

@@ -1,3 +1,5 @@
+mod draft_location;
+use draft_location::DraftLocation;
 mod link_filter;
 pub use link_filter::LinkFilter;
 mod link_status;

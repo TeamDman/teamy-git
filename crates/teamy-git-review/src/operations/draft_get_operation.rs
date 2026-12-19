@@ -19,12 +19,12 @@ impl DraftGetOperation {
             .iter()
             .find(|d| d.draft_id == request.draft_id)
             .ok_or_else(|| OperationError::missing("draft", &request.draft_id))?;
-        let staleness = DraftStalenessEvaluator::for_draft(&session, draft)?;
+        let location = DraftStalenessEvaluator::for_draft(&session, draft)?;
         Ok(DraftDetail::saved(
             request.session_id,
             session.revision,
             draft,
-            staleness,
+            location,
         ))
     }
 }

@@ -1,5 +1,7 @@
+use super::DraftLocation;
 use crate::domain::DraftId;
 use crate::domain::DraftStaleness;
+use crate::domain::LineRange;
 use crate::domain::ReviewAnchor;
 use crate::domain::Revision;
 use crate::domain::SessionId;
@@ -15,6 +17,8 @@ pub struct DraftDetail {
     pub provenance: StateProvenance,
     pub draft_id: DraftId,
     pub staleness: DraftStaleness,
+    #[facet(default, skip_serializing_if=Option::is_none)]
+    pub lines: Option<LineRange>,
     pub anchor: ReviewAnchor,
     pub body: String,
     pub created_at: String,
@@ -26,14 +30,15 @@ impl DraftDetail {
         session_id: SessionId,
         session_revision: Revision,
         draft: &StoredDraft,
-        staleness: DraftStaleness,
+        location: DraftLocation,
     ) -> Self {
         Self {
             session_id,
             session_revision,
             provenance: StateProvenance::Saved,
             draft_id: draft.draft_id.clone(),
-            staleness,
+            staleness: location.staleness,
+            lines: location.lines,
             anchor: draft.anchor.clone(),
             body: draft.body.clone(),
             created_at: draft.created_at.clone(),
@@ -50,6 +55,7 @@ impl fmt::Debug for DraftDetail {
             .field("provenance", &self.provenance)
             .field("draft_id", &self.draft_id)
             .field("staleness", &self.staleness)
+            .field("lines", &self.lines)
             .field("anchor", &self.anchor)
             .field(
                 "body",

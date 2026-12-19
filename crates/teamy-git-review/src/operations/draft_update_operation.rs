@@ -26,7 +26,7 @@ impl DraftUpdateOperation {
             .iter()
             .find(|d| d.draft_id == request.draft_id)
             .ok_or_else(|| OperationError::missing("draft", &request.draft_id))?;
-        let staleness = DraftStalenessEvaluator::for_draft(&snapshot, draft)?;
+        let location = DraftStalenessEvaluator::for_draft(&snapshot, draft)?;
         let (session, draft) =
             store.mutate_session(&request.session_id, request.expected_revision, |session| {
                 let draft = session
@@ -39,7 +39,7 @@ impl DraftUpdateOperation {
                     })?;
                 draft.body = request.body;
                 draft.updated_at = Utc::now().to_rfc3339();
-                Ok(DraftSummary::new(draft, staleness))
+                Ok(DraftSummary::new(draft, location))
             })?;
         Ok(DraftUpdateReport {
             session_id: request.session_id,

@@ -214,6 +214,7 @@ impl SessionStore {
 
     /// # Errors
     /// Reports missing, unsupported or corrupt session data and I/O failures.
+    #[tracing::instrument(name = "load_session", level = "info", skip_all)]
     pub fn load_session(&self, session_id: &SessionId) -> Result<StoredSession, StoreError> {
         SessionId::parse(session_id.as_str()).map_err(StoreError::invalid)?;
 
