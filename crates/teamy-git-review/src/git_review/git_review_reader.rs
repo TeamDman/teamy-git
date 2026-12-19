@@ -23,6 +23,7 @@ use gix::diff::tree::State;
 use gix::diff::tree_with_rewrites::Change;
 use gix::discover::upwards::Options;
 use gix::index;
+use gix::objs::Kind;
 use gix::objs::TreeRefIter;
 use gix::objs::tree::EntryKind;
 use gix::objs::tree::EntryMode;
@@ -303,6 +304,24 @@ impl GitReviewReader {
         path: &RepoRelativePath,
         max_bytes: u64,
     ) -> Result<Option<(BlobId, String)>, Error> {
+        let Some((blob_id, size)) = self.pinned_blob(commit, path)? else {
+            return Ok(None);
+        };
+        if size > max_bytes {
+            return Err(Error::invalid(format!(
+                "file exceeds the {max_bytes} byte preview limit"
+            )));
+        }
+        let text = self.read_text(&blob_id)?;
+        Ok(Some((blob_id, text)))
+    }
+
+    /// Check the entry type and uncompressed size before reading a target.
+    pub(crate) fn pinned_blob(
+        &self,
+        commit: &GitObjectId,
+        path: &RepoRelativePath,
+    ) -> Result<Option<(BlobId, u64)>, Error> {
         let Some((mode, id)) = self.path_entry(commit, path)? else {
             return Ok(None);
         };
@@ -315,23 +334,24 @@ impl GitReviewReader {
             .repo
             .find_header(id)
             .map_err(Error::read("read blob size"))?;
-        if header.size() > max_bytes {
-            return Err(Error::invalid(format!(
-                "file exceeds the {max_bytes} byte preview limit"
-            )));
+        if header.kind() != Kind::Blob {
+            return Err(Error::invalid("file entry does not reference a blob"));
         }
         let blob_id = BlobId::parse(id.to_string()).map_err(|e| Error::invalid(e.to_string()))?;
-        let bytes = self.read_blob_bytes(&blob_id)?;
+        Ok(Some((blob_id, header.size())))
+    }
+
+    pub(crate) fn read_text(&self, blob_id: &BlobId) -> Result<String, Error> {
+        let bytes = self.read_blob_bytes(blob_id)?;
         if bytes.contains(&0) {
             return Err(Error::invalid("cannot preview a binary file"));
         }
-        let text = String::from_utf8(bytes).map_err(|error| {
+        String::from_utf8(bytes).map_err(|error| {
             Error::invalid(format!(
                 "preview requires UTF-8 text ({})",
                 error.utf8_error()
             ))
-        })?;
-        Ok(Some((blob_id, text)))
+        })
     }
 
     /// Rewrites are global. A change to an existing non-directory entry

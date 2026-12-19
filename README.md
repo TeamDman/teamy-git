@@ -301,6 +301,23 @@ The report contains text and destinations from the pinned head. Link and heading
 
 A `Local` link identifies a file relative to the document or a heading in it. A `Github` link includes a full commit ID and a blob path. Web links without a pinned file are `External`. Other schemes, absolute paths and attempts to leave the tree are `Unsupported`. Listing links reads no destinations. Images, raw HTML and empty labels are omitted. Check `links_truncated` on documents with over 10,000 links or more than 4 MiB of expanded destinations.
 
+#### Check links without opening each target
+
+```powershell
+$links = teamy-git --output-format json files links --session docs-pr-4 --path src/cursor-hero-uia.md --check --repo ..\cursor-hero-v2 | ConvertFrom-Json
+$links.validation | Select-Object verified, problems, unchecked
+$links.validation.results | Where-Object status -ne Verified | ForEach-Object {
+    $link = $links.links[$_.number - 1]
+    "{0} at line {1}  {2}" -f $_.status, $link.line, $link.destination
+}
+```
+
+`--check` reads pinned Git objects locally. An ordinary file link needs a regular file at that path. A line range needs to fit in the target text. A heading fragment needs to match a heading in the rendered Markdown. Each result keeps its original link number. Verified fragments include the target line range in `focus`.
+
+`MissingFile`, `UnresolvedFragment` and `OutsideFile` count as problems. An unavailable commit, an external address, a target missing from a changes-only folder snapshot or another inconclusive result counts as unchecked. Omit `--repo` to search for cited commits in the review repository and workspace roots. An explicit repository only applies to GitHub citations. No addresses are opened or fetched.
+
+A check examines up to 32 distinct cited commits and 2,048 target files. Fragment checks read up to 32 MiB of text in total and use the same per-file limits as preview. `LimitReached` means the check skipped that destination.
+
 ### Browse the pinned tree
 
 ```powershell

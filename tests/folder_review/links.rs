@@ -11,6 +11,8 @@ use teamy_git::domain::RepoRelativePath;
 use teamy_git::domain::SyntaxKind;
 use teamy_git::operations::FilesLinksReport;
 use teamy_git::operations::FilesPreviewReport;
+use teamy_git::operations::LinkStatus;
+use teamy_git::operations::LinkValidation;
 use teamy_git::paths::AppHome;
 use teamy_git::store::SessionStore;
 use teamy_git_fixtures::commit;
@@ -49,6 +51,7 @@ fn link_numbers_and_destinations_come_from_pinned_markdown() {
     assert_eq!(report.headings[0].fragment, "table-of-contents");
     assert_eq!(report.links.len(), 4);
     assert!(!report.links_truncated);
+    assert!(report.validation.is_none());
     let first = &report.links[0];
     assert_eq!(first.number, 1);
     assert_eq!(first.line, 3);
@@ -241,4 +244,157 @@ fn follows_an_exact_pin_in_a_different_repository_without_using_its_checkout() {
     assert_eq!(automatic, report);
     assert_eq!(docs, snapshot(&root.join("docs")));
     assert_eq!(code, snapshot(&root.join("code")));
+}
+
+fn check(root: &Path, session: &str, path: &str, more: &[&str]) -> LinkValidation {
+    let mut args = vec![
+        "files",
+        "links",
+        "--session",
+        session,
+        "--path",
+        path,
+        "--check",
+    ];
+    args.extend_from_slice(more);
+    let report = facet_json::from_slice::<FilesLinksReport>(&ok(root, &args)).unwrap();
+    let validation = report.validation.unwrap();
+    assert_eq!(validation.results.len(), report.links.len());
+    assert_eq!(
+        validation.verified + validation.problems + validation.unchecked,
+        report.links.len()
+    );
+    for (link, result) in report.links.iter().zip(&validation.results) {
+        assert_eq!(link.number, result.number);
+    }
+    validation
+}
+
+#[test]
+fn verifies_pinned_fragments_and_distinguishes_missing_commits_from_problems() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    book(root);
+    let docs = snapshot(&root.join("docs"));
+    let code = snapshot(&root.join("code"));
+    let path = "src/intro.md";
+    let local = check(root, "docs", path, &[]);
+    assert_eq!((local.verified, local.problems, local.unchecked), (1, 3, 2));
+    assert_eq!(
+        local.results.iter().map(|r| r.status).collect::<Vec<_>>(),
+        [
+            LinkStatus::Verified,
+            LinkStatus::MissingCommit,
+            LinkStatus::UnresolvedFragment,
+            LinkStatus::External,
+            LinkStatus::OutsideFile,
+            LinkStatus::MissingFile
+        ]
+    );
+    assert_eq!(local.results[0].focus.unwrap().start_line, 5);
+    assert_eq!(local.results[4].line_count, Some(7));
+    assert_eq!(local.results[0].blob_id, local.results[4].blob_id);
+    let explicit = check(root, "docs", path, &["--repo", "code"]);
+    assert_eq!(explicit.verified, 2);
+    assert_eq!(explicit.results[1].line_count, Some(4));
+    assert_eq!(
+        explicit.results[1].blob_id.as_ref().unwrap().as_str().len(),
+        64
+    );
+    assert_eq!(explicit.results[1].focus.unwrap().line_count(), 2);
+    ok(root, &["workspace", "add", "--root", "code"]);
+    assert_eq!(check(root, "docs", path, &[]), explicit);
+    let args = [
+        "files",
+        "links",
+        "--session",
+        "docs",
+        "--path",
+        path,
+        "--repo",
+        "code",
+    ];
+    assert!(!run(root, &args).status.success());
+    let missing = [
+        "files",
+        "links",
+        "--session",
+        "docs",
+        "--path",
+        path,
+        "--check",
+        "--repo",
+        "missing",
+    ];
+    assert!(!run(root, &missing).status.success());
+    assert_eq!(docs, snapshot(&root.join("docs")));
+    assert_eq!(code, snapshot(&root.join("code")));
+}
+
+#[test]
+fn missing_files_outside_a_folder_snapshot_are_inconclusive() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    source(root, "base", &[("same.md", b"unchanged")]);
+    source(root,"head",&[
+        ("same.md", b"unchanged"),
+        ("book.md",b"[Absent](same.md) [File](asset) [Binary](asset#L1) [Escape](../outside.md) [Line](book.md#L1)"),
+        ("asset",b"\0")
+    ]);
+    let store = SessionStore::new(AppHome(root.join("home")));
+    let _ = open_pair(root, &store);
+    let verification = check(root, "comparison", "book.md", &[]);
+    assert_eq!(
+        (
+            verification.verified,
+            verification.problems,
+            verification.unchecked
+        ),
+        (2, 0, 3)
+    );
+    assert_eq!(verification.results[0].status, LinkStatus::OutsideSnapshot);
+    assert_eq!(verification.results[1].status, LinkStatus::Verified);
+    assert_eq!(verification.results[2].status, LinkStatus::Unavailable);
+    assert_eq!(verification.results[3].status, LinkStatus::Unsupported);
+    assert_eq!(verification.results[4].focus.unwrap().start_line, 1);
+}
+
+#[test]
+fn link_budgets_keep_results_aligned_and_skip_overflow_targets() {
+    use std::fmt::Write;
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    let mut text = String::new();
+    // The last citation reuses the first object, after 32 different commits.
+    for index in (1..=33).chain([1]) {
+        writeln!(
+            text,
+            "[code](https://github.com/org/repo/blob/{index:040x}/f.rs#L1)"
+        )
+        .unwrap();
+    }
+    text.push_str("[Large](big.md#L1) [Download](big.md) [Local](summary.md#L1)\n");
+    source(root, "base", &[("old.md", b"before")]);
+    source(
+        root,
+        "head",
+        &[
+            ("summary.md", text.as_bytes()),
+            ("big.md", &vec![b'x'; 2 * 1024 * 1024 + 1]),
+        ],
+    );
+    let store = SessionStore::new(AppHome(root.join("home")));
+    let _ = open_pair(root, &store);
+    let checked = check(root, "comparison", "summary.md", &[]);
+    assert_eq!(checked.results.len(), 37);
+    assert!(
+        checked.results[..32]
+            .iter()
+            .all(|r| r.status == LinkStatus::MissingCommit)
+    );
+    assert_eq!(checked.results[32].status, LinkStatus::LimitReached);
+    assert_eq!(checked.results[33].status, LinkStatus::MissingCommit);
+    assert_eq!(checked.results[34].status, LinkStatus::LimitReached);
+    assert_eq!(checked.results[35].status, LinkStatus::Verified);
+    assert_eq!(checked.results[36].status, LinkStatus::Verified);
 }

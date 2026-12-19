@@ -1,5 +1,6 @@
 use super::FilesLinksReport;
 use super::FilesListOperation;
+use super::LinkValidator;
 use super::OperationError;
 use crate::document::ReviewDocument;
 use crate::domain::RepoRelativePath;
@@ -8,6 +9,7 @@ use crate::domain::StateProvenance;
 use crate::git_review::LoadedBlobContent;
 use crate::store::SessionStore;
 use crate::store::StoredSession;
+use std::path::Path;
 
 #[derive(Debug)]
 pub struct FilesLinksOperation;
@@ -21,6 +23,23 @@ impl FilesLinksOperation {
         path: &RepoRelativePath,
     ) -> Result<FilesLinksReport, OperationError> {
         Self::in_session(&store.load_session(session_id)?, path)
+    }
+
+    /// Resolve local paths and code citations once per commit and target.
+    /// Non-local addresses are left unchecked. The checkout is never consulted.
+    ///
+    /// # Errors
+    /// Fails if the session, Markdown source or explicit repository cannot be opened.
+    pub fn check(
+        store: &SessionStore,
+        session_id: &SessionId,
+        path: &RepoRelativePath,
+        repo: Option<&Path>,
+    ) -> Result<FilesLinksReport, OperationError> {
+        let session = store.load_session(session_id)?;
+        let mut report = Self::in_session(&session, path)?;
+        report.validation = Some(LinkValidator::check(store, &session, &report.links, repo)?);
+        Ok(report)
     }
 
     pub(super) fn in_session(
@@ -50,6 +69,7 @@ impl FilesLinksOperation {
             headings: navigation.headings,
             links: navigation.links,
             links_truncated: navigation.links_truncated,
+            validation: None,
             provenance: StateProvenance::Saved,
         })
     }

@@ -95,26 +95,41 @@ impl PreviewTarget {
             reader.verify_commit(commit)?;
             return Ok(reader);
         }
+        let found = Self::search(store, session, |reader| {
+            reader.verify_commit(commit).ok().map(|()| reader)
+        })?;
+        found.ok_or_else(|| {
+            Error::invalid(format!(
+                "Add the local {repository} repository containing commit {} to the workspace, or supply --repo. No remote was contacted.",
+                commit.short()
+            ))
+        })
+    }
+
+    /// Visit the current review first and each explicit workspace root
+    /// at most once, stopping as soon as the requested commits are located.
+    pub(super) fn search<T>(
+        store: &SessionStore,
+        session: &StoredSession,
+        mut visit: impl FnMut(GitReviewReader) -> Option<T>,
+    ) -> Result<Option<T>, Error> {
         // The repository name in a document is never a filesystem argument.
         // Only try the current review and explicit repository roots. Do not
         // crawl parents, sibling directories or the rest of the machine.
         let local = Path::new(&session.source.repo_path);
         if let Ok(reader) = GitReviewReader::open(local)
-            && reader.verify_commit(commit).is_ok()
+            && let Some(result) = visit(reader)
         {
-            return Ok(reader);
+            return Ok(Some(result));
         }
         for root in store.workspace()?.roots {
             let root = Path::new(&root);
             if let Ok(reader) = GitReviewReader::open_root(root)
-                && reader.verify_commit(commit).is_ok()
+                && let Some(result) = visit(reader)
             {
-                return Ok(reader);
+                return Ok(Some(result));
             }
         }
-        Err(Error::invalid(format!(
-            "Add the local {repository} repository containing commit {} to the workspace, or supply --repo. No remote was contacted.",
-            commit.short()
-        )))
+        Ok(None)
     }
 }

@@ -1,3 +1,4 @@
+use super::LinkValidation;
 use crate::document::DocumentHeading;
 use crate::document::DocumentLink;
 use crate::domain::BlobId;
@@ -16,5 +17,7 @@ pub struct FilesLinksReport {
     pub headings: Vec<DocumentHeading>,
     pub links: Vec<DocumentLink>,
     pub links_truncated: bool,
+    #[facet(default, skip_serializing_if = Option::is_none)]
+    pub validation: Option<LinkValidation>,
     pub provenance: StateProvenance,
 }

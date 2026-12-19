@@ -14,6 +14,9 @@ use crate::store::SessionStore;
 pub struct FilesPreviewOperation;
 
 impl FilesPreviewOperation {
+    pub(super) const MAX_BYTES: u64 = 2 * 1024 * 1024;
+    pub(super) const MAX_LINES: usize = 100_000;
+
     /// Read a file at the review head or the exact commit named in a Markdown link.
     /// No working tree, mutable reference or network fallback is allowed.
     ///
@@ -31,7 +34,7 @@ impl FilesPreviewOperation {
         let Some((blob_id, text)) =
             target
                 .reader
-                .pinned_text(&target.commit, &target.path, 2 * 1024 * 1024)?
+                .pinned_text(&target.commit, &target.path, Self::MAX_BYTES)?
         else {
             let message =
                 if session.source.folders.is_some() && target.commit == session.comparison.head {
@@ -41,7 +44,7 @@ impl FilesPreviewOperation {
                 };
             return Err(Error::missing(message, &target.path));
         };
-        if text.lines().count() > 100_000 {
+        if text.lines().count() > Self::MAX_LINES {
             return Err(Error::invalid(
                 "file exceeds the 100,000 line preview limit",
             ));
