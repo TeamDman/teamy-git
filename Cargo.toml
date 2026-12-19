@@ -76,6 +76,15 @@ unicode-width = { version = "0.2", optional = true }
 [profile.dev.package.teamy-figue]
 opt-level = 2
 
+# Large JSON diff reports exercise reflection and a cancellation check for
+# every small writer call. Optimize these dependencies once, leaving the
+# command handlers and their tests in the usual dev profile.
+[profile.dev.package.teamy-facet-reflect]
+opt-level = 2
+
+[profile.dev.package.teamy-cancellation]
+opt-level = 2
+
 # Keep high-DPI CLI captures responsive when iterating on the native UI.
 [profile.dev.package.png]
 opt-level = 2

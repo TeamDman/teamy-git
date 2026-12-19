@@ -106,12 +106,14 @@ pub fn main() -> eyre::Result<()> {
         // Redirected stdout is still line-buffered. Combine the many small
         // writes and newlines in a report before handing them to the pipe.
         let mut writer = BufWriter::with_capacity(64 * 1024, stdout.lock());
-        let result = output.emit_to(
-            &mut writer,
-            requested_output_format,
-            output_is_terminal,
-            &cancellation,
-        );
+        let result = tracing::info_span!("emit_command_output").in_scope(|| {
+            output.emit_to(
+                &mut writer,
+                requested_output_format,
+                output_is_terminal,
+                &cancellation,
+            )
+        });
         // emit_to flushes on success. Never retry a failed or cancelled
         // partial write from BufWriter's destructor.
         let _ = writer.into_parts();

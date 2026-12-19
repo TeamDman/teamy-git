@@ -465,6 +465,7 @@ fn headless_review_preserves_source_and_private_text() {
         "list_changes",
         "compare_pinned_trees",
         "summarize_changed_blobs",
+        "emit_command_output",
     ] {
         let name = format!(r#""span":{{"name":"{phase}"}}"#);
         assert!(
