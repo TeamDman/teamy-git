@@ -381,6 +381,111 @@ fn version_diff_stays_on_the_selected_path_without_editing_a_review() {
 }
 
 #[test]
+fn match_release_tags_and_preserve_only_the_confirmed_pairs_across_filters() {
+    use teamy_git_fixtures::annotated_tag;
+    use teamy_git_fixtures::reference;
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    let repo = root.join("repo");
+    fs::create_dir(&repo).unwrap();
+    init(&repo);
+    fs::create_dir(repo.join("src")).unwrap();
+    fs::write(repo.join("src/A.java"), "old").unwrap();
+    let pin = commit(&repo);
+    let add = |name: &str| {
+        reference(&repo, &format!("refs/tags/v-{name}"), "HEAD");
+        let path = root.join(format!("out/mc-{name}/src"));
+        fs::create_dir_all(&path).unwrap();
+        fs::write(path.join("A.java"), name).unwrap();
+    };
+    add("1");
+    add("2");
+    annotated_tag(&repo, "v-3");
+    let (gui, win) = registered(root, empty_window(root));
+    let call = |cmd: &[&str]| {
+        json::<LiveWindowSnapshot>(root, &[&["window"][..], cmd, &["--window", &win]].concat())
+    };
+    let args = [
+        "launcher",
+        "--mode",
+        "folders",
+        "--base",
+        "repo",
+        "--head",
+        "out",
+        "--tag-prefix",
+        "v-",
+        "--folder-prefix",
+        "mc-",
+        "--base-prefix",
+        "src",
+    ];
+    let initial = call(&args);
+    assert_eq!(initial.folder_tag_prefix.as_deref(), Some("v-"));
+    assert_eq!(initial.folder_prefix.as_deref(), Some("mc-"));
+    assert_eq!(initial.folder_base_prefix.as_deref(), Some("src"));
+    assert!(initial.folder_base_commit.is_none());
+    assert_eq!(initial.folder_tag_pins, []);
+    assert!(
+        !run(root, &["window", "submit", "--window", &win])
+            .status
+            .success()
+    );
+    let before = capture(root, &win, "tags.png");
+    let picker = call(&["launcher", "--picker", "pairs"]);
+    assert_eq!(picker.matching_folder_pairs, Some(2));
+    assert_ne!(before.sha256, capture(root, &win, "tag-picker.png").sha256);
+    // An extra folder appears after the user has seen the picker.
+    add("4");
+    let selected = call(&["launcher", "--all-sources"]);
+    assert_eq!(selected.folder_batch, ["mc-1/src", "mc-2/src"]);
+    assert_eq!(selected.folder_tag_pins.len(), 2);
+    assert!(
+        selected
+            .folder_tag_pins
+            .iter()
+            .all(|p| p.commit.as_str() == pin)
+    );
+    let narrow = call(&["launcher", "--picker", "pairs", "--query", "mc-1"]);
+    assert_eq!(narrow.matching_folder_pairs, Some(1));
+    assert_eq!(narrow.folder_tag_pins, selected.folder_tag_pins);
+    call(&["launcher"]);
+    let result = call(&["submit"]);
+    assert_eq!(result.window_id, initial.window_id);
+    let sessions = result.compare_picker.unwrap().sessions;
+    assert_eq!(sessions.len(), 2);
+    let saved: SessionListReport = json(root, &["session", "list"]);
+    for session in &saved.sessions {
+        let git = session
+            .source
+            .folders
+            .as_ref()
+            .unwrap()
+            .base_git
+            .as_ref()
+            .unwrap();
+        assert_eq!(git.commit.as_str(), pin);
+        assert_eq!(git.prefix.as_ref().unwrap().as_str(), "src");
+        assert!(sessions.contains(&session.session_id));
+    }
+    call(&["compare", "--dismiss"]);
+    let clear = call(&["launcher", "--clear-pair"]);
+    assert_eq!(clear.folder_tag_prefix, initial.folder_tag_prefix);
+    assert!(clear.folder_tag_pins.is_empty() && clear.folder_batch.is_empty());
+    let single = call(&["launcher", "--pair", "mc-4/src"]);
+    assert_eq!(single.folder_tag_pins[0].revision, "refs/tags/v-4");
+    let review = call(&["submit"]);
+    assert_eq!(review.window_id, initial.window_id);
+    assert_eq!(review.matching_files, 1);
+    assert!(review.folder_tag_prefix.is_none());
+    let plain = call(&["launcher", "--clear-base-commit"]);
+    assert!(plain.folder_pair.is_none() && plain.folder_tag_pins.is_empty());
+    assert!(plain.folder_tag_prefix.is_none() && plain.folder_prefix.is_none());
+    assert!(plain.folder_base_prefix.is_none());
+    close_window(gui, root, &win);
+}
+
+#[test]
 fn folder_launcher_can_pin_a_repository_subtree_without_changing_windows() {
     let tmp = TempDir::new().unwrap();
     let root = tmp.path();

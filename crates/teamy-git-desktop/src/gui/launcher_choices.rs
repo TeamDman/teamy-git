@@ -26,6 +26,7 @@ impl LauncherScreen {
             return;
         };
         let label = match target {
+            LauncherPicker::Pairs if self.form.tag_prefixes().is_some() => "Match release tags",
             LauncherPicker::Pairs => "Match subfolders",
             LauncherPicker::Pulls => "Choose a pull request",
             LauncherPicker::WorkspaceFolder => "Add a workspace folder",
@@ -56,7 +57,9 @@ impl LauncherScreen {
         let selection = match list {
             SelectionList::Pairs(picker) => {
                 if let Some(selection) = picker.show(ui, &mut self.query) {
-                    self.form.folder_pairs = selection;
+                    if let Err(error) = self.form.accept_pairs(&picker.report, selection) {
+                        self.form.form_error = Some(error.to_string());
+                    }
                     self.picker = None;
                 }
                 return;

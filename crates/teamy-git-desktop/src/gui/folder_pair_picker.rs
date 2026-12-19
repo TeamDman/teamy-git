@@ -19,10 +19,11 @@ use std::path::Path;
 
 #[derive(Clone, Debug)]
 pub(super) struct FolderPairPicker {
-    report: ReviewPairsReport,
+    pub(super) report: ReviewPairsReport,
     selected: usize,
     pub(super) checked: BTreeSet<String>,
     focus: bool,
+    tagged: bool,
 }
 
 impl FolderPairPicker {
@@ -32,7 +33,13 @@ impl FolderPairPicker {
             selected: 0,
             checked: BTreeSet::new(),
             focus: true,
+            tagged: false,
         }
+    }
+
+    pub(super) fn with_tags(mut self, tagged: bool) -> Self {
+        self.tagged = tagged;
+        self
     }
 
     pub fn count(&self, query: &str) -> usize {
@@ -130,7 +137,7 @@ impl FolderPairPicker {
                     Button::new(format!("Select {} src", sources.len())),
                 )
                 .on_hover_text(
-                    "Add every visible src directory. Skips folders without src on either side.",
+                    "Add every visible src pair. Skips rows without a listed source directory.",
                 )
                 .clicked()
             {
@@ -173,12 +180,36 @@ impl FolderPairPicker {
     ) -> Response {
         ui.horizontal(|ui| {
             let width = (ui.available_width() - 198.).max(60.);
-            let button = Button::selectable(selected, (pair.name.as_str(), Atom::grow()))
+            let (label, tip) = if let Some(pin) = &pair.base_git {
+                let tag = pin
+                    .revision
+                    .strip_prefix("refs/tags/")
+                    .unwrap_or(&pin.revision);
+                let prefix = pin
+                    .prefix
+                    .as_ref()
+                    .map_or("Whole tree", |path| path.as_str());
+                let label = if width < 350. {
+                    format!("{tag} → {} · {:.8}", pair.name, pin.commit.as_str())
+                } else {
+                    format!("{tag}   →   {}   ·   {:.8}", pair.name, pin.commit.as_str())
+                };
+                (
+                    label,
+                    format!(
+                        "{}\n{}\n{}   →   {}",
+                        pin.revision, pin.commit, prefix, pair.name
+                    ),
+                )
+            } else {
+                (pair.name.clone(), pair.name.clone())
+            };
+            let button = Button::selectable(selected, (label, Atom::grow()))
                 .min_size(vec2(width, Self::HEIGHT))
                 .truncate();
             let clicked = ui
                 .add_sized([width, Self::HEIGHT], button)
-                .on_hover_text(&pair.name);
+                .on_hover_text(tip);
             ui.allocate_ui_with_layout(
                 vec2(58., Self::HEIGHT),
                 Layout::left_to_right(Align::Center),
@@ -232,7 +263,11 @@ impl FolderPairPicker {
         self.header(ui);
         let response = ui.add(
             TextEdit::singleline(query)
-                .hint_text("Find a folder or version")
+                .hint_text(if self.tagged {
+                    "Find a tag, folder or commit"
+                } else {
+                    "Find a folder or version"
+                })
                 .desired_width(f32::INFINITY)
                 .margin(8),
         );
@@ -249,11 +284,15 @@ impl FolderPairPicker {
         Self::selection_bar(ui, &matches, &mut self.checked);
         let count = matches.len();
         if count == 0 {
-            ui.label(theme::secondary(if self.report.pairs.is_empty() {
-                "No shared subfolders. Go back to compare the two folders directly."
-            } else {
-                "No matching folders. Try a shorter name."
-            }));
+            ui.label(theme::secondary(
+                if self.tagged && self.report.pairs.is_empty() {
+                    "No tags match these folders. Check both prefixes and the local tags."
+                } else if self.report.pairs.is_empty() {
+                    "No shared subfolders. Go back to compare the two folders directly."
+                } else {
+                    "No matching folders. Try a shorter name."
+                },
+            ));
             return if self.checked.is_empty() {
                 None
             } else {

@@ -51,10 +51,16 @@ impl BatchTask {
         let mut pending =
             PendingScreen::start(ctx.clone(), "Comparing folder pairs…", reply, move || {
                 let batch = worker.cancel.with_scope(|scope| {
-                    ReviewBatchOperation::execute(&store, &request, &scope, |done, _, key| {
-                        worker.advance(done, key);
-                        repaint.request_repaint();
-                    })
+                    ReviewBatchOperation::execute_with_tags(
+                        &store,
+                        &request,
+                        form.selected_tags()?,
+                        &scope,
+                        |done, _, key| {
+                            worker.advance(done, key);
+                            repaint.request_repaint();
+                        },
+                    )
                 });
                 if worker.cancel.is_cancelled() {
                     eyre::bail!("Folder scan cancelled. No reviews were saved.");

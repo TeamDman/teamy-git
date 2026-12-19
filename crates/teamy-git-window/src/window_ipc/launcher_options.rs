@@ -21,6 +21,10 @@ pub struct LauncherOptions {
     #[facet(default)]
     pub base_prefix: Option<String>,
     #[facet(default)]
+    pub tag_prefix: Option<String>,
+    #[facet(default)]
+    pub folder_prefix: Option<String>,
+    #[facet(default)]
     pub clear_base_commit: bool,
     #[facet(default)]
     pub pair: Option<String>,
@@ -33,4 +37,17 @@ pub struct LauncherOptions {
     pub picker: Option<LauncherPicker>,
     #[facet(default)]
     pub query: Option<String>,
+}
+
+impl LauncherOptions {
+    #[must_use]
+    pub const fn changes_folder_inputs(&self) -> bool {
+        self.base.is_some()
+            || self.head.is_some()
+            || self.base_commit.is_some()
+            || self.base_prefix.is_some()
+            || self.tag_prefix.is_some()
+            || self.folder_prefix.is_some()
+            || self.clear_base_commit
+    }
 }

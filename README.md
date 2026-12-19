@@ -258,6 +258,18 @@ foreach ($review in $batch.reviews) {
 
 The Git side always uses the exact `--base-prefix` subtree, or the entire commit when omitted. On the folder side, `--all-sources` selects only listed `src` directories. Pass an exact child name as `--pair` to include the whole child instead. The batch requires at least two keys. All commits are pinned before the first scan. A changed Git pin gets a separate review even if the changed bytes are the same. CLI previews and submissions are independent reads of the local tags.
 
+In **Folders**, choose **Release tags**. Fill in the base repository, the parent of the version folders, the two prefixes and the Git subdirectory. **Match tags** or Ctrl+Enter opens a picker showing each tag, folder and short commit ID. Hover for the full pin. Choose one row, check several, or use **Select … src**. Review the selection and press Ctrl+Enter again.
+
+```powershell
+teamy-git window launcher --window $windowId --mode folders @match --picker pairs
+teamy-git window launcher --window $windowId --all-sources
+$pending = teamy-git --output-format json window show --window $windowId | ConvertFrom-Json
+$pending.folder_tag_pins | Format-Table revision, commit, prefix
+teamy-git window submit --window $windowId
+```
+
+`window show` also reports `folder_tag_prefix`, `folder_prefix`, `folder_base_prefix` and the selected `folder_pair` or `folder_batch`. The launcher pins the chosen tags. If a selected tag moves, match the tags again before submitting. Editing either root or a prefix clears the tag selection. `--clear-pair` keeps the prefixes for a new selection. `--clear-base-commit` returns to the plain folder form.
+
 ### Separate banner and line ending changes
 
 The **Changed files** panel offers a content filter when it finds changes limited to a generated banner, line endings or Java spacing. **Other changes** sets aside the banner and line-ending groups. **Unclassified** sets aside Java spacing too. Choose **All content** to see every file again. Hover over a file labeled **Banner**, **EOL only**, **Banner + EOL** or **Spacing** for the reason and exact line totals.

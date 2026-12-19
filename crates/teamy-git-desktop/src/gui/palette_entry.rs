@@ -130,16 +130,20 @@ impl PaletteEntry {
             )
             .unless(form.ready(), "Complete the comparison first"),
         ];
-        if form.mode == Mode::Folders {
+        if form.mode == Mode::Folders && form.git_folder_base().is_none() {
             entries.push(
                 Self::new(
                     Action::Pick(Picker::Pairs),
                     "Review",
-                    "Match subfolders or src directories",
+                    if form.tag_prefixes().is_some() {
+                        "Match release tags to folders"
+                    } else {
+                        "Match subfolders or src directories"
+                    },
                     "",
                     "window launcher --picker pairs",
                 )
-                .unless(form.ready(), "Choose two parent folders first"),
+                .unless(form.can_match(), "Choose the comparison roots first"),
             );
         }
         entries

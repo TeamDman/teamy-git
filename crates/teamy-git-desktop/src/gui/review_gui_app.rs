@@ -262,12 +262,15 @@ impl ReviewGuiApp {
             folder_base_commit: launcher.and_then(|l| l.form.git_folder_base().map(str::to_owned)),
             folder_base_prefix: launcher
                 .and_then(|l| l.form.git_folder_prefix().map(str::to_owned)),
+            folder_tag_prefix: launcher
+                .and_then(|l| l.form.tag_prefixes().map(|(tag, _)| tag.to_owned())),
+            folder_prefix: launcher
+                .and_then(|l| l.form.tag_prefixes().map(|(_, folder)| folder.to_owned())),
+            folder_tag_pins: launcher.map_or_else(Vec::new, LauncherScreen::selected_tag_pins),
             batch_progress: self.current_batch().map(BatchTask::snapshot),
             matching_pull_requests: launcher.and_then(LauncherScreen::matching_pull_requests),
             matching_repositories: launcher.and_then(LauncherScreen::matching_repositories),
-            launcher_picker: launcher
-                .and_then(|l| l.picker.as_ref())
-                .map(|(target, _)| *target),
+            launcher_picker: launcher.and_then(LauncherScreen::picker_kind),
             diff: active.map(|r| r.view.diff),
             displayed_source_rows: rows.map(SourceRows::len),
             hidden_context_lines: rows.map(|r| r.hidden),

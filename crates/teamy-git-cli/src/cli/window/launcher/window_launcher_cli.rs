@@ -1,4 +1,5 @@
 use crate::cli::output::CliOutput;
+use crate::cli::review::TagMatchingArgs;
 use crate::domain::LauncherMode;
 use crate::domain::LauncherPicker;
 use crate::domain::WindowId;
@@ -43,10 +44,9 @@ pub struct WindowLauncherArgs {
     /// In folder mode read --base as a Git repository at this commit, branch or tag.
     #[facet(args::named)]
     pub base_commit: Option<String>,
-    /// Subdirectory of the pinned Git revision. Use an empty string for the whole tree.
-    #[facet(args::named)]
-    pub base_prefix: Option<String>,
-    /// Return to comparing two folders and clear the Git subdirectory.
+    #[facet(flatten, default)]
+    pub tags: TagMatchingArgs,
+    /// Clear a Git revision or tag match and return to comparing two folders.
     #[facet(args::named, default)]
     pub clear_base_commit: bool,
     /// Choose a name or src path from review pairs. Repeat for a batch.
@@ -55,7 +55,7 @@ pub struct WindowLauncherArgs {
     /// Select all shared src folders for a batch.
     #[facet(args::named, default)]
     pub all_sources: bool,
-    /// Compare the two complete folders again.
+    /// Clear the selected pairs, keeping any tag prefixes.
     #[facet(args::named, default)]
     pub clear_pair: bool,
     /// Open a repository, workspace, indexed projects, pulls, pairs, revision or folder picker.
@@ -88,7 +88,9 @@ impl WindowLauncherArgs {
             base: self.base,
             head: self.head,
             base_commit: self.base_commit,
-            base_prefix: self.base_prefix,
+            base_prefix: self.tags.base_prefix,
+            tag_prefix: self.tags.tag_prefix,
+            folder_prefix: self.tags.folder_prefix,
             clear_base_commit: self.clear_base_commit,
             pair,
             batch,

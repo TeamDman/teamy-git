@@ -16,6 +16,7 @@ use super::WindowState;
 use crate::domain::DiffSettings;
 use crate::domain::ExplorerLayout;
 use crate::domain::FileFilter;
+use crate::domain::FolderRevision;
 use crate::domain::LauncherMode;
 use crate::domain::LauncherPicker;
 use crate::domain::RenderMode;
@@ -59,6 +60,12 @@ pub struct LiveWindowSnapshot {
     pub folder_base_commit: Option<String>,
     #[facet(default)]
     pub folder_base_prefix: Option<String>,
+    #[facet(default)]
+    pub folder_tag_prefix: Option<String>,
+    #[facet(default)]
+    pub folder_prefix: Option<String>,
+    #[facet(default)]
+    pub folder_tag_pins: Vec<FolderRevision>,
     #[facet(default)]
     pub batch_progress: Option<BatchProgress>,
     pub explorer_visible: bool,

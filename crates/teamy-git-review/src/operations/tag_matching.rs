@@ -83,6 +83,11 @@ impl TagMatching {
         Ok(self)
     }
 
+    /// Commits confirmed by the user, in tag order.
+    pub fn selected_pins(&self) -> impl Iterator<Item = &FolderRevision> {
+        self.expected.values()
+    }
+
     pub(super) fn discover(
         &self,
         reader: &GitReviewReader,

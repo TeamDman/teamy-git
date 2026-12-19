@@ -1,3 +1,4 @@
+use super::FolderBaseline;
 use super::FolderPairPicker;
 use super::LauncherAction;
 use super::ProjectPicker;
@@ -5,6 +6,7 @@ use super::PullPicker;
 use super::Screen;
 use super::SelectionList;
 use super::SessionLauncherState;
+use crate::domain::FolderRevision;
 use crate::domain::LauncherMode;
 use crate::domain::LauncherPicker;
 use crate::operations::RepoBrowseOperation;
@@ -30,10 +32,14 @@ impl LauncherScreen {
         options: LauncherOptions,
     ) -> eyre::Result<Screen> {
         let form = &mut self.form;
-        self.picker = None;
+        let old_picker = self.picker.take();
+        let new_inputs = options.changes_folder_inputs();
         form.form_error = None;
         if let Some(mode) = options.mode {
             form.mode = mode;
+        }
+        if form.tag_prefixes().is_some() && (options.base.is_some() || options.head.is_some()) {
+            form.clear_pairs();
         }
         let explicit_session = options.session.is_some();
         if let Some(session) = options.session {
@@ -92,6 +98,8 @@ impl LauncherScreen {
         form.configure_base(
             options.base_commit,
             options.base_prefix,
+            options.tag_prefix,
+            options.folder_prefix,
             options.clear_base_commit,
         )?;
         form.select_folders(
@@ -99,6 +107,14 @@ impl LauncherScreen {
             &options.batch,
             options.all_sources,
             options.clear_pair,
+            match &old_picker {
+                Some((_, SelectionList::Pairs(picker)))
+                    if !new_inputs && form.tag_prefixes().is_some() =>
+                {
+                    Some(&picker.report)
+                }
+                _ => None,
+            },
         )?;
         eyre::ensure!(
             !explicit_session || !form.is_batch(),
@@ -120,7 +136,9 @@ impl LauncherScreen {
         let form = &self.form;
         let list = match (form.mode, target) {
             (LauncherMode::Folders, LauncherPicker::Pairs) => SelectionList::Pairs(
-                FolderPairPicker::new(form.pairs()?).with_selection(&form.folder_pairs),
+                FolderPairPicker::new(form.pairs()?)
+                    .with_selection(&form.folder_pairs)
+                    .with_tags(form.tag_prefixes().is_some()),
             ),
             (LauncherMode::Github, LauncherPicker::Pulls) => {
                 SelectionList::Pulls(PullPicker::load(form.github_repository()?)?)
@@ -178,6 +196,10 @@ impl LauncherScreen {
         Ok(())
     }
 
+    pub(super) fn picker_kind(&self) -> Option<LauncherPicker> {
+        self.picker.as_ref().map(|(kind, _)| *kind)
+    }
+
     pub(super) fn selected_batch(&self) -> Vec<String> {
         if let Some((_, SelectionList::Pairs(picker))) = &self.picker {
             picker.checked.iter().cloned().collect()
@@ -186,6 +208,30 @@ impl LauncherScreen {
         } else {
             Vec::new()
         }
+    }
+
+    pub(super) fn selected_tag_pins(&self) -> Vec<FolderRevision> {
+        if let Some((_, SelectionList::Pairs(picker))) = &self.picker
+            && !picker.checked.is_empty()
+        {
+            return picker
+                .report
+                .pairs
+                .iter()
+                .filter(|p| {
+                    picker.checked.contains(&p.name)
+                        || p.source
+                            .as_ref()
+                            .is_some_and(|s| picker.checked.contains(s))
+                })
+                .filter_map(|p| p.base_git.clone())
+                .collect();
+        }
+        self.form
+            .selected_tags()
+            .ok()
+            .flatten()
+            .map_or_else(Vec::new, |tags| tags.selected_pins().cloned().collect())
     }
 
     pub(super) fn matching_folder_pairs(&self) -> Option<usize> {
@@ -275,14 +321,22 @@ impl LauncherScreen {
                 self.form.repo_path = value;
                 self.form.mode = LauncherMode::Commits;
             }
-            LauncherPicker::WorkspaceFolder => return,
             LauncherPicker::Pulls => self.form.github_url = value,
-            LauncherPicker::Pairs => self.form.folder_pairs = vec![value],
+            // Folder pairs, including singletons, are accepted by accept_pairs.
+            LauncherPicker::WorkspaceFolder | LauncherPicker::Pairs => return,
             LauncherPicker::Repository => self.form.repo_path = value,
-            LauncherPicker::BaseFolder => self.form.base_folder = value,
-            LauncherPicker::HeadFolder => self.form.head_folder = value,
+            LauncherPicker::BaseFolder | LauncherPicker::HeadFolder => {
+                if self.form.tag_prefixes().is_some() {
+                    self.form.clear_pairs();
+                }
+                if target == LauncherPicker::BaseFolder {
+                    self.form.base_folder = value;
+                } else {
+                    self.form.head_folder = value;
+                }
+            }
             LauncherPicker::BaseRevision if self.form.git_folder_base().is_some() => {
-                self.form.folder_base_commit = Some(value);
+                self.form.switch_baseline(FolderBaseline::Revision(value));
             }
             LauncherPicker::BaseRevision => self.form.base = value,
             LauncherPicker::HeadRevision => self.form.head = value,

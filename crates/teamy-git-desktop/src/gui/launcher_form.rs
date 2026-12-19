@@ -1,3 +1,4 @@
+use super::FolderBaseline;
 use super::LauncherAction as Action;
 use super::ReviewIcon;
 use super::SessionLauncherState;
@@ -7,7 +8,6 @@ use crate::domain::LauncherPicker as Picker;
 use eframe::egui::Align;
 use eframe::egui::Button;
 use eframe::egui::Key;
-use eframe::egui::Label;
 use eframe::egui::Layout;
 use eframe::egui::Margin;
 use eframe::egui::Modifiers;
@@ -77,10 +77,10 @@ impl SessionLauncherState {
             });
         }
         if ui.is_enabled()
-            && self.ready()
+            && let Some(primary) = self.primary_action()
             && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Enter))
         {
-            *action = Some(Action::Open);
+            *action = Some(primary);
         }
     }
 
@@ -89,7 +89,9 @@ impl SessionLauncherState {
     }
 
     fn open_button(&self, ui: &mut Ui, action: &mut Option<Action>) {
-        let tip = if self.mode == LauncherMode::Github {
+        let tip = if self.needs_match() {
+            "Choose a repository and a head folder, then enter a tag prefix"
+        } else if self.mode == LauncherMode::Github {
             "Enter a public pull request link"
         } else if self.mode == LauncherMode::Commits {
             "Choose a repository and two revisions"
@@ -98,16 +100,19 @@ impl SessionLauncherState {
         } else {
             "Choose two source folders"
         };
-        let action_name = if self.is_batch() {
+        let action_name = if self.needs_match() {
+            "Match tags   →".to_owned()
+        } else if self.is_batch() {
             format!("Compare {} pairs   →", self.folder_pairs.len())
         } else {
             "Open review   →".to_owned()
         };
-        if theme::primary(ui, &action_name, self.ready())
+        let primary = self.primary_action();
+        if theme::primary(ui, &action_name, primary.is_some())
             .on_disabled_hover_text(tip)
             .clicked()
         {
-            *action = Some(Action::Open);
+            *action = primary;
         }
     }
 
@@ -142,139 +147,26 @@ impl SessionLauncherState {
         ));
     }
 
-    fn folder_baseline(&mut self, ui: &mut Ui) {
-        let mut git = self.folder_base_commit.is_some();
-        ui.horizontal(|ui| {
-            ui.label(theme::secondary("Compare against"));
-            ui.selectable_value(&mut git, false, "Folder");
-            ui.selectable_value(&mut git, true, "Git revision")
-                .on_hover_text(
-                    "Read a local repository at a commit, branch or tag without checking it out",
-                );
-        });
-        if git && self.folder_base_commit.is_none() {
-            self.folder_base_commit = Some("HEAD".into());
-            self.folder_pairs.clear();
-        } else if !git {
-            self.folder_base_commit = None;
-            self.folder_base_prefix.clear();
-        }
+    fn needs_match(&self) -> bool {
+        self.tag_prefixes().is_some() && self.folder_pairs.is_empty()
     }
 
-    fn folder_pin(&mut self, ui: &mut Ui, action: &mut Option<Action>) {
-        let Some(ref mut revision) = self.folder_base_commit else {
-            return;
-        };
-        let mut commit = |ui: &mut Ui| {
-            Self::field(
-                ui,
-                "Revision",
-                revision,
-                "HEAD",
-                Picker::BaseRevision,
-                action,
-            );
-        };
-        let mut prefix = |ui: &mut Ui| {
-            let label = ui
-                .horizontal(|ui| ui.label(theme::title("Subdirectory", 15.)))
-                .inner;
-            let edit = TextEdit::singleline(&mut self.folder_base_prefix)
-                .margin(Margin::symmetric(11, 9))
-                .hint_text("Whole tree");
-            ui.add_sized([ui.available_width(), 38.], edit)
-                .labelled_by(label.id)
-                .on_hover_text(
-                    "Optional path inside this revision, for example platform/minecraft/src",
-                );
-        };
-        if ui.available_width() < 402. {
-            commit(ui);
-            prefix(ui);
+    fn primary_action(&self) -> Option<Action> {
+        if self.needs_match() {
+            self.can_match().then_some(Action::Pick(Picker::Pairs))
         } else {
-            ui.columns(2, |cols| {
-                commit(&mut cols[0]);
-                prefix(&mut cols[1]);
-            });
+            self.ready().then_some(Action::Open)
         }
     }
 
-    fn folders(&mut self, ui: &mut Ui, action: &mut Option<Action>) {
-        self.folder_baseline(ui);
-        let git = self.folder_base_commit.is_some();
-        let gap = if Self::short_form(ui) { 3. } else { 10. };
-        ui.add_space(if git { 2. } else { gap });
-        Self::field(
-            ui,
-            if git {
-                "Base repository"
-            } else {
-                "Base folder"
-            },
-            &mut self.base_folder,
-            if git {
-                "Local repository root"
-            } else {
-                "Original source folder"
-            },
-            Picker::BaseFolder,
-            action,
-        );
-        ui.add_space(gap);
-        if git {
-            self.folder_pin(ui, action);
-            ui.add_space(gap);
-        }
-        Self::field(
-            ui,
-            "Head folder",
-            &mut self.head_folder,
-            "Updated source folder",
-            Picker::HeadFolder,
-            action,
-        );
-        ui.add_space(2.);
-        if !self.folder_pairs.is_empty() {
-            let key = self.single_pair().map_or_else(
-                || format!("{} folder pairs", self.folder_pairs.len()),
-                str::to_owned,
-            );
-            let clear = ui
-                .horizontal(|ui| {
-                    ui.label(theme::secondary("Compare only"));
-                    let width = (ui.available_width() - 96.).max(55.);
-                    ui.add_sized(
-                        [width, 28.],
-                        Label::new(theme::title(key, 15.).color(theme::ACCENT)).truncate(),
-                    )
-                    .on_hover_text(self.folder_pairs.join("\n"));
-                    ui.button("Clear")
-                        .on_hover_text("Compare the two whole folders instead")
-                        .clicked()
-                })
-                .inner;
-            if clear {
-                self.folder_pairs.clear();
-            }
-        }
-        let note = if git {
-            "Uses committed files at the revision. The head includes ignored files and skips .git."
-        } else if self.is_batch() {
-            "Each pair gets a saved review. Matching snapshots keep your notes and progress."
-        } else {
-            "Includes ignored files and skips .git metadata. Changes are saved locally."
-        };
-        ui.label(theme::secondary(note).size(13.));
-    }
-
-    fn field(
+    pub(super) fn field(
         ui: &mut Ui,
         label: &str,
         value: &mut String,
         hint: &'static str,
         target: Picker,
         action: &mut Option<Action>,
-    ) {
+    ) -> bool {
         let revision = matches!(target, Picker::BaseRevision | Picker::HeadRevision);
         let name = ui
             .horizontal(|ui| {
@@ -291,13 +183,16 @@ impl SessionLauncherState {
                 .margin(Margin::symmetric(11, 9))
                 .hint_text(hint);
             let response = ui.add_sized([width, 38.], edit).labelled_by(name.id);
+            let changed = response.changed();
             if !value.is_empty() {
                 response.on_hover_text(value.as_str());
             }
             if theme::action(ui, if revision { "Choose" } else { "Browse" }).clicked() {
                 *action = Some(Action::Pick(target));
             }
-        });
+            changed
+        })
+        .inner
     }
 
     fn options(&mut self, ui: &mut Ui, commits: bool, action: &mut Option<Action>) {
@@ -317,23 +212,24 @@ impl SessionLauncherState {
             }
             if self.mode == LauncherMode::Folders
                 && self.git_folder_base().is_none()
+                && !self.needs_match()
                 && ui
                     .add_enabled(
-                        self.ready(),
-                        Button::new(if self.is_batch() {
+                        self.can_match(),
+                        Button::new(if self.is_batch() || self.tag_prefixes().is_some() {
                             "Edit selection"
                         } else {
                             "Match subfolders"
                         }),
                     )
-                    .on_hover_text("Select shared folders or their src directories on both sides")
+                    .on_hover_text("Choose folder pairs or their src directories")
                     .on_disabled_hover_text("Choose both folders first")
                     .clicked()
             {
                 *action = Some(Action::Pick(Picker::Pairs));
             }
             if self.mode != LauncherMode::Github
-                && self.git_folder_base().is_none()
+                && !self.has_git_base()
                 && ui
                     .add(Button::new(theme::secondary("Swap sides")).frame_when_inactive(false))
                     .clicked()
@@ -387,18 +283,21 @@ impl SessionLauncherState {
             let Some(first) = paths.next() else { return };
             if let Some(second) = paths.next() {
                 self.mode = LauncherMode::Folders;
-                self.folder_pairs.clear();
-                self.folder_base_commit = None;
-                self.folder_base_prefix.clear();
+                self.switch_baseline(FolderBaseline::Folder);
                 self.base_folder = first;
                 self.head_folder = second;
             } else if self.mode != LauncherMode::Folders {
                 self.mode = LauncherMode::Commits;
                 self.repo_path = first;
-            } else if self.base_folder.is_empty() {
-                self.base_folder = first;
             } else {
-                self.head_folder = first;
+                if self.tag_prefixes().is_some() {
+                    self.clear_pairs();
+                }
+                if self.base_folder.is_empty() {
+                    self.base_folder = first;
+                } else {
+                    self.head_folder = first;
+                }
             }
         });
     }
