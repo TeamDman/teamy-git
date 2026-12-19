@@ -623,3 +623,38 @@ fn jumping_to_the_last_removed_line_reveals_a_trailing_marker_and_tracks_reflow(
     assert_eq!(state.markdown_position.deletion, None);
     assert!(state.markdown_position.offset < 20.);
 }
+
+#[test]
+fn preview_line_prompt_changes_layout_only_after_a_valid_enter() {
+    use super::test_review::markdown_change;
+    let (_tmp, mut state) = markdown_change(Some("# Before\n"), "# After\n");
+    let ctx = Context::default();
+    theme::configure(&ctx);
+    let mut notice = None;
+    let mut enter = |state: &mut ReviewWindowState, value: &str| {
+        state.navigator.prompt();
+        for events in [
+            vec![],
+            vec![Event::Text(value.into())],
+            vec![key(Key::Enter)],
+        ] {
+            ctx.run_ui(input(events, Modifiers::NONE), |ui| {
+                ui.horizontal(|ui| state.source_controls(ui, &mut notice));
+            })
+            .textures_delta
+            .clear();
+        }
+        notice.take()
+    };
+    let before = state.view.clone();
+    assert!(enter(&mut state, "-108").is_some());
+    assert_eq!(state.view, before);
+    assert_eq!(enter(&mut state, "-1:3"), None);
+    assert_eq!(state.view.render_mode, RenderMode::SplitMarkdown);
+    let pos = state.source_position().unwrap();
+    assert_eq!(
+        (pos.base_line, pos.column, pos.side),
+        (Some(1), Some(3), Some(DiffSide::Base))
+    );
+    assert_eq!(state.history.back.len(), 1);
+}

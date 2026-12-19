@@ -316,15 +316,19 @@ impl AttachedReviewSession {
                 state.toggle_diff(action)
             }
             UiAction::GoToLine => {
-                if state.source_position().is_some() {
+                if state.source_position().is_some() || state.can_preview_markdown() {
                     state.navigator.prompt();
                 } else {
-                    *notice = Some("Open a text file in source view to go to a line.".into());
+                    *notice = Some("Open a text file to go to a line.".into());
                 }
                 return;
             }
-            UiAction::NextChange => state.jump(SourceTarget::Next),
-            UiAction::PreviousChange => state.jump(SourceTarget::Previous),
+            UiAction::NextChange => {
+                state.reveal_source(SourceTarget::Next, state.view.view_revision)
+            }
+            UiAction::PreviousChange => {
+                state.reveal_source(SourceTarget::Previous, state.view.view_revision)
+            }
             UiAction::FindFile => {
                 self.explorer.focus = true;
                 if state.view.explorer_visible {

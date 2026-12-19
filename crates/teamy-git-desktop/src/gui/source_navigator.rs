@@ -251,8 +251,27 @@ impl ReviewWindowState {
         Ok(())
     }
 
+    fn preview_jump(&mut self, ui: &mut Ui, notice: &mut Option<String>) {
+        if self.navigator.input.is_some() {
+            if let Some(target) = self.navigator.field(ui, notice)
+                && let Err(error) = self.reveal_source(target, self.view.view_revision)
+            {
+                *notice = Some(error.to_string());
+            }
+        } else if ui
+            .add(Button::new("Go to").frame_when_inactive(false))
+            .on_hover_text("Open source beside this preview at a line or change   Ctrl+G")
+            .clicked()
+        {
+            self.navigator.prompt();
+        }
+    }
+
     pub(super) fn source_controls(&mut self, ui: &mut Ui, notice: &mut Option<String>) {
         let Some(position) = self.source_position() else {
+            if self.can_preview_markdown() {
+                self.preview_jump(ui, notice);
+            }
             return;
         };
         let mut target = None;

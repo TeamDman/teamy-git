@@ -169,12 +169,6 @@ impl PaletteEntry {
         let selected = state.view.selected_file.is_some();
         let file =
             |section, title, cli| item(section, title, cli).unless(selected, "Open a file first");
-        let source = |title, cli| {
-            item("Source", title, cli).unless(
-                state.source_position().is_some(),
-                "Open a source diff first",
-            )
-        };
         match binding.action {
             A::BrowseHead => item("Files", "Browse pinned files", "window browse --resume"),
             A::FindFile => item("Files", "Find a changed file", "window filter --query"),
@@ -188,9 +182,14 @@ impl PaletteEntry {
             ),
             A::ReviewChecks => item("Review", "Check filtered changes", "window checks"),
             A::FindSymbol => item("Source", "Find a symbol", "window definition"),
-            A::GoToDefinition => source(
+            A::GoToDefinition => item(
+                "Source",
                 "Go to definition at cursor",
                 "window definition --at-cursor",
+            )
+            .unless(
+                state.source_position().is_some(),
+                "Open a source diff first",
             ),
             A::ExportDrafts => item("Drafts", "Export drafts as Markdown", "window export")
                 .unless(!state.draft_groups.is_empty(), "Save a draft first")
@@ -199,9 +198,7 @@ impl PaletteEntry {
                 .unless(state.markdown().is_some(), "Show rendered Markdown first"),
             A::FileOutline => Self::outline(state, binding.label),
             A::ToggleSplit | A::ToggleContext | A::ToggleWrap => Self::diff(state, binding),
-            A::GoToLine => source("Go to line or change", "window jump --line"),
-            A::NextChange => source("Next change", "window jump --change next"),
-            A::PreviousChange => source("Previous change", "window jump --change previous"),
+            A::GoToLine | A::NextChange | A::PreviousChange => Self::jump(state, binding),
             A::NextChangedFile => {
                 item("Files", "Next changed file", "window step --direction next")
             }
@@ -256,6 +253,39 @@ impl PaletteEntry {
             A::ToggleRenderMode | A::ToggleMarkdownSplit => Self::render_mode(state, binding),
             A::ReloadFromStore => item("Reviews", "Reload saved state", "window reload"),
         }
+    }
+
+    fn jump(state: &ReviewWindowState, binding: &Keybinding) -> Self {
+        let source = state.source_position().is_some();
+        let preview = !source && state.can_preview_markdown();
+        let (label, command) = match (binding.action, preview) {
+            (UiAction::GoToLine, true) => (
+                "Show source at a line or change",
+                "window jump --line N --if-revision REV",
+            ),
+            (UiAction::NextChange, true) => (
+                "Show source at first change",
+                "window jump --change next --if-revision REV",
+            ),
+            (UiAction::PreviousChange, true) => (
+                "Show source at last change",
+                "window jump --change previous --if-revision REV",
+            ),
+            (UiAction::GoToLine, false) => ("Go to line or change", "window jump --line"),
+            (UiAction::NextChange, false) => ("Next change", "window jump --change next"),
+            (UiAction::PreviousChange, false) => {
+                ("Previous change", "window jump --change previous")
+            }
+            _ => unreachable!("only line and change jumps are dispatched here"),
+        };
+        Self::new(
+            Action::Reader(binding.action),
+            "Source",
+            label,
+            binding.label,
+            command,
+        )
+        .unless(source || preview, "Open a text file first")
     }
 
     fn outline(state: &ReviewWindowState, shortcut: &'static str) -> Self {
