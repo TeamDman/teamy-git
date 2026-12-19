@@ -2,6 +2,10 @@ use super::*;
 use teamy_git::domain::RenderMode;
 
 fn article(root: &Path) {
+    article_with_extra(root, "");
+}
+
+fn article_with_extra(root: &Path, extra: &str) {
     let docs = root.join("docs");
     fs::create_dir(&docs).unwrap();
     init(&docs);
@@ -17,7 +21,7 @@ fn article(root: &Path) {
     let paragraphs = "First body paragraph\n\n".repeat(65);
     fs::write(
         docs.join("a.md"),
-        format!("{links}{paragraphs}## Second\n\nEnd of article."),
+        format!("{links}{extra}{paragraphs}## Second\n\nEnd of article."),
     )
     .unwrap();
     fs::write(
@@ -246,6 +250,78 @@ fn direct_file_previews_render_and_reveal_in_place() {
         );
     }
     assert_eq!(call(&["preview", "--dismiss"]), initial);
+    call(&["close"]);
+    await_exit(gui, root, &win);
+}
+
+#[test]
+fn check_links_shows_counts_and_keeps_destination_text_out_of_status() {
+    let temp = TempDir::new().unwrap();
+    let root = temp.path();
+    article_with_extra(
+        root,
+        "[Typo](b.md#broken) [Secret](absent.md) [Lines](lib.rs#L7-L9)\n\n",
+    );
+    let (gui, win) = launch(root, "book");
+    let call = |command: &[&str]| {
+        json::<LiveWindowSnapshot>(
+            root,
+            &[&["window"][..], command, &["--window", &win]].concat(),
+        )
+    };
+    let initial = call(&["show"]);
+    let checked = call(&["links", "--check", "--repo", "docs"]);
+    assert_eq!(initial.state, checked.state);
+    let links = checked.markdown.unwrap().picker.unwrap();
+    assert_eq!(links.match_count, 7);
+    let v = links.validation.unwrap();
+    assert_eq!((v.verified, v.problems, v.unchecked), (3, 3, 1));
+    assert_eq!(v.filter, LinkFilter::All);
+    assert_eq!(v.selected_status, Some(LinkStatus::Verified));
+    let issues = call(&["links", "--status", "problems"]);
+    let list = issues.markdown.unwrap().picker.unwrap();
+    assert_eq!(list.match_count, 3);
+    assert_eq!(list.selected_number, Some(5));
+    let v = list.validation.unwrap();
+    assert_eq!(v.filter, LinkFilter::Problems);
+    assert_eq!(v.selected_status, Some(LinkStatus::UnresolvedFragment));
+    let _ = capture(root, &win, "problems.png");
+    let filtered = call(&["links", "--status", "problems", "--query", "secret"]);
+    let metadata = facet_json::to_string(&filtered).unwrap().to_lowercase();
+    for term in ["secret", "absent.md", "broken", "example.org"] {
+        assert!(!metadata.contains(term));
+    }
+    let list = filtered.markdown.unwrap().picker.unwrap();
+    assert_eq!((list.match_count, list.selected_number), (1, Some(6)));
+    assert_eq!(
+        list.validation.unwrap().selected_status,
+        Some(LinkStatus::MissingFile)
+    );
+    let web = call(&["links", "--status", "unchecked"]);
+    assert_eq!(
+        web.markdown.unwrap().picker.unwrap().selected_number,
+        Some(3)
+    );
+    let inspection = call(&["links", "--link", "3", "--if-revision", "1"]);
+    let inspected = inspection.markdown.unwrap().picker.unwrap();
+    assert!(inspected.inspecting_address);
+    assert_eq!(inspected.validation.unwrap().filter, LinkFilter::Unchecked);
+    for args in [
+        &["--headings", "--check"][..],
+        &["--status", "verified", "--dismiss"],
+        &["--link", "1", "--if-revision", "1", "--check"],
+        &["--check", "--repo", "missing"],
+    ] {
+        assert!(
+            !run(
+                root,
+                &[&["window", "links", "--window", &win][..], args].concat()
+            )
+            .status
+            .success()
+        );
+    }
+    assert_eq!(call(&["links", "--dismiss"]), initial);
     call(&["close"]);
     await_exit(gui, root, &win);
 }

@@ -766,6 +766,13 @@ impl ReviewGuiApp {
             Ok(Screen::Browse(picker)) => self.finish_picker(pending.reply.is_none(), |active| {
                 active.finish_browser(picker)
             }),
+            Ok(Screen::Links(picker, revision)) => {
+                self.finish_picker(pending.reply.is_none(), |active| {
+                    active.state.require_view(revision)?;
+                    active.picker = Some(ReviewPicker::Links(picker));
+                    Ok(())
+                })
+            }
             Ok(Screen::Preview(report, revision)) => self
                 .finish_picker(pending.reply.is_none(), |active| {
                     active.finish_preview(report, revision)

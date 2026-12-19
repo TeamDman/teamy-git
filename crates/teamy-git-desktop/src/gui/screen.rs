@@ -1,6 +1,7 @@
 use super::CheckPicker;
 use super::ComparePicker;
 use super::LauncherScreen;
+use super::LinkPicker;
 use super::ReferenceViewer;
 use super::ReviewWindowState;
 use super::SearchPicker;
@@ -14,6 +15,7 @@ pub(super) enum Screen {
     Review(Box<ReviewWindowState>),
     Checks(Box<CheckPicker>),
     Search(Box<SearchPicker>),
+    Links(Box<LinkPicker>, Revision),
     Preview(Box<ReferenceViewer>, Revision),
     Browse(Box<TreeBrowser>),
     Compare(Box<ComparePicker>),

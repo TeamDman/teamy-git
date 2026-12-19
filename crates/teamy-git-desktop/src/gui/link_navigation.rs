@@ -11,13 +11,16 @@ use crate::document::LinkTarget;
 use crate::domain::RenderMode;
 use crate::domain::Revision;
 use crate::domain::SourceTarget;
+use crate::operations::FilesLinksOperation;
 use crate::operations::FilesPreviewOperation;
 use crate::operations::FilesPreviewRequest;
+use crate::operations::LinkFilter;
 use crate::operations::OperationError as Error;
 use crate::window_ipc::LinkAction as Action;
 use crate::window_ipc::MarkdownSnapshot;
 use crate::window_ipc::PreviewAction;
 use eframe::egui::Context;
+use std::path::Path;
 use std::path::PathBuf;
 
 fn invalid(detail: &str) -> Error {
@@ -31,6 +34,49 @@ impl ReviewWindowState {
         let doc = self.document.as_ref()?;
         (doc.render_mode == RenderMode::RenderedMarkdown && self.can_preview_markdown())
             .then_some(&doc.navigation)
+    }
+
+    fn check_links(
+        &self,
+        ctx: &Context,
+        query: String,
+        filter: LinkFilter,
+        repo: Option<String>,
+    ) -> Result<PendingScreen, Error> {
+        let store = self.store.clone();
+        let session_id = self.session.session_id.clone();
+        let expected_session = self.session.session_revision;
+        let revision = self.view.view_revision;
+        let path = self
+            .view
+            .selected_file
+            .clone()
+            .ok_or_else(|| invalid("Open a file first."))?;
+        let blob = self.document.as_ref().and_then(|doc| doc.blob_id.clone());
+        Ok(PendingScreen::start(
+            ctx.clone(),
+            "Checking pinned links…",
+            None,
+            move || {
+                let report = FilesLinksOperation::check(
+                    &store,
+                    &session_id,
+                    &path,
+                    repo.as_deref().map(Path::new),
+                )?;
+                if report.session_revision != expected_session
+                    || Some(&report.head_blob_id) != blob.as_ref()
+                {
+                    return Err(
+                        invalid("The document changed. Reload and check its links again.").into(),
+                    );
+                }
+                Ok(Screen::Links(
+                    Box::new(LinkPicker::checked(report, query, filter, repo)),
+                    revision,
+                ))
+            },
+        ))
     }
 
     fn load_preview(
@@ -120,6 +166,13 @@ impl AttachedReviewSession {
                     nav, headings, query,
                 ))));
             }
+            Action::Check {
+                query,
+                filter,
+                repo,
+            } => {
+                return state.check_links(ctx, query, filter, repo).map(Some);
+            }
             Action::Heading {
                 number,
                 expected_view_revision,
@@ -141,6 +194,11 @@ impl AttachedReviewSession {
                     return Err(invalid("Only a pinned GitHub code link takes --repo."));
                 }
                 if matches!(link.target, LinkTarget::External | LinkTarget::Unsupported) {
+                    if let Some(ReviewPicker::Links(picker)) = &mut self.picker
+                        && picker.inspect_number(number)
+                    {
+                        return Ok(None);
+                    }
                     self.picker = Some(ReviewPicker::Links(Box::new(LinkPicker::address(
                         nav, number,
                     ))));

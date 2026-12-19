@@ -1,3 +1,5 @@
+mod link_filter;
+pub use link_filter::LinkFilter;
 mod link_status;
 pub use link_status::LinkStatus;
 mod link_check;

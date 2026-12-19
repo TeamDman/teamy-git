@@ -1,4 +1,5 @@
 use crate::domain::Revision;
+use crate::operations::LinkFilter;
 use facet::Facet;
 
 #[derive(Clone, Debug, Facet, PartialEq, Eq)]
@@ -8,6 +9,11 @@ pub enum LinkAction {
     Show {
         headings: bool,
         query: String,
+    },
+    Check {
+        query: String,
+        filter: LinkFilter,
+        repo: Option<String>,
     },
     Heading {
         number: usize,

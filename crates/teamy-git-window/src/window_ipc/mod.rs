@@ -1,3 +1,5 @@
+mod link_validation_snapshot;
+pub use link_validation_snapshot::LinkValidationSnapshot;
 mod browse_action;
 pub use browse_action::BrowseAction;
 mod browse_snapshot;
