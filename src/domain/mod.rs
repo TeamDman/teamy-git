@@ -66,3 +66,5 @@ pub use source_position::SourcePosition;
 pub use source_target::SourceTarget;
 pub use view_id::ViewId;
 pub use window_id::WindowId;
+mod tab_action;
+pub use tab_action::TabAction;

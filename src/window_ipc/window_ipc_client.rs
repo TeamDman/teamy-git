@@ -19,6 +19,7 @@ use crate::domain::Revision;
 use crate::domain::SessionId;
 use crate::domain::SourceTarget;
 use crate::domain::StateProvenance;
+use crate::domain::TabAction;
 use crate::domain::ViewId;
 use crate::domain::WindowId;
 use crate::paths::AppHome;
@@ -220,6 +221,23 @@ impl WindowIpcClient {
             window_id,
             Request::Review(ReviewAction::SetRenderMode {
                 render_mode,
+                expected_view_revision,
+            }),
+        )
+        .await
+    }
+    /// # Errors
+    /// Returns errors on unavailable tabs, revision conflicts or IPC failures.
+    pub async fn tab(
+        &self,
+        id: &WindowId,
+        action: TabAction,
+        expected_view_revision: Revision,
+    ) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(
+            id,
+            Request::Review(ReviewAction::Tab {
+                action,
                 expected_view_revision,
             }),
         )

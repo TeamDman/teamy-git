@@ -38,8 +38,7 @@ pub(super) struct ReviewBody<'a> {
 impl ReviewBody<'_> {
     pub fn show(ui: &mut Ui, state: &mut ReviewWindowState) {
         let Some(doc) = &state.document else {
-            ui.label(theme::title("No changes to review", 22.));
-            ui.label(theme::secondary("Choose another comparison from Reviews."));
+            Self::empty_state(ui, state);
             return;
         };
         let mut body = ReviewBody {
@@ -132,6 +131,27 @@ impl ReviewBody<'_> {
         }
     }
 
+    fn empty_state(ui: &mut Ui, state: &ReviewWindowState) {
+        let (heading, detail) = if state.files.is_empty() {
+            (
+                "No changes to review",
+                "Choose another comparison from Reviews.",
+            )
+        } else if state.view.selected_file.is_some() {
+            (
+                "File no longer in comparison",
+                "Press Ctrl+P to choose another changed file.",
+            )
+        } else {
+            (
+                "No open files",
+                "Press Ctrl+P to choose a changed file. Your drafts are still available.",
+            )
+        };
+        ui.add_space(16.);
+        ui.label(theme::title(heading, 22.));
+        ui.label(theme::secondary(detail));
+    }
     fn observe(&mut self, index: usize, block: &DocumentBlock, output: &TextEditOutput) {
         if self.jump.is_some()
             && self.drafts.iter().any(|d| {

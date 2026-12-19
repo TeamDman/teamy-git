@@ -10,3 +10,23 @@ pub struct Keybinding {
     pub shift: bool,
     pub label: &'static str,
 }
+
+impl Keybinding {
+    pub(super) const fn new(
+        action: UiAction,
+        scope: FocusScope,
+        key: Key,
+        ctrl: bool,
+        shift: bool,
+        label: &'static str,
+    ) -> Self {
+        Self {
+            action,
+            scope,
+            key,
+            ctrl,
+            shift,
+            label,
+        }
+    }
+}

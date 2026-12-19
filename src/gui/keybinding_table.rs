@@ -8,88 +8,89 @@ pub struct KeybindingTable;
 impl KeybindingTable {
     #[must_use]
     pub fn default_bindings() -> &'static [Keybinding] {
-        &[
-            Keybinding {
-                action: UiAction::GoToLine,
-                scope: FocusScope::Global,
-                key: Key::G,
-                ctrl: true,
-                shift: false,
-                label: "Ctrl+G",
-            },
-            Keybinding {
-                action: UiAction::NextChange,
-                scope: FocusScope::Global,
-                key: Key::F7,
-                ctrl: false,
-                shift: false,
-                label: "F7",
-            },
-            Keybinding {
-                action: UiAction::PreviousChange,
-                scope: FocusScope::Global,
-                key: Key::F7,
-                ctrl: false,
-                shift: true,
-                label: "Shift+F7",
-            },
-            Keybinding {
-                action: UiAction::FindFile,
-                scope: FocusScope::Global,
-                key: Key::P,
-                ctrl: true,
-                shift: false,
-                label: "Ctrl+P",
-            },
-            Keybinding {
-                action: UiAction::ToggleExplorer,
-                scope: FocusScope::Global,
-                key: Key::E,
-                ctrl: true,
-                shift: true,
-                label: "Ctrl+Shift+E",
-            },
-            Keybinding {
-                action: UiAction::ToggleDrafts,
-                scope: FocusScope::Global,
-                key: Key::D,
-                ctrl: true,
-                shift: true,
-                label: "Ctrl+Shift+D",
-            },
-            Keybinding {
-                action: UiAction::ToggleRenderMode,
-                scope: FocusScope::Global,
-                key: Key::M,
-                ctrl: true,
-                shift: true,
-                label: "Ctrl+Shift+M",
-            },
-            Keybinding {
-                action: UiAction::NextChangedFile,
-                scope: FocusScope::NonTextInput,
-                key: Key::Backtick,
-                ctrl: false,
-                shift: false,
-                label: "`",
-            },
-            Keybinding {
-                action: UiAction::PreviousChangedFile,
-                scope: FocusScope::NonTextInput,
-                key: Key::Backtick,
-                ctrl: false,
-                shift: true,
-                label: "Shift+`",
-            },
-            Keybinding {
-                action: UiAction::ReloadFromStore,
-                scope: FocusScope::NonTextInput,
-                key: Key::R,
-                ctrl: true,
-                shift: false,
-                label: "Ctrl+R",
-            },
-        ]
+        use FocusScope::Global;
+        use FocusScope::NonTextInput;
+        use UiAction as Action;
+        const BINDINGS: &[Keybinding] = &[
+            Keybinding::new(Action::CloseTab, Global, Key::W, true, false, "Ctrl+W"),
+            Keybinding::new(
+                Action::CloseAllTabs,
+                Global,
+                Key::W,
+                true,
+                true,
+                "Ctrl+Shift+W",
+            ),
+            Keybinding::new(
+                Action::PreviousTab,
+                Global,
+                Key::Tab,
+                true,
+                true,
+                "Ctrl+Shift+Tab",
+            ),
+            Keybinding::new(Action::NextTab, Global, Key::Tab, true, false, "Ctrl+Tab"),
+            Keybinding::new(Action::GoToLine, Global, Key::G, true, false, "Ctrl+G"),
+            Keybinding::new(Action::NextChange, Global, Key::F7, false, false, "F7"),
+            Keybinding::new(
+                Action::PreviousChange,
+                Global,
+                Key::F7,
+                false,
+                true,
+                "Shift+F7",
+            ),
+            Keybinding::new(Action::FindFile, Global, Key::P, true, false, "Ctrl+P"),
+            Keybinding::new(
+                Action::ToggleExplorer,
+                Global,
+                Key::E,
+                true,
+                true,
+                "Ctrl+Shift+E",
+            ),
+            Keybinding::new(
+                Action::ToggleDrafts,
+                Global,
+                Key::D,
+                true,
+                true,
+                "Ctrl+Shift+D",
+            ),
+            Keybinding::new(
+                Action::ToggleRenderMode,
+                Global,
+                Key::M,
+                true,
+                true,
+                "Ctrl+Shift+M",
+            ),
+            Keybinding::new(
+                Action::NextChangedFile,
+                NonTextInput,
+                Key::Backtick,
+                false,
+                false,
+                "`",
+            ),
+            Keybinding::new(
+                Action::PreviousChangedFile,
+                NonTextInput,
+                Key::Backtick,
+                false,
+                true,
+                "Shift+`",
+            ),
+            Keybinding::new(
+                Action::ReloadFromStore,
+                NonTextInput,
+                Key::R,
+                true,
+                false,
+                "Ctrl+R",
+            ),
+        ];
+        BINDINGS
     }
     #[must_use]
     pub fn resolve(key: Key, modifiers: Modifiers, text_input_focused: bool) -> Option<UiAction> {

@@ -10,6 +10,7 @@ use super::render_mode::WindowRenderModeArgs;
 use super::resize::WindowResizeArgs;
 use super::select_file::WindowSelectFileArgs;
 use super::show::WindowShowArgs;
+use super::tab::WindowTabArgs;
 use crate::cli::output::CliOutput;
 use arbitrary::Arbitrary;
 use facet::Facet;
@@ -26,6 +27,8 @@ pub struct WindowArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum WindowCommand {
+    /// Cycle or close file tabs without modifying drafts.
+    Tab(WindowTabArgs),
     /// Resize the live window in logical points and wait for its new viewport.
     Resize(WindowResizeArgs),
     /// Jump to a head line, base line or change in the current source diff.
@@ -50,6 +53,7 @@ impl WindowArgs {
     /// Returns validation and live window errors.
     pub async fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
+            WindowCommand::Tab(args) => args.invoke().await,
             WindowCommand::Resize(args) => args.invoke().await,
             WindowCommand::Jump(args) => args.invoke().await,
             WindowCommand::Drafts(args) => args.invoke().await,

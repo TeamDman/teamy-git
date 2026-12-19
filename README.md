@@ -23,6 +23,15 @@ teamy-git review gui --session example
 
 Select text within one passage or table cell and choose **Comment** or press Ctrl+Enter. A green bar marks added passages. Inline shading marks additions within a passage. Deletion markers describe base lines and cannot take comments. For an ambiguous selection, choose **Show source** and select it again.
 
+Ctrl+Tab and Ctrl+Shift+Tab cycle through open files. Close a tab with its ×, a middle click, or Ctrl+W. Right-click a tab to keep only that file. Ctrl+Shift+W closes all file tabs. These commands leave local drafts untouched. Ctrl+P reopens a file after closing the last tab.
+
+```powershell
+teamy-git window tab --window $windowId --action next --if-revision 4
+teamy-git view tab --session example --action close --path README.md --if-revision 5
+```
+
+Both commands accept `next`, `previous`, `close`, `close-others` or `close-all`. Supply the current view revision from `window show` or `view show`. `close` and `close-others` default to the active file and accept `--path`.
+
 Use Ctrl+Shift+E for Files, Ctrl+Shift+D for Drafts and Ctrl+Shift+M for Markdown or source. Outside text input, backtick moves to the next file, Shift+backtick moves back and Ctrl+R reloads saved state. New views start with Drafts hidden to leave more space for the document.
 
 ## Find local projects

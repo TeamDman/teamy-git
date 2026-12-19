@@ -202,7 +202,11 @@ fn respond(state: &mut LiveWindowSnapshot, request: Request) -> Response {
             state.file_filter = Some(filter.clone());
             return Response::Snapshot(state.clone());
         }
-        ReviewAction::SelectFile {
+        ReviewAction::Tab {
+            expected_view_revision,
+            ..
+        }
+        | ReviewAction::SelectFile {
             expected_view_revision,
             ..
         }
@@ -228,6 +232,7 @@ fn respond(state: &mut LiveWindowSnapshot, request: Request) -> Response {
         };
     }
     match request {
+        ReviewAction::Tab { .. } => {}
         ReviewAction::SelectFile { path, .. } => state.selected_file = Some(path),
         ReviewAction::Filter(_) | ReviewAction::Jump(_) => unreachable!(),
         ReviewAction::SetExplorerVisible { visible, .. } => state.explorer_visible = visible,

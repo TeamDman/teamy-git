@@ -4,8 +4,11 @@ use super::ReviewIcon;
 use super::UiAction;
 use super::theme;
 use crate::domain::RenderMode;
+use crate::domain::RepoRelativePath;
+use crate::domain::TabAction;
 use eframe::egui::Align;
 use eframe::egui::Button;
+use eframe::egui::Frame;
 use eframe::egui::Key;
 use eframe::egui::Label;
 use eframe::egui::Layout;
@@ -199,30 +202,104 @@ impl AttachedReviewSession {
         });
     }
 
-    pub(super) fn tabs(&mut self, ui: &mut Ui, notice: &mut Option<String>) {
-        let Some(current) = self.state.view.selected_file.clone() else {
+    fn file_tabs(&mut self, ui: &mut Ui, notice: &mut Option<String>, current: &RepoRelativePath) {
+        let mut chosen = None;
+        let mut action = None;
+        let width = (ui.available_width() - 46.).clamp(72., 240.);
+        let reveal = self.last_painted_tab.as_ref() != Some(current);
+        ScrollArea::horizontal()
+            .animated(false)
+            .id_salt("open-files")
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.;
+                    ui.spacing_mut().button_padding = vec2(7., 4.);
+                    for tab in &self.state.view.open_tabs {
+                        let active = tab == current;
+                        let frame = if active {
+                            theme::SELECTED
+                        } else {
+                            theme::SURFACE
+                        };
+                        let row = Frame::new().fill(frame).corner_radius(6.).show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 0.;
+                                let label = if active {
+                                    RichText::new(tab.file_name()).color(theme::ACCENT)
+                                } else {
+                                    RichText::new(tab.file_name())
+                                };
+                                let name = Button::new(label)
+                                    .min_size(vec2(0., 29.))
+                                    .frame_when_inactive(false)
+                                    .truncate();
+                                let response = ui
+                                    .scope(|ui| {
+                                        ui.set_max_width(width);
+                                        ui.add(name)
+                                    })
+                                    .inner
+                                    .on_hover_text(tab.as_str());
+                                if response.clicked() && !active {
+                                    chosen = Some(tab.clone());
+                                }
+                                response.context_menu(|ui| {
+                                    if ui.button("Close tab").clicked() {
+                                        action = Some(TabAction::Close(Some(tab.clone())));
+                                        ui.close();
+                                    }
+                                    if ui.button("Close other tabs").clicked() {
+                                        action = Some(TabAction::CloseOthers(Some(tab.clone())));
+                                        ui.close();
+                                    }
+                                    if ui.button("Close all tabs").clicked() {
+                                        action = Some(TabAction::CloseAll);
+                                        ui.close();
+                                    }
+                                });
+                                if ui
+                                    .add(Button::new("×").frame_when_inactive(false))
+                                    .on_hover_text(format!("Close {}   Ctrl+W", tab.file_name()))
+                                    .clicked()
+                                    || response.middle_clicked()
+                                {
+                                    action = Some(TabAction::Close(Some(tab.clone())));
+                                }
+                            });
+                        });
+                        if active && reveal {
+                            row.response.scroll_to_me(Some(Align::Center));
+                        }
+                    }
+                });
+            });
+        self.last_painted_tab = Some(current.clone());
+        let result = if let Some(action) = action {
+            self.state.tab(action, self.state.view.view_revision)
+        } else if let Some(path) = chosen {
+            self.state.select_file(path, None)
+        } else {
             return;
         };
-        let mut chosen = None;
-        if self.state.view.open_tabs.len() > 1 {
-            ScrollArea::horizontal()
-                .id_salt("open-files")
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        for tab in &self.state.view.open_tabs {
-                            let active = tab == &current;
-                            let button =
-                                Button::selectable(active, tab.file_name()).min_size(vec2(0., 30.));
-                            if ui.add(button).on_hover_text(tab.as_str()).clicked() && !active {
-                                chosen = Some(tab.clone());
-                            }
-                        }
-                    });
-                });
+        if let Err(error) = result {
+            *notice = Some(error.to_string());
         }
+    }
+    pub(super) fn tabs(&mut self, ui: &mut Ui, notice: &mut Option<String>) {
+        let Some(current) = self.state.view.selected_file.clone() else {
+            self.last_painted_tab = None;
+            return;
+        };
+        self.file_tabs(ui, notice, &current);
+        if self.state.view.selected_file.is_none() {
+            return;
+        }
+        let narrow = ui.available_width() < 385. && self.state.source_position().is_some();
         ui.horizontal(|ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                self.state.source_controls(ui, notice);
+                if !narrow {
+                    self.state.source_controls(ui, notice);
+                }
                 if let Some(file) = self.state.files.iter().find(|f| f.path == current) {
                     if file.deleted_line_count > 0 {
                         ui.colored_label(theme::ERROR, format!("−{}", file.deleted_line_count));
@@ -237,10 +314,12 @@ impl AttachedReviewSession {
                 });
             });
         });
-        if let Some(path) = chosen
-            && let Err(e) = self.state.select_file(path, None)
-        {
-            *notice = Some(e.to_string());
+        if narrow {
+            ui.horizontal(|ui| {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    self.state.source_controls(ui, notice);
+                })
+            });
         }
     }
 }

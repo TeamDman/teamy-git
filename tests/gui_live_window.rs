@@ -446,8 +446,9 @@ fn live_desktop_review() {
         json(root, &["view", "show", "--session", id, "--view", "second"])
     );
     capture(root, &win, "live-shot.png");
-    let saved = external_view_change(root, id, &win);
+    external_view_change(root, id, &win);
     check_source_navigation(root, &win);
+    let saved = check_tabs(root, id, &win);
     #[cfg(windows)]
     close_window(gui, root, &win);
     #[cfg(not(windows))]
@@ -488,6 +489,66 @@ fn live_desktop_review() {
     let cache = root.join("cache");
     assert!(!cache.exists() || fs::read_dir(cache).unwrap().next().is_none());
     assert!(before == snapshot(&repo), "source or Git metadata changed");
+}
+
+fn check_tabs(root: &Path, id: &str, win: &str) -> ViewShowReport {
+    let tab = ["window", "tab", "--window", win, "--action"];
+    let invoke = |args: &[&str]| json::<LiveWindowSnapshot>(root, &[&tab[..], args].concat());
+    let first = invoke(&["next", "--if-revision", "4"]);
+    assert_eq!(first.selected_file.as_ref().unwrap().as_str(), "a.md");
+    let last = invoke(&["previous", "--if-revision", "5"]);
+    assert_eq!(last.selected_file.as_ref().unwrap().as_str(), "b.md");
+    for args in [
+        &["close", "--if-revision", "5"][..],
+        &["close", "--if-revision", "6", "--path", "absent"],
+        &["next", "--if-revision", "6", "--path", "a.md"],
+    ] {
+        assert!(!run(root, &[&tab[..], args].concat()).status.success());
+    }
+    assert_eq!(last, json(root, &["window", "show", "--window", win]));
+    let closed = invoke(&["close", "--if-revision", "6"]);
+    assert_eq!(closed.open_tabs.len(), 1);
+    assert_eq!(closed.selected_file, first.selected_file);
+    let empty = invoke(&["close-all", "--if-revision", "7"]);
+    assert!(empty.open_tabs.is_empty() && empty.selected_file.is_none());
+    assert!(empty.source_position.is_none());
+    assert!(
+        !run(root, &[&tab[..], &["close", "--if-revision", "8"]].concat())
+            .status
+            .success()
+    );
+    let restored: LiveWindowSnapshot = json(
+        root,
+        &[
+            "window",
+            "select-file",
+            "--window",
+            win,
+            "--path",
+            "b.md",
+            "--if-revision",
+            "8",
+        ],
+    );
+    assert_eq!(restored.open_tabs.len(), 1);
+    assert_eq!(restored.selected_file, last.selected_file);
+    let saved: ViewShowReport = json(
+        root,
+        &[
+            "view",
+            "tab",
+            "--session",
+            id,
+            "--action",
+            "close",
+            "--path",
+            "b.md",
+            "--if-revision",
+            "9",
+        ],
+    );
+    assert!(saved.open_tabs.is_empty() && saved.selected_file.is_none());
+    saved
 }
 
 fn check_source_navigation(root: &Path, win: &str) {
@@ -588,6 +649,16 @@ fn check_picker_states(root: &Path, win: &str, repo: &Path) {
 
 fn rejected_in_launcher(root: &Path, win: &str) {
     for args in [
+        vec![
+            "window",
+            "tab",
+            "--window",
+            win,
+            "--action",
+            "close",
+            "--if-revision",
+            "1",
+        ],
         vec!["window", "jump", "--window", win, "--change", "next"],
         vec!["window", "filter", "--window", win, "--query", "readme"],
         vec![

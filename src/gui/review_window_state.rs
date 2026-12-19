@@ -10,6 +10,7 @@ use crate::domain::RepoRelativePath;
 use crate::domain::ReviewAnchor;
 use crate::domain::Revision;
 use crate::domain::SessionId;
+use crate::domain::TabAction;
 use crate::domain::ViewId;
 use crate::git_review::GitReviewReader;
 use crate::operations::ChangedFileReport;
@@ -40,6 +41,8 @@ use crate::operations::ViewSetRenderModeRequest;
 use crate::operations::ViewShowOperation;
 use crate::operations::ViewShowReport;
 use crate::operations::ViewShowRequest;
+use crate::operations::ViewTabOperation;
+use crate::operations::ViewTabRequest;
 use crate::store::SessionStore;
 use crate::store::StoreError;
 use crate::window_ipc::ReviewAction;
@@ -187,6 +190,22 @@ impl ReviewWindowState {
         self.active_selection = None;
         self.selection_error = None;
         self.jump_to_draft_id = None;
+    }
+    pub(super) fn tab(
+        &mut self,
+        action: TabAction,
+        expected_revision: Revision,
+    ) -> Result<(), OperationError> {
+        let view = ViewTabOperation::execute(
+            &self.store,
+            &ViewTabRequest {
+                session_id: self.session.session_id.clone(),
+                view_id: self.view.view_id.clone(),
+                action,
+                expected_revision,
+            },
+        )?;
+        self.apply_view(view)
     }
     fn apply_view(&mut self, view: ViewShowReport) -> Result<(), OperationError> {
         if view.selected_file != self.view.selected_file
@@ -439,6 +458,10 @@ impl ReviewWindowState {
     /// Reports invalid paths and optimistic concurrency conflicts to the live caller.
     pub fn apply_action(&mut self, request: ReviewAction) -> Result<(), OperationError> {
         match request {
+            ReviewAction::Tab {
+                action,
+                expected_view_revision,
+            } => self.tab(action, expected_view_revision),
             ReviewAction::Jump(target) => self.jump(target),
             ReviewAction::Filter(filter) => {
                 self.file_filter = filter;

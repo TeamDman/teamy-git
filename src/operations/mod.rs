@@ -117,3 +117,7 @@ pub use view_set_render_mode_request::ViewSetRenderModeRequest;
 pub use view_show_operation::ViewShowOperation;
 pub use view_show_report::ViewShowReport;
 pub use view_show_request::ViewShowRequest;
+mod view_tab_operation;
+pub use view_tab_operation::ViewTabOperation;
+mod view_tab_request;
+pub use view_tab_request::ViewTabRequest;

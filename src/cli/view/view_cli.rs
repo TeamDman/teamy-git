@@ -4,6 +4,7 @@ use super::open::ViewOpenArgs;
 use super::render_mode::ViewRenderModeArgs;
 use super::select_file::ViewSelectFileArgs;
 use super::show::ViewShowArgs;
+use super::tab::ViewTabArgs;
 use crate::cli::output::CliOutput;
 use arbitrary::Arbitrary;
 use facet::Facet;
@@ -22,6 +23,8 @@ pub struct ViewArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum ViewCommand {
+    /// Cycle or close file tabs without modifying drafts.
+    Tab(ViewTabArgs),
     /// Show or hide the saved drafts panel.
     Drafts(ViewDraftsArgs),
     /// Create a named view in a session.
@@ -41,6 +44,7 @@ impl ViewArgs {
     /// Returns an error if the command fails.
     pub fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
+            ViewCommand::Tab(args) => args.invoke(),
             ViewCommand::Drafts(args) => args.invoke(),
             ViewCommand::Open(args) => args.invoke(),
             ViewCommand::Show(args) => args.invoke(),

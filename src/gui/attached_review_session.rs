@@ -7,7 +7,9 @@ use super::UiAction;
 use super::theme;
 use crate::domain::DraftStaleness;
 use crate::domain::RenderMode;
+use crate::domain::RepoRelativePath;
 use crate::domain::SourceTarget;
+use crate::domain::TabAction;
 use eframe::egui::CentralPanel;
 use eframe::egui::Context;
 use eframe::egui::Frame;
@@ -24,6 +26,7 @@ use tokio::sync::mpsc;
 pub struct AttachedReviewSession {
     pub(super) state: ReviewWindowState,
     pub(super) explorer: ChangedFiles,
+    pub(super) last_painted_tab: Option<RepoRelativePath>,
     pub(super) watcher_rx: mpsc::Receiver<()>,
     pub(super) _watcher: StoreChangeWatcher,
 }
@@ -42,6 +45,7 @@ impl AttachedReviewSession {
         Self {
             state,
             explorer: ChangedFiles::default(),
+            last_painted_tab: None,
             watcher_rx,
             _watcher: watcher,
         }
@@ -139,6 +143,10 @@ impl AttachedReviewSession {
     pub(super) fn action(&mut self, action: UiAction, notice: &mut Option<String>) {
         let state = &mut self.state;
         let result = match action {
+            UiAction::CloseTab => state.tab(TabAction::Close(None), state.view.view_revision),
+            UiAction::CloseAllTabs => state.tab(TabAction::CloseAll, state.view.view_revision),
+            UiAction::NextTab => state.tab(TabAction::Next, state.view.view_revision),
+            UiAction::PreviousTab => state.tab(TabAction::Previous, state.view.view_revision),
             UiAction::GoToLine => {
                 if state.source_position().is_some() {
                     state.navigator.prompt();
