@@ -7,6 +7,7 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
 use teamy_git::document::DocumentBlock;
+use teamy_git::document::DocumentBlockKind;
 use teamy_git::document::DocumentContentState;
 use teamy_git::document::ReviewDocument;
 use teamy_git::domain::AnchorResolutionError;
@@ -65,6 +66,35 @@ fn blocks(doc: &ReviewDocument) -> &[DocumentBlock] {
 
 fn select(doc: &ReviewDocument, range: Range<usize>) -> ReviewAnchor {
     doc.build_anchor(meta(), comparison(), 0, range).unwrap()
+}
+
+#[test]
+fn markdown_tables_keep_empty_cells_and_independent_byte_anchors() {
+    let input = "| Name | Before | After |\r\n| --- | --- | --- |\r\n| ω | | changed **value** |\r\n\r\nTail";
+    let doc = document(input, RenderMode::RenderedMarkdown);
+    let cells = blocks(&doc);
+    assert_eq!(cells.len(), 7);
+    for (i, cell) in cells[..6].iter().enumerate() {
+        assert_eq!(
+            cell.kind,
+            DocumentBlockKind::TableCell {
+                columns: 3,
+                header: i < 3
+            }
+        );
+    }
+    assert_eq!(cells[4].text, "");
+    assert_eq!(cells[4].char_mappings, []);
+    assert_eq!(cells[6].kind, DocumentBlockKind::Paragraph);
+    let selected = doc.build_anchor(meta(), comparison(), 5, 0..13).unwrap();
+    assert_eq!(selected.raw_source_slice, "changed **value");
+    assert_eq!(selected.rendered_quote, "changed value");
+    assert_eq!(
+        doc.build_anchor(meta(), comparison(), 3, 0..1)
+            .unwrap()
+            .raw_source_slice,
+        "ω"
+    );
 }
 
 #[test]

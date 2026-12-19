@@ -1,5 +1,7 @@
 mod attached_review_session;
+mod review_body;
 pub use attached_review_session::AttachedReviewSession;
+use review_body::ReviewBody;
 mod session_launcher_state;
 pub use session_launcher_state::SessionLauncherState;
 mod focus_scope;

@@ -24,6 +24,8 @@ pub(super) const OUTLINE: Color32 = Color32::from_rgb(74, 91, 110);
 pub(super) const TEXT: Color32 = Color32::from_rgb(238, 243, 249);
 pub(super) const MUTED: Color32 = Color32::from_rgb(163, 178, 197);
 pub(super) const ACCENT: Color32 = Color32::from_rgb(86, 222, 188);
+pub(super) const ADDED: Color32 = Color32::from_rgb(92, 212, 145);
+pub(super) const ADDED_FILL: Color32 = Color32::from_rgb(25, 56, 47);
 pub(super) const SELECTED: Color32 = Color32::from_rgb(24, 59, 59);
 pub(super) const INK: Color32 = Color32::from_rgb(7, 37, 34);
 pub(super) const WARNING: Color32 = Color32::from_rgb(255, 198, 111);
@@ -120,7 +122,7 @@ fn install_native_fonts(defs: &mut FontDefinitions) {
     }
 }
 
-fn heading_family() -> FontFamily {
+pub(super) fn heading_family() -> FontFamily {
     FontFamily::Name("Heading".into())
 }
 

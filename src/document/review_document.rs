@@ -151,7 +151,7 @@ impl ReviewDocument {
             Tag::CodeBlock(_) => Some(Kind::CodeBlock),
             Tag::Item => Some(Kind::ListItem),
             Tag::BlockQuote(_) => Some(Kind::BlockQuote),
-            Tag::TableCell | Tag::Paragraph => Some(Kind::Paragraph),
+            Tag::Paragraph => Some(Kind::Paragraph),
             _ => None,
         }
     }
@@ -164,11 +164,23 @@ impl ReviewDocument {
         let mut containers = Vec::new();
         let mut styles = Vec::new();
         let mut images = 0usize;
+        let mut columns = 0;
+        let mut header = false;
         for (event, range) in Parser::new_ext(source, options).into_offset_iter() {
             match event {
                 Event::Start(Tag::Image { .. }) => images += 1,
                 Event::End(TagEnd::Image) => images -= 1,
                 _ if images > 0 => {}
+                Event::Start(Tag::Table(alignments)) => columns = alignments.len(),
+                Event::Start(Tag::TableHead) => header = true,
+                Event::End(TagEnd::TableHead) => header = false,
+                Event::Start(Tag::TableCell) => {
+                    let kind = Kind::TableCell { columns, header };
+                    containers.push((TagEnd::TableCell, kind, range.start));
+                    // An empty middle cell must still occupy a column. Its
+                    // neighbours never acquire any of its byte positions.
+                    active = Some((range.start, DocumentBlock::new(kind)));
+                }
                 Event::Start(tag) => {
                     if let Some(style) = Self::style(&tag) {
                         styles.push(style);

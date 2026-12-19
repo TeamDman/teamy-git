@@ -1,0 +1,308 @@
+use super::ReviewWindowState;
+use super::theme;
+use crate::document::DocumentBlock;
+use crate::document::DocumentBlockKind as Kind;
+use crate::document::DocumentContentState;
+use crate::document::TextStyle;
+use crate::domain::AnchorResolutionError;
+use crate::domain::BaseDeletionIndicator;
+use crate::domain::BlobId;
+use crate::domain::DraftId;
+use crate::domain::DraftStaleness;
+use crate::domain::NonAnchorableReason;
+use crate::domain::RenderMode;
+use crate::operations::DraftSummary;
+use eframe::egui::Align;
+use eframe::egui::Color32;
+use eframe::egui::FontId;
+use eframe::egui::Frame;
+use eframe::egui::Margin;
+use eframe::egui::RichText;
+use eframe::egui::ScrollArea;
+use eframe::egui::Stroke;
+use eframe::egui::TextEdit;
+use eframe::egui::TextFormat;
+use eframe::egui::Ui;
+use eframe::egui::text::LayoutJob;
+use eframe::egui::text_edit::TextEditOutput;
+use eframe::egui::{self};
+use std::ops::Range;
+
+#[derive(Debug)]
+pub(super) struct ReviewBody<'a> {
+    drafts: Vec<&'a DraftSummary>,
+    jump: &'a mut Option<DraftId>,
+    selection: Option<(usize, Range<usize>)>,
+}
+
+impl ReviewBody<'_> {
+    pub fn show(ui: &mut Ui, state: &mut ReviewWindowState) {
+        let Some(doc) = &state.document else {
+            ui.label(theme::title("No changes to review", 22.));
+            ui.label(theme::secondary("Choose another comparison from Reviews."));
+            return;
+        };
+        let (blocks, trailing) = match &doc.state {
+            DocumentContentState::NonAnchorable { reason, byte_len } => {
+                let message = match reason {
+                    NonAnchorableReason::InvalidUtf8 => "Invalid UTF-8",
+                    NonAnchorableReason::BinaryContent => "Binary content",
+                    NonAnchorableReason::DeletedOnHead => "Deleted on head",
+                    NonAnchorableReason::UnsupportedFileType => "Unsupported file type",
+                };
+                let blob = doc.blob_id.as_ref().map_or("no head blob", BlobId::as_str);
+                ui.label(theme::title(message, 22.));
+                ui.label(theme::secondary(format!(
+                    "Comments unavailable · {byte_len} bytes"
+                )));
+                ui.monospace(blob);
+                return;
+            }
+            DocumentContentState::Anchorable {
+                blocks,
+                trailing_deletions,
+                ..
+            } => (blocks, trailing_deletions),
+        };
+        let mut body = ReviewBody {
+            drafts: state
+                .session
+                .drafts
+                .iter()
+                .filter(|d| d.path == doc.path && d.staleness == DraftStaleness::Fresh)
+                .collect(),
+            jump: &mut state.jump_to_draft_id,
+            selection: None,
+        };
+        let source = doc.render_mode == RenderMode::PlainSource;
+        ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .id_salt(("reader", &doc.blob_id, source))
+            .show(ui, |ui| {
+                let mut i = 0;
+                while i < blocks.len() {
+                    let block = &blocks[i];
+                    let end = if let Kind::TableCell { columns, .. } = block.kind {
+                        i.saturating_add(columns.max(1)).min(blocks.len())
+                    } else {
+                        i + 1
+                    };
+                    for cell in &blocks[i..end] {
+                        Self::deletions(ui, &cell.deletions_before);
+                    }
+                    ui.push_id((&doc.blob_id, source, i), |ui| {
+                        if let Kind::TableCell { header, .. } = block.kind {
+                            body.table_row(ui, &blocks[i..end], header, i);
+                        } else {
+                            let output = body.passage(ui, block);
+                            body.observe(i, block, &output);
+                        }
+                    });
+                    i = end;
+                    if !source
+                        && !matches!(
+                            blocks.get(i).map(|b| b.kind),
+                            Some(Kind::TableCell { header: false, .. })
+                        )
+                    {
+                        ui.add_space(10.);
+                    }
+                }
+                Self::deletions(ui, trailing);
+            });
+        if let Some((index, chars)) = body.selection {
+            state.active_selection = None;
+            state.selection_error = None;
+            if !chars.is_empty() {
+                match doc.build_anchor(
+                    state.session.source.clone(),
+                    state.session.comparison.clone(),
+                    index,
+                    chars,
+                ) {
+                    Ok(anchor) => state.active_selection = Some(anchor),
+                    Err(AnchorResolutionError::AmbiguousSourceMapping { reason, .. }) => {
+                        state.selection_error = Some(format!("Ambiguous source mapping. {reason}"));
+                    }
+                    Err(e) => state.selection_error = Some(e.to_string()),
+                }
+            }
+        }
+    }
+
+    fn observe(&mut self, index: usize, block: &DocumentBlock, output: &TextEditOutput) {
+        if self.jump.is_some()
+            && self.drafts.iter().any(|d| {
+                Some(&d.draft_id) == self.jump.as_ref() && block.overlaps_byte_range(&d.byte_range)
+            })
+        {
+            output.response.scroll_to_me(Some(Align::Center));
+            *self.jump = None;
+        }
+        if output.response.has_focus()
+            && let Some(range) = output.cursor_range
+        {
+            let chars = range.as_sorted_char_range();
+            self.selection = Some((index, chars.start.0..chars.end.0));
+        }
+    }
+
+    fn table_row(&mut self, ui: &mut Ui, row: &[DocumentBlock], header: bool, start: usize) {
+        let fill = if header { theme::HOVER } else { theme::SURFACE };
+        let has_additions = row.iter().any(DocumentBlock::has_added_chars);
+        let result = Frame::new()
+            .fill(fill)
+            .inner_margin(Margin::symmetric(14, 10))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.spacing_mut().item_spacing.x = 22.;
+                ui.columns(row.len(), |cells| {
+                    for (column, (cell, block)) in cells.iter_mut().zip(row).enumerate() {
+                        let output = self.block(cell, block);
+                        self.observe(start + column, block, &output);
+                    }
+                });
+            });
+        if has_additions {
+            Self::addition_marker(ui, result.response.rect);
+        }
+    }
+
+    fn addition_marker(ui: &Ui, rect: egui::Rect) {
+        ui.painter().line_segment(
+            [rect.left_top(), rect.left_bottom()],
+            Stroke::new(3., theme::ADDED),
+        );
+    }
+
+    fn passage(&self, ui: &mut Ui, block: &DocumentBlock) -> TextEditOutput {
+        let added = block.has_added_chars();
+        let code = matches!(block.kind, Kind::CodeBlock);
+        let source = matches!(block.kind, Kind::PlainLine { .. });
+        let frame = Frame::new()
+            .inner_margin(Margin::symmetric(12, if code { 10 } else { 0 }))
+            .fill(if code {
+                theme::RAIL
+            } else if source && added {
+                theme::ADDED_FILL
+            } else {
+                Color32::TRANSPARENT
+            });
+        let output = frame.show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let marker = match block.kind {
+                Kind::ListItem => "•".into(),
+                Kind::PlainLine { line_number } => format!("{line_number:>4}"),
+                _ => return self.block(ui, block),
+            };
+            ui.horizontal_top(|ui| {
+                ui.label(RichText::new(marker).monospace().color(theme::MUTED));
+                self.block(ui, block)
+            })
+            .inner
+        });
+        if added {
+            Self::addition_marker(ui, output.response.rect);
+        }
+        output.inner
+    }
+    fn deletions(ui: &mut Ui, items: &[BaseDeletionIndicator]) {
+        for item in items {
+            let lines = item.base_lines;
+            let count = item.deleted_line_count;
+            let noun = if count == 1 { "line" } else { "lines" };
+            ui.colored_label(
+                ui.visuals().error_fg_color,
+                format!(
+                    "− {count} deleted {noun} from base lines {}–{}",
+                    lines.start_line, lines.end_line
+                ),
+            );
+        }
+    }
+    fn block(&self, ui: &mut Ui, block: &DocumentBlock) -> TextEditOutput {
+        let mut content = block.text.as_str();
+        let mut layout = |ui: &Ui, _: &dyn egui::TextBuffer, width: f32| {
+            let mut job = LayoutJob::default();
+            job.wrap.max_width = width;
+            let mut index = 0;
+            let mixed = block.added_char_mask.contains(&false);
+            for run in &block.runs {
+                let mut format = Self::format(block.kind, run.style);
+                let mut start = 0;
+
+                for (offset, _) in run.text.char_indices() {
+                    let added = mixed && block.added_char_mask[index];
+                    let marked = self
+                        .drafts
+                        .iter()
+                        .any(|d| block.char_is_in_byte_range(index, &d.byte_range));
+                    let background = if added {
+                        theme::ADDED_FILL
+                    } else {
+                        Color32::TRANSPARENT
+                    };
+                    let underline = if marked {
+                        Stroke::new(2., theme::WARNING)
+                    } else {
+                        Stroke::NONE
+                    };
+                    if format.background != background || format.underline != underline {
+                        if offset > start {
+                            job.append(&run.text[start..offset], 0., format.clone());
+                        }
+                        start = offset;
+                        format.background = background;
+                        format.underline = underline;
+                    }
+                    index += 1;
+                }
+                job.append(&run.text[start..], 0., format);
+            }
+            ui.fonts_mut(|fonts| fonts.layout_job(job))
+        };
+        TextEdit::multiline(&mut content)
+            .frame(egui::Frame::NONE)
+            .desired_rows(1)
+            .desired_width(f32::INFINITY)
+            .layouter(&mut layout)
+            .show(ui)
+    }
+    fn format(kind: Kind, style: TextStyle) -> TextFormat {
+        let font_id = match kind {
+            Kind::PlainLine { .. } | Kind::CodeBlock => FontId::monospace(15.),
+            _ if style == TextStyle::Code => FontId::monospace(15.),
+            Kind::Heading { level } => {
+                FontId::new(30. - 2.5 * f32::from(level), theme::heading_family())
+            }
+            Kind::TableCell { header: true, .. } => FontId::new(15., theme::heading_family()),
+            Kind::TableCell { .. } => FontId::proportional(15.),
+            _ if style == TextStyle::Strong => FontId::new(17., theme::heading_family()),
+            _ => FontId::proportional(17.),
+        };
+        let color = match style {
+            TextStyle::Strong => theme::TEXT,
+            TextStyle::Link => theme::ACCENT,
+            TextStyle::Code => Color32::from_rgb(151, 207, 255),
+            _ if matches!(
+                kind,
+                Kind::TableCell { header: true, .. } | Kind::Heading { .. }
+            ) =>
+            {
+                theme::TEXT
+            }
+            _ => Color32::from_rgb(214, 222, 232),
+        };
+        TextFormat {
+            font_id,
+            color,
+            italics: style == TextStyle::Emphasis || kind == Kind::BlockQuote,
+            strikethrough: if style == TextStyle::Strikethrough {
+                Stroke::new(1., color)
+            } else {
+                Stroke::NONE
+            },
+            ..Default::default()
+        }
+    }
+}

@@ -1,34 +1,20 @@
 use super::KeybindingTable;
+use super::ReviewBody;
 use super::ReviewGuiApp;
 use super::ReviewWindowState;
 use super::StoreChangeWatcher;
 use super::UiAction;
-use crate::document::DocumentBlock;
-use crate::document::DocumentBlockKind;
-use crate::document::DocumentContentState;
-use crate::document::TextStyle;
-use crate::domain::AnchorResolutionError;
-use crate::domain::BaseDeletionIndicator;
-use crate::domain::BlobId;
 use crate::domain::DraftStaleness;
 use crate::domain::FileChangeKind;
-use crate::domain::NonAnchorableReason;
 use crate::domain::RenderMode;
-use crate::operations::DraftSummary;
 use eframe::egui::CentralPanel;
-use eframe::egui::Color32;
 use eframe::egui::Context;
-use eframe::egui::FontId;
 use eframe::egui::Frame;
 use eframe::egui::Margin;
 use eframe::egui::Panel;
 use eframe::egui::ScrollArea;
-use eframe::egui::Stroke;
 use eframe::egui::TextEdit;
-use eframe::egui::TextFormat;
 use eframe::egui::Ui;
-use eframe::egui::text::LayoutJob;
-use eframe::egui::text_edit::TextEditOutput;
 use eframe::egui::{self};
 use std::sync::Arc;
 use tokio::sync::mpsc;
@@ -360,196 +346,10 @@ impl AttachedReviewSession {
     }
 
     fn reader(&mut self, ui: &mut Ui) {
-        let state = &mut self.state;
-        let Some(doc) = &state.document else {
-            ui.label("No changed file selected.");
-            return;
-        };
-        ui.heading(doc.path.as_str());
-        ui.separator();
-        let (blocks, trailing) = match &doc.state {
-            DocumentContentState::NonAnchorable { reason, byte_len } => {
-                let message = match reason {
-                    NonAnchorableReason::InvalidUtf8 => "Invalid UTF-8",
-                    NonAnchorableReason::BinaryContent => "Binary content",
-                    NonAnchorableReason::DeletedOnHead => "Deleted on head",
-                    NonAnchorableReason::UnsupportedFileType => "Unsupported file type",
-                };
-                let blob = doc.blob_id.as_ref().map_or("no head blob", BlobId::as_str);
-                ui.colored_label(
-                    ui.visuals().warn_fg_color,
-                    format!("{message} · Comments unavailable\nBlob {blob} · {byte_len} bytes"),
-                );
-                return;
-            }
-            DocumentContentState::Anchorable {
-                blocks,
-                trailing_deletions,
-                ..
-            } => (blocks, trailing_deletions),
-        };
-        let drafts: Vec<_> = state
-            .session
-            .drafts
-            .iter()
-            .filter(|d| d.path == doc.path && d.staleness == DraftStaleness::Fresh)
-            .collect();
-        let source = doc.render_mode == RenderMode::PlainSource;
-        ScrollArea::vertical()
-            .id_salt(("reader", &doc.path, source))
-            .show(ui, |ui| {
-                for (index, block) in blocks.iter().enumerate() {
-                    Self::deletions(ui, &block.deletions_before);
-                    let output = ui
-                        .push_id((&doc.path, source, index), |ui| {
-                            Self::passage(ui, block, &drafts)
-                        })
-                        .inner;
-                    if drafts.iter().any(|d| {
-                        Some(&d.draft_id) == state.jump_to_draft_id.as_ref()
-                            && block.overlaps_byte_range(&d.byte_range)
-                    }) {
-                        output.response.scroll_to_me(Some(egui::Align::Center));
-                        state.jump_to_draft_id = None;
-                    }
-                    if output.response.has_focus()
-                        && let Some(range) = output.cursor_range
-                    {
-                        let chars = range.as_sorted_char_range();
-                        state.active_selection = None;
-                        state.selection_error = None;
-                        if !chars.is_empty() {
-                            match doc.build_anchor(
-                                state.session.source.clone(),
-                                state.session.comparison.clone(),
-                                index,
-                                chars.start.0..chars.end.0,
-                            ) {
-                                Ok(anchor) => state.active_selection = Some(anchor),
-                                Err(AnchorResolutionError::AmbiguousSourceMapping {
-                                    reason,
-                                    ..
-                                }) => {
-                                    state.selection_error =
-                                        Some(format!("Ambiguous source mapping. {reason}"));
-                                }
-                                Err(e) => state.selection_error = Some(e.to_string()),
-                            }
-                        }
-                    }
-                    if !source {
-                        ui.add_space(10.);
-                    }
-                }
-                Self::deletions(ui, trailing);
-            });
-    }
-    fn deletions(ui: &mut Ui, items: &[BaseDeletionIndicator]) {
-        for item in items {
-            let lines = item.base_lines;
-            let count = item.deleted_line_count;
-            let noun = if count == 1 { "line" } else { "lines" };
-            ui.colored_label(
-                ui.visuals().error_fg_color,
-                format!(
-                    "− {count} deleted {noun} from base lines {}–{}",
-                    lines.start_line, lines.end_line
-                ),
-            );
+        if let Some(file) = &self.state.view.selected_file {
+            ui.heading(file.as_str());
+            ui.separator();
         }
-    }
-    fn passage(ui: &mut Ui, block: &DocumentBlock, drafts: &[&DraftSummary]) -> TextEditOutput {
-        let marker = match block.kind {
-            DocumentBlockKind::ListItem => "•".to_owned(),
-            DocumentBlockKind::PlainLine { line_number } => format!("{line_number:>4}"),
-            _ => return Self::block(ui, block, drafts),
-        };
-        // Keep the margin outside the selectable character range.
-        ui.horizontal_top(|ui| {
-            ui.label(egui::RichText::new(marker).monospace().weak());
-            Self::block(ui, block, drafts)
-        })
-        .inner
-    }
-    fn block(ui: &mut Ui, block: &DocumentBlock, drafts: &[&DraftSummary]) -> TextEditOutput {
-        let mut content = block.text.as_str();
-        let mut layout = |ui: &Ui, _: &dyn egui::TextBuffer, width: f32| {
-            let mut job = LayoutJob::default();
-            job.wrap.max_width = width;
-            let mut index = 0;
-            for run in &block.runs {
-                let mut format = Self::format(ui, block.kind, run.style);
-                let mut start = 0;
-
-                for (offset, _) in run.text.char_indices() {
-                    let added = block.added_char_mask[index];
-                    let marked = drafts
-                        .iter()
-                        .any(|d| block.char_is_in_byte_range(index, &d.byte_range));
-                    let background = if added {
-                        Color32::from_rgba_unmultiplied(46, 160, 67, 42)
-                    } else {
-                        Color32::TRANSPARENT
-                    };
-                    let underline = if marked {
-                        Stroke::new(2., ui.visuals().hyperlink_color)
-                    } else {
-                        Stroke::NONE
-                    };
-                    if format.background != background || format.underline != underline {
-                        if offset > start {
-                            job.append(&run.text[start..offset], 0., format.clone());
-                        }
-                        start = offset;
-                        format.background = background;
-                        format.underline = underline;
-                    }
-                    index += 1;
-                }
-                job.append(&run.text[start..], 0., format);
-            }
-            ui.fonts_mut(|fonts| fonts.layout_job(job))
-        };
-        TextEdit::multiline(&mut content)
-            .frame(egui::Frame::NONE)
-            .desired_rows(1)
-            .desired_width(f32::INFINITY)
-            .layouter(&mut layout)
-            .show(ui)
-    }
-    fn format(ui: &Ui, kind: DocumentBlockKind, style: TextStyle) -> TextFormat {
-        let font_id = match kind {
-            DocumentBlockKind::PlainLine { .. } | DocumentBlockKind::CodeBlock => {
-                FontId::monospace(15.)
-            }
-            _ if style == TextStyle::Code => FontId::monospace(15.),
-            DocumentBlockKind::Heading { level } => {
-                FontId::proportional(30. - 2. * f32::from(level))
-            }
-            _ => FontId::proportional(17.),
-        };
-        let color = match style {
-            TextStyle::Strong => {
-                if ui.visuals().dark_mode {
-                    Color32::from_rgb(245, 248, 252)
-                } else {
-                    ui.visuals().strong_text_color()
-                }
-            }
-            TextStyle::Code | TextStyle::Link => ui.visuals().hyperlink_color,
-            _ if ui.visuals().dark_mode => Color32::from_rgb(214, 220, 228),
-            _ => ui.visuals().text_color(),
-        };
-        TextFormat {
-            font_id,
-            color,
-            italics: style == TextStyle::Emphasis || kind == DocumentBlockKind::BlockQuote,
-            strikethrough: if style == TextStyle::Strikethrough {
-                Stroke::new(1., color)
-            } else {
-                Stroke::NONE
-            },
-            ..Default::default()
-        }
+        ReviewBody::show(ui, &mut self.state);
     }
 }
