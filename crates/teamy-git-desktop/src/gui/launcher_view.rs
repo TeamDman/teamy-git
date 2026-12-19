@@ -3,6 +3,7 @@ use super::LauncherAction as Action;
 use super::LauncherScreen;
 use super::ReviewIcon;
 use super::ReviewLabel;
+use super::SessionLauncherState;
 use super::theme;
 use crate::operations::SessionListEntry;
 use eframe::egui::Align;
@@ -50,13 +51,14 @@ impl LauncherScreen {
             .show(ui, |ui| {
                 let inset = ((ui.available_width() - 710.) / 2.).max(24.);
                 let height = ui.available_height();
-                let top = if compact {
-                    12.
-                } else if self.picker.is_some() {
-                    22.
-                } else {
-                    ((height - 495.) * 0.42).clamp(20., 138.)
-                };
+                let top =
+                    if compact || (self.picker.is_none() && SessionLauncherState::short_form(ui)) {
+                        12.
+                    } else if self.picker.is_some() {
+                        22.
+                    } else {
+                        ((height - 495.) * 0.42).clamp(20., 138.)
+                    };
                 ScrollArea::vertical()
                     .id_salt((
                         "review-setup",
@@ -258,10 +260,11 @@ impl LauncherScreen {
             ui.painter()
                 .rect_filled(response.rect, 6., theme::ACCENT.gamma_multiply(0.09));
         }
-        let source = entry.source.folders.as_ref().map_or_else(
-            || entry.source.repo_path.clone(),
-            |p| format!("{}\n{}", p.base, p.head),
-        );
+        let source = entry
+            .source
+            .folders
+            .as_ref()
+            .map_or_else(|| entry.source.repo_path.clone(), ReviewLabel::folder_tip);
         response
             .on_hover_text(format!("{id}\n{source}\n{}", entry.updated_at))
             .clicked()

@@ -40,6 +40,15 @@ pub struct WindowLauncherArgs {
     /// Fill in the head revision or folder.
     #[facet(args::named)]
     pub head: Option<String>,
+    /// In folder mode read --base as a Git repository at this commit, branch or tag.
+    #[facet(args::named)]
+    pub base_commit: Option<String>,
+    /// Subdirectory of the pinned Git revision. Use an empty string for the whole tree.
+    #[facet(args::named)]
+    pub base_prefix: Option<String>,
+    /// Return to comparing two folders and clear the Git subdirectory.
+    #[facet(args::named, default)]
+    pub clear_base_commit: bool,
     /// Choose a name or src path from review pairs. Repeat for a batch.
     #[facet(args::named, default)]
     pub pair: Vec<String>,
@@ -78,6 +87,9 @@ impl WindowLauncherArgs {
             repo: self.repo,
             base: self.base,
             head: self.head,
+            base_commit: self.base_commit,
+            base_prefix: self.base_prefix,
+            clear_base_commit: self.clear_base_commit,
             pair,
             batch,
             all_sources: self.all_sources,

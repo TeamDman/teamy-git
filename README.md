@@ -218,6 +218,15 @@ Teamy Git resolves the revision once with gix. It reads the local Git objects di
 
 The comparison uses exact bytes, including generated banners and line endings. On Windows a regular file inherits the base executable bit because the directory supplies no executable mode. The Git subtree must contain only regular files, executables and directories with supported names. A missing subtree, unreadable object, symlink or submodule stops the comparison. Use `--pair` only when both inputs are folders.
 
+In **Folders**, choose **Git revision**, browse to the repository and use **Choose** to find a branch, tag or commit. Enter the optional subdirectory within that revision. For the head, choose the generated folder. Switching to **Folder** clears the Git subdirectory. Choosing a Git revision clears any batch selection.
+
+```powershell
+teamy-git window launcher --window $windowId --mode folders --base $repo --base-commit 4.34.0-1.19.2 --base-prefix platform/minecraft/src --head $target
+teamy-git window submit --window $windowId
+```
+
+Use `--picker base-revision` on the form to browse history. The window reports `folder_base_commit` and `folder_base_prefix` while setting up the comparison. Use `window launcher --window $windowId --clear-base-commit` to compare two folders again.
+
 ### Review several generated versions together
 
 `review batch` creates a saved review per pair. Use `--all-sources` to include only the shared `src` directories from `review pairs`. For a subset, repeat `--pair` with two or more exact keys. A whole-folder key includes build outputs. These examples use the same parent folders as above.

@@ -18,6 +18,7 @@ use chrono::DateTime;
 use std::cmp::Reverse;
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
+use teamy_cancellation::CancellationToken;
 use teamy_git_github::PullRequestLink;
 
 #[derive(Clone, Debug, Default)]
@@ -31,6 +32,8 @@ pub struct SessionLauncherState {
     pub github_url: String,
     pub advanced: bool,
     pub base_folder: String,
+    pub folder_base_commit: Option<String>,
+    pub folder_base_prefix: String,
     pub head_folder: String,
     pub folder_pairs: Vec<String>,
     pub base: String,
@@ -41,7 +44,59 @@ pub struct SessionLauncherState {
     pub form_error: Option<String>,
 }
 impl SessionLauncherState {
+    pub(super) fn configure_base(
+        &mut self,
+        revision: Option<String>,
+        prefix: Option<String>,
+        clear: bool,
+    ) -> eyre::Result<()> {
+        if !clear && revision.is_none() && prefix.is_none() {
+            return Ok(());
+        }
+        eyre::ensure!(
+            self.mode == LauncherMode::Folders,
+            "--base-commit, --base-prefix and --clear-base-commit require folder mode."
+        );
+        if clear {
+            eyre::ensure!(
+                revision.is_none() && prefix.is_none(),
+                "Choose a Git base or clear it."
+            );
+            self.folder_base_commit = None;
+            self.folder_base_prefix.clear();
+            return Ok(());
+        }
+        if let Some(value) = revision {
+            eyre::ensure!(!value.trim().is_empty(), "Choose a tag, branch or commit.");
+            self.folder_base_commit = Some(value);
+            self.folder_pairs.clear();
+        }
+        if let Some(value) = prefix {
+            eyre::ensure!(
+                self.folder_base_commit.is_some(),
+                "--base-prefix requires --base-commit."
+            );
+            self.folder_base_prefix = value;
+        }
+        Ok(())
+    }
+
+    pub(super) fn git_folder_base(&self) -> Option<&str> {
+        self.folder_base_commit
+            .as_deref()
+            .filter(|_| self.mode == LauncherMode::Folders)
+    }
+
+    pub(super) fn git_folder_prefix(&self) -> Option<&str> {
+        let prefix = self.folder_base_prefix.trim();
+        (self.git_folder_base().is_some() && !prefix.is_empty()).then_some(prefix)
+    }
+
     pub(super) fn pairs(&self) -> eyre::Result<ReviewPairsReport> {
+        eyre::ensure!(
+            self.git_folder_base().is_none(),
+            "Matching subfolders requires two folders. Clear the Git base first with --clear-base-commit."
+        );
         ReviewPairsOperation::execute(
             Path::new(self.base_folder.trim()),
             Path::new(self.head_folder.trim()),
@@ -97,7 +152,9 @@ impl SessionLauncherState {
                     && !self.head.trim().is_empty()
             }
             LauncherMode::Folders => {
-                !self.base_folder.trim().is_empty() && !self.head_folder.trim().is_empty()
+                !self.base_folder.trim().is_empty()
+                    && !self.head_folder.trim().is_empty()
+                    && self.git_folder_base().is_none_or(|r| !r.trim().is_empty())
             }
             LauncherMode::Github => PullRequestLink::parse(&self.github_url).is_ok(),
         }
@@ -213,18 +270,23 @@ impl SessionLauncherState {
             }
             LauncherMode::Folders => {
                 let session = self.session_id.trim();
-                ReviewFoldersOperation::execute(
-                    store,
-                    ReviewFoldersRequest {
-                        base: self.base_folder.trim().into(),
-                        head: self.head_folder.trim().into(),
-                        session_id: (!session.is_empty())
-                            .then(|| SessionId::parse(session))
-                            .transpose()?,
-                        view_id: None,
-                    }
-                    .select_pair(self.single_pair())?,
-                )
+                CancellationToken::new().with_scope(|cancel| {
+                    ReviewFoldersOperation::execute_with_base(
+                        store,
+                        ReviewFoldersRequest {
+                            base: self.base_folder.trim().into(),
+                            head: self.head_folder.trim().into(),
+                            session_id: (!session.is_empty())
+                                .then(|| SessionId::parse(session))
+                                .transpose()?,
+                            view_id: None,
+                        }
+                        .select_pair(self.single_pair())?,
+                        self.git_folder_base(),
+                        self.git_folder_prefix(),
+                        &cancel,
+                    )
+                })
             }
         }
     }

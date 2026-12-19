@@ -39,6 +39,9 @@ impl ReviewLabel {
                 None => repo,
             }
         };
+        if let Some(pin) = source.folders.as_ref().and_then(|p| p.base_git.as_ref()) {
+            detail = format!("{}   ·   {}", pin.revision, pin.commit.short());
+        }
         let button = if token.is_some() {
             title.clone()
         } else {
@@ -48,6 +51,18 @@ impl ReviewLabel {
             title,
             detail,
             button,
+        }
+    }
+
+    pub fn folder_tip(pair: &FolderPair) -> String {
+        if let Some(pin) = &pair.base_git {
+            let directory = pin.prefix.as_ref().map_or("Whole tree", |p| p.as_str());
+            format!(
+                "{}\n{}   ·   {}\n{}\n→ {}",
+                pair.base, pin.revision, pin.commit, directory, pair.head
+            )
+        } else {
+            format!("{}\n{}", pair.base, pair.head)
         }
     }
 
@@ -109,6 +124,14 @@ impl ReviewLabel {
             text.push_str(&paths.base);
             text.push(' ');
             text.push_str(&paths.head);
+            if let Some(pin) = &paths.base_git {
+                text.push(' ');
+                text.push_str(pin.commit.as_str());
+                if let Some(path) = &pin.prefix {
+                    text.push(' ');
+                    text.push_str(path.as_str());
+                }
+            }
         }
         let text = text.to_lowercase().replace('\\', "/");
         query

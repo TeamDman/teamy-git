@@ -17,6 +17,12 @@ pub struct LauncherOptions {
     pub base: Option<String>,
     pub head: Option<String>,
     #[facet(default)]
+    pub base_commit: Option<String>,
+    #[facet(default)]
+    pub base_prefix: Option<String>,
+    #[facet(default)]
+    pub clear_base_commit: bool,
+    #[facet(default)]
     pub pair: Option<String>,
     #[facet(default)]
     pub batch: Vec<String>,

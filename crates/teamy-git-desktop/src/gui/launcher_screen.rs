@@ -89,6 +89,11 @@ impl LauncherScreen {
                 }
             }
         }
+        form.configure_base(
+            options.base_commit,
+            options.base_prefix,
+            options.clear_base_commit,
+        )?;
         form.select_folders(
             options.pair,
             &options.batch,
@@ -133,13 +138,20 @@ impl LauncherScreen {
             (
                 LauncherMode::Commits,
                 LauncherPicker::BaseRevision | LauncherPicker::HeadRevision,
-            ) => {
-                eyre::ensure!(
-                    !form.repo_path.trim().is_empty(),
-                    "Choose a repository first"
-                );
+            )
+            | (LauncherMode::Folders, LauncherPicker::BaseRevision) => {
+                let path = if form.mode == LauncherMode::Folders {
+                    eyre::ensure!(
+                        form.git_folder_base().is_some(),
+                        "Choose a Git base first with --base-commit."
+                    );
+                    &form.base_folder
+                } else {
+                    &form.repo_path
+                };
+                eyre::ensure!(!path.trim().is_empty(), "Choose a repository first");
                 let report = RepoInspectOperation::execute(
-                    Path::new(form.repo_path.trim()),
+                    Path::new(path.trim()),
                     "HEAD",
                     RepoInspectOperation::PAGE_SIZE,
                 )?;
@@ -269,6 +281,9 @@ impl LauncherScreen {
             LauncherPicker::Repository => self.form.repo_path = value,
             LauncherPicker::BaseFolder => self.form.base_folder = value,
             LauncherPicker::HeadFolder => self.form.head_folder = value,
+            LauncherPicker::BaseRevision if self.form.git_folder_base().is_some() => {
+                self.form.folder_base_commit = Some(value);
+            }
             LauncherPicker::BaseRevision => self.form.base = value,
             LauncherPicker::HeadRevision => self.form.head = value,
         }

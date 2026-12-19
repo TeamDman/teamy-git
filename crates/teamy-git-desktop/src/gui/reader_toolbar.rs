@@ -27,6 +27,10 @@ impl AttachedReviewSession {
     fn source_title(&self) -> String {
         let source = &self.state.session.source;
         if let Some(pair) = &source.folders {
+            if let Some(pin) = &pair.base_git {
+                let label = ReviewLabel::new(&self.state.session.session_id, source);
+                return format!("{}   →   {}", pin.revision, label.title);
+            }
             let before = Path::new(&pair.base);
             let after = Path::new(&pair.head);
             if let Some(common) = before.ancestors().find(|path| after.starts_with(path)) {
@@ -127,7 +131,7 @@ impl AttachedReviewSession {
                 let title = self.source_title();
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     ui.add(Label::new(theme::title(&title, 17.)).truncate())
-                        .on_hover_text(title);
+                        .on_hover_text(self.state.session.source.folders.as_ref().map_or(title,ReviewLabel::folder_tip));
                 });
             });
         });

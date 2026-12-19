@@ -381,6 +381,84 @@ fn version_diff_stays_on_the_selected_path_without_editing_a_review() {
 }
 
 #[test]
+fn folder_launcher_can_pin_a_repository_subtree_without_changing_windows() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    let repository = root.join("repository");
+    fs::create_dir(&repository).unwrap();
+    init(&repository);
+    for side in ["repository", "projection"] {
+        let folder = root.join(side).join("src");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("Changed.java"), side).unwrap();
+        fs::write(folder.join("Same.java"), "same").unwrap();
+    }
+    let pin = commit(&repository);
+    let (gui, win) = registered(root, empty_window(root));
+    let args = ["window", "launcher", "--window", &win];
+    let form = |extra: &[&str]| json::<LiveWindowSnapshot>(root, &[&args[..], extra].concat());
+    let rejected = |extra: &[&str]| !run(root, &[&args[..], extra].concat()).status.success();
+    assert!(rejected(&["--mode", "commits", "--base-commit", "HEAD"]));
+    let pair = form(&[
+        "--mode",
+        "folders",
+        "--base",
+        "repository",
+        "--head",
+        "projection",
+        "--pair",
+        "src",
+    ]);
+    assert_eq!(pair.folder_pair.as_deref(), Some("src"));
+    assert!(rejected(&["--base-prefix", "src"]));
+    let git = form(&[
+        "--head",
+        "projection/src",
+        "--base-commit",
+        "HEAD",
+        "--base-prefix",
+        "src",
+    ]);
+    assert!(git.folder_pair.is_none());
+    assert_eq!(git.folder_base_commit.as_deref(), Some("HEAD"));
+    assert_eq!(git.folder_base_prefix.as_deref(), Some("src"));
+    let photo = capture(root, &win, "form.png");
+    for invalid in [
+        &["--all-sources"][..],
+        &["--picker", "pairs"],
+        &["--base-commit", "HEAD", "--pair", "src"],
+        &["--base-commit", "HEAD", "--clear-base-commit"],
+    ] {
+        assert!(rejected(invalid), "{invalid:?}");
+    }
+    let picker = form(&["--picker", "base-revision"]);
+    assert_eq!(picker.launcher_picker, Some(LauncherPicker::BaseRevision));
+    assert_ne!(photo.sha256, capture(root, &win, "revisions.png").sha256);
+    let reset = form(&["--clear-base-commit"]);
+    assert!(reset.folder_base_commit.is_none() && reset.folder_base_prefix.is_none());
+    assert!(rejected(&["--picker", "base-revision"]));
+    form(&["--base-commit", &pin, "--base-prefix", "src"]);
+    let live: LiveWindowSnapshot = json(root, &["window", "submit", "--window", &win]);
+    assert_eq!(live.window_id.as_str(), win);
+    assert!(live.folder_base_commit.is_none());
+    assert_eq!(live.matching_files, 1);
+    assert_eq!(live.selected_file.unwrap().as_str(), "Changed.java");
+    let saved: SessionListReport = json(root, &["session", "list"]);
+    let pinned = saved.sessions[0]
+        .source
+        .folders
+        .as_ref()
+        .unwrap()
+        .base_git
+        .as_ref()
+        .unwrap();
+    assert_eq!(pinned.commit.as_str(), pin);
+    assert_eq!(pinned.prefix.as_ref().unwrap().as_str(), "src");
+    assert_eq!(form(&[]).folder_base_commit.as_deref(), Some(pin.as_str()));
+    close_window(gui, root, &win);
+}
+
+#[test]
 fn shrinking_compare_results_keeps_the_selected_row_in_view() {
     let tmp = TempDir::new().unwrap();
     let root = tmp.path();

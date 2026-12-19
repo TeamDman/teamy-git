@@ -4,9 +4,11 @@ use super::SessionLauncherState;
 use super::theme;
 use crate::domain::LauncherMode;
 use crate::domain::LauncherPicker as Picker;
+use eframe::egui::Align;
 use eframe::egui::Button;
 use eframe::egui::Key;
 use eframe::egui::Label;
+use eframe::egui::Layout;
 use eframe::egui::Margin;
 use eframe::egui::Modifiers;
 use eframe::egui::RichText;
@@ -19,11 +21,19 @@ impl SessionLauncherState {
         if ui.is_enabled() {
             self.drop_folders(ui);
         }
-        let compact = theme::compact(ui);
+        let compact = Self::short_form(ui);
         if compact {
             ui.spacing_mut().item_spacing.y = 4.;
-            ui.label(theme::title("New review", 25.));
-            ui.add_space(5.);
+            ui.horizontal(|ui| {
+                ui.label(theme::title("New review", 25.));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    self.open_button(ui, action);
+                    if ui.available_width() > 96. {
+                        ui.label(theme::secondary("Ctrl + Enter"));
+                    }
+                });
+            });
+            ui.add_space(6.);
         } else {
             ui.label(theme::title("New review", 32.));
             ui.label(
@@ -54,38 +64,51 @@ impl SessionLauncherState {
         } else {
             self.folders(ui, action);
         }
-        let ready = self.ready();
         ui.add_space(if compact { 3. } else { 8. });
         self.options(ui, commits, action);
-        let gap = if compact { 4. } else { 12. };
-        ui.add_space(gap);
-        ui.separator();
-        ui.add_space(gap);
-        let shortcut =
-            ui.is_enabled() && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Enter));
-        ui.horizontal(|ui| {
-            let tip = if self.mode == LauncherMode::Github {
-                "Enter a public pull request link"
-            } else if commits {
-                "Choose a repository and two revisions"
-            } else {
-                "Choose two source folders"
-            };
-            let action_name = if self.is_batch() {
-                format!("Compare {} pairs   →", self.folder_pairs.len())
-            } else {
-                "Open review   →".to_owned()
-            };
-            if theme::primary(ui, &action_name, ready)
-                .on_disabled_hover_text(tip)
-                .clicked()
-                || ready && shortcut
-            {
-                *action = Some(Action::Open);
-            }
-            ui.add_space(4.);
-            ui.label(theme::secondary("Ctrl + Enter"));
-        });
+        if !compact {
+            ui.add_space(12.);
+            ui.separator();
+            ui.add_space(12.);
+            ui.horizontal(|ui| {
+                self.open_button(ui, action);
+                ui.add_space(4.);
+                ui.label(theme::secondary("Ctrl + Enter"));
+            });
+        }
+        if ui.is_enabled()
+            && self.ready()
+            && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Enter))
+        {
+            *action = Some(Action::Open);
+        }
+    }
+
+    pub(super) fn short_form(ui: &Ui) -> bool {
+        ui.ctx().viewport_rect().height() < 650.
+    }
+
+    fn open_button(&self, ui: &mut Ui, action: &mut Option<Action>) {
+        let tip = if self.mode == LauncherMode::Github {
+            "Enter a public pull request link"
+        } else if self.mode == LauncherMode::Commits {
+            "Choose a repository and two revisions"
+        } else if self.git_folder_base().is_some() {
+            "Choose a repository, revision and updated folder"
+        } else {
+            "Choose two source folders"
+        };
+        let action_name = if self.is_batch() {
+            format!("Compare {} pairs   →", self.folder_pairs.len())
+        } else {
+            "Open review   →".to_owned()
+        };
+        if theme::primary(ui, &action_name, self.ready())
+            .on_disabled_hover_text(tip)
+            .clicked()
+        {
+            *action = Some(Action::Open);
+        }
     }
 
     fn commits(&mut self, ui: &mut Ui, action: &mut Option<Action>) {
@@ -119,16 +142,89 @@ impl SessionLauncherState {
         ));
     }
 
+    fn folder_baseline(&mut self, ui: &mut Ui) {
+        let mut git = self.folder_base_commit.is_some();
+        ui.horizontal(|ui| {
+            ui.label(theme::secondary("Compare against"));
+            ui.selectable_value(&mut git, false, "Folder");
+            ui.selectable_value(&mut git, true, "Git revision")
+                .on_hover_text(
+                    "Read a local repository at a commit, branch or tag without checking it out",
+                );
+        });
+        if git && self.folder_base_commit.is_none() {
+            self.folder_base_commit = Some("HEAD".into());
+            self.folder_pairs.clear();
+        } else if !git {
+            self.folder_base_commit = None;
+            self.folder_base_prefix.clear();
+        }
+    }
+
+    fn folder_pin(&mut self, ui: &mut Ui, action: &mut Option<Action>) {
+        let Some(ref mut revision) = self.folder_base_commit else {
+            return;
+        };
+        let mut commit = |ui: &mut Ui| {
+            Self::field(
+                ui,
+                "Revision",
+                revision,
+                "HEAD",
+                Picker::BaseRevision,
+                action,
+            );
+        };
+        let mut prefix = |ui: &mut Ui| {
+            let label = ui
+                .horizontal(|ui| ui.label(theme::title("Subdirectory", 15.)))
+                .inner;
+            let edit = TextEdit::singleline(&mut self.folder_base_prefix)
+                .margin(Margin::symmetric(11, 9))
+                .hint_text("Whole tree");
+            ui.add_sized([ui.available_width(), 38.], edit)
+                .labelled_by(label.id)
+                .on_hover_text(
+                    "Optional path inside this revision, for example platform/minecraft/src",
+                );
+        };
+        if ui.available_width() < 402. {
+            commit(ui);
+            prefix(ui);
+        } else {
+            ui.columns(2, |cols| {
+                commit(&mut cols[0]);
+                prefix(&mut cols[1]);
+            });
+        }
+    }
+
     fn folders(&mut self, ui: &mut Ui, action: &mut Option<Action>) {
+        self.folder_baseline(ui);
+        let git = self.folder_base_commit.is_some();
+        let gap = if Self::short_form(ui) { 3. } else { 10. };
+        ui.add_space(if git { 2. } else { gap });
         Self::field(
             ui,
-            "Base folder",
+            if git {
+                "Base repository"
+            } else {
+                "Base folder"
+            },
             &mut self.base_folder,
-            "Original source folder",
+            if git {
+                "Local repository root"
+            } else {
+                "Original source folder"
+            },
             Picker::BaseFolder,
             action,
         );
-        ui.add_space(12.);
+        ui.add_space(gap);
+        if git {
+            self.folder_pin(ui, action);
+            ui.add_space(gap);
+        }
         Self::field(
             ui,
             "Head folder",
@@ -161,7 +257,9 @@ impl SessionLauncherState {
                 self.folder_pairs.clear();
             }
         }
-        let note = if self.is_batch() {
+        let note = if git {
+            "Uses committed files at the revision. The head includes ignored files and skips .git."
+        } else if self.is_batch() {
             "Each pair gets a saved review. Matching snapshots keep your notes and progress."
         } else {
             "Includes ignored files and skips .git metadata. Changes are saved locally."
@@ -218,6 +316,7 @@ impl SessionLauncherState {
                 }
             }
             if self.mode == LauncherMode::Folders
+                && self.git_folder_base().is_none()
                 && ui
                     .add_enabled(
                         self.ready(),
@@ -234,6 +333,7 @@ impl SessionLauncherState {
                 *action = Some(Action::Pick(Picker::Pairs));
             }
             if self.mode != LauncherMode::Github
+                && self.git_folder_base().is_none()
                 && ui
                     .add(Button::new(theme::secondary("Swap sides")).frame_when_inactive(false))
                     .clicked()
@@ -287,6 +387,9 @@ impl SessionLauncherState {
             let Some(first) = paths.next() else { return };
             if let Some(second) = paths.next() {
                 self.mode = LauncherMode::Folders;
+                self.folder_pairs.clear();
+                self.folder_base_commit = None;
+                self.folder_base_prefix.clear();
                 self.base_folder = first;
                 self.head_folder = second;
             } else if self.mode != LauncherMode::Folders {

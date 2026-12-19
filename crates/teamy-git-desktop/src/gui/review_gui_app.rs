@@ -265,6 +265,9 @@ impl ReviewGuiApp {
             matching_folder_pairs: launcher.and_then(LauncherScreen::matching_folder_pairs),
             folder_pair: launcher.and_then(|l| l.form.single_pair().map(str::to_owned)),
             folder_batch: launcher.map_or_else(Vec::new, LauncherScreen::selected_batch),
+            folder_base_commit: launcher.and_then(|l| l.form.git_folder_base().map(str::to_owned)),
+            folder_base_prefix: launcher
+                .and_then(|l| l.form.git_folder_prefix().map(str::to_owned)),
             batch_progress: self.current_batch().map(BatchTask::snapshot),
             matching_pull_requests: launcher.and_then(LauncherScreen::matching_pull_requests),
             matching_repositories: launcher.and_then(LauncherScreen::matching_repositories),

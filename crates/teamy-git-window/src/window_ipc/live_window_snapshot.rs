@@ -55,6 +55,10 @@ pub struct LiveWindowSnapshot {
     #[facet(default)]
     pub folder_batch: Vec<String>,
     #[facet(default)]
+    pub folder_base_commit: Option<String>,
+    #[facet(default)]
+    pub folder_base_prefix: Option<String>,
+    #[facet(default)]
     pub batch_progress: Option<BatchProgress>,
     pub explorer_visible: bool,
     #[facet(default)]
