@@ -1,9 +1,11 @@
 use crate::domain::BlobId;
+use crate::domain::ClassDisplay;
 use crate::domain::DiffLine;
 use crate::domain::DiffRow;
 use crate::domain::EolMode;
 use crate::domain::FileChangeKind;
 use crate::domain::GitFileMode;
+use crate::domain::JarChange;
 use crate::domain::NonAnchorableReason;
 use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
@@ -31,6 +33,10 @@ pub struct FilesDiffReport {
     pub base_blob_id: Option<BlobId>,
     pub head_blob_id: Option<BlobId>,
     pub non_anchorable_reason: Option<NonAnchorableReason>,
+    #[facet(default,skip_serializing_if=Option::is_none)]
+    pub jar: Option<JarChange>,
+    #[facet(default,skip_serializing_if=Option::is_none)]
+    pub class: Option<Box<ClassDisplay>>,
     pub lines: Vec<DiffLine>,
     #[facet(default,skip_serializing_if=Option::is_none)]
     pub split_rows: Option<Vec<DiffRow>>,

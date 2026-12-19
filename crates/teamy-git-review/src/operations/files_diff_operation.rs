@@ -7,6 +7,7 @@ use crate::document::DocumentContentState;
 use crate::document::ReviewDocument;
 use crate::document::SourceDiff;
 use crate::domain::ChangedFile;
+use crate::domain::ClassSelection;
 use crate::domain::EolMode;
 use crate::domain::GitFileMode;
 use crate::domain::NonAnchorableReason;
@@ -54,6 +55,19 @@ impl FilesDiffOperation {
         path: &RepoRelativePath,
         options: DiffOptions,
     ) -> Result<FilesDiffReport, OperationError> {
+        Self::with_selection(store, session_id, path, options, None)
+    }
+
+    /// Select a bytecode or raw presentation for a changed class.
+    /// # Errors
+    /// Reports missing pins or invalid class and method selections.
+    pub fn with_selection(
+        store: &SessionStore,
+        session_id: SessionId,
+        path: &RepoRelativePath,
+        options: DiffOptions,
+        selection: Option<&ClassSelection>,
+    ) -> Result<FilesDiffReport, OperationError> {
         let DiffOptions {
             context,
             syntax,
@@ -67,7 +81,11 @@ impl FilesDiffOperation {
         let change_kind = file.change_kind;
         let base_mode = file.base_mode;
         let head_mode = file.head_mode;
-        let mut doc = Self::aligned_document(&reader, file, RenderMode::PlainSource, syntax, eol)?;
+        let mut doc = if let Some(selection) = selection {
+            Self::class_document(&reader, file, selection)?
+        } else {
+            Self::aligned_document(&reader, file, RenderMode::PlainSource, syntax, eol)?
+        };
         if (inline || split)
             && let Some(diff) = doc.source_diff.as_mut()
         {
@@ -95,6 +113,8 @@ impl FilesDiffOperation {
             base_blob_id,
             head_blob_id: doc.blob_id,
             non_anchorable_reason: reason,
+            jar: doc.jar,
+            class: doc.class,
             lines,
             split_rows,
             provenance: StateProvenance::Saved,
@@ -123,6 +143,12 @@ impl FilesDiffOperation {
         syntax: bool,
         eol: EolMode,
     ) -> Result<ReviewDocument, OperationError> {
+        if reader.is_class(&file.path) {
+            return Self::class_document(reader, file, &ClassSelection::default());
+        }
+        if reader.is_metadata(&file.path) {
+            return Self::zip_document(reader, file);
+        }
         let content = reader.read_aligned(&mut file, eol)?;
         let source_diff = tracing::info_span!("build_source_diff")
             .in_scope(|| Self::source_diff(&file, &content, mode, syntax));
@@ -173,6 +199,7 @@ impl FilesDiffOperation {
             ),
         });
         doc.base = base;
+        doc.jar = content.jar;
         doc.source_diff = source_diff;
         Ok(doc)
     }

@@ -13,8 +13,10 @@ use crate::domain::AnchorText;
 use crate::domain::BaseDeletionIndicator;
 use crate::domain::BlobId;
 use crate::domain::ByteRange;
+use crate::domain::ClassDisplay;
 use crate::domain::ComparisonIdentity;
 use crate::domain::DiffSide;
+use crate::domain::JarChange;
 use crate::domain::LineRange;
 use crate::domain::NonAnchorableReason;
 use crate::domain::RenderMode;
@@ -37,6 +39,8 @@ pub struct ReviewDocument {
     pub render_mode: RenderMode,
     pub state: State,
     pub navigation: DocumentNavigation,
+    pub jar: Option<JarChange>,
+    pub class: Option<Box<ClassDisplay>>,
     pub source_diff: Option<SourceDiff>,
 }
 
@@ -63,6 +67,8 @@ impl ReviewDocument {
             navigation: DocumentNavigation::default(),
             base: None,
             source_diff: None,
+            jar: None,
+            class: None,
             state: State::Anchorable {
                 source,
                 added_byte_ranges,
@@ -134,6 +140,8 @@ impl ReviewDocument {
             blob_id: Some(blob_id),
             base: None,
             source_diff: None,
+            jar: None,
+            class: None,
             navigation,
             render_mode,
             state: State::Anchorable {
@@ -163,6 +171,8 @@ impl ReviewDocument {
             navigation: DocumentNavigation::default(),
             base: None,
             source_diff: None,
+            jar: None,
+            class: None,
         }
     }
 

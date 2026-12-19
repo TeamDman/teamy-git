@@ -171,3 +171,125 @@ fn malformed_cancelled_and_conflicting_reviews_do_not_publish_snapshots() -> Res
     assert_eq!(store.list_session_ids()?, [report.session_id]);
     Ok(())
 }
+
+use teamy_git::domain::ClassView;
+use teamy_git::domain::MethodKind;
+use teamy_git::operations::FilesDiffReport;
+
+fn diff(root: &Path, path: &str, extra: &[&str]) -> FilesDiffReport {
+    let mut args = vec!["files", "diff", "--session", "jars", "--path", path];
+    args.extend_from_slice(extra);
+    facet_json::from_slice(&ok(root, &args)).unwrap()
+}
+
+#[test]
+fn generated_class_rows_reuse_the_review_diff_without_exposing_comment_offsets() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let root = tmp.path();
+    open(root, &review_jar(false)?, &review_jar(true)?)?;
+    let files = list(root).files;
+    let counter = "demo/Counter.class";
+    let config = diff(root, "assets/config.json", &[]);
+    assert_eq!(config.jar, files[0].jar);
+    assert!(config.class.is_none());
+    assert!(config.lines.iter().any(|line| line.head_bytes.is_some()));
+    let methods = diff(
+        root,
+        counter,
+        &[
+            "--method",
+            "value",
+            "--descriptor",
+            "(I)I",
+            "--split",
+            "--context",
+            "0",
+        ],
+    );
+    assert_eq!(methods.jar, files[1].jar);
+    let info = methods.class.unwrap();
+    assert_eq!(info.methods.len(), 1);
+    assert_eq!(info.methods[0].kind, MethodKind::Bytecode);
+    assert_eq!(info.methods[0].descriptor, "(I)I");
+    assert_eq!(info.head.unwrap().methods, 3);
+    assert_eq!(
+        methods.non_anchorable_reason,
+        Some(NonAnchorableReason::GeneratedEvidence)
+    );
+    assert_eq!(methods.lines.len(), 2);
+    assert!(methods.lines[0].text.contains("iconst_1"));
+    assert!(methods.lines[1].text.contains("iconst_2"));
+    assert!(
+        methods
+            .lines
+            .iter()
+            .all(|l| l.head_bytes.is_none() && l.base_bytes.is_none())
+    );
+    assert!(methods.split_rows.is_some());
+    let raw = diff(root, counter, &["--class-view", "raw"]);
+    assert_eq!(raw.jar, files[1].jar);
+    assert_eq!(raw.class.unwrap().selection.view, ClassView::Raw);
+    assert_eq!(raw.base_blob_id, methods.base_blob_id);
+    assert_eq!(raw.head_blob_id, methods.head_blob_id);
+    assert!(raw.lines.iter().any(|l| l.text.contains("1a 05 60 ac")));
+    let shift = diff(root, "demo/Shifted.class", &[]);
+    assert_eq!(shift.jar, files[2].jar);
+    assert_eq!(shift.lines.iter().filter(|l| l.is_change()).count(), 6);
+    for subset in [
+        &["--path", counter, "--method", "value"][..],
+        &["--path", counter, "--descriptor", "(I)I"],
+        &[
+            "--path",
+            counter,
+            "--method",
+            "value",
+            "--descriptor",
+            "()I",
+        ],
+        &[
+            "--path",
+            counter,
+            "--class-view",
+            "raw",
+            "--method",
+            "value",
+            "--descriptor",
+            "(I)I",
+        ],
+        &["--path", "assets/config.json", "--class-view", "bytecode"],
+    ] {
+        let mut args = vec!["files", "diff", "--session", "jars"];
+        args.extend_from_slice(subset);
+        assert!(!run(root, &args).status.success(), "{args:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn zip_comments_are_a_separate_read_only_diff() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let root = tmp.path();
+    let base = review_jar(false)?;
+    let mut head = base.clone();
+    let n = head.len();
+    head[n - 2..].copy_from_slice(&4u16.to_le_bytes());
+    head.extend(b"note");
+    let report = open(root, &base, &head)?;
+    assert_eq!(report.file_count, 1);
+    let file = list(root).files.pop().unwrap();
+    assert_eq!(file.jar.as_ref().unwrap().kind, JarKind::ArchiveMetadata);
+    assert!(!file.anchorable && !file.base_anchorable);
+    let doc = diff(root, file.path.as_str(), &[]);
+    assert_eq!(doc.jar, file.jar);
+    assert!(
+        doc.lines
+            .iter()
+            .any(|l| l.text.contains("Archive comment · 4 bytes"))
+    );
+    assert!(
+        doc.lines
+            .iter()
+            .all(|l| l.head_bytes.is_none() && l.base_bytes.is_none())
+    );
+    Ok(())
+}

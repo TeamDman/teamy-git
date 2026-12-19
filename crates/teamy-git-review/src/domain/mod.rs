@@ -1,3 +1,12 @@
+mod class_selection;
+pub use class_selection::ClassSelection;
+pub use class_selection::ClassView;
+pub use class_selection::MethodKey;
+mod class_display;
+pub use class_display::ClassDisplay;
+pub use teamy_git_jar::ClassInfo;
+pub use teamy_git_jar::MethodEvidence;
+pub use teamy_git_jar::MethodKind;
 mod jar_pair;
 pub use jar_pair::JarPair;
 pub use teamy_git_jar::JarChange;
