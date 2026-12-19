@@ -5767,22 +5767,17 @@ name = "teamy-git"
 version = "0.1.0"
 dependencies = [
  "arbitrary",
- "arborium",
  "chrono",
  "color-eyre",
  "crossterm",
- "directories-next",
  "eframe",
  "eyre",
  "getrandom 0.4.3",
  "gix",
- "gix-pack",
  "image",
  "open",
- "pulldown-cmark",
  "ratatui",
  "raw-window-handle",
- "regex",
  "sha2 0.10.9",
  "teamy-cancellation",
  "teamy-embed-resource",
@@ -5792,10 +5787,10 @@ dependencies = [
  "teamy-facet-pretty",
  "teamy-figue",
  "teamy-git-checks",
- "teamy-git-decisions",
  "teamy-git-fixtures",
  "teamy-git-github",
  "teamy-git-projects",
+ "teamy-git-review",
  "teamy-git-symbols",
  "teamy-tracing",
  "tempfile",
@@ -5859,6 +5854,34 @@ dependencies = [
  "tempfile",
  "toml_edit",
  "tracing",
+]
+
+[[package]]
+name = "teamy-git-review"
+version = "0.1.0"
+dependencies = [
+ "arbitrary",
+ "arborium",
+ "chrono",
+ "directories-next",
+ "eyre",
+ "getrandom 0.4.3",
+ "gix",
+ "gix-pack",
+ "pulldown-cmark",
+ "regex",
+ "teamy-cancellation",
+ "teamy-facet",
+ "teamy-facet-json",
+ "teamy-git-checks",
+ "teamy-git-decisions",
+ "teamy-git-github",
+ "teamy-git-projects",
+ "teamy-git-symbols",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "windows",
 ]
 
 [[package]]

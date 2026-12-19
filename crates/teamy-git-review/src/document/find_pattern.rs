@@ -7,7 +7,7 @@ use regex::escape;
 use teamy_git_symbols::identifier_part;
 
 #[derive(Debug, Clone)]
-pub(crate) struct FindPattern {
+pub struct FindPattern {
     pattern: Regex,
     whole_word: bool,
 }
@@ -15,6 +15,8 @@ pub(crate) struct FindPattern {
 impl FindPattern {
     pub const LIMIT: usize = 1024;
 
+    /// # Errors
+    /// Rejects multiline, empty or oversized literals and patterns that exceed the compiler limit.
     pub fn new(options: &FindOptions) -> eyre::Result<Self> {
         let text = &options.text;
         eyre::ensure!(

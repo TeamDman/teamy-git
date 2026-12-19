@@ -432,4 +432,6 @@ Capture saves the visible client area to a new PNG and can include private text 
 
 ## Build and test
 
+For a change to the gix reader, document model or saved review operations, run `cargo test -p teamy-git-review --lib`. This builds the library tests without the desktop or command-line front ends. `cargo test -p teamy-git --lib` checks application code, including the egui keyboard tests. Use `cargo test -p teamy-git --test gui_live_window` on a desktop to drive real windows through the CLI.
+
 Run `cargo build --bin teamy-git` for the local executable. On Windows, run `.\check-all.ps1` to check the workspace. The dev profile keeps file and line numbers for backtraces. For local variables and parameters in a debugger, use `cargo --config 'profile.dev.debug="full"' build --bin teamy-git`. Both builds use the regular Cargo target directory.

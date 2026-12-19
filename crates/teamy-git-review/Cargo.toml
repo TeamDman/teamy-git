@@ -1,0 +1,38 @@
+[package]
+name = "teamy-git-review"
+version = "0.1.0"
+edition = "2024"
+authors = ["TeamDman"]
+description = "Pinned comparisons, review documents and local state for Teamy Git"
+license = "MPL-2.0"
+repository = "https://github.com/TeamDman/teamy-git"
+publish = false
+
+[dependencies]
+arbitrary.workspace = true
+arborium.workspace = true
+chrono.workspace = true
+directories-next.workspace = true
+eyre.workspace = true
+facet.workspace = true
+facet-json.workspace = true
+getrandom.workspace = true
+gix = { workspace = true, features = ["parallel"] }
+gix-pack = { version = "0.78", default-features = false, features = ["generate", "streaming-input"] }
+pulldown-cmark = { version = "0.13", default-features = false }
+regex = { version = "1.13", default-features = false, features = ["std", "perf", "unicode-case"] }
+teamy-cancellation.workspace = true
+teamy-git-checks = { path = "../teamy-git-checks" }
+teamy-git-decisions = { path = "../teamy-git-decisions" }
+teamy-git-github = { path = "../teamy-git-github" }
+teamy-git-projects = { path = "../teamy-git-projects" }
+teamy-git-symbols = { path = "../teamy-git-symbols" }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt"] }
+tracing.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = ["Win32_Storage_FileSystem"] }
+
+[lints]
+workspace = true

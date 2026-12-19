@@ -5,6 +5,7 @@ members = [
     "crates/teamy-git-fixtures",
     "crates/teamy-git-github",
     "crates/teamy-git-projects",
+    "crates/teamy-git-review",
     "crates/teamy-git-symbols",
 ]
 resolver = "3"
@@ -16,6 +17,8 @@ resolver = "3"
 debug = "line-tables-only"
 
 [workspace.dependencies]
+windows = "0.62.2"
+getrandom = "0.4"
 arbitrary = { version = "1.4.1", features = ["derive"] }
 tokio = "1.49.0"
 arborium = { version = "2.18.2", default-features = false, features = ["lang-java", "lang-javascript", "lang-json", "lang-markdown", "lang-rust", "lang-toml", "lang-typescript"] }
@@ -24,7 +27,7 @@ gix = { version = "0.91", default-features = false, features = ["sha1", "sha256"
 chrono = "0.4"
 eyre = "0.6.12"
 tracing = "0.1.41"
-teamy-cancellation = { version = "=0.8.3", features = ["async", "figue", "arbitrary", "io"] }
+teamy-cancellation = { version = "=0.8.3", default-features = false }
 directories-next = "2"
 facet = { package = "teamy-facet", version = "=0.50.0-rc.10", features = ["uuid", "compact_str", "chrono", "net"] }
 tempfile = "3.27"
@@ -46,16 +49,11 @@ documentation = "https://github.com/TeamDman/teamy-git" # "https://docs.rs/crate
 
 [dependencies]
 teamy-git-checks = { path = "crates/teamy-git-checks" }
-teamy-git-decisions = { path = "crates/teamy-git-decisions" }
 teamy-git-github = { path = "crates/teamy-git-github" }
 teamy-git-projects = { path = "crates/teamy-git-projects" }
-arborium.workspace = true
+teamy-git-review = { path = "crates/teamy-git-review" }
 teamy-git-symbols = { path = "crates/teamy-git-symbols" }
-gix = { workspace = true, features = ["parallel"] }
-gix-pack = { version = "0.78", default-features = false, features = ["generate", "streaming-input"] }
 eframe = { version = "0.36.2", default-features = false, features = ["default_fonts", "glow", "accesskit"] }
-regex = { version = "1.13", default-features = false, features = ["std", "perf", "unicode-case"] }
-pulldown-cmark = { version = "0.13", default-features = false }
 sha2 = "0.10"
 image = { version = "0.25", default-features = false, features = ["png"] }
 arbitrary.workspace = true
@@ -66,21 +64,18 @@ tracing.workspace = true
 tracing-subscriber = { version = "0.3.19", features = ["env-filter"] }
 teamy-tracing = "=0.2.3"
 tracing-tracy = { version = "0.11", optional = true, default-features = false, features = ["enable", "system-tracing", "context-switch-tracing", "sampling", "code-transfer", "callstack-inlines", "only-localhost"] }
-directories-next.workspace = true
 tokio = { workspace = true, features = ["full"] }
-teamy-cancellation.workspace = true
+teamy-cancellation = { workspace = true, features = ["default", "async", "figue", "arbitrary", "io"] }
 facet.workspace = true
 facet-csv = { package = "teamy-facet-csv", version = "=0.50.0-rc.12" }
 facet-json.workspace = true
 facet-pretty = { package = "teamy-facet-pretty", version = "=0.50.0-rc.8" }
 figue = { package = "teamy-figue", version = "=6.0.0-rc.8", features = ["arbitrary"] }
 open = "5"
-getrandom = "0.4"
+getrandom.workspace = true
 crossterm = { version = "0.29", optional = true }
 ratatui = { version = "0.30.2", default-features = false, features = ["crossterm"], optional = true }
 unicode-width = { version = "0.2", optional = true }
-
-tempfile.workspace = true
 
 # Keep high-DPI CLI captures responsive when iterating on the native UI.
 [profile.dev.package.png]
@@ -102,7 +97,7 @@ opt-level = 2
 
 [target.'cfg(windows)'.dependencies]
 raw-window-handle = "0.6"
-windows = { version = "0.62.2", features = [
+windows = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Globalization",
     "Win32_Security",
@@ -136,6 +131,8 @@ path = "tests/support/ui_child_fixture.rs"
 required-features = ["ui-process-fixtures"]
 
 [dev-dependencies]
+gix.workspace = true
+tempfile.workspace = true
 teamy-git-fixtures = { path = "crates/teamy-git-fixtures" }
 
 [build-dependencies]

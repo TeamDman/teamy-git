@@ -41,7 +41,9 @@ impl SessionShowOperation {
         Self::with_drafts(store, request).map(|(report, _)| report)
     }
 
-    pub(crate) fn with_drafts(
+    /// # Errors
+    /// Propagates session read errors. Draft contents are private to the caller.
+    pub fn with_drafts(
         store: &SessionStore,
         request: SessionShowRequest,
     ) -> Result<(SessionShowReport, Vec<StoredDraft>), OperationError> {

@@ -24,7 +24,8 @@ impl RepoListOperation {
         Ok(paths)
     }
 
-    pub(crate) fn predicate(query: &str) -> impl Fn(&str) -> bool + use<> {
+    /// Compile a project filter for reuse across rows.
+    pub fn predicate(query: &str) -> impl Fn(&str) -> bool + use<> {
         let normalize = |s: &str| s.replace('\\', "/").replace('-', "_").to_lowercase();
         let terms = query.split_whitespace().map(normalize).collect::<Vec<_>>();
         move |path| {

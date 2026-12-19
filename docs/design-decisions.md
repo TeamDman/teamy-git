@@ -47,15 +47,17 @@ Discussion #1 requested assessing [Teamy Vox](https://github.com/TeamDman/vox) a
 
 The native window now owns its registration. Protocol 3 carries a tagged `Launcher` or `Review` snapshot. A capture reply sends a second length-prefixed frame with raw PNG bytes. Both frames use the same bound. This avoids encoding every byte as a JSON number. In one Windows debug run at 2360 × 1520, launcher and reader captures dropped from 2.1–3.6 seconds to 0.30–0.36 seconds with identical PNG files.
 
-## 4. Module & File Organization
+## 4. Module and file organization
 
-Following TeamyStyle's one-type-per-discoverable-file rule and `AGENTS.md`:
+The `teamy-git-review` workspace library serves both the GUI and CLI. Its source lives under `crates/teamy-git-review/src`. The application re-exports the modules so existing callers can still use paths such as `teamy_git::domain::SessionId`.
 
-- `src/domain/`: Validated domain identities, value types, anchor/draft/session/view records, and typed errors (one type per snake_case file; `mod.rs` only declares and re-exports).
-- `src/git_review/`: Read-only Git plumbing adapter (`GitReviewReader`, diff parser).
-- `src/document/`: Verified Markdown & plain-source document builder, source-span mapper, added-line projector, and base deletion markers.
-- `src/store/`: Versioned JSON schema preflight, OS-locked durable store (`SessionStore`), Windows-qualified staged replace, and revision conflict enforcement.
-- `src/operations/`: Transport-agnostic typed request/report handlers shared by CLI, GUI, and live-window IPC.
-- `src/window_ipc/`: Authenticated local live-window transport, rendezvous registry, and server/client adapters.
-- `src/gui/`: Native `eframe`/`egui` desktop reader attaching to a saved `(session_id, view_id)` and hosting live-window IPC.
-- `src/cli/`: Figue subcommand trees following `AGENTS.md` (`{}_{}_{}_cli.rs` per subcommand directory module), translating CLI args into typed requests and emitting `CliOutput::facet(...)`.
+| Review library module | Responsibility |
+| --- | --- |
+| `domain` | Validated identities, filters, anchors and comparison records |
+| `git_review` | Isolated gix object reads, tree comparisons and hunk coordinates |
+| `document` | Verified Markdown spans, source lines, highlighting and search |
+| `store` | Schema validation, OS locks, staged writes and revision conflicts |
+| `operations` | Typed requests and reports for the shared review actions |
+| `paths` | Application home and cache locations |
+
+The executable package owns the native window, IPC, CLI and build metadata. `src/operations` also contains the clone location proposal, which includes the executable revision. `src/window_ipc` registers the native window before a session is attached. `src/gui` renders the launcher, reader and overlays. `src/cli` uses one directory for each subcommand with a file named for the full command and a re-export in `mod.rs`.

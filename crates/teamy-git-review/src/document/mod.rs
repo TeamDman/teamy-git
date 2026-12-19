@@ -1,7 +1,7 @@
 mod find_hit;
-pub(crate) use find_hit::FindHit;
+pub use find_hit::FindHit;
 mod find_pattern;
-pub(crate) use find_pattern::FindPattern;
+pub use find_pattern::FindPattern;
 mod char_span_mapping;
 mod document_block;
 mod document_block_kind;

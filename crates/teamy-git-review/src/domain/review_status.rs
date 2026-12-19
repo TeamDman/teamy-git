@@ -13,7 +13,9 @@ pub enum ReviewStatus {
 }
 
 impl ReviewStatus {
-    pub(crate) fn for_path(path: &RepoRelativePath, reviewed: &[RepoRelativePath]) -> Self {
+    /// Look up a path in a saved session's sorted review marks.
+    #[must_use]
+    pub fn for_path(path: &RepoRelativePath, reviewed: &[RepoRelativePath]) -> Self {
         if reviewed.binary_search(path).is_ok() {
             Self::Reviewed
         } else {

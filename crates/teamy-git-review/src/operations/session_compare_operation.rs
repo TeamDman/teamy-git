@@ -80,7 +80,10 @@ impl SessionCompareOperation {
         }
     }
 
-    pub(crate) fn load(
+    /// Load complete results for interactive filtering.
+    /// # Errors
+    /// Rejects missing or repeated sessions and unreadable comparisons.
+    pub fn load(
         store: &SessionStore,
         ids: &[SessionId],
     ) -> Result<SessionCompareReport, OperationError> {

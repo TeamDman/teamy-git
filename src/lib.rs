@@ -1,12 +1,12 @@
 pub mod cli;
-pub mod document;
-pub mod domain;
-pub mod git_review;
+pub use teamy_git_review::document;
+pub use teamy_git_review::domain;
+pub use teamy_git_review::git_review;
 pub mod gui;
 pub mod logging_init;
 pub mod operations;
-pub mod paths;
-pub mod store;
+pub use teamy_git_review::paths;
+pub use teamy_git_review::store;
 #[cfg(feature = "inline-terminal")]
 pub mod terminal;
 #[cfg(feature = "ui-process")]

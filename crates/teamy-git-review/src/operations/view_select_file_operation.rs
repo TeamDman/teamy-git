@@ -26,7 +26,9 @@ impl ViewSelectFileOperation {
     }
     /// A live review already owns the full change list for one immutable
     /// comparison. Check the saved pins before reusing its membership.
-    pub(crate) fn select_listed(
+    /// # Errors
+    /// Rejects a stale comparison, unlisted path or view revision conflict.
+    pub fn select_listed(
         store: &SessionStore,
         request: ViewSelectFileRequest,
         loaded: &SessionShowReport,

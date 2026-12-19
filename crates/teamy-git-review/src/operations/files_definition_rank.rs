@@ -52,7 +52,9 @@ impl FilesDefinitionsOperation {
         Ok(report)
     }
 
-    pub(crate) fn can_rank(report: &FilesDefinitionsReport) -> Result<(), OperationError> {
+    /// # Errors
+    /// Rejects results that cannot be ranked by the local decision model.
+    pub fn can_rank(report: &FilesDefinitionsReport) -> Result<(), OperationError> {
         if report.symbol.is_none() {
             return Err(OperationError::invalid(
                 "Look up an exact name to rank its declarations.",

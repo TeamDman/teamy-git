@@ -29,7 +29,9 @@ pub struct ChangedFileReport {
 }
 
 impl ChangedFileReport {
-    pub(crate) fn entry(&self) -> ChangedFile {
+    /// Reconstruct the entry before reading hunk information for the selected file.
+    #[must_use]
+    pub fn entry(&self) -> ChangedFile {
         ChangedFile {
             path: self.path.clone(),
             old_path: self.old_path.clone(),

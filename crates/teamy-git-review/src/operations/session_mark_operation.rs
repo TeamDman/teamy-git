@@ -29,7 +29,9 @@ impl SessionMarkOperation {
         Self::save(store, session, request, files.iter().map(|f| &f.path))
     }
 
-    pub(crate) fn mark_listed(
+    /// # Errors
+    /// Rejects a stale review or a path outside the supplied change list.
+    pub fn mark_listed(
         store: &SessionStore,
         request: SessionMarkRequest,
         loaded: &SessionShowReport,

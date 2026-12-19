@@ -26,7 +26,8 @@ pub struct SessionCompareReport {
 impl SessionCompareReport {
     /// Apply filters to whole paths after grouping. Seeing one matching
     /// variant should keep all other versions of the path available.
-    pub(crate) fn matching(&self, filter: &CompareFilter) -> Vec<usize> {
+    #[must_use]
+    pub fn matching(&self, filter: &CompareFilter) -> Vec<usize> {
         let path_filter = filter.paths();
         let matches = path_filter.predicate();
         self.paths

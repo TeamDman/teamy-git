@@ -12,7 +12,9 @@ pub struct CompareFilter {
 }
 
 impl CompareFilter {
-    pub(crate) fn paths(&self) -> FileFilter {
+    /// Apply the same name and change-kind rules to each version of a path.
+    #[must_use]
+    pub fn paths(&self) -> FileFilter {
         FileFilter {
             query: self.query.clone(),
             kind: self.kind,

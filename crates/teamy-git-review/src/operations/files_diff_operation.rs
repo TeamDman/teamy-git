@@ -67,7 +67,9 @@ impl FilesDiffOperation {
         })
     }
 
-    pub(crate) fn document(
+    /// # Errors
+    /// Returns failures reading the pinned objects or constructing the review document.
+    pub fn document(
         reader: &GitReviewReader,
         mut file: ChangedFile,
         mode: RenderMode,
