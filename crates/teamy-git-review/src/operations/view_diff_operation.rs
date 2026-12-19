@@ -1,0 +1,29 @@
+use super::OperationError;
+use super::ViewDiffRequest;
+use super::ViewShowReport;
+use crate::store::SessionStore;
+
+#[derive(Debug)]
+pub struct ViewDiffOperation;
+
+impl ViewDiffOperation {
+    /// # Errors
+    /// Rejects conflicting options, unknown views, stale revisions or failed writes.
+    pub fn execute(
+        store: &SessionStore,
+        request: &ViewDiffRequest,
+    ) -> Result<ViewShowReport, OperationError> {
+        request.update.validate().map_err(OperationError::invalid)?;
+        let session = store.load_session(&request.session_id)?;
+        let (view, ()) = store.mutate_view(
+            &request.session_id,
+            &request.view_id,
+            request.expected_revision,
+            |view| {
+                request.update.apply(&mut view.diff);
+                Ok(())
+            },
+        )?;
+        Ok(ViewShowReport::saved(session.revision, view))
+    }
+}

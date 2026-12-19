@@ -1,6 +1,7 @@
 use crate::domain::ByteRange;
 use crate::domain::ChangedFile;
 use crate::domain::DiffLine;
+use crate::domain::DiffRow;
 use crate::domain::LineEnding;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -102,10 +103,9 @@ impl SourceDiff {
         self.lines.push(line);
     }
 
-    pub(crate) fn into_lines(self, context: Option<usize>) -> Vec<DiffLine> {
-        let Some(radius) = context else {
-            return self.lines;
-        };
+    /// Changed lines plus up to `radius` unchanged lines on each side.
+    #[must_use]
+    pub fn context_mask(&self, radius: usize) -> Vec<bool> {
         let mut visible = vec![false; self.lines.len()];
         let mut through = 0;
         for (i, line) in self.lines.iter().enumerate() {
@@ -118,10 +118,44 @@ impl SourceDiff {
                 visible[start..through].fill(true);
             }
         }
-        self.lines
+        visible
+    }
+
+    pub(crate) fn into_rows(
+        self,
+        context: Option<usize>,
+        split: bool,
+    ) -> (Vec<DiffLine>, Option<Vec<DiffRow>>) {
+        // Align before filtering. Otherwise disconnected runs could become
+        // neighbors when their entire separating context is omitted.
+        let mut pairs = split.then(|| DiffRow::align(&self.lines));
+        let Some(radius) = context else {
+            return (self.lines, pairs);
+        };
+        let visible = self.context_mask(radius);
+        if let Some(rows) = &mut pairs {
+            let mut index = 0;
+            let remap = visible
+                .iter()
+                .map(|&keep| {
+                    keep.then(|| {
+                        index += 1;
+                        index - 1
+                    })
+                })
+                .collect::<Vec<_>>();
+            rows.retain_mut(|row| {
+                row.base_index = row.base_index.and_then(|i| remap[i]);
+                row.head_index = row.head_index.and_then(|i| remap[i]);
+                row.base_index.is_some() || row.head_index.is_some()
+            });
+        }
+        let lines = self
+            .lines
             .into_iter()
             .zip(visible)
             .filter_map(|(line, keep)| keep.then_some(line))
-            .collect()
+            .collect();
+        (lines, pairs)
     }
 }

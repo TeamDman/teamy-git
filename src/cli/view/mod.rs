@@ -1,3 +1,4 @@
+pub mod diff;
 pub mod drafts;
 pub mod explorer;
 pub mod open;

@@ -28,6 +28,9 @@ pub struct FilesDiffArgs {
     /// Include paired replacement lines and within-line UTF-8 edit ranges.
     #[facet(args::named, default)]
     pub inline: bool,
+    /// Include aligned base and head indices into the returned lines. Implies --inline.
+    #[facet(args::named, default)]
+    pub split: bool,
 }
 
 impl FilesDiffArgs {
@@ -43,6 +46,7 @@ impl FilesDiffArgs {
                 context: self.context,
                 syntax: self.syntax,
                 inline: self.inline,
+                split: self.split,
             },
         )?))
     }

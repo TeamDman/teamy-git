@@ -1,3 +1,11 @@
+mod diff_layout;
+pub use diff_layout::DiffLayout;
+mod diff_row;
+pub use diff_row::DiffRow;
+mod diff_settings;
+pub use diff_settings::DiffSettings;
+mod diff_update;
+pub use diff_update::DiffUpdate;
 mod explorer_layout;
 pub use explorer_layout::ExplorerLayout;
 mod explorer_action;

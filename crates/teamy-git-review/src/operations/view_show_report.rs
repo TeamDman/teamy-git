@@ -1,3 +1,4 @@
+use crate::domain::DiffSettings;
 use crate::domain::ExplorerLayout;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
@@ -26,6 +27,8 @@ pub struct ViewShowReport {
     pub selected_file: Option<RepoRelativePath>,
     pub open_tabs: Vec<RepoRelativePath>,
     pub render_mode: RenderMode,
+    #[facet(default)]
+    pub diff: DiffSettings,
     pub scroll_anchor: Option<ScrollAnchor>,
     pub split_ratios: ViewSplitRatios,
 }
@@ -45,6 +48,7 @@ impl ViewShowReport {
             selected_file: view.selected_file,
             open_tabs: view.open_tabs,
             render_mode: view.render_mode,
+            diff: view.diff,
             scroll_anchor: view.scroll_anchor,
             split_ratios: view.split_ratios,
         }

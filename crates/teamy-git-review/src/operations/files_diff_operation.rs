@@ -39,6 +39,7 @@ impl FilesDiffOperation {
                 context,
                 syntax,
                 inline: false,
+                split: false,
             },
         )
     }
@@ -56,6 +57,7 @@ impl FilesDiffOperation {
             context,
             syntax,
             inline,
+            split,
         } = options;
         let session = store.load_session(&session_id)?;
         let (reader, file) = FilesListOperation::change(&session, path)?;
@@ -64,13 +66,18 @@ impl FilesDiffOperation {
         let base_mode = file.base_mode;
         let head_mode = file.head_mode;
         let mut doc = Self::document(&reader, file, RenderMode::PlainSource, syntax)?;
-        if inline && let Some(diff) = doc.source_diff.as_mut() {
+        if (inline || split)
+            && let Some(diff) = doc.source_diff.as_mut()
+        {
             diff.mark_inline_edits();
         }
         let reason = match doc.state {
             DocumentContentState::NonAnchorable { reason, .. } => Some(reason),
             DocumentContentState::Anchorable { .. } => None,
         };
+        let diff = doc.source_diff.unwrap_or_default();
+        let base_text_unavailable = diff.base_text_unavailable;
+        let (lines, split_rows) = diff.into_rows(context, split);
         Ok(FilesDiffReport {
             session_id,
             session_revision: session.revision,
@@ -79,16 +86,12 @@ impl FilesDiffOperation {
             change_kind,
             base_mode,
             head_mode,
-            base_text_unavailable: doc
-                .source_diff
-                .as_ref()
-                .is_some_and(|d| d.base_text_unavailable),
+            base_text_unavailable,
             base_blob_id,
             head_blob_id: doc.blob_id,
             non_anchorable_reason: reason,
-            lines: doc
-                .source_diff
-                .map_or_else(Vec::new, |diff| diff.into_lines(context)),
+            lines,
+            split_rows,
             provenance: StateProvenance::Saved,
         })
     }

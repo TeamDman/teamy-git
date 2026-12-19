@@ -2,6 +2,7 @@ use super::SchemaHeader;
 use super::ScrollAnchor;
 use super::StoreError;
 use super::ViewSplitRatios;
+use crate::domain::DiffSettings;
 use crate::domain::ExplorerLayout;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
@@ -27,6 +28,8 @@ pub struct StoredView {
     pub selected_file: Option<RepoRelativePath>,
     pub open_tabs: Vec<RepoRelativePath>,
     pub render_mode: RenderMode,
+    #[facet(default,skip_serializing_if=DiffSettings::is_default)]
+    pub diff: DiffSettings,
     pub scroll_anchor: Option<ScrollAnchor>,
     pub split_ratios: ViewSplitRatios,
 }

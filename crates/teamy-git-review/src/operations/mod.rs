@@ -1,3 +1,7 @@
+mod view_diff_operation;
+pub use view_diff_operation::ViewDiffOperation;
+mod view_diff_request;
+pub use view_diff_request::ViewDiffRequest;
 mod tree_entry;
 pub use tree_entry::TreeEntry;
 mod tree_row;

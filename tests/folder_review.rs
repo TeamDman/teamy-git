@@ -1,5 +1,7 @@
 #[path = "folder_review/compare.rs"]
 mod compare;
+#[path = "folder_review/split.rs"]
+mod split;
 use std::fs;
 use std::path::Path;
 use std::process::Command;

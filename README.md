@@ -266,6 +266,16 @@ teamy-git --output-format json files diff --session projections --path main/java
 
 A stronger background in the reader marks the changed parts of paired lines. Labels for LF, CRLF or a missing final newline make changes to line endings visible. Add `--inline` to `files diff` to see the same comparisons. A paired line has an `inline.counterpart_line` on the other side, `ranges` of changed UTF-8 bytes within this line, and `ending_changed` for newline-only differences. These ranges are half-open and exclude line endings. A pure insertion or removal has no partner. Teamy Git bounds the extra work on very large replacements, so a line can have no marks even when its text changed. You can combine this with `--syntax` and `--context`.
 
+Use `--split` for aligned columns. This implies `--inline` and adds `split_rows`. Each row has `base_index` and `head_index`, zero-based references into the returned `lines`. A blank side has no index. Both columns point to the same row for unchanged text. Alignment is computed before context filtering.
+
+```powershell
+teamy-git files diff --session projections --path main/java/ca/teamdman/sfml/ast/InputStatement.java --split --context 3
+$view = teamy-git --output-format json view show --session projections | ConvertFrom-Json
+teamy-git view diff set --session projections --layout split --context 3 --if-revision $view.view_revision
+```
+
+The saved `diff` settings belong to the view. Use `--layout unified` for one column, `--layout split` for two, and `--full` to restore all unchanged lines. The settings you omit stay in place. Read the current view revision before each update.
+
 Omit `--context` for the full file, or use `--context 0` for changes alone. This command returns source text. Each row has one-based `base_line` and `head_line` numbers. Additions have no base number and removals have no head number. The `ending` field distinguishes `lf`, `crlf` and `missing`. Use `head_bytes` for a draft on nonempty head text. Its end is exclusive and excludes the line terminator.
 
 ### Find in the current file

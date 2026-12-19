@@ -1,3 +1,4 @@
+use super::diff::ViewDiffArgs;
 use super::drafts::ViewDraftsArgs;
 use super::explorer::ViewExplorerArgs;
 use super::open::ViewOpenArgs;
@@ -23,6 +24,8 @@ pub struct ViewArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum ViewCommand {
+    /// Choose a saved source layout and unchanged context.
+    Diff(ViewDiffArgs),
     /// Cycle or close file tabs without modifying drafts.
     Tab(ViewTabArgs),
     /// Show or hide the saved drafts panel.
@@ -44,6 +47,7 @@ impl ViewArgs {
     /// Returns an error if the command fails.
     pub fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
+            ViewCommand::Diff(args) => args.invoke(),
             ViewCommand::Tab(args) => args.invoke(),
             ViewCommand::Drafts(args) => args.invoke(),
             ViewCommand::Open(args) => args.invoke(),

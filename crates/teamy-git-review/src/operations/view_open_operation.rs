@@ -3,6 +3,7 @@ use super::OperationError;
 use super::ViewOpenRequest;
 use super::ViewShowReport;
 use crate::domain::ChangedFile;
+use crate::domain::DiffSettings;
 use crate::domain::ExplorerLayout;
 use crate::domain::GitFileMode;
 use crate::domain::RenderMode;
@@ -66,6 +67,7 @@ impl ViewOpenOperation {
             explorer_visible: true,
             drafts_visible: false,
             explorer_layout: ExplorerLayout::default(),
+            diff: DiffSettings::default(),
             expanded_dirs: selected_file
                 .as_ref()
                 .map_or_else(Vec::new, RepoRelativePath::parent_dirs),

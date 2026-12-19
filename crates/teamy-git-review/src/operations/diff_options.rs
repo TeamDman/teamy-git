@@ -4,4 +4,5 @@ pub struct DiffOptions {
     pub context: Option<usize>,
     pub syntax: bool,
     pub inline: bool,
+    pub split: bool,
 }
