@@ -17,7 +17,7 @@ use std::sync::atomic::AtomicBool;
 /// Flush batches of blobs to limit retained content when comparing big folders.
 #[derive(Debug)]
 pub(super) struct SnapshotPack<'a> {
-    repo: &'a Repository,
+    pub(super) repo: &'a Repository,
     buffered: usize,
 }
 

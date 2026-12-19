@@ -259,6 +259,7 @@ mod review_github_request;
 pub use review_github_request::ReviewGithubRequest;
 
 mod snapshot_pack;
+mod snapshot_repository;
 
 mod session_mark_operation;
 pub use session_mark_operation::SessionMarkOperation;

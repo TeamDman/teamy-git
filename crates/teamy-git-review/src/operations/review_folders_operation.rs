@@ -1,6 +1,5 @@
 use super::ReviewFoldersRequest;
 use super::ReviewOpenReport;
-use super::ReviewOpenRequest;
 use super::TagMatching;
 use super::pair_plan::PairPlan;
 use super::prepared_folder_review::PreparedFolderReview;
@@ -10,18 +9,13 @@ use super::snapshot_pack::SnapshotPack;
 use super::snapshot_path::SnapshotPath;
 use crate::domain::FolderPair;
 use crate::domain::FolderRevision;
-use crate::domain::GitObjectId;
 use crate::domain::RepoRelativePath;
 use crate::git_review::GitReviewReader;
 use crate::store::SessionStore;
 use eyre::WrapErr;
 use gix::ObjectId;
 use gix::Repository;
-use gix::ThreadSafeRepository;
-use gix::actor::SignatureRef;
-use gix::create;
 use gix::objs::tree::EntryKind;
-use gix::open;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
@@ -29,7 +23,6 @@ use std::path::absolute;
 use std::time::Instant;
 use teamy_cancellation::CancellationScope;
 use teamy_cancellation::CancellationToken;
-use tempfile::Builder;
 
 #[derive(Debug)]
 pub struct ReviewFoldersOperation;
@@ -129,16 +122,7 @@ impl ReviewFoldersOperation {
         };
         let head = Self::directory(&request.head)?;
         let root = Self::snapshot_root(store, &base, &head)?;
-        fs::create_dir_all(&root)?;
-        let snapshot = Builder::new().prefix("comparison-").tempdir_in(root)?;
-        let repo: Repository = ThreadSafeRepository::init_opts(
-            snapshot.path(),
-            create::Kind::Bare,
-            create::Options::default(),
-            open::Options::isolated(),
-        )?
-        .into();
-        let repo = repo.with_object_memory();
+        let (snapshot, repo) = SnapshotPack::create(&root)?;
         let mut pack = SnapshotPack::new(&repo);
         let listing = Instant::now();
         let (base_entries, base_git) = if let Some((reader, pin)) = git {
@@ -155,38 +139,11 @@ impl ReviewFoldersOperation {
         let entries = base_entries.len() + head_entries.len();
         let listing_ms = listing.elapsed().as_millis();
         let comparing = Instant::now();
-        let (base_tree, head_tree) =
-            Self::trees(&repo, &mut pack, base_entries, head_entries, cancel)?;
+        let trees = Self::trees(&repo, &mut pack, base_entries, head_entries, cancel)?;
         let comparing_ms = comparing.elapsed().as_millis();
         let packing = Instant::now();
-        // Deterministic identities describe source bytes, not the current user's
-        // Git identity or clock. The session records when the review was opened.
-        let actor = SignatureRef {
-            name: "Teamy Git".into(),
-            email: "snapshot@localhost".into(),
-            time: "0 +0000",
-        };
-        let base = repo.commit_as(
-            actor,
-            actor,
-            "HEAD",
-            "Folder base",
-            base_tree,
-            [] as [ObjectId; 0],
-        )?;
-        let head = repo.commit_as(actor, actor, "HEAD", "Folder head", head_tree, [base])?;
-        pack.flush()?;
+        let request = pack.finish("Folder", trees, request.session_id, request.view_id)?;
         let packing_ms = packing.elapsed().as_millis();
-        let request = ReviewOpenRequest {
-            repo_path: snapshot.path().to_owned(),
-            base: GitObjectId::parse(base.to_string())?,
-            head: GitObjectId::parse(head.to_string())?,
-            merge_base: None,
-            remote_url: None,
-            pr_number: None,
-            session_id: request.session_id,
-            view_id: request.view_id,
-        };
         tracing::debug!(
             entries,
             listing_ms,
