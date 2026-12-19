@@ -1,3 +1,4 @@
+use super::EditorAction;
 use crate::domain::FileFilter;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
@@ -11,6 +12,7 @@ use facet::Facet;
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum ReviewAction {
+    Editor(EditorAction),
     Tab {
         action: TabAction,
         expected_view_revision: Revision,

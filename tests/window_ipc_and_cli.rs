@@ -78,6 +78,7 @@ fn launcher_snapshot_has_no_review_identity() {
         viewport_height_px: 760,
         pixels_per_point: 1.0,
         dirty_draft_editor: false,
+        editor: None,
     };
     let snapshot = Response::Snapshot(state);
     let frame = facet_json::to_string(&snapshot).unwrap();
@@ -176,6 +177,7 @@ fn host(dir: &TempDir) -> (WindowIpcServerHandle, Arc<AtomicUsize>) {
         viewport_height_px: 1,
         pixels_per_point: 1.5,
         dirty_draft_editor: false,
+        editor: None,
     };
     tokio::spawn(async move {
         while let Some(incoming) = rx.recv().await {
@@ -201,7 +203,9 @@ fn respond(state: &mut LiveWindowSnapshot, request: Request) -> Response {
         panic!("fixture needs a review")
     };
     let expected = match &request {
-        ReviewAction::Jump(_) => return Response::Snapshot(state.clone()),
+        ReviewAction::Editor(_) | ReviewAction::Jump(_) => {
+            return Response::Snapshot(state.clone());
+        }
         ReviewAction::Filter(filter) => {
             state.file_filter = Some(filter.clone());
             return Response::Snapshot(state.clone());
@@ -238,7 +242,7 @@ fn respond(state: &mut LiveWindowSnapshot, request: Request) -> Response {
     match request {
         ReviewAction::Tab { .. } => {}
         ReviewAction::SelectFile { path, .. } => state.selected_file = Some(path),
-        ReviewAction::Filter(_) | ReviewAction::Jump(_) => unreachable!(),
+        ReviewAction::Filter(_) | ReviewAction::Editor(_) | ReviewAction::Jump(_) => unreachable!(),
         ReviewAction::SetExplorerVisible { visible, .. } => state.explorer_visible = visible,
         ReviewAction::SetDraftsVisible { visible, .. } => state.drafts_visible = visible,
         ReviewAction::SetRenderMode { render_mode, .. } => state.render_mode = Some(render_mode),

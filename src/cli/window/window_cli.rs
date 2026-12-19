@@ -1,6 +1,8 @@
 use super::attach::WindowAttachArgs;
 use super::capture::WindowCaptureArgs;
+use super::comment::WindowCommentArgs;
 use super::drafts::WindowDraftsArgs;
+use super::editor::WindowEditorArgs;
 use super::explorer::WindowExplorerArgs;
 use super::filter::WindowFilterArgs;
 use super::jump::WindowJumpArgs;
@@ -28,6 +30,10 @@ pub struct WindowArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum WindowCommand {
+    /// Save, discard or reload the exact edit shown in a live review.
+    Editor(WindowEditorArgs),
+    /// Open a draft on the selected head bytes or an existing local comment.
+    Comment(WindowCommentArgs),
     /// Open the visible launcher form in this window and wait for the review.
     Submit(WindowSubmitArgs),
     /// Cycle or close file tabs without modifying drafts.
@@ -56,6 +62,8 @@ impl WindowArgs {
     /// Returns validation and live window errors.
     pub async fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
+            WindowCommand::Editor(args) => args.invoke().await,
+            WindowCommand::Comment(args) => args.invoke().await,
             WindowCommand::Submit(args) => args.invoke().await,
             WindowCommand::Tab(args) => args.invoke().await,
             WindowCommand::Resize(args) => args.invoke().await,

@@ -1,6 +1,8 @@
 pub mod attach;
 pub mod capture;
+pub mod comment;
 pub mod drafts;
+pub mod editor;
 pub mod explorer;
 pub mod filter;
 pub mod jump;

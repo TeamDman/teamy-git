@@ -3,12 +3,17 @@ use crate::domain::ReviewAnchor;
 use crate::domain::Revision;
 use crate::operations::DraftDetail;
 use core::fmt;
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::Ordering;
+
 #[derive(Default)]
 pub struct DraftEditorState {
     pub draft_id: Option<DraftId>,
     pub pending_anchor: Option<ReviewAnchor>,
     pub body: String,
     pub dirty: bool,
+    pub revision: Option<u64>,
+    pub(super) focus: bool,
     pub notice: Option<String>,
     pub is_conflict: bool,
 }
@@ -23,10 +28,26 @@ impl fmt::Debug for DraftEditorState {
     }
 }
 impl DraftEditorState {
+    // Never reuse a revision after switching sessions within a window.
+    fn next_revision() -> u64 {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    }
+
+    pub(super) fn changed(&mut self) {
+        self.dirty = true;
+        self.revision = Some(Self::next_revision());
+        if !self.is_conflict {
+            self.notice = None;
+        }
+    }
+
     pub fn start_new(&mut self, anchor: ReviewAnchor) {
         if !self.dirty {
             *self = Self {
                 pending_anchor: Some(anchor),
+                revision: Some(Self::next_revision()),
+                focus: true,
                 ..Self::default()
             };
         }
@@ -37,6 +58,7 @@ impl DraftEditorState {
                 draft_id: Some(detail.draft_id),
                 pending_anchor: Some(detail.anchor),
                 body: detail.body,
+                revision: Some(Self::next_revision()),
                 ..Self::default()
             };
         }

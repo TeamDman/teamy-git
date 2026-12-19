@@ -1,5 +1,7 @@
 #[path = "support/git_fixture.rs"]
 mod git_fixture;
+#[path = "support/live_editor.rs"]
+mod live_editor;
 use facet::Facet;
 use git_fixture::commit;
 use git_fixture::git;
@@ -692,6 +694,26 @@ fn check_github_form(root: &Path, win: &str) {
 
 fn rejected_in_launcher(root: &Path, win: &str) {
     for args in [
+        vec![
+            "window",
+            "comment",
+            "--window",
+            win,
+            "--draft",
+            "absent",
+            "--if-revision",
+            "1",
+        ],
+        vec![
+            "window",
+            "editor",
+            "--window",
+            win,
+            "--action",
+            "discard",
+            "--if-edit",
+            "1",
+        ],
         vec![
             "window",
             "tab",

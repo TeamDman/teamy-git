@@ -1,3 +1,4 @@
+use super::LiveEditorSnapshot;
 use super::WindowState;
 use crate::domain::FileFilter;
 use crate::domain::LauncherMode;
@@ -40,4 +41,6 @@ pub struct LiveWindowSnapshot {
     pub viewport_height_px: u32,
     pub pixels_per_point: f32,
     pub dirty_draft_editor: bool,
+    #[facet(default)]
+    pub editor: Option<LiveEditorSnapshot>,
 }

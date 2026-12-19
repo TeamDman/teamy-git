@@ -14,6 +14,7 @@ use crate::domain::ViewId;
 use crate::store::SessionStore;
 use crate::window_ipc::IncomingWindowRequest;
 use crate::window_ipc::LauncherOptions;
+use crate::window_ipc::LiveEditorSnapshot;
 use crate::window_ipc::LiveWindowSnapshot;
 use crate::window_ipc::WindowIpcServerHandle;
 use crate::window_ipc::WindowRpcErrorKind as Kind;
@@ -174,6 +175,17 @@ impl ReviewGuiApp {
                     .map_or(r.view.render_mode, |d| d.render_mode)
             }),
             dirty_draft_editor: self.dirty(),
+            editor: active.and_then(|r| {
+                let anchor = r.editor.pending_anchor.as_ref()?;
+                Some(LiveEditorSnapshot {
+                    revision: r.editor.revision?,
+                    draft_id: r.editor.draft_id.clone(),
+                    path: anchor.path.clone(),
+                    blob_id: anchor.blob_id.clone(),
+                    byte_range: anchor.byte_range,
+                    conflict: r.editor.is_conflict,
+                })
+            }),
             viewport_width_px: size.x.round() as u32,
             viewport_height_px: size.y.round() as u32,
             pixels_per_point: scale,

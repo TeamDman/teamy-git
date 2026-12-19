@@ -1,0 +1,188 @@
+use super::*;
+use teamy_git::domain::DraftId;
+
+fn begin(root: &Path, win: &str, blob: &str) -> String {
+    let args = [
+        "window",
+        "comment",
+        "--window",
+        win,
+        "--if-revision",
+        "2",
+        "--path",
+        "a.md",
+        "--blob-id",
+        blob,
+        "--byte-start",
+        "2",
+        "--byte-end",
+        "7",
+        "--body-stdin",
+    ];
+    let mut wrong = args;
+    wrong[7] = "b.md";
+    assert!(!run(root, &wrong).status.success());
+    let mut old_revision = args;
+    old_revision[5] = "1";
+    assert!(!run(root, &old_revision).status.success());
+    let result = run(root, &args);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    for bytes in [result.stdout.as_slice(), result.stderr.as_slice()] {
+        let output = String::from_utf8_lossy(bytes);
+        assert!(!output.contains("Local note") && !output.contains("Title"));
+    }
+    let state: LiveWindowSnapshot = facet_json::from_slice(&result.stdout).unwrap();
+    let editor = state.editor.unwrap();
+    assert!(state.drafts_visible && state.dirty_draft_editor);
+    assert!(editor.draft_id.is_none());
+    assert_eq!(editor.byte_range.start, 2);
+    assert_eq!(editor.byte_range.end, 7);
+    assert_eq!(editor.path.as_str(), "a.md");
+    assert!(!run(root, &args).status.success());
+    assert!(
+        !run(root, &["window", "launcher", "--window", win])
+            .status
+            .success()
+    );
+    editor.revision.to_string()
+}
+
+fn resolve(root: &Path, win: &str, edit: &str, action: &str) -> LiveWindowSnapshot {
+    json(
+        root,
+        &[
+            "window",
+            "editor",
+            "--window",
+            win,
+            "--action",
+            action,
+            "--if-edit",
+            edit,
+        ],
+    )
+}
+
+#[test]
+fn edits_are_private_guarded_and_conflicts_keep_the_text() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    let repo = root.join("repo");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init", "-q", "-b", "main"]);
+    fs::write(repo.join("a.md"), "Old\n").unwrap();
+    let base = commit(&repo);
+    fs::write(repo.join("a.md"), "# Title\n\nA **passage**.\n").unwrap();
+    fs::write(repo.join("b.md"), "# Other\n\nSecond file.\n").unwrap();
+    let head = commit(&repo);
+    let (opened, original, _) = prepare(root, &repo, &base, &head);
+    let id = opened.session_id.as_str();
+    let (gui, win) = launch(root, id);
+    let edit = begin(root, &win, original.anchor.blob_id.as_str());
+    let saved = resolve(root, &win, &edit, "save");
+    assert!(!saved.dirty_draft_editor);
+    let editor = saved.editor.unwrap();
+    let draft = editor.draft_id.unwrap();
+    assert_ne!(draft, original.draft_id);
+    let detail: DraftDetail = json(
+        root,
+        &["draft", "get", "--session", id, "--draft", draft.as_str()],
+    );
+    assert_eq!(detail.body, "Local note");
+    assert_eq!(detail.anchor.raw_source_slice, "Title");
+    assert_eq!(detail.session_revision.value(), 3);
+    assert!(
+        !run(
+            root,
+            &[
+                "window",
+                "editor",
+                "--window",
+                &win,
+                "--action",
+                "discard",
+                "--if-edit",
+                &edit
+            ]
+        )
+        .status
+        .success()
+    );
+
+    external_conflict(root, &win, id, &edit, &draft);
+    #[cfg(windows)]
+    close_window(gui, root, &win);
+    #[cfg(not(windows))]
+    drop(gui);
+}
+
+fn external_conflict(root: &Path, win: &str, id: &str, edit: &str, draft: &DraftId) {
+    let editing: LiveWindowSnapshot = json(
+        root,
+        &[
+            "window",
+            "comment",
+            "--window",
+            win,
+            "--draft",
+            draft.as_str(),
+            "--if-revision",
+            "3",
+            "--body-stdin",
+        ],
+    );
+    let current = editing.editor.unwrap().revision.to_string();
+    assert_ne!(edit, current);
+    fs::write(root.join("new.txt"), "A newer version").unwrap();
+    let updated = run(
+        root,
+        &[
+            "draft",
+            "update",
+            "--session",
+            id,
+            "--draft",
+            draft.as_str(),
+            "--if-revision",
+            "3",
+            "--body-file",
+            "new.txt",
+        ],
+    );
+    assert!(updated.status.success());
+    let save = run(
+        root,
+        &[
+            "window",
+            "editor",
+            "--window",
+            win,
+            "--action",
+            "save",
+            "--if-edit",
+            &current,
+        ],
+    );
+    assert!(!save.status.success());
+    let conflict: LiveWindowSnapshot = json(root, &["window", "show", "--window", win]);
+    assert!(conflict.dirty_draft_editor && conflict.editor.unwrap().conflict);
+    let latest = resolve(root, win, &current, "reload");
+    assert!(!latest.dirty_draft_editor);
+    let clean = latest.editor.unwrap();
+    assert!(!clean.conflict);
+    assert_eq!(clean.draft_id, Some(draft.clone()));
+    let detail: DraftDetail = json(
+        root,
+        &["draft", "get", "--session", id, "--draft", draft.as_str()],
+    );
+    assert_eq!(detail.body, "A newer version");
+    assert!(
+        resolve(root, win, &clean.revision.to_string(), "discard")
+            .editor
+            .is_none()
+    );
+}

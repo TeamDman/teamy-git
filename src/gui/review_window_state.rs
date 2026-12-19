@@ -66,7 +66,7 @@ pub struct ReviewWindowState {
     pub editor: DraftEditorState,
     pub jump_to_draft_id: Option<DraftId>,
     // A watcher refresh may advance the displayed session during an edit.
-    edit_revision: Option<Revision>,
+    pub(super) edit_revision: Option<Revision>,
 }
 
 impl ReviewWindowState {
@@ -357,6 +357,7 @@ impl ReviewWindowState {
         }
         self.edit_revision = None;
         self.editor.load_existing(detail);
+        self.editor.focus = true;
         Ok(())
     }
     pub(super) fn discard(&mut self) {
@@ -464,6 +465,7 @@ impl ReviewWindowState {
                 action,
                 expected_view_revision,
             } => self.tab(action, expected_view_revision),
+            ReviewAction::Editor(action) => self.apply_editor_action(action),
             ReviewAction::Jump(target) => self.jump(target),
             ReviewAction::Filter(filter) => {
                 self.file_filter = filter;

@@ -1,3 +1,7 @@
+mod live_editor_snapshot;
+pub use live_editor_snapshot::LiveEditorSnapshot;
+mod editor_action;
+pub use editor_action::EditorAction;
 mod review_action;
 pub use review_action::ReviewAction;
 mod incoming_window_request;

@@ -1,5 +1,6 @@
 mod attached_review_session;
 mod changed_files;
+mod live_editor;
 mod source_navigator;
 mod source_view;
 use changed_files::ChangedFiles;

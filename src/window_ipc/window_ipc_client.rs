@@ -1,4 +1,5 @@
 use super::CurrentUserSecurity;
+use super::EditorAction;
 use super::LauncherOptions;
 use super::LiveWindowSnapshot;
 use super::ReviewAction;
@@ -176,6 +177,16 @@ impl WindowIpcClient {
             }),
         )
         .await
+    }
+    /// # Errors
+    /// Fails if the target is stale, communication fails or the window rejects the request.
+    pub async fn editor(
+        &self,
+        window_id: &WindowId,
+        action: EditorAction,
+    ) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(window_id, Request::Review(ReviewAction::Editor(action)))
+            .await
     }
     /// # Errors
     /// Fails if the target is stale, communication fails or the window rejects the request.

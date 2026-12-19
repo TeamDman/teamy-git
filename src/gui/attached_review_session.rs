@@ -200,7 +200,9 @@ impl AttachedReviewSession {
                 self.action(UiAction::ToggleRenderMode, notice);
             }
         }
-        if let Some(anchor) = &self.state.active_selection {
+        if self.state.editor.pending_anchor.is_some() {
+            self.editor(ui, notice);
+        } else if let Some(anchor) = &self.state.active_selection {
             ui.label(egui::RichText::new(&anchor.rendered_quote).italics());
             if ui
                 .add_enabled(
@@ -213,9 +215,6 @@ impl AttachedReviewSession {
             }
         } else {
             ui.weak("Select text in a passage to comment.");
-        }
-        if self.state.editor.pending_anchor.is_some() {
-            self.editor(ui, notice);
         }
         ui.separator();
         ui.strong("This file");
@@ -264,31 +263,45 @@ impl AttachedReviewSession {
         let editor = &mut self.state.editor;
         ui.separator();
         if let Some(anchor) = &editor.pending_anchor {
-            ui.strong(anchor.path.as_str());
-            ui.weak(&anchor.rendered_quote);
+            let name = anchor.path.as_str().rsplit('/').next().unwrap_or_default();
+            ui.add(egui::Label::new(theme::title(name, 15.)).truncate())
+                .on_hover_text(anchor.path.as_str());
+            ui.add(egui::Label::new(theme::secondary(&anchor.rendered_quote).italics()).truncate())
+                .on_hover_text(&anchor.rendered_quote);
         }
-        if ui
-            .add(
-                TextEdit::multiline(&mut editor.body)
-                    .id_salt((
-                        "draft-body",
-                        &editor.draft_id,
-                        editor
-                            .pending_anchor
-                            .as_ref()
-                            .map(|anchor| (&anchor.blob_id, anchor.byte_range)),
-                    ))
-                    .desired_rows(6),
-            )
-            .changed()
-        {
-            editor.dirty = true;
-            if !editor.is_conflict {
-                editor.notice = None;
-            }
+        let response = ui.add(
+            TextEdit::multiline(&mut editor.body)
+                .id_salt((
+                    "draft-body",
+                    &editor.draft_id,
+                    editor
+                        .pending_anchor
+                        .as_ref()
+                        .map(|anchor| (&anchor.blob_id, anchor.byte_range)),
+                ))
+                .hint_text("Write a local comment…")
+                .desired_width(f32::INFINITY)
+                .desired_rows(5),
+        );
+        if editor.focus {
+            response.request_focus();
+            response.scroll_to_me(None);
+            editor.focus = false;
+        }
+        if response.changed() {
+            editor.changed();
         }
         if let Some(message) = &editor.notice {
-            ui.colored_label(ui.visuals().warn_fg_color, message);
+            ui.colored_label(
+                if editor.dirty {
+                    theme::WARNING
+                } else {
+                    theme::ACCENT
+                },
+                message,
+            );
+        } else if editor.dirty {
+            ui.label(theme::secondary("Unsaved  ·  Ctrl+S to save"));
         }
         if editor.is_conflict {
             if ui.button("Reload latest").clicked()
@@ -299,7 +312,14 @@ impl AttachedReviewSession {
             return;
         }
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Save draft").clicked()
+            let save = ui
+                .add_enabled(self.state.editor.dirty, egui::Button::new("Save draft"))
+                .on_hover_text("Save locally   Ctrl+S")
+                .clicked()
+                || (self.state.editor.dirty
+                    && ui.is_enabled()
+                    && ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::S)));
+            if save
                 && let Err(e) = self.state.save_draft()
                 && self.state.editor.notice.is_none()
             {
