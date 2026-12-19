@@ -17,6 +17,7 @@ impl KeybindingTable {
         &[
             Keybinding::alt(Action::Back, Key::ArrowLeft, "Alt+Left"),
             Keybinding::alt(Action::Forward, Key::ArrowRight, "Alt+Right"),
+            Keybinding::alt(Action::ToggleWrap, Key::Z, "Alt+Z"),
             Keybinding::new(Action::CloseTab, Global, Key::W, true, false, "Ctrl+W"),
             Keybinding::new(
                 Action::CloseAllTabs,
@@ -204,6 +205,7 @@ fn focus_scopes() {
         for (key, modifiers, action) in [
             (Key::ArrowLeft, Modifiers::ALT, UiAction::Back),
             (Key::ArrowRight, Modifiers::ALT, UiAction::Forward),
+            (Key::Z, Modifiers::ALT, UiAction::ToggleWrap),
             (Key::F, Modifiers::CTRL, UiAction::FindText),
             (
                 Key::F,

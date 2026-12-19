@@ -295,8 +295,8 @@ impl AttachedReviewSession {
             UiAction::CloseAllTabs => state.tab(TabAction::CloseAll, state.view.view_revision),
             UiAction::NextTab => state.tab(TabAction::Next, state.view.view_revision),
             UiAction::PreviousTab => state.tab(TabAction::Previous, state.view.view_revision),
-            UiAction::ToggleSplit | UiAction::ToggleContext => {
-                state.toggle_diff(action == UiAction::ToggleSplit)
+            UiAction::ToggleSplit | UiAction::ToggleContext | UiAction::ToggleWrap => {
+                state.toggle_diff(action)
             }
             UiAction::GoToLine => {
                 if state.source_position().is_some() {

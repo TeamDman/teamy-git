@@ -48,6 +48,7 @@ impl ReviewBody<'_> {
         diff: &SourceDiff,
         navigator: &mut SourceNavigator,
         rows: &mut SourceRows,
+        markdown: bool,
     ) {
         if diff.base_text_unavailable {
             ui.colored_label(
@@ -76,10 +77,15 @@ impl ReviewBody<'_> {
             layout,
             &FontId::monospace(FONT_SIZE),
             navigator.revealing(),
+            rows.settings.wrap.enabled(markdown),
         );
         ui.spacing_mut().item_spacing.y = 0.;
         if layout == DiffLayout::Split {
             grid.header(ui, rows.line_counts);
+        }
+        if grid.wrap {
+            self.wrapped_source(ui, grid, diff, navigator, rows);
+            return;
         }
         let mut area = ScrollArea::both()
             .auto_shrink([false, false])
@@ -99,40 +105,10 @@ impl ReviewBody<'_> {
             for pos in visible {
                 let (rect, _) =
                     ui.allocate_exact_size(vec2(grid.width, grid.height), Sense::hover());
-                match rows.row(pos) {
-                    DisplayRow::Gap { start, end } => {
-                        if grid.gap(ui, rect, diff, start, end) {
-                            expand = Some(start);
-                        }
-                    }
-                    DisplayRow::Unified(i) => {
-                        self.draw_cell(ui, grid, rect, navigator, (i, &diff.lines[i]), None);
-                    }
-                    DisplayRow::Split(pair) => {
-                        for (side, index) in [
-                            (DiffSide::Base, pair.base_index),
-                            (DiffSide::Head, pair.head_index),
-                        ] {
-                            if let Some(i) = index {
-                                self.draw_cell(
-                                    ui,
-                                    grid,
-                                    rect,
-                                    navigator,
-                                    (i, &diff.lines[i]),
-                                    Some(side),
-                                );
-                            } else {
-                                let (clip, _) = grid.bounds(rect, Some(side));
-                                ui.painter().rect_filled(clip, 0., theme::RAIL);
-                            }
-                        }
-                        ui.painter().vline(
-                            grid.left + grid.pane,
-                            rect.y_range(),
-                            Stroke::new(1., theme::OUTLINE),
-                        );
-                    }
+                if let Some(start) =
+                    self.paint_source_row(ui, grid, (rect, rows.row(pos)), diff, navigator)
+                {
+                    expand = Some(start);
                 }
             }
         });
@@ -141,6 +117,46 @@ impl ReviewBody<'_> {
             rows.expand_at(start);
             ui.ctx().request_discard("reveal unchanged context");
         }
+    }
+
+    pub(super) fn paint_source_row(
+        &mut self,
+        ui: &mut Ui,
+        grid: SourceGrid,
+        (rect, row): (Rect, DisplayRow),
+        diff: &SourceDiff,
+        navigator: &mut SourceNavigator,
+    ) -> Option<usize> {
+        match row {
+            DisplayRow::Gap { start, end } => {
+                if grid.gap(ui, rect, diff, start, end) {
+                    return Some(start);
+                }
+            }
+            DisplayRow::Unified(i) => {
+                self.draw_cell(ui, grid, rect, navigator, (i, &diff.lines[i]), None);
+            }
+            DisplayRow::Split(pair) => {
+                for (side, index) in [
+                    (DiffSide::Base, pair.base_index),
+                    (DiffSide::Head, pair.head_index),
+                ] {
+                    if let Some(i) = index {
+                        self.draw_cell(ui, grid, rect, navigator, (i, &diff.lines[i]), Some(side));
+                    } else {
+                        let (clip, _) = grid.bounds(rect, Some(side));
+                        ui.painter().rect_filled(clip, 0., theme::RAIL);
+                    }
+                }
+                ui.painter().vline(
+                    grid.left + grid.pane,
+                    rect.y_range(),
+                    Stroke::new(1., theme::OUTLINE),
+                );
+            }
+        }
+
+        None
     }
 
     fn draw_cell(
@@ -153,7 +169,7 @@ impl ReviewBody<'_> {
         side: Option<DiffSide>,
     ) {
         let (rect, text_rect) = grid.bounds(slot, side);
-        Self::gutter(ui, line, rect, grid.column, side);
+        Self::gutter(ui, line, rect, grid, side);
         let current = navigator.row == Some(i)
             && (side.is_none()
                 || line.is_change()
@@ -178,13 +194,22 @@ impl ReviewBody<'_> {
             rect.min + vec2(grid.gutter, 0.),
             rect.max - vec2(if side == Some(DiffSide::Base) { 6. } else { 0. }, 0.),
         ));
-        let output = self.source_text(&mut cell, i, line, side);
+        let output = self.source_text(&mut cell, i, line, side, grid);
         let extra = if side == Some(DiffSide::Base) {
             grid.pane
         } else {
             0.
         };
-        ui.expand_to_include_x(cell.min_rect().right() + extra);
+        if !grid.wrap {
+            ui.expand_to_include_x(cell.min_rect().right() + extra);
+        } else if current {
+            let character = navigator.column.unwrap_or(1) - 1;
+            let rect = output
+                .galley
+                .pos_from_cursor(CCursor::new(character))
+                .translate(output.galley_pos.to_vec2());
+            navigator.wrapped_target_visible = cell.clip_rect().intersects(rect.expand(0.5));
+        }
         if grid.jumping && output.response.has_focus() {
             output.response.surrender_focus();
         }
@@ -265,7 +290,8 @@ impl ReviewBody<'_> {
         }
     }
 
-    fn gutter(ui: &Ui, line: &DiffLine, rect: Rect, column: f32, side: Option<DiffSide>) {
+    fn gutter(ui: &Ui, line: &DiffLine, rect: Rect, grid: SourceGrid, side: Option<DiffSide>) {
+        let column = grid.column;
         let (sign, accent, fill) = match (line.base_line, line.head_line) {
             (_, None) => ("−", theme::ERROR, REMOVED),
             (None, _) => ("+", theme::ADDED, theme::ADDED_FILL),
@@ -279,7 +305,7 @@ impl ReviewBody<'_> {
                 Stroke::new(3., accent),
             );
         }
-        let y = rect.center().y;
+        let y = rect.top() + grid.height * 0.5;
         let x = rect.left() + 4.;
         let label = |at, text: String, color| {
             painter.text(
@@ -316,6 +342,7 @@ impl ReviewBody<'_> {
         row: usize,
         line: &DiffLine,
         side: Option<DiffSide>,
+        grid: SourceGrid,
     ) -> TextEditOutput {
         let mut layout = |ui: &Ui, _: &dyn TextBuffer, _width: f32| {
             let mut job = source_job(
@@ -325,34 +352,42 @@ impl ReviewBody<'_> {
                     .filter(|_| side != Some(DiffSide::Base))
                     .map(|d| d.byte_range),
             );
+            if grid.wrap {
+                job.wrap.max_width = grid.wrap_width();
+            }
             if let Some(find) = self.find.as_ref() {
                 find.highlight(row, &mut job);
             }
             ui.fonts_mut(|fonts| fonts.layout_job(job))
         };
         let mut text = line.text.as_str();
-        let output = TextEdit::singleline(&mut text)
+        let edit = if grid.wrap {
+            TextEdit::multiline(&mut text).desired_rows(1)
+        } else {
+            TextEdit::singleline(&mut text)
+        };
+        let output = edit
             .id(ui.make_persistent_id("source-text"))
             .frame(Frame::NONE)
             .margin(0)
             .clip_text(false)
             .desired_width(f32::INFINITY)
-            .vertical_align(Align::Center)
+            .vertical_align(if grid.wrap { Align::Min } else { Align::Center })
             .font(FontId::monospace(FONT_SIZE))
             .layouter(&mut layout)
             .show(ui);
-        if line.ending == LineEnding::Missing
-            || line
-                .inline
-                .as_ref()
-                .is_some_and(|edits| edits.ending_changed)
-        {
+        if show_ending(line) {
             let ending = match line.ending {
                 LineEnding::Missing => "No newline",
                 LineEnding::Crlf => "CRLF",
                 LineEnding::Lf => "LF",
             };
-            let at = output.galley_pos + vec2(output.galley.size().x + 10., 0.);
+            let at = output.galley_pos
+                + if grid.wrap {
+                    vec2(0., output.galley.size().y)
+                } else {
+                    vec2(output.galley.size().x + 10., 0.)
+                };
             let label = ui.painter().text(
                 at,
                 Align2::LEFT_TOP,
@@ -364,6 +399,14 @@ impl ReviewBody<'_> {
         }
         output
     }
+}
+
+pub(super) fn show_ending(line: &DiffLine) -> bool {
+    line.ending == LineEnding::Missing
+        || line
+            .inline
+            .as_ref()
+            .is_some_and(|edits| edits.ending_changed)
 }
 
 fn color(kind: SyntaxKind) -> Color32 {

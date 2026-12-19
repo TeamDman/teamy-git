@@ -8,14 +8,14 @@ use arbitrary::Arbitrary;
 use facet::Facet;
 use figue as args;
 
-/// Set the source layout, context, or both.
+/// Set the source layout, word wrap or surrounding context.
 #[derive(Arbitrary, Debug, Facet, PartialEq)]
 #[facet(rename_all = "kebab-case")]
 pub struct WindowDiffSetArgs {
     /// Live window ID.
     #[facet(args::named)]
     pub window: String,
-    /// Unified or split layout and surrounding context.
+    /// Choose which source settings to update.
     #[facet(flatten)]
     pub options: DiffSettingsArgs,
     /// Expected live view revision.

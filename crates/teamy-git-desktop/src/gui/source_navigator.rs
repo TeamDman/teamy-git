@@ -22,6 +22,7 @@ pub(super) struct SourceNavigator {
     pub column: Option<usize>,
     pub offset: Option<Vec2>,
     last_size: Vec2,
+    pub wrapped_target_visible: bool,
     reveal: bool,
     input: Option<String>,
     focus: bool,
@@ -105,6 +106,14 @@ impl SourceNavigator {
             }
         }
         adjust.then_some(offset)
+    }
+
+    pub fn prepare_wrap(&mut self, available: Vec2, reflow: bool) -> bool {
+        let previous = mem::replace(&mut self.last_size, available);
+        let resized = reflow || available.y < previous.y;
+        let visible = mem::take(&mut self.wrapped_target_visible);
+        let jump = mem::take(&mut self.reveal);
+        (jump && self.offset.is_none()) || (resized && visible)
     }
 
     pub fn prompt(&mut self) {

@@ -18,6 +18,8 @@ mod explorer_tree;
 mod source_grid;
 mod source_rows;
 mod tree_view;
+mod wrapped_rows;
+mod wrapped_source;
 use compare_browser::CompareBrowser;
 mod compare_picker;
 use compare_picker::ComparePicker;

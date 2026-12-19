@@ -1,5 +1,6 @@
 use crate::domain::DiffLayout;
 use crate::domain::DiffUpdate;
+use crate::domain::WordWrap;
 use arbitrary::Arbitrary;
 use facet::Facet;
 use figue as args;
@@ -10,6 +11,9 @@ pub struct DiffSettingsArgs {
     /// Show all lines together (unified) or align base and head (split).
     #[facet(args::named)]
     pub layout: Option<DiffLayout>,
+    /// Wrap long lines (on, off, or auto for Markdown).
+    #[facet(args::named)]
+    pub wrap: Option<WordWrap>,
     /// Keep this many unchanged lines around each change.
     #[facet(args::named)]
     pub context: Option<usize>,
@@ -26,6 +30,7 @@ impl DiffSettingsArgs {
             layout: self.layout,
             context: self.context,
             full: self.full,
+            wrap: self.wrap,
         };
         change.validate()?;
         Ok(change)

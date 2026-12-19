@@ -1,13 +1,19 @@
 use super::*;
 use teamy_git::domain::DiffLayout;
 use teamy_git::domain::DiffSide;
+use teamy_git::domain::WordWrap;
 
 fn sample(root: &Path) {
     for name in ["base", "head"] {
         let source = (1..=120)
             .map(|i| {
                 let tag = if matches!(i, 12 | 104) { name } else { "same" };
-                format!("value_{i} = {tag};")
+                if i == 104 {
+                    let repeated = "ε word  ".repeat(70);
+                    format!("{repeated}value_{i} = {tag};{repeated}")
+                } else {
+                    format!("value_{i} = {tag};")
+                }
             })
             .collect::<Vec<_>>()
             .join("\n");
@@ -102,6 +108,54 @@ fn split_keeps_line_targets_through_hidden_context_and_history() {
     assert_eq!(reset.displayed_source_rows, initial.displayed_source_rows);
     assert_eq!(reset.source_position, found.source_position);
     assert_eq!(reset.hidden_context_lines, Some(0));
+    call(&["close"]);
+    await_exit(gui, root, &win);
+}
+
+#[test]
+fn wrapping_changes_presentation_but_preserves_original_lines_and_columns() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    sample(root);
+    let (gui, win) = launch(root, "split");
+    let call = |command: &[&str]| {
+        json::<LiveWindowSnapshot>(
+            root,
+            &[&["window"][..], command, &["--window", &win]].concat(),
+        )
+    };
+    call(&["resize", "--width", "760", "--height", "460"]);
+    let unwrapped = call(&["find", "--text", "value_104 = head"]);
+    assert_eq!(unwrapped.diff.unwrap().wrap, WordWrap::Auto);
+    assert_eq!(unwrapped.source_position.unwrap().column, Some(561));
+    let original = capture(root, &win, "long.png");
+    let wrapped = call(&["diff", "set", "--wrap", "on", "--if-revision", "1"]);
+    assert_eq!(wrapped.diff.unwrap().wrap, WordWrap::On);
+    assert_eq!(wrapped.source_position, unwrapped.source_position);
+    assert_eq!(wrapped.find, unwrapped.find);
+    assert_eq!(
+        wrapped.displayed_source_rows,
+        unwrapped.displayed_source_rows
+    );
+    assert_ne!(capture(root, &win, "wrapped.png").sha256, original.sha256);
+    let paired = call(&[
+        "diff",
+        "set",
+        "--layout",
+        "split",
+        "--context",
+        "1",
+        "--if-revision",
+        "2",
+    ]);
+    assert_eq!(paired.diff.unwrap().wrap, WordWrap::On);
+    let old = call(&["jump", "--base-line", "104", "--column", "567"]);
+    let _ = capture(root, &win, "old.png");
+    assert_eq!(old.source_position.unwrap().side, Some(DiffSide::Base));
+    let horizontal = call(&["diff", "set", "--wrap", "off", "--if-revision", "3"]);
+    assert_eq!(horizontal.diff.unwrap().context, Some(1));
+    assert_eq!(horizontal.diff.unwrap().layout, DiffLayout::Split);
+    assert_eq!(horizontal.source_position, old.source_position);
     call(&["close"]);
     await_exit(gui, root, &win);
 }

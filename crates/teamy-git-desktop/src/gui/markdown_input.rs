@@ -3,7 +3,9 @@ use super::ReviewBody;
 use super::ReviewWindowState;
 use super::test_review::markdown_fixture;
 use super::theme;
+use crate::domain::DiffLayout;
 use crate::domain::DiffSide;
+use crate::domain::DiffUpdate;
 use crate::domain::RenderMode;
 use crate::domain::SourceTarget;
 use crate::window_ipc::LinkAction;
@@ -174,9 +176,14 @@ fn drag_text(ctx: &Context, state: &mut ReviewWindowState, line: &str, target: &
             _ => None,
         })
         .expect("the expected row is painted");
-    let row = &text.galley.rows[0];
     let point = |i: usize| {
-        let glyph = &row.glyphs[i];
+        let (row, glyph) = text
+            .galley
+            .rows
+            .iter()
+            .flat_map(|row| row.glyphs.iter().map(move |glyph| (row, glyph)))
+            .nth(i)
+            .unwrap();
         text.pos + row.pos.to_vec2() + vec2(glyph.pos.x + 0.5, glyph.logical_rect().center().y)
     };
     let start = line.split_once(target).unwrap().0.chars().count();
@@ -279,4 +286,42 @@ fn a_visible_table_target_follows_reflow_but_manual_scrolling_wins() {
         !visible(&mut state, compact),
         "keep the manually chosen position"
     );
+}
+
+#[test]
+fn go_to_and_drag_inside_a_line_taller_than_the_source_view() {
+    let phrase = "café sortable";
+    let long = "Alpha text with tabs\tand spaces. ".repeat(120);
+    let prefix = "Short\r\n".repeat(410);
+    let raw = format!("{long} {phrase} {long}");
+    let source = format!("{prefix}{raw}\r\nLast.");
+    let (_tmp, mut state) = markdown_fixture(&source);
+    state
+        .set_render_mode(RenderMode::PlainSource, None)
+        .unwrap();
+    let ctx = Context::default();
+    theme::configure(&ctx);
+    for layout in [DiffLayout::Unified, DiffLayout::Split] {
+        state
+            .set_diff(
+                DiffUpdate {
+                    layout: Some(layout),
+                    ..DiffUpdate::default()
+                },
+                state.view.view_revision,
+            )
+            .unwrap();
+        state
+            .jump(SourceTarget::Column {
+                side: DiffSide::Head,
+                line: 411,
+                column: long.chars().count() + 2,
+            })
+            .unwrap();
+        drag_text(&ctx, &mut state, &raw, phrase);
+        let selected = state.active_selection.as_ref().unwrap();
+        assert_eq!(selected.byte_range.start, source.find(phrase).unwrap());
+        assert_eq!(selected.raw_source_slice, phrase);
+        assert_eq!(state.source_position().unwrap().head_line, Some(411));
+    }
 }

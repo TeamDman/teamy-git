@@ -2,6 +2,7 @@ use super::*;
 use teamy_git::domain::DiffLayout;
 use teamy_git::domain::DiffRow;
 use teamy_git::domain::DiffSettings;
+use teamy_git::domain::WordWrap;
 
 #[test]
 fn unrelated_deletions_and_additions_stay_separate_at_zero_context() {
@@ -129,7 +130,11 @@ fn diff_settings_preserve_unspecified_fields_and_require_matching_revision() {
     assert!(!set("1", &[]).status.success());
     assert!(!set("1", &["--context", "0", "--full"]).status.success());
     assert_eq!(show(), initial);
-    let output = set("1", &["--layout", "split", "--context", "0"]);
+    assert!(!set("1", &["--wrap", "sometimes"]).status.success());
+    let output = set(
+        "1",
+        &["--layout", "split", "--context", "0", "--wrap", "on"],
+    );
     assert!(
         output.status.success(),
         "{}",
@@ -140,7 +145,8 @@ fn diff_settings_preserve_unspecified_fields_and_require_matching_revision() {
         result.diff,
         DiffSettings {
             layout: DiffLayout::Split,
-            context: Some(0)
+            context: Some(0),
+            wrap: WordWrap::On,
         }
     );
     assert_eq!(result.view_revision.value(), 2);
@@ -149,6 +155,10 @@ fn diff_settings_preserve_unspecified_fields_and_require_matching_revision() {
     assert!(set("2", &["--layout", "unified"]).status.success());
     assert_eq!(show().diff.context, Some(0));
     assert!(set("3", &["--full"]).status.success());
+    assert_eq!(show().diff.wrap, WordWrap::On);
+    assert!(set("4", &["--wrap", "off"]).status.success());
+    assert_eq!(show().diff.wrap, WordWrap::Off);
+    assert!(set("5", &["--wrap", "auto"]).status.success());
     let reset = show();
     assert_eq!(reset.diff, DiffSettings::default());
     assert_eq!(reset.selected_file, initial.selected_file);

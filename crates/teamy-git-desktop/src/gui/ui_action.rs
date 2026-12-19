@@ -10,6 +10,7 @@ pub enum UiAction {
     ToggleTree,
     RevealFile,
     ToggleSplit,
+    ToggleWrap,
     SaveDraft,
     ToggleContext,
     FindText,

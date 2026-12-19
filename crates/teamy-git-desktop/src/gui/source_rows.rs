@@ -1,4 +1,5 @@
 use super::display_row::DisplayRow;
+use super::wrapped_rows::WrappedRows;
 use crate::document::SourceDiff;
 use crate::domain::DiffLayout;
 use crate::domain::DiffRow;
@@ -9,6 +10,7 @@ use crate::domain::DiffSettings;
 #[derive(Debug, Default)]
 pub(super) struct SourceRows {
     pub settings: DiffSettings,
+    pub wrapped: WrappedRows,
     pub hidden: usize,
     pub line_counts: [usize; 2],
     total: usize,
@@ -23,7 +25,7 @@ impl SourceRows {
             total: diff.lines.len(),
             ..Self::default()
         };
-        if settings.is_default() {
+        if settings.layout == DiffLayout::Unified && settings.context.is_none() {
             return result;
         }
         if settings.layout == DiffLayout::Split {
@@ -95,7 +97,7 @@ impl SourceRows {
     }
 
     pub fn len(&self) -> usize {
-        if self.settings.is_default() {
+        if self.positions.is_empty() {
             self.total
         } else {
             self.rows.len()
@@ -103,7 +105,7 @@ impl SourceRows {
     }
 
     pub fn row(&self, position: usize) -> DisplayRow {
-        if self.settings.is_default() {
+        if self.positions.is_empty() {
             DisplayRow::Unified(position)
         } else {
             self.rows[position]
@@ -151,6 +153,7 @@ impl SourceRows {
         self.rows
             .splice(pos..=pos, before.into_iter().chain(context).chain(after));
         self.hidden -= last - first;
+        self.wrapped = WrappedRows::default();
         self.reindex();
     }
 }
@@ -193,6 +196,7 @@ mod tests {
                 DiffSettings {
                     layout,
                     context: Some(1),
+                    ..DiffSettings::default()
                 },
             );
             let paired = layout == DiffLayout::Split;
@@ -215,6 +219,7 @@ mod tests {
                 DiffSettings {
                     layout,
                     context: None,
+                    ..DiffSettings::default()
                 },
             );
             assert_eq!(display.len(), original.len());

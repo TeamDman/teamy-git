@@ -96,7 +96,13 @@ impl ReviewBody<'_> {
                 ));
             }
             ui.push_id(("source", &doc.path, &doc.blob_id), |ui| {
-                body.source(ui, diff, &mut state.navigator, &mut state.source_rows);
+                body.source(
+                    ui,
+                    diff,
+                    &mut state.navigator,
+                    &mut state.source_rows,
+                    doc.path.is_markdown(),
+                );
             });
         } else {
             body.page(ui, doc, &mut state.markdown_position);
@@ -136,7 +142,7 @@ impl ReviewBody<'_> {
                 .map(|d| d.byte_range.start)
         });
         source.push_id((&doc.path, &doc.blob_id), |ui| {
-            self.source(ui, diff, navigator, rows);
+            self.source(ui, diff, navigator, rows, true);
         });
         // A find hit is relative to a source line. The preview may have
         // fewer characters, multiple cells per line, or no visible text.

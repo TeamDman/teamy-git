@@ -195,7 +195,7 @@ impl PaletteEntry {
             A::ShowLinks => item("Search", "Browse Markdown links", "window links")
                 .unless(state.markdown().is_some(), "Show rendered Markdown first"),
             A::FileOutline => Self::outline(state, binding.label),
-            A::ToggleSplit | A::ToggleContext => Self::diff(state, binding),
+            A::ToggleSplit | A::ToggleContext | A::ToggleWrap => Self::diff(state, binding),
             A::GoToLine => source("Go to line or change", "window jump --line"),
             A::NextChange => source("Next change", "window jump --change next"),
             A::PreviousChange => source("Previous change", "window jump --change previous"),
@@ -285,6 +285,12 @@ impl PaletteEntry {
             match state.view.diff.layout {
                 DiffLayout::Unified => ("Show side-by-side diff", "window diff set --layout split"),
                 DiffLayout::Split => ("Show unified diff", "window diff set --layout unified"),
+            }
+        } else if binding.action == UiAction::ToggleWrap {
+            if state.wrapping() {
+                ("Turn off word wrap", "window diff set --wrap off")
+            } else {
+                ("Turn on word wrap", "window diff set --wrap on")
             }
         } else if state.view.diff.context.is_none() {
             ("Fold unchanged lines", "window diff set --context 3")

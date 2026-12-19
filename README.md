@@ -290,6 +290,8 @@ teamy-git view diff set --session projections --layout split --context 3 --if-re
 
 In a source diff, choose **Unified** or **Split** next to Reviewed. Ctrl+Shift+S switches the layout. Split places base on the left and head on the right, with shared scrolling and fixed line numbers. Copy text from either side. Select head text to start a draft.
 
+Press Alt+Z to toggle word wrap. The layout menu lets you choose **Wrap Markdown only** (the default), **Wrap all files**, or **No word wrap**. Use `--wrap auto`, `--wrap on` or `--wrap off` in `view diff set` and `window diff set`. Wrapped text keeps the same source lines, columns and draft bytes. In a split diff each pair takes the height of its taller side.
+
 Ctrl+Shift+H switches between the full file and three lines of surrounding context. The layout menu also offers changes only and ten lines of context. Click **Show unchanged lines** to expand a hidden run. Jump, Find, and draft navigation can reveal a target in hidden context. These temporary expansions stay in this reader. Changing the context resets expansions and keeps the current target visible.
 
 The saved `diff` settings belong to the view. Use `--layout unified` for one column, `--layout split` for two, and `--full` to restore all unchanged lines. The settings you omit stay in place. Read the current view revision before each update.
@@ -298,7 +300,7 @@ To change the live reader in place, use `window diff set` with the current view 
 
 ```powershell
 $live = teamy-git --output-format json window show --window $windowId | ConvertFrom-Json
-teamy-git window diff set --window $windowId --layout split --context 3 --if-revision $live.view_revision
+teamy-git window diff set --window $windowId --layout split --context 3 --wrap on --if-revision $live.view_revision
 teamy-git window diff expand --window $windowId --line 24
 ```
 

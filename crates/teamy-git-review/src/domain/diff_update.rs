@@ -1,5 +1,6 @@
 use super::DiffLayout;
 use super::DiffSettings;
+use super::WordWrap;
 use facet::Facet;
 
 /// An omitted setting preserves that part of the current presentation.
@@ -8,6 +9,8 @@ pub struct DiffUpdate {
     pub layout: Option<DiffLayout>,
     pub context: Option<usize>,
     pub full: bool,
+    #[facet(default)]
+    pub wrap: Option<WordWrap>,
 }
 
 impl DiffUpdate {
@@ -15,8 +18,8 @@ impl DiffUpdate {
     /// Requires a setting and rejects conflicting context options.
     pub fn validate(&self) -> eyre::Result<()> {
         eyre::ensure!(
-            self.layout.is_some() || self.context.is_some() || self.full,
-            "Choose --layout, --context or --full."
+            self.layout.is_some() || self.context.is_some() || self.full || self.wrap.is_some(),
+            "Choose --layout, --wrap, --context or --full."
         );
         eyre::ensure!(
             !self.full || self.context.is_none(),
@@ -27,6 +30,9 @@ impl DiffUpdate {
     pub(crate) fn apply(self, settings: &mut DiffSettings) {
         if let Some(layout) = self.layout {
             settings.layout = layout;
+        }
+        if let Some(wrap) = self.wrap {
+            settings.wrap = wrap;
         }
         if self.full || self.context.is_some() {
             settings.context = self.context;

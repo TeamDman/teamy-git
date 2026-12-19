@@ -24,6 +24,8 @@ pub(super) struct SourceGrid {
     pub height: f32,
     pub gutter: f32,
     pub width: f32,
+    pub advance: f32,
+    pub wrap: bool,
     pub jumping: bool,
 }
 
@@ -38,6 +40,7 @@ impl SourceGrid {
         layout: DiffLayout,
         font: &FontId,
         jumping: bool,
+        wrap: bool,
     ) -> Self {
         let (advance, height) = ui.fonts_mut(|fonts| {
             (
@@ -58,7 +61,11 @@ impl SourceGrid {
             DiffLayout::Unified => (viewport, column * 2. + 32.),
             DiffLayout::Split => (viewport * 0.5, column + 26.),
         };
-        let width = viewport + (gutter + advance * (diff.max_columns as f32 + 3.) - pane).max(0.);
+        let width = if wrap {
+            viewport
+        } else {
+            viewport + (gutter + advance * (diff.max_columns as f32 + 3.) - pane).max(0.)
+        };
         let left = ui.next_widget_position().x;
         Self {
             left,
@@ -68,8 +75,14 @@ impl SourceGrid {
             height,
             gutter,
             width,
+            advance,
+            wrap,
             jumping,
         }
+    }
+
+    pub fn wrap_width(self) -> f32 {
+        (self.pane - self.gutter - 10.).max(self.advance)
     }
 
     pub fn header(self, ui: &mut Ui, counts: [usize; 2]) {
@@ -116,12 +129,16 @@ impl SourceGrid {
         };
         let clip = Rect::from_min_size(
             pos2(self.left + start, row.top()),
-            vec2(self.pane, self.height),
+            vec2(self.pane, row.height()),
         );
         let text = Rect::from_min_max(
             row.min + vec2(start + self.gutter, 2.),
             pos2(
-                row.left() + start + self.pane + self.width - self.viewport,
+                if self.wrap {
+                    clip.left() + self.gutter + self.wrap_width()
+                } else {
+                    row.left() + start + self.pane + self.width - self.viewport
+                },
                 row.bottom(),
             ),
         );

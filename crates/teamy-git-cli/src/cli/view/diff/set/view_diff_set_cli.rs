@@ -11,7 +11,7 @@ use arbitrary::Arbitrary;
 use facet::Facet;
 use figue as args;
 
-/// Set the source layout, context, or both.
+/// Set the source layout, word wrap or surrounding context.
 #[derive(Arbitrary, Debug, Facet, PartialEq)]
 #[facet(rename_all = "kebab-case")]
 pub struct ViewDiffSetArgs {
@@ -21,7 +21,7 @@ pub struct ViewDiffSetArgs {
     /// View ID (defaults to default).
     #[facet(args::named)]
     pub view: Option<String>,
-    /// Unified or split layout and surrounding context.
+    /// Choose which source settings to update.
     #[facet(flatten)]
     pub options: DiffSettingsArgs,
     /// Expected view revision.

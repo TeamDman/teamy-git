@@ -1,26 +1,44 @@
 use super::ReviewWindowState;
+use super::UiAction;
 use crate::domain::DiffLayout;
 use crate::domain::DiffUpdate;
+use crate::domain::WordWrap;
 use crate::operations::OperationError;
 use eframe::egui::Ui;
 
 impl ReviewWindowState {
-    pub(super) fn toggle_diff(&mut self, layout: bool) -> Result<(), OperationError> {
+    pub(super) fn wrapping(&self) -> bool {
+        self.view.diff.wrap.enabled(
+            self.document
+                .as_ref()
+                .is_some_and(|doc| doc.path.is_markdown()),
+        )
+    }
+
+    pub(super) fn toggle_diff(&mut self, action: UiAction) -> Result<(), OperationError> {
         if self.source_position().is_none() {
             return Ok(());
         }
         let current = self.view.diff;
-        let update = if layout {
-            DiffUpdate {
+        let update = match action {
+            UiAction::ToggleSplit => DiffUpdate {
                 layout: Some(current.layout.toggled()),
                 ..DiffUpdate::default()
-            }
-        } else {
-            DiffUpdate {
+            },
+            UiAction::ToggleWrap => DiffUpdate {
+                wrap: Some(if self.wrapping() {
+                    WordWrap::Off
+                } else {
+                    WordWrap::On
+                }),
+                ..DiffUpdate::default()
+            },
+            UiAction::ToggleContext => DiffUpdate {
                 context: current.context.is_none().then_some(3),
                 full: current.context.is_some(),
-                layout: None,
-            }
+                ..DiffUpdate::default()
+            },
+            _ => unreachable!("expected a source presentation action"),
         };
         self.set_diff(update, self.view.view_revision)
     }
@@ -71,9 +89,26 @@ impl ReviewWindowState {
                     .clicked()
                 {
                     update = Some(DiffUpdate {
-                        layout: None,
                         context,
                         full: context.is_none(),
+                        ..DiffUpdate::default()
+                    });
+                }
+            }
+            ui.separator();
+            for (wrap, title) in [
+                (WordWrap::Auto, "Wrap Markdown only"),
+                (WordWrap::On, "Wrap all files"),
+                (WordWrap::Off, "No word wrap"),
+            ] {
+                if ui
+                    .selectable_label(current.wrap == wrap, title)
+                    .on_hover_text("Toggle word wrap   Alt+Z")
+                    .clicked()
+                {
+                    update = Some(DiffUpdate {
+                        wrap: Some(wrap),
+                        ..DiffUpdate::default()
                     });
                 }
             }
@@ -82,7 +117,9 @@ impl ReviewWindowState {
             }
         })
         .response
-        .on_hover_text("Source layout   Ctrl+Shift+S\nUnchanged context   Ctrl+Shift+H");
+        .on_hover_text(
+            "Source layout   Ctrl+Shift+S\nUnchanged context   Ctrl+Shift+H\nWord wrap   Alt+Z",
+        );
         if let Some(change) = update
             && let Err(e) = self.set_diff(change, self.view.view_revision)
         {
