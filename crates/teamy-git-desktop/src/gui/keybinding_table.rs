@@ -72,6 +72,14 @@ impl KeybindingTable {
                 "V",
             ),
             Keybinding::new(Action::ReviewChecks, Global, Key::F8, false, false, "F8"),
+            Keybinding::new(
+                Action::ExportDrafts,
+                Global,
+                Key::X,
+                true,
+                true,
+                "Ctrl+Shift+X",
+            ),
             Keybinding::new(Action::ShowLinks, Global, Key::K, true, false, "Ctrl+K"),
             Keybinding::new(Action::FindSymbol, Global, Key::T, true, false, "Ctrl+T"),
             Keybinding::new(
@@ -226,6 +234,11 @@ fn focus_scopes() {
                 Key::B,
                 Modifiers::CTRL | Modifiers::SHIFT,
                 UiAction::ToggleMarkdownSplit,
+            ),
+            (
+                Key::X,
+                Modifiers::CTRL | Modifiers::SHIFT,
+                UiAction::ExportDrafts,
             ),
             (Key::K, Modifiers::CTRL, UiAction::ShowLinks),
             (Key::T, Modifiers::CTRL, UiAction::FindSymbol),

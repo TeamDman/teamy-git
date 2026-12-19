@@ -589,6 +589,17 @@ Moving a branch leaves the review pinned. Use `session update-comparison` with `
 
 ### Export the review as Markdown
 
+Choose **Export…** in Local drafts or press Ctrl+Shift+X. Review the Markdown, toggle **Include excerpts** if needed, then choose **Copy Markdown** or press Ctrl+Enter. Save or discard unsaved edits first. Esc returns to the reader.
+
+```powershell
+$preview = teamy-git --output-format json window export --window $windowId --include-quotes | ConvertFrom-Json
+# Inspect the open preview before copying. Repeat the same options.
+teamy-git window export --window $windowId --include-quotes --copy --if-revision $preview.export.session_revision
+teamy-git window export --window $windowId --dismiss
+```
+
+Window reports contain counts and options. The preview and its screenshots show the actual text. Copy rechecks the saved review and refuses if it has changed. `copy_requested` means Teamy Git sent the Markdown to the window system.
+
 `draft export` prepares saved comments locally. Nothing is posted. Source quotes and stale comments are omitted by default. Add `--include-quotes` to show selected text, or `--include-stale` to append earlier or unverified notes in their own section. Local folder paths and raw remote URLs are excluded. Draft bodies are Markdown, so review them before sharing.
 
 ```powershell

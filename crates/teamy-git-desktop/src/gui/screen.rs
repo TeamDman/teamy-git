@@ -7,6 +7,7 @@ use super::ReviewWindowState;
 use super::SearchPicker;
 use super::TreeBrowser;
 use crate::domain::Revision;
+use crate::operations::DraftExportReport;
 use crate::operations::FilesDefinitionsReport;
 
 #[derive(Debug)]
@@ -15,6 +16,7 @@ pub(super) enum Screen {
     Review(Box<ReviewWindowState>),
     Checks(Box<CheckPicker>),
     Search(Box<SearchPicker>),
+    Export(Box<DraftExportReport>, bool),
     Links(Box<LinkPicker>, Revision),
     Preview(Box<ReferenceViewer>, Revision),
     Browse(Box<TreeBrowser>),

@@ -4,6 +4,7 @@ use crate::operations::OperationError;
 use crate::window_ipc::BrowseAction;
 use crate::window_ipc::CheckAction;
 use crate::window_ipc::DefinitionAction;
+use crate::window_ipc::ExportAction;
 use crate::window_ipc::LinkAction;
 use crate::window_ipc::PreviewAction;
 use crate::window_ipc::SearchAction;
@@ -14,6 +15,7 @@ pub(super) enum PickerAction {
     Definition(DefinitionAction),
     Checks(CheckAction),
     Search(SearchAction),
+    Export(ExportAction),
     Links(LinkAction),
     Preview(PreviewAction),
     Browse(BrowseAction),
@@ -29,6 +31,7 @@ impl AttachedReviewSession {
             PickerAction::Definition(action) => self.definition(ctx, action),
             PickerAction::Browse(action) => self.browse(ctx, action),
             PickerAction::Preview(action) => self.preview(ctx, action),
+            PickerAction::Export(action) => self.export(ctx, action),
             PickerAction::Links(action) => self.links(ctx, action),
             PickerAction::Search(action) => self.search(ctx, action),
             PickerAction::Checks(action) => self.checks(ctx, action),

@@ -369,3 +369,84 @@ fn close_launcher_replies_before_unregistering() {
     let list: WindowListReport = json(root, &["window", "list"]);
     assert_eq!(list.windows, []);
 }
+
+#[test]
+fn export_shows_only_counts_in_rpc_and_invalidates_when_drafts_change() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    let (opened, original) = fixture(root);
+    let id = opened.session_id.as_str();
+    let (gui, win) = launch(root, id);
+    let call = |args: &[&str]| {
+        json::<LiveWindowSnapshot>(root, &[&["window"][..], args, &["--window", &win]].concat())
+    };
+    let export = |args: &[&str]| {
+        run(
+            root,
+            &[&["window", "export", "--window", &win][..], args].concat(),
+        )
+    };
+
+    assert!(!export(&["--if-revision", "1"]).status.success());
+    assert!(!export(&["--copy"]).status.success());
+    assert!(!export(&["--copy", "--if-revision", "2"]).status.success());
+    assert!(!export(&["--dismiss", "--include-stale"]).status.success());
+    let before = call(&["show"]);
+    let first = call(&["export", "--if-revision", "2"]);
+    let preview = first.export.unwrap();
+    assert_eq!(preview.exported_count, 1);
+    assert_eq!(preview.draft_count, 1);
+    assert_eq!(preview.stale_count, 0);
+    assert_eq!(preview.session_revision.value(), 2);
+    assert!(!preview.include_quotes && !preview.include_stale && !preview.copy_requested);
+    assert_eq!(before.state, first.state);
+    let no_quotes = capture(root, &win, "review.png");
+    let quoted = export(&["--include-quotes"]);
+    assert!(quoted.status.success());
+    for output in [
+        quoted,
+        run(root, &["window", "show", "--window", &win]),
+        run(root, &["window", "list"]),
+    ] {
+        for bytes in [output.stdout, output.stderr] {
+            let text = String::from_utf8(bytes).unwrap();
+            assert!(!text.contains("Title") && !text.contains("Local note"));
+        }
+    }
+    assert!(call(&["show"]).export.unwrap().include_quotes);
+    assert_ne!(no_quotes.sha256, capture(root, &win, "quoted.png").sha256);
+    assert!(!export(&["--copy", "--if-revision", "2"]).status.success());
+    assert!(call(&["export", "--dismiss"]).export.is_none());
+
+    let dirty = begin(root, &win, original.anchor.blob_id.as_str());
+    let blocked = export(&[]);
+    assert!(!blocked.status.success());
+    assert!(String::from_utf8_lossy(&blocked.stderr).contains("Save or discard"));
+    resolve(root, &win, &dirty, "discard");
+    assert!(call(&["export"]).export.is_some());
+
+    fs::write(root.join("updated.txt"), "A newer version").unwrap();
+    let updated = run(
+        root,
+        &[
+            "draft",
+            "update",
+            "--session",
+            id,
+            "--draft",
+            original.draft_id.as_str(),
+            "--if-revision",
+            "2",
+            "--body-file",
+            "updated.txt",
+        ],
+    );
+    assert!(updated.status.success());
+    assert!(!export(&["--copy", "--if-revision", "2"]).status.success());
+    let refreshed = call(&["reload"]);
+    assert!(refreshed.export.is_none());
+    let current = call(&["export", "--if-revision", "3"]).export.unwrap();
+    assert_eq!(current.session_revision.value(), 3);
+    call(&["close"]);
+    await_exit(gui, root, &win);
+}

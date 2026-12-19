@@ -269,6 +269,7 @@ impl ReviewGuiApp {
             browser: picker
                 .and_then(ReviewPicker::browser_snapshot)
                 .map(Box::new),
+            export: picker.and_then(ReviewPicker::export_snapshot),
             preview: picker
                 .and_then(ReviewPicker::preview_snapshot)
                 .map(Box::new),
@@ -419,6 +420,10 @@ impl ReviewGuiApp {
                 }
                 Request::Preview(action) => {
                     self.picker_action(PickerAction::Preview(action), Some(reply));
+                    continue;
+                }
+                Request::Export(action) => {
+                    self.picker_action(PickerAction::Export(action), Some(reply));
                     continue;
                 }
                 Request::Links(action) => {
@@ -767,6 +772,12 @@ impl ReviewGuiApp {
             Ok(Screen::Browse(picker)) => self.finish_picker(pending.reply.is_none(), |active| {
                 active.finish_browser(picker)
             }),
+            Ok(Screen::Export(report, copy)) => {
+                let ctx = self.ctx.clone();
+                self.finish_picker(pending.reply.is_none(), |active| {
+                    active.finish_export(&ctx, *report, copy)
+                })
+            }
             Ok(Screen::Links(picker, revision)) => {
                 self.finish_picker(pending.reply.is_none(), |active| {
                     active.state.require_view(revision)?;

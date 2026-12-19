@@ -20,6 +20,7 @@ use crate::domain::TabAction;
 use crate::window_ipc::BrowseAction;
 use crate::window_ipc::CheckAction;
 use crate::window_ipc::DefinitionAction;
+use crate::window_ipc::ExportAction;
 use crate::window_ipc::FindAction;
 use crate::window_ipc::LinkAction;
 use crate::window_ipc::SearchAction;
@@ -191,7 +192,9 @@ impl AttachedReviewSession {
         let result = update(&mut self.state);
         let changed_page =
             path != self.state.view.selected_file || mode != self.state.view.render_mode;
-        if comparison != self.state.session.comparison
+        let stale_export = matches!(&self.picker, Some(ReviewPicker::Export(preview)) if !preview.is_current(&self.state));
+        if stale_export
+            || comparison != self.state.session.comparison
             || (changed_page
                 && matches!(
                     self.picker,
@@ -281,6 +284,7 @@ impl AttachedReviewSession {
             UiAction::SearchFiles
             | UiAction::BrowseHead
             | UiAction::ReviewChecks
+            | UiAction::ExportDrafts
             | UiAction::ShowLinks
             | UiAction::FileOutline
             | UiAction::FindSymbol
@@ -356,6 +360,11 @@ impl AttachedReviewSession {
             UiAction::BrowseHead => PickerAction::Browse(BrowseAction::Resume),
             UiAction::SearchFiles => PickerAction::Search(SearchAction::Prompt),
             UiAction::ReviewChecks => PickerAction::Checks(CheckAction::open()),
+            UiAction::ExportDrafts => PickerAction::Export(ExportAction::Show {
+                expected_session_revision: Some(self.state.session.session_revision),
+                include_quotes: false,
+                include_stale: false,
+            }),
             UiAction::ShowLinks => PickerAction::Links(LinkAction::Show {
                 headings: false,
                 query: String::new(),
@@ -374,7 +383,24 @@ impl AttachedReviewSession {
     }
 
     fn comments(&mut self, ui: &mut Ui, notice: &mut Option<String>) {
-        ui.label(theme::title("Local drafts", 18.));
+        ui.horizontal(|ui| {
+            ui.label(theme::title("Local drafts", 18.));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let can_export = !self.state.draft_groups.is_empty() && !self.state.editor.dirty;
+                if ui
+                    .add_enabled(can_export, egui::Button::new("Export…"))
+                    .on_hover_text("Export drafts as Markdown   Ctrl+Shift+X")
+                    .on_disabled_hover_text(if self.state.editor.dirty {
+                        "Save or discard edits before export."
+                    } else {
+                        "Save a draft first."
+                    })
+                    .clicked()
+                {
+                    self.action(UiAction::ExportDrafts, notice);
+                }
+            });
+        });
         if let Some(message) = &self.state.selection_error {
             ui.colored_label(ui.visuals().warn_fg_color, message);
             if self.state.view.render_mode == RenderMode::RenderedMarkdown

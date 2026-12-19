@@ -5,6 +5,7 @@ use super::CompareAction;
 use super::CurrentUserSecurity;
 use super::DefinitionAction;
 use super::EditorAction;
+use super::ExportAction;
 use super::FindAction;
 use super::LauncherOptions;
 use super::LinkAction;
@@ -347,6 +348,16 @@ impl WindowIpcClient {
         action: LinkAction,
     ) -> Result<LiveWindowSnapshot, Error> {
         self.snapshot(window_id, Request::Links(action)).await
+    }
+
+    /// # Errors
+    /// Fails on a stale window, a transport failure or rejected export.
+    pub async fn export(
+        &self,
+        window_id: &WindowId,
+        action: ExportAction,
+    ) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(window_id, Request::Export(action)).await
     }
 
     /// # Errors

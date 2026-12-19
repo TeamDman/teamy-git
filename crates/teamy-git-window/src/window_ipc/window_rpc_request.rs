@@ -3,6 +3,7 @@ use super::CheckAction;
 use super::CloseAction;
 use super::CompareAction;
 use super::DefinitionAction;
+use super::ExportAction;
 use super::LauncherOptions;
 use super::LinkAction;
 use super::PreviewAction;
@@ -27,6 +28,7 @@ pub enum WindowRpcRequest {
     Compare(CompareAction),
     Search(SearchAction),
     Links(LinkAction),
+    Export(ExportAction),
     Preview(PreviewAction),
     Browse(BrowseAction),
     Close(CloseAction),
@@ -64,6 +66,7 @@ impl WindowRpcRequest {
             | Self::Browse(_)
             | Self::Preview(_)
             | Self::Links(_)
+            | Self::Export(_)
             | Self::Search(_) => Duration::from_secs(55),
             _ => Duration::from_secs(30),
         }

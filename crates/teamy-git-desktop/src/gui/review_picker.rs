@@ -1,11 +1,13 @@
 use super::CheckPicker;
 use super::DefinitionPicker;
+use super::ExportPreview;
 use super::LinkPicker;
 use super::PickerAction;
 use super::ReferenceViewer;
 use super::ReviewWindowState;
 use super::SearchPicker;
 use super::TreeBrowser;
+use crate::window_ipc::ExportSnapshot;
 use crate::window_ipc::PreviewSnapshot;
 use eframe::egui::Context;
 
@@ -15,11 +17,19 @@ pub(super) enum ReviewPicker {
     Checks(CheckPicker),
     Search(Box<SearchPicker>),
     Links(Box<LinkPicker>),
+    Export(Box<ExportPreview>),
     Preview(Box<ReferenceViewer>),
     Browse(Box<TreeBrowser>),
 }
 
 impl ReviewPicker {
+    pub fn export_snapshot(&self) -> Option<ExportSnapshot> {
+        match self {
+            Self::Export(preview) => Some(preview.snapshot()),
+            _ => None,
+        }
+    }
+
     pub fn preview_snapshot(&self) -> Option<PreviewSnapshot> {
         if let Self::Preview(viewer) = self {
             Some(viewer.snapshot())
@@ -55,6 +65,7 @@ impl ReviewPicker {
     pub fn set_error(&mut self, message: String) {
         match self {
             Self::Definitions(picker) => picker.error = Some(message),
+            Self::Export(preview) => preview.error = Some(message),
             Self::Links(picker) => picker.error = Some(message),
             Self::Browse(picker) => picker.error = Some(message),
             Self::Preview(picker) => picker.error = Some(message),
@@ -69,6 +80,7 @@ impl ReviewPicker {
             Self::Definitions(picker) => picker
                 .show(ctx, revision, state.call_site())
                 .map(PickerAction::Definition),
+            Self::Export(preview) => preview.show(ctx).map(PickerAction::Export),
             Self::Links(picker) => picker.show(ctx, state).map(PickerAction::Links),
             Self::Preview(picker) => picker.show(ctx),
             Self::Browse(picker) => picker.show(ctx, state).map(PickerAction::Browse),

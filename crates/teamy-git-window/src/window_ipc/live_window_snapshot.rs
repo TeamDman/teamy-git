@@ -3,6 +3,7 @@ use super::CheckPickerSnapshot;
 use super::CommandPaletteSnapshot;
 use super::ComparePickerSnapshot;
 use super::DefinitionPickerSnapshot;
+use super::ExportSnapshot;
 use super::FindSnapshot;
 use super::LiveEditorSnapshot;
 use super::MarkdownSnapshot;
@@ -70,6 +71,8 @@ pub struct LiveWindowSnapshot {
     pub markdown: Option<Box<MarkdownSnapshot>>,
     #[facet(default)]
     pub preview: Option<Box<PreviewSnapshot>>,
+    #[facet(default)]
+    pub export: Option<ExportSnapshot>,
     #[facet(default)]
     pub browser: Option<Box<BrowseSnapshot>>,
     pub selected_file: Option<RepoRelativePath>,

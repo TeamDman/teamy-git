@@ -23,6 +23,7 @@ pub enum UiAction {
     FindSymbol,
     GoToDefinition,
     FileOutline,
+    ExportDrafts,
     ShowLinks,
     ToggleDrafts,
     ToggleReviewed,

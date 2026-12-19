@@ -192,6 +192,9 @@ impl PaletteEntry {
                 "Go to definition at cursor",
                 "window definition --at-cursor",
             ),
+            A::ExportDrafts => item("Drafts", "Export drafts as Markdown", "window export")
+                .unless(!state.draft_groups.is_empty(), "Save a draft first")
+                .unless(!state.editor.dirty, "Save or discard edits first"),
             A::ShowLinks => item("Search", "Browse Markdown links", "window links")
                 .unless(state.markdown().is_some(), "Show rendered Markdown first"),
             A::FileOutline => Self::outline(state, binding.label),
