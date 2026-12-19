@@ -12,6 +12,7 @@ use super::LiveWindowCapture;
 use super::PaletteAction;
 use super::PendingResize;
 use super::PendingScreen;
+use super::PendingWork;
 use super::PickerAction;
 use super::ReviewPicker;
 use super::ReviewWindowState;
@@ -94,6 +95,8 @@ impl ReviewGuiApp {
                     ui.spinner();
                     if let Some(batch) = &pending.batch {
                         batch.show(ui);
+                    } else if let Some(work) = &pending.work {
+                        work.show(ui);
                     } else {
                         ui.label(pending.label);
                     }
@@ -340,7 +343,12 @@ impl ReviewGuiApp {
         if self.close.busy() {
             Some("Closing window…".into())
         } else {
-            self.pending.as_ref().map(|task| task.label.to_owned())
+            self.pending.as_ref().map(|task| {
+                task.work
+                    .as_ref()
+                    .map_or(task.label, PendingWork::label)
+                    .to_owned()
+            })
         }
     }
 
@@ -506,10 +514,19 @@ impl ReviewGuiApp {
     }
 
     fn cancel_batch(&self) -> Response {
-        if self.current_batch().is_some_and(BatchTask::stop) {
+        if self.current_batch().is_some_and(BatchTask::stop)
+            || self
+                .pending
+                .as_ref()
+                .and_then(|task| task.work.as_ref())
+                .is_some_and(PendingWork::stop)
+        {
             Response::Snapshot(self.snapshot())
         } else {
-            Response::error(Kind::InvalidInput, "No folder scan is available to cancel.")
+            Response::error(
+                Kind::InvalidInput,
+                "No folder or JAR comparison is available to cancel.",
+            )
         }
     }
 
@@ -730,8 +747,12 @@ impl ReviewGuiApp {
     fn submit(&mut self, reply: Option<oneshot::Sender<Response>>) {
         let store = self.store.clone();
         let form = self.launcher.form.clone();
-        if form.is_batch() {
-            self.pending = Some(BatchTask::start(&self.ctx, store, form, reply));
+        if form.is_batch() || form.mode == LauncherMode::Jars {
+            self.pending = Some(if form.is_batch() {
+                BatchTask::start(&self.ctx, store, form, reply)
+            } else {
+                PendingWork::jars(&self.ctx, store, form, reply)
+            });
             self.ctx.request_repaint();
             return;
         }
@@ -739,8 +760,6 @@ impl ReviewGuiApp {
             self.ctx.clone(),
             if form.mode == LauncherMode::Github {
                 "Downloading pinned GitHub comparison…"
-            } else if form.mode == LauncherMode::Jars {
-                "Comparing archive entries and JVM methods…"
             } else {
                 "Preparing comparison…"
             },

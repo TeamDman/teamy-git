@@ -13,6 +13,7 @@ use teamy_git::domain::NonAnchorableReason;
 use teamy_git::operations::DraftCreateOperation;
 use teamy_git::operations::DraftCreateRequest;
 use teamy_git::operations::FilesListReport;
+use teamy_git::operations::JarStage;
 use teamy_git::operations::OperationError;
 use teamy_git::operations::RepoBrowseReport;
 use teamy_git::operations::ReviewJarsOperation;
@@ -377,5 +378,47 @@ fn jar_browser_lists_files_without_parsing_them_or_choosing_subdirectories() -> 
         browse(&["--jars", "--path", "also.jar"]).jars,
         Some(Vec::new())
     );
+    Ok(())
+}
+
+#[test]
+fn cancellation_at_each_jar_checkpoint_leaves_no_saved_review_or_private_pack() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let root = tmp.path();
+    let store = SessionStore::new(AppHome(root.join("home")));
+    let base = root.join("base.jar");
+    let head = root.join("head.jar");
+    fs::write(&base, review_jar(false)?)?;
+    fs::write(&head, review_jar(true)?)?;
+    let request = ReviewJarsRequest {
+        base,
+        head,
+        session_id: None,
+        view_id: None,
+    };
+    let steps = [
+        JarStage::Base,
+        JarStage::Head,
+        JarStage::Entries,
+        JarStage::Snapshot,
+        JarStage::Publishing,
+    ];
+    for (index, stage) in steps.iter().enumerate() {
+        let mut seen = Vec::new();
+        let result = CancellationToken::new().with_scope(|scope| {
+            ReviewJarsOperation::execute_with_progress(&store, request.clone(), &scope, |step| {
+                seen.push(step);
+                if &step == stage {
+                    scope.request_cancel("Stop comparison");
+                }
+            })
+        });
+        let _error = result.unwrap_err();
+        assert_eq!(seen, steps[..=index]);
+        assert_eq!(store.list_session_ids()?.len(), 0);
+        if let Ok(entries) = fs::read_dir(root.join("home/snapshots")) {
+            assert_eq!(entries.count(), 0);
+        }
+    }
     Ok(())
 }

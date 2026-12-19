@@ -1,5 +1,6 @@
 mod jar_evidence;
 mod review_jars_operation;
+pub use review_jars_operation::JarStage;
 pub use review_jars_operation::ReviewJarsOperation;
 mod review_jars_request;
 pub use review_jars_request::ReviewJarsRequest;

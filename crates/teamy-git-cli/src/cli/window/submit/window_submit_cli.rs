@@ -13,7 +13,7 @@ pub struct WindowSubmitArgs {
     /// Live window ID from window list.
     #[facet(args::named)]
     pub window: String,
-    /// Cancel a folder batch before it starts saving reviews.
+    /// Cancel a folder batch or JAR comparison before it starts saving reviews.
     #[facet(args::named, default)]
     pub cancel: bool,
 }

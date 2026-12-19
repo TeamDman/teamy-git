@@ -1,4 +1,5 @@
 use super::BatchTask;
+use super::PendingWork;
 use super::Screen;
 use crate::window_ipc::WindowRpcResponse;
 use eframe::egui::Context;
@@ -9,6 +10,7 @@ use tokio::task;
 pub(super) struct PendingScreen {
     pub label: &'static str,
     pub batch: Option<BatchTask>,
+    pub work: Option<PendingWork>,
     pub result: oneshot::Receiver<eyre::Result<Screen>>,
     pub reply: Option<oneshot::Sender<WindowRpcResponse>>,
 }
@@ -41,6 +43,7 @@ impl PendingScreen {
         Self {
             label,
             batch: None,
+            work: None,
             result,
             reply,
         }

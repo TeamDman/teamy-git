@@ -21,6 +21,17 @@ use teamy_git_jar::JarKind;
 use teamy_git_jar::compare_jars;
 use teamy_git_jar::read_jar;
 
+/// Publishing is the last checkpoint. Callers can close cancellation
+/// there, before the final scope check and the first saved session write.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JarStage {
+    Base,
+    Head,
+    Entries,
+    Snapshot,
+    Publishing,
+}
+
 #[derive(Debug)]
 pub struct ReviewJarsOperation;
 
@@ -36,20 +47,38 @@ impl ReviewJarsOperation {
 
     /// # Errors
     /// Returns archive, comparison, cancellation or persistence errors.
-    #[tracing::instrument(name = "stage_jar_review", level = "info", skip_all)]
     pub fn execute_with_scope(
         store: &SessionStore,
         request: ReviewJarsRequest,
         cancel: &CancellationScope,
     ) -> Result<ReviewOpenReport> {
-        cancel.bail_if_cancelled()?;
+        Self::execute_with_progress(store, request, cancel, |_| {})
+    }
+
+    /// Report stage changes without requiring an observer for each entry.
+    /// # Errors
+    /// Returns archive, comparison, cancellation or persistence errors.
+    #[tracing::instrument(name = "stage_jar_review", level = "info", skip_all)]
+    pub fn execute_with_progress(
+        store: &SessionStore,
+        request: ReviewJarsRequest,
+        cancel: &CancellationScope,
+        mut notify: impl FnMut(JarStage),
+    ) -> Result<ReviewOpenReport> {
+        let mut stage = |step| {
+            notify(step);
+            cancel.bail_if_cancelled()
+        };
+        stage(JarStage::Base)?;
         let started = Instant::now();
         let base = Self::input(&request.base)?;
         let head = Self::input(&request.head)?;
         let root = ReviewFoldersOperation::snapshot_root(store, &base, &head)?;
         let before = read_jar(&base, cancel).wrap_err("Read base JAR")?;
+        stage(JarStage::Head)?;
         let after = read_jar(&head, cancel).wrap_err("Read head JAR")?;
         let read_ms = started.elapsed().as_millis();
+        stage(JarStage::Entries)?;
         let (snapshot, repo) = SnapshotPack::create(&root)?;
         let mut pack = SnapshotPack::new(&repo);
         let mut left = repo.empty_tree().edit()?;
@@ -81,7 +110,7 @@ impl ReviewJarsOperation {
             Ok(())
         })?;
         drop((before, after));
-        cancel.bail_if_cancelled()?;
+        stage(JarStage::Snapshot)?;
         let trees = (left.write()?.detach(), right.write()?.detach());
         let open = pack.finish("JAR", trees, request.session_id, request.view_id)?;
         let pair = JarPair {
@@ -97,7 +126,7 @@ impl ReviewJarsOperation {
             counts,
             initial_path: initial.map(|(_, path)| path),
         };
-        cancel.bail_if_cancelled()?;
+        stage(JarStage::Publishing)?;
         let result = ReviewOpenOperation::open(store, open, None, Some(Box::new(pair)))?;
         let _saved_path = snapshot.keep();
         tracing::debug!(

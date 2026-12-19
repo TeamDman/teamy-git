@@ -143,7 +143,7 @@ impl WindowIpcClient {
         self.snapshot(window_id, Request::Submit).await
     }
     /// # Errors
-    /// Requires an in-progress batch that has not begun publishing reviews.
+    /// Requires a folder batch or JAR comparison that has not begun saving reviews.
     pub async fn cancel_batch(&self, window_id: &WindowId) -> Result<LiveWindowSnapshot, Error> {
         self.snapshot(window_id, Request::CancelBatch).await
     }

@@ -1,3 +1,5 @@
+mod pending_work;
+use pending_work::PendingWork;
 mod class_controls;
 mod variant_view;
 mod variant_viewer;
