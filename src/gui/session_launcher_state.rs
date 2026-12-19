@@ -211,6 +211,7 @@ impl SessionLauncherState {
 mod tests {
     use super::*;
     use crate::domain::ComparisonIdentity;
+    use crate::domain::ExplorerLayout;
     use crate::domain::GitObjectId;
     use crate::domain::RenderMode;
     use crate::domain::ReviewSource;
@@ -254,6 +255,7 @@ mod tests {
             updated_at: updated_at.into(),
             explorer_visible: true,
             drafts_visible: false,
+            explorer_layout: ExplorerLayout::default(),
             expanded_dirs: vec![],
             selected_file: None,
             open_tabs: vec![],

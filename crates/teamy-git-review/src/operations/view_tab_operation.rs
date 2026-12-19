@@ -65,6 +65,7 @@ impl ViewTabOperation {
         if view.selected_file != next {
             view.scroll_anchor = None;
             view.selected_file = next;
+            view.reveal_selection();
         }
         Ok(())
     }

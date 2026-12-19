@@ -1,0 +1,118 @@
+use super::FileTree;
+use super::FilesListOperation;
+use super::OperationError;
+use super::SessionShowReport;
+use super::TreeRow;
+use super::ViewExplorerRequest;
+use super::ViewShowReport;
+use crate::domain::ExplorerAction as Action;
+use crate::domain::ExplorerLayout;
+use crate::domain::Revision;
+use crate::store::SessionStore;
+use crate::store::StoreError;
+use crate::store::StoredView;
+
+#[derive(Debug)]
+pub struct ViewExplorerOperation;
+
+impl ViewExplorerOperation {
+    /// Change the explorer using pinned paths. No blob contents are needed.
+    /// # Errors
+    /// Rejects missing folders, view conflicts and unavailable comparisons.
+    pub fn execute(
+        store: &SessionStore,
+        request: &ViewExplorerRequest,
+    ) -> Result<ViewShowReport, OperationError> {
+        let session = store.load_session(&request.session_id)?;
+        let tree = match request.action {
+            Action::Expand(_) | Action::Collapse(_) | Action::ExpandAll => {
+                let (_, files) = FilesListOperation::changes(&session)?;
+                FileTree::build(
+                    files
+                        .iter()
+                        .map(|f| TreeRow::file(&f.path, f.change_kind))
+                        .collect(),
+                )
+            }
+            _ => FileTree::default(),
+        };
+        Self::save(store, request, session.revision, &tree)
+    }
+
+    /// Reuse the tree of the open comparison after verifying the pins.
+    /// # Errors
+    /// Rejects stale comparisons, unknown folders and view conflicts.
+    pub fn apply_listed(
+        store: &SessionStore,
+        request: &ViewExplorerRequest,
+        loaded: &SessionShowReport,
+        tree: &FileTree,
+    ) -> Result<ViewShowReport, OperationError> {
+        let session = store.load_session(&request.session_id)?;
+        if session.session_id != loaded.session_id
+            || session.source != loaded.source
+            || session.comparison != loaded.comparison
+        {
+            return Err(OperationError::invalid(
+                "Reload the changed comparison before editing the explorer.",
+            ));
+        }
+        Self::save(store, request, session.revision, tree)
+    }
+
+    fn save(
+        store: &SessionStore,
+        request: &ViewExplorerRequest,
+        revision: Revision,
+        tree: &FileTree,
+    ) -> Result<ViewShowReport, OperationError> {
+        let (view, ()) = store.mutate_view(
+            &request.session_id,
+            &request.view_id,
+            request.expected_revision,
+            |view| Self::apply(view, tree, &request.action),
+        )?;
+        Ok(ViewShowReport::saved(revision, view))
+    }
+
+    fn apply(view: &mut StoredView, tree: &FileTree, action: &Action) -> Result<(), StoreError> {
+        match action {
+            Action::Visibility(visible) => {
+                view.explorer_visible = *visible;
+                return Ok(());
+            }
+            Action::Layout(layout) => {
+                view.explorer_layout = *layout;
+                view.explorer_visible = true;
+                return Ok(());
+            }
+            Action::Expand(path) | Action::Collapse(path) => {
+                let directory = tree.directory(path).ok_or_else(|| StoreError::NotFound {
+                    entity: "changed folder".into(),
+                    id: path.to_string(),
+                })?;
+                if matches!(action, Action::Expand(_)) {
+                    view.expanded_dirs.extend(directory.parent_dirs());
+                    view.expanded_dirs.push(directory.clone());
+                    view.expanded_dirs.sort();
+                    view.expanded_dirs.dedup();
+                } else {
+                    view.expanded_dirs.retain(|dir| !dir.at_or_below(path));
+                }
+            }
+            Action::ExpandAll => view.expanded_dirs = tree.directories(),
+            Action::CollapseAll => view.expanded_dirs.clear(),
+            Action::Reveal => {
+                if view.selected_file.is_none() {
+                    return Err(StoreError::Validation {
+                        detail: "Select a file to reveal in the explorer.".into(),
+                    });
+                }
+                view.reveal_selection();
+            }
+        }
+        view.explorer_visible = true;
+        view.explorer_layout = ExplorerLayout::Tree;
+        Ok(())
+    }
+}

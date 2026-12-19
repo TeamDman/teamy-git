@@ -67,17 +67,11 @@ impl ViewSelectFileOperation {
                 if view.selected_file.as_ref() != Some(&request.path) {
                     view.scroll_anchor = None;
                 }
-                for dir in request.path.parent_dirs() {
-                    if !view.expanded_dirs.contains(&dir) {
-                        view.expanded_dirs.push(dir);
-                    }
-                }
-                view.expanded_dirs.sort();
-                view.expanded_dirs.dedup();
                 if !view.open_tabs.contains(&request.path) {
                     view.open_tabs.push(request.path.clone());
                 }
                 view.selected_file = Some(request.path);
+                view.reveal_selection();
                 Ok(())
             },
         )?;

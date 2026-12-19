@@ -808,3 +808,78 @@ fn pending_navigation_continues_from_a_newly_reviewed_path() {
         Some(reader.files[1].path.clone())
     );
 }
+
+#[test]
+fn tree_expansion_is_checked_and_tabs_reveal_saved_ancestors() {
+    let (_root, store, opened) = fixture();
+    let id = &opened.session_id;
+    let view = &opened.view_id;
+    let report = |all, limit| {
+        FilesTreeOperation::execute(
+            &store,
+            FilesTreeRequest {
+                session_id: id.clone(),
+                view_id: view.clone(),
+                filter: FileFilter::default(),
+                all,
+                offset: 0,
+                limit,
+            },
+        )
+    };
+    let change = |current: &ViewShowReport, action| {
+        ViewExplorerOperation::execute(
+            &store,
+            &ViewExplorerRequest {
+                session_id: id.clone(),
+                view_id: view.clone(),
+                expected_revision: current.view_revision,
+                action,
+            },
+        )
+    };
+    let initial = show(&store, id, view);
+    assert_eq!(initial.explorer_layout, ExplorerLayout::List);
+    let folded = change(&initial, ExplorerAction::CollapseAll).unwrap();
+    assert_eq!(folded.expanded_dirs, []);
+    assert_eq!(folded.explorer_layout, ExplorerLayout::Tree);
+    assert_eq!(folded.selected_file, initial.selected_file);
+    let _ = change(&initial, ExplorerAction::ExpandAll).unwrap_err();
+    let _ = change(&folded, ExplorerAction::Expand(path("missing"))).unwrap_err();
+    let _ = change(&folded, ExplorerAction::Expand(path(FIRST))).unwrap_err();
+    let page = report(false, 2).unwrap();
+    assert_eq!(
+        (page.visible_rows, page.file_count, page.rows.len()),
+        (5, 5, 2)
+    );
+    assert_eq!(page.rows[1].label, "b/deep");
+    let all = report(true, 100).unwrap();
+    assert_eq!(all.visible_rows, 7);
+    assert_eq!(all.rows.iter().filter(|r| !r.is_folder()).count(), 5);
+    assert_eq!(folded, show(&store, id, view));
+    let deep = change(&folded, ExplorerAction::Expand(path("b"))).unwrap();
+    assert_eq!(deep.expanded_dirs, [path("b"), path("b/deep")]);
+    assert_eq!(report(false, 100).unwrap().visible_rows, 6);
+    let selected = select(&store, &deep, OTHER);
+    let collapsed = change(&selected, ExplorerAction::Collapse(path("b"))).unwrap();
+    assert_eq!(collapsed.expanded_dirs, []);
+    let tab = ViewTabOperation::execute(
+        &store,
+        &ViewTabRequest {
+            session_id: id.clone(),
+            view_id: view.clone(),
+            expected_revision: collapsed.view_revision,
+            action: TabAction::Previous,
+        },
+    )
+    .unwrap();
+    assert_eq!(tab.expanded_dirs, [path("a")]);
+    let revealed = change(&tab, ExplorerAction::ExpandAll).unwrap();
+    assert_eq!(
+        revealed.expanded_dirs,
+        [path("a"), path("b"), path("b/deep")]
+    );
+    assert_eq!(report(false, 100).unwrap().rows, all.rows);
+    let _ = report(false, 0).unwrap_err();
+    let _ = report(false, 1001).unwrap_err();
+}

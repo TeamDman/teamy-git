@@ -1,3 +1,7 @@
+mod explorer_layout;
+pub use explorer_layout::ExplorerLayout;
+mod explorer_action;
+pub use explorer_action::ExplorerAction;
 mod change_overlap;
 pub use change_overlap::ChangeOverlap;
 mod compare_filter;

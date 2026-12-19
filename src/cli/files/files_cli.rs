@@ -3,6 +3,7 @@ use super::definitions::FilesDefinitionsArgs;
 use super::diff::FilesDiffArgs;
 use super::list::FilesListArgs;
 use super::search::FilesSearchArgs;
+use super::tree::FilesTreeArgs;
 use crate::cli::output::CliOutput;
 use arbitrary::Arbitrary;
 use facet::Facet;
@@ -21,6 +22,8 @@ pub struct FilesArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum FilesCommand {
+    /// List changed folders and files with line counts and review progress.
+    Tree(FilesTreeArgs),
     /// Search literal text across the source rows of filtered files.
     Search(FilesSearchArgs),
     /// List line-specific review questions in the pinned comparison.
@@ -38,6 +41,7 @@ impl FilesArgs {
     /// Returns an error if the command fails.
     pub async fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
+            FilesCommand::Tree(args) => args.invoke(),
             FilesCommand::Search(args) => args.invoke(),
             FilesCommand::Checks(args) => args.invoke().await,
             FilesCommand::Definitions(args) => args.invoke().await,

@@ -4,6 +4,7 @@ pub mod diff;
 mod files_cli;
 pub mod list;
 pub mod search;
+pub mod tree;
 
 pub use files_cli::FilesArgs;
 pub use files_cli::FilesCommand;

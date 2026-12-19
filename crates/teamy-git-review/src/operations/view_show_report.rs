@@ -1,3 +1,4 @@
+use crate::domain::ExplorerLayout;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
@@ -19,6 +20,8 @@ pub struct ViewShowReport {
     pub explorer_visible: bool,
     #[facet(default)]
     pub drafts_visible: bool,
+    #[facet(default)]
+    pub explorer_layout: ExplorerLayout,
     pub expanded_dirs: Vec<RepoRelativePath>,
     pub selected_file: Option<RepoRelativePath>,
     pub open_tabs: Vec<RepoRelativePath>,
@@ -37,6 +40,7 @@ impl ViewShowReport {
             provenance: StateProvenance::Saved,
             explorer_visible: view.explorer_visible,
             drafts_visible: view.drafts_visible,
+            explorer_layout: view.explorer_layout,
             expanded_dirs: view.expanded_dirs,
             selected_file: view.selected_file,
             open_tabs: view.open_tabs,

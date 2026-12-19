@@ -2,6 +2,7 @@ use super::SchemaHeader;
 use super::ScrollAnchor;
 use super::StoreError;
 use super::ViewSplitRatios;
+use crate::domain::ExplorerLayout;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
@@ -20,6 +21,8 @@ pub struct StoredView {
     pub explorer_visible: bool,
     #[facet(default)]
     pub drafts_visible: bool,
+    #[facet(default, skip_serializing_if = ExplorerLayout::is_list)]
+    pub explorer_layout: ExplorerLayout,
     pub expanded_dirs: Vec<RepoRelativePath>,
     pub selected_file: Option<RepoRelativePath>,
     pub open_tabs: Vec<RepoRelativePath>,
@@ -29,6 +32,14 @@ pub struct StoredView {
 }
 
 impl StoredView {
+    pub(crate) fn reveal_selection(&mut self) {
+        if let Some(path) = &self.selected_file {
+            self.expanded_dirs.extend(path.parent_dirs());
+            self.expanded_dirs.sort();
+            self.expanded_dirs.dedup();
+        }
+    }
+
     /// # Errors
     /// Rejects invalid view identities, paths and panel sizes.
     pub fn validate(&self) -> Result<(), StoreError> {

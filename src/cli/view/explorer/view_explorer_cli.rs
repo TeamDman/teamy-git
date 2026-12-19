@@ -17,7 +17,7 @@ pub struct ViewExplorerArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum ViewExplorerCommand {
-    /// Show or hide the file explorer.
+    /// Choose visibility, layout or a folder to expand or collapse.
     Set(ViewExplorerSetArgs),
 }
 

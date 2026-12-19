@@ -42,6 +42,16 @@ impl RepoRelativePath {
             .is_some_and(|s| s.eq_ignore_ascii_case("md") || s.eq_ignore_ascii_case("markdown"))
     }
 
+    /// Compare complete path components, keeping similarly named siblings distinct.
+    #[must_use]
+    pub fn at_or_below(&self, folder: &Self) -> bool {
+        self == folder
+            || self
+                .0
+                .strip_prefix(folder.as_str())
+                .is_some_and(|tail| tail.starts_with('/'))
+    }
+
     #[must_use]
     pub fn parent_dirs(&self) -> Vec<Self> {
         self.0

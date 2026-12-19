@@ -52,6 +52,22 @@ Both commands accept `next`, `previous`, `close`, `close-others` or `close-all`.
 
 Use Ctrl+Shift+E for Files, Ctrl+Shift+D for Drafts and Ctrl+Shift+M for Markdown or source. Outside text input, backtick moves to the next file, Shift+backtick moves back and Ctrl+R reloads saved state. New views start with Drafts hidden to leave more space for the document.
 
+### Browse a folder tree
+
+The **Tree** layout keeps chains like `main/java/ca/teamdman` on one row. Folder totals cover every changed file below them, even while collapsed. The order of files matches `files list`. Expand a branch by its full path or a component prefix in a compacted chain. A collapsed branch closes its descendants too. Opening a file or switching tabs reveals the new selection. The layout and open folders belong to the saved view.
+
+```powershell
+$view = teamy-git --output-format json view show --session example | ConvertFrom-Json
+teamy-git view explorer set --session example --layout tree --if-revision $view.view_revision
+teamy-git files tree --session example
+teamy-git files tree --session example --all --offset 0 --limit 250
+teamy-git files tree --session example --kind modified --status pending
+```
+
+`files tree` pages through visible rows and defaults to 100 per page. The limit ranges from 1 to 1,000. `--all` expands folders temporarily. The `--query`, `--kind` and `--status` filters also reveal matching branches and recalculate their counts. These reports leave the view untouched.
+
+Use one option per `view explorer set` action. Use `--visibility show` or `--visibility hide` to toggle the sidebar. Use `--layout list` or `--layout tree` to show a layout. Folder actions include `--expand path`, `--collapse path`, `--expand-all`, `--collapse-all` and `--reveal`. Each shows the tree. Read the current view revision before each change. Use `--view` to target a named view.
+
 ## Review a public GitHub pull request
 
 Choose **GitHub**. Paste a pull request link, or enter a repository and choose **Browse PRs**. Filter open pull requests by number, title or branch. Choose a result and press Ctrl+Enter to open the review in place. Typing a link validates its shape locally. Browsing and opening contact GitHub.
