@@ -21,7 +21,10 @@ pub(super) struct SourceNavigator {
     pub side: Option<DiffSide>,
     pub column: Option<usize>,
     pub offset: Option<Vec2>,
-    last_size: Vec2,
+    pub last_size: Vec2,
+    /// First visible display row and its clipped height. Absolute scroll
+    /// offsets drift when a newly opened tab re-estimates offscreen text.
+    pub wrapped_top: Option<(usize, f32)>,
     pub wrapped_target_visible: bool,
     reveal: bool,
     input: Option<String>,
@@ -53,6 +56,7 @@ impl SourceNavigator {
 
     pub fn recenter(&mut self) {
         self.offset = None;
+        self.wrapped_top = None;
         self.reveal = true;
     }
 
@@ -110,7 +114,7 @@ impl SourceNavigator {
 
     pub fn prepare_wrap(&mut self, available: Vec2, reflow: bool) -> bool {
         let previous = mem::replace(&mut self.last_size, available);
-        let resized = reflow || available.y < previous.y;
+        let resized = reflow || (available.x - previous.x).abs() > 1. || available.y < previous.y;
         let visible = mem::take(&mut self.wrapped_target_visible);
         let jump = mem::take(&mut self.reveal);
         (jump && self.offset.is_none()) || (resized && visible)

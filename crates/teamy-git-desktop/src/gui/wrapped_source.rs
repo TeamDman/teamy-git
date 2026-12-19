@@ -72,6 +72,12 @@ impl ReviewBody<'_> {
             let cursor = galley.pos_from_cursor(CCursor::new(character));
             let y = heights.top(row) + 2. + cursor.center().y;
             area = area.vertical_scroll_offset((y - available.y * 0.5).max(0.));
+        } else if grid.jumping
+            && let Some((row, clipped)) = navigator.wrapped_top
+            && row < rows.len()
+        {
+            heights.measure(row..row + 1, |i| measure(ui, grid, diff, rows.row(i)));
+            area = area.vertical_scroll_offset(heights.top(row) + clipped.min(heights.height(row)));
         } else if reflow && let Some(row) = previous {
             area = area.vertical_scroll_offset(heights.top(row));
         } else if grid.jumping {
@@ -100,6 +106,8 @@ impl ReviewBody<'_> {
             }
         });
         navigator.offset = Some(rendered.state.offset);
+        let top = heights.at(rendered.state.offset.y);
+        navigator.wrapped_top = Some((top, rendered.state.offset.y - heights.top(top)));
         rows.wrapped = heights;
         if let Some(start) = expand {
             rows.expand_at(start);

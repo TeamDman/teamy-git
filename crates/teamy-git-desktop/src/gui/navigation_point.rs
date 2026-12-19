@@ -16,5 +16,8 @@ pub(super) struct NavigationPoint {
     pub diff: DiffSettings,
     pub column: Option<usize>,
     pub offset: Option<Vec2>,
+    pub size: Vec2,
+    pub wrapped_target_visible: bool,
+    pub wrapped_top: Option<(usize, f32)>,
     pub markdown: MarkdownPosition,
 }

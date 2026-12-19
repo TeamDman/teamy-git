@@ -215,8 +215,9 @@ impl ReviewWindowState {
     fn replace_document(&mut self, doc: Option<ReviewDocument>) {
         self.document = doc;
         self.find_bar = None;
-        self.navigator = SourceNavigator::default();
-        self.markdown_position = MarkdownPosition::default();
+        // Override any egui scroll memory for a previously closed tab.
+        self.navigator = SourceNavigator::at(None, None, None);
+        self.markdown_position = MarkdownPosition::jump(None);
         self.reset_source_rows();
         self.active_selection = None;
         self.selection_error = None;
@@ -255,10 +256,17 @@ impl ReviewWindowState {
         // A view write can race a session save. Never claim a newer
         // session revision than the data actually loaded by this window.
         view.session_revision = self.session.session_revision;
-        if view.selected_file != self.view.selected_file
-            || view.render_mode != self.view.render_mode
-        {
-            self.replace_document(Self::read_document(&self.session, &view, &self.files)?);
+        let switching = view.selected_file != self.view.selected_file;
+        let mut destination = None;
+        if switching || view.render_mode != self.view.render_mode {
+            let doc = Self::read_document(&self.session, &view, &self.files)?;
+            if switching {
+                destination = self.history.switch_tab(self.location(), &self.view, &view);
+            }
+            self.replace_document(doc);
+        }
+        if !switching && view.open_tabs != self.view.open_tabs {
+            self.history.switch_tab(None, &self.view, &view);
         }
         let rebuild = self.view.expanded_dirs != view.expanded_dirs
             || self.view.explorer_layout != view.explorer_layout;
@@ -270,6 +278,9 @@ impl ReviewWindowState {
         if relayout {
             self.reset_source_rows();
             self.navigator.recenter();
+        }
+        if let Some(point) = destination {
+            self.restore_location(&point);
         }
         if rebuild {
             self.refresh_tree();

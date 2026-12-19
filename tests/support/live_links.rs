@@ -126,6 +126,63 @@ fn links_preserve_review_identity_and_history_across_reference_previews() {
 }
 
 #[test]
+fn tabs_retain_open_locations_but_forget_closed_files() {
+    let temp = TempDir::new().unwrap();
+    let root = temp.path();
+    article(root);
+    let (gui, win) = launch(root, "book");
+    let call = |command: &[&str]| {
+        json::<LiveWindowSnapshot>(
+            root,
+            &[&["window"][..], command, &["--window", &win]].concat(),
+        )
+    };
+    call(&[
+        "render-mode",
+        "set",
+        "--mode",
+        "split-markdown",
+        "--if-revision",
+        "1",
+    ]);
+    let article = call(&["links", "--heading", "2", "--if-revision", "2"]);
+    let select = |path: &str, revision: &str| {
+        call(&["select-file", "--path", path, "--if-revision", revision])
+    };
+    let fresh = select("b.md", "2");
+    let jumped = call(&["jump", "--line", "15", "--column", "3"]);
+    let tab = |action: &str, revision: &str| {
+        call(&["tab", "--action", action, "--if-revision", revision])
+    };
+    let previous = tab("previous", "3");
+    assert_eq!(previous.markdown, article.markdown);
+    assert_eq!(previous.source_position, article.source_position);
+    let next = tab("next", "4");
+    assert_eq!(next.source_position, jumped.source_position);
+    let back = call(&["navigate", "--direction", "back", "--if-revision", "5"]);
+    assert_eq!(back.source_position, article.source_position);
+    assert_eq!(back.forward_count, 1);
+    let closed = call(&[
+        "tab",
+        "--action",
+        "close",
+        "--path",
+        "b.md",
+        "--if-revision",
+        "6",
+    ]);
+    assert_eq!(closed.source_position, article.source_position);
+    let opened = select("b.md", "7");
+    assert_eq!(opened.source_position, fresh.source_position);
+    call(&["jump", "--line", "111", "--column", "5"]);
+    let after_close = tab("close", "8");
+    assert_eq!(after_close.markdown, article.markdown);
+    assert_eq!(select("b.md", "9").source_position, fresh.source_position);
+    call(&["close"]);
+    await_exit(gui, root, &win);
+}
+
+#[test]
 fn split_markdown_keeps_both_navigation_surfaces_and_a_single_revision() {
     let temp = TempDir::new().unwrap();
     let root = temp.path();

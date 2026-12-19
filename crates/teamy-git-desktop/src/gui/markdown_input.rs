@@ -328,6 +328,53 @@ fn go_to_and_drag_inside_a_line_taller_than_the_source_view() {
 }
 
 #[test]
+fn returning_to_a_wrapped_tab_preserves_the_visible_part_of_a_long_line() {
+    use crate::domain::RepoRelativePath;
+    use crate::domain::TabAction;
+    let before = "一二三 ".repeat(56) + "\n";
+    let phrase = "café and some words ".repeat(300);
+    let (_tmp, mut state) = markdown_fixture(&(before.repeat(200) + &phrase));
+    state
+        .set_render_mode(RenderMode::PlainSource, None)
+        .unwrap();
+    let ctx = Context::default();
+    theme::configure(&ctx);
+    let draw = |state: &mut ReviewWindowState, width| {
+        let mut raw = input(vec![], Modifiers::NONE);
+        raw.screen_rect = Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 380.)));
+        ctx.run_ui(raw, |ui| {
+            ReviewBody::show(ui, state);
+        })
+        .textures_delta
+        .clear();
+    };
+    state
+        .jump(SourceTarget::line(DiffSide::Head, 201, Some(2800)))
+        .unwrap();
+    draw(&mut state, 780.);
+    assert!(state.navigator.wrapped_target_visible);
+    let top = state.navigator.wrapped_top.unwrap();
+    assert_eq!(top.0, 200);
+    assert!(top.1 > 380.);
+    let other = RepoRelativePath::parse("b.md").unwrap();
+    for width in [780., 440.] {
+        state.select_file(other.clone(), None).unwrap();
+        draw(&mut state, width);
+        assert_eq!(state.navigator.wrapped_top.unwrap().0, 0);
+        state
+            .tab(TabAction::Previous, state.view.view_revision)
+            .unwrap();
+        draw(&mut state, width);
+        assert!(state.navigator.wrapped_target_visible);
+        if width > 700. {
+            let current = state.navigator.wrapped_top.unwrap();
+            assert_eq!(current.0, top.0);
+            assert!((current.1 - top.1).abs() < 1.);
+        }
+    }
+}
+
+#[test]
 fn reference_wrap_preserves_a_citation_after_a_long_paragraph() {
     use super::PickerAction;
     use super::ReferenceViewer;

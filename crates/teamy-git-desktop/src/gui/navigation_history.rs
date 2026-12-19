@@ -1,14 +1,21 @@
 use super::NavigationPoint;
 use super::ReviewWindowState;
 use super::SourceNavigator;
+use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
 use crate::operations::OperationError;
+use crate::operations::ViewShowReport;
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::collections::VecDeque;
 
 #[derive(Debug, Default)]
 pub(super) struct NavigationHistory {
     pub back: VecDeque<NavigationPoint>,
     pub forward: VecDeque<NavigationPoint>,
+    /// Only inactive open tabs in the current comparison. Closing a tab
+    /// releases its location without changing the Back and Forward stacks.
+    tabs: BTreeMap<RepoRelativePath, NavigationPoint>,
 }
 
 impl NavigationHistory {
@@ -26,6 +33,22 @@ impl NavigationHistory {
             Self::push(&mut self.back, point);
         }
         self.forward.clear();
+    }
+
+    pub fn switch_tab(
+        &mut self,
+        from: Option<NavigationPoint>,
+        previous: &ViewShowReport,
+        view: &ViewShowReport,
+    ) -> Option<NavigationPoint> {
+        if let Some(point) = from {
+            self.tabs.insert(point.path.clone(), point);
+        }
+        if !view.open_tabs.starts_with(&previous.open_tabs) {
+            let retained: BTreeSet<_> = view.open_tabs.iter().collect();
+            self.tabs.retain(|path, _| retained.contains(path));
+        }
+        self.tabs.remove(view.selected_file.as_ref()?)
     }
 
     fn stack(&mut self, forward: bool) -> &mut VecDeque<NavigationPoint> {
@@ -47,6 +70,9 @@ impl ReviewWindowState {
             diff: self.view.diff,
             column: self.navigator.column,
             offset: self.navigator.offset,
+            size: self.navigator.last_size,
+            wrapped_target_visible: self.navigator.wrapped_target_visible,
+            wrapped_top: self.navigator.wrapped_top,
             markdown: self.markdown_position,
         })
     }
@@ -67,7 +93,7 @@ impl ReviewWindowState {
             }
         })?;
         let from = self.location();
-        let next = self.select_view(destination.path, revision, Some(destination.mode))?;
+        let next = self.select_view(destination.path.clone(), revision, Some(destination.mode))?;
         // Back and Forward move entries between stacks only after a successful
         // view change. A rejected revision must leave both directions intact.
         self.replace_view(next)?;
@@ -75,6 +101,11 @@ impl ReviewWindowState {
         if let Some(point) = from {
             NavigationHistory::push(self.history.stack(!forward), point);
         }
+        self.restore_location(&destination);
+        Ok(())
+    }
+
+    pub(super) fn restore_location(&mut self, destination: &NavigationPoint) {
         if self.source_position().is_some() {
             if let Some(row) = destination.row {
                 self.source_rows.reveal(row);
@@ -87,6 +118,11 @@ impl ReviewWindowState {
             };
             self.navigator = SourceNavigator::at(destination.row, destination.column, offset);
             self.navigator.side = destination.side;
+            if offset.is_some() {
+                self.navigator.last_size = destination.size;
+                self.navigator.wrapped_target_visible = destination.wrapped_target_visible;
+                self.navigator.wrapped_top = destination.wrapped_top;
+            }
         }
         if self.markdown().is_some() {
             self.markdown_position = destination.markdown;
@@ -95,6 +131,5 @@ impl ReviewWindowState {
         self.jump_to_draft_id = None;
         self.active_selection = None;
         self.selection_error = None;
-        Ok(())
     }
 }

@@ -41,7 +41,7 @@ New views open the first changed file. For mdBook reviews where the first file i
 
 Select text within one passage or table cell and choose **Comment** or press Ctrl+Enter. A green bar marks added passages. Inline shading marks additions within a passage. Deletion markers describe base lines and cannot take comments. For an ambiguous selection, choose **Source** and select the exact characters.
 
-Ctrl+Tab and Ctrl+Shift+Tab cycle through open files. Close a tab with its ×, a middle click, or Ctrl+W. Right-click a tab to keep only that file. Ctrl+Shift+W closes all file tabs. These commands leave local drafts untouched. Ctrl+P reopens a file after closing the last tab.
+Ctrl+Tab and Ctrl+Shift+Tab cycle through open files. Each open tab in the live window remembers its source line, column, Markdown heading and reading position. Closing a tab or replacing the pinned comparison clears its saved position. Close a tab with its ×, a middle click, or Ctrl+W. Right-click a tab to keep only that file. Ctrl+Shift+W closes all file tabs. These commands leave local drafts untouched. Ctrl+P reopens a file after closing the last tab.
 
 ```powershell
 teamy-git window tab --window $windowId --action next --if-revision 4
