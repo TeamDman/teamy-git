@@ -94,7 +94,7 @@ teamy-git files tree --session example --all --offset 0 --limit 250
 teamy-git files tree --session example --kind modified --status pending
 ```
 
-`files tree` pages through visible rows and defaults to 100 per page. The limit ranges from 1 to 1,000. `--all` expands folders temporarily. The `--query`, `--kind` and `--status` filters also reveal matching branches and recalculate their counts. These reports leave the view untouched.
+`files tree` pages through visible rows and defaults to 100 per page. The limit ranges from 1 to 1,000. `--all` expands folders temporarily. The `--query`, `--kind`, `--status` and `--content` filters also reveal matching branches and recalculate their counts. These reports leave the view untouched.
 
 Use one option per `view explorer set` action. Use `--visibility show` or `--visibility hide` to toggle the sidebar. Use `--layout list` or `--layout tree` to show a layout. Folder actions include `--expand path`, `--collapse path`, `--expand-all`, `--collapse-all` and `--reveal`. Each shows the tree. Read the current view revision before each change. Use `--view` to target a named view.
 
@@ -211,7 +211,7 @@ Use a previous release as the baseline for a generated directory. Set `--base` t
 ```powershell
 $repo = 'D:\source\sfm'
 $target = Join-Path $repo 'platform\minecraft\projections\sfm-dev\mc-1.19.2\src'
-teamy-git review folders --base $repo --base-commit 4.34.0-1.19.2 --base-prefix platform/minecraft/src --head $target
+teamy-git review folders --base $repo --base-commit 4.34.0-1.19.2 --base-prefix platform/minecraft/src --head $target --session minecraft
 ```
 
 Teamy Git resolves the revision once with gix. It reads the local Git objects directly. Uncommitted edits, checkout filters and replacement objects cannot change the baseline. The report and saved session store the requested revision, resolved commit ID and optional prefix in `source.folders.base_git`. The `comparison` IDs identify the private snapshot. Reopening the review only needs the snapshot.
@@ -226,6 +226,27 @@ teamy-git window submit --window $windowId
 ```
 
 Use `--picker base-revision` on the form to browse history. The window reports `folder_base_commit` and `folder_base_prefix` while setting up the comparison. Use `window launcher --window $windowId --clear-base-commit` to compare two folders again.
+
+### Separate banner and line ending changes
+
+The **Changed files** panel offers a content filter when it finds a file whose only changes are a generated banner or line endings. **Other changes** hides those files. Choose **All content** to see every file again. Hover over a file labeled **Banner**, **EOL only** or **Banner + EOL** for the reason and exact line totals.
+
+```powershell
+$files = teamy-git --output-format json files list --session minecraft | ConvertFrom-Json
+$files.content_counts
+teamy-git files list --session minecraft --content other
+teamy-git files tree --session minecraft --content equivalent --all
+teamy-git window filter --window $windowId --content other
+```
+
+Use `--content` with `files list`, `tree`, `search`, `checks` or `window filter`. The counts in `files list` and `window show` reflect the current path, change kind and review status filters before the content filter.
+
+- **banner** matches an added or removed SFM generated Java header, with or without line ending changes.
+- **endings** matches only CRLF versus LF or a single final newline.
+- **equivalent** combines these two groups. See each file’s `text_equivalence` for details.
+- **other** keeps everything else, including edits alongside the header, new files, deletions, renames, mode changes and binary files.
+
+Only regular UTF-8 files qualify. The complete header must be the first line of a Java file. Extra spaces, a changed byte-order mark and additional blank lines all count as other changes. Filtering preserves the original bytes, line numbers, draft anchors and review marks.
 
 ### Review several generated versions together
 
@@ -579,7 +600,7 @@ teamy-git files checks --session projections --query main/java --topic guard
 teamy-git files checks --session projections --focus "performance of loops"
 ```
 
-A check points to a line on the base or head side and a numbered change. The `topics` section gives the review question and count for each category. Use `--topic` to narrow the list while retaining the original numbers. Use `--path` for a single file or the same `--query`, `--kind` and `--status` as `files list`.
+A check points to a line on the base or head side and a numbered change. The `topics` section gives the review question and count for each category. Use `--topic` to narrow the list while retaining the original numbers. Use `--path` for a single file or the same `--query`, `--kind`, `--status` and `--content` as `files list`.
 
 These are text patterns in changed UTF-8 lines. Conflict markers are checked in all text files. Code checks cover Java, Kotlin, Rust, JavaScript, TypeScript, Go, C, C++ and C#. They look for changed guards, comparisons, sensitive logging, work near loops, unfinished work, explicit failures, console output, removed assertions or disabled tests, and empty catches. They can miss problems and flag intentional changes. Ordinary throw statements in entirely new files are counted in `skipped_throws`. Use `--include-new-throws` to see those too.
 

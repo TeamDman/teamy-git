@@ -23,6 +23,7 @@ use crate::domain::TabAction;
 use crate::domain::ViewId;
 use crate::git_review::GitReviewReader;
 use crate::operations::ChangedFileReport;
+use crate::operations::ContentCounts;
 use crate::operations::DraftCreateOperation;
 use crate::operations::DraftCreateRequest;
 use crate::operations::DraftDeleteOperation;
@@ -72,6 +73,7 @@ pub struct ReviewWindowState {
     pub(super) reveal_tree: bool,
     pub(super) file_filter: FileFilter,
     pub(super) matching_files: Vec<usize>,
+    pub(super) content_counts: ContentCounts,
     pub document: Option<ReviewDocument>,
     pub(super) source_rows: SourceRows,
     pub(super) history: NavigationHistory,
@@ -87,6 +89,11 @@ pub struct ReviewWindowState {
 }
 
 impl ReviewWindowState {
+    pub(super) fn diff_rows(&self) -> Option<&SourceRows> {
+        self.document.as_ref()?.source_diff.as_ref()?;
+        Some(&self.source_rows)
+    }
+
     /// # Errors
     /// Returns session, view and pinned comparison read failures.
     #[tracing::instrument(name = "load_review_window", level = "info", skip_all)]
@@ -111,6 +118,7 @@ impl ReviewWindowState {
             view,
             file_filter: FileFilter::default(),
             matching_files: (0..files.len()).collect(),
+            content_counts: files.iter().collect(),
             files,
             document,
             history: NavigationHistory::default(),
@@ -469,11 +477,25 @@ impl ReviewWindowState {
 
     pub(super) fn rebuild_matches(&mut self) {
         self.matching_files.clear();
+        self.content_counts = ContentCounts::default();
         let matches = self.file_filter.predicate();
-        self.matching_files
-            .extend(self.files.iter().enumerate().filter_map(|(i, f)| {
-                matches(&f.path, f.old_path.as_ref(), f.change_kind, f.status).then_some(i)
-            }));
+        for (index, file) in self.files.iter().enumerate() {
+            if matches(
+                &file.path,
+                file.old_path.as_ref(),
+                file.change_kind,
+                file.status,
+            ) {
+                self.content_counts.record(file);
+                if self
+                    .file_filter
+                    .content
+                    .is_none_or(|want| want.matches(file.text_equivalence))
+                {
+                    self.matching_files.push(index);
+                }
+            }
+        }
     }
 
     pub(super) fn current_file(&self) -> Option<&ChangedFileReport> {

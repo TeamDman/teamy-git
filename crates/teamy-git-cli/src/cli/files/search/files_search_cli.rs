@@ -1,10 +1,8 @@
+use crate::cli::files::FileFilterArgs;
 use crate::cli::output::CliOutput;
 use crate::domain::DiffSide;
-use crate::domain::FileChangeKind;
-use crate::domain::FileFilter;
 use crate::domain::FindOptions;
 use crate::domain::RepoRelativePath;
-use crate::domain::ReviewStatus;
 use crate::domain::SearchOptions;
 use crate::domain::SessionId;
 use crate::operations::FilesSearchOperation;
@@ -25,15 +23,8 @@ pub struct FilesSearchArgs {
     /// Limit the search to this file.
     #[facet(args::named)]
     pub path: Option<String>,
-    /// Restrict file paths as in files list.
-    #[facet(args::named)]
-    pub query: Option<String>,
-    /// Limit to added, modified, renamed or deleted files.
-    #[facet(args::named)]
-    pub kind: Option<FileChangeKind>,
-    /// Limit to pending or reviewed files.
-    #[facet(args::named)]
-    pub status: Option<ReviewStatus>,
+    #[facet(flatten, default)]
+    pub filter: FileFilterArgs,
     /// Text to find. Treated literally in each source row.
     #[facet(args::named)]
     pub text: String,
@@ -65,11 +56,7 @@ impl FilesSearchArgs {
         let request = FilesSearchRequest {
             session_id: SessionId::parse(self.session)?,
             path: self.path.map(RepoRelativePath::parse).transpose()?,
-            filter: FileFilter {
-                query: self.query.unwrap_or_default(),
-                kind: self.kind,
-                status: self.status,
-            },
+            filter: self.filter.into(),
             options: SearchOptions {
                 find: FindOptions {
                     text: self.text,

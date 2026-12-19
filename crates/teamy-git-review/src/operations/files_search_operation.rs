@@ -47,17 +47,31 @@ impl FilesSearchOperation {
         let session = store.load_session(&session_id)?;
         let (reader, files) =
             FilesListOperation::matching_changes(&session, &filter, path.as_ref())?;
-        let counts = FilesListOperation::map_files(&reader, files.clone(), |reader, mut file| {
-            Ok(Self::load(reader, &mut file)?
-                .map(|diff| Self::hits(&diff, &pattern, &options).count()))
-        })?;
+        let counts = FilesListOperation::map_contents(
+            &reader,
+            files,
+            filter.content,
+            |mut file, content| {
+                let diff = FilesDiffOperation::source_diff(
+                    &file,
+                    &content,
+                    RenderMode::PlainSource,
+                    false,
+                );
+                let count = diff.map(|diff| Self::hits(&diff, &pattern, &options).count());
+                // The page pass reads only files with visible matches.
+                file.added_lines = Vec::new();
+                file.deletions = Vec::new();
+                (file, count)
+            },
+        )?;
         let mut report = FilesSearchReport {
             session_id,
             session_revision: session.revision,
             comparison: session.comparison,
             filter,
             path,
-            matching_files: files.len(),
+            matching_files: counts.len(),
             files_searched: 0,
             files_with_matches: 0,
             match_count: 0,
@@ -66,7 +80,7 @@ impl FilesSearchOperation {
             matches: Vec::with_capacity(limit),
             provenance: StateProvenance::Saved,
         };
-        for (mut file, count) in files.into_iter().zip(counts) {
+        for (mut file, count) in counts {
             let Some(count) = count else {
                 continue;
             };

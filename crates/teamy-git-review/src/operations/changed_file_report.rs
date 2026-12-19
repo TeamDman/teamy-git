@@ -5,6 +5,7 @@ use crate::domain::GitFileMode;
 use crate::domain::NonAnchorableReason;
 use crate::domain::RepoRelativePath;
 use crate::domain::ReviewStatus;
+use crate::domain::TextEquivalence;
 use facet::Facet;
 
 #[derive(Clone, Debug, Facet, PartialEq, Eq)]
@@ -19,6 +20,8 @@ pub struct ChangedFileReport {
     pub head_mode: Option<GitFileMode>,
     pub base_blob_id: Option<BlobId>,
     pub head_blob_id: Option<BlobId>,
+    #[facet(default,skip_serializing_if=Option::is_none)]
+    pub text_equivalence: Option<TextEquivalence>,
     pub added_line_count: usize,
     /// Number of contiguous deletion ranges, retained for existing clients.
     pub deletion_count: usize,

@@ -1,8 +1,6 @@
+use crate::cli::files::FileFilterArgs;
 use crate::cli::output::CliOutput;
-use crate::domain::FileChangeKind;
-use crate::domain::FileFilter;
 use crate::domain::RepoRelativePath;
-use crate::domain::ReviewStatus;
 use crate::domain::SessionId;
 use crate::operations::CheckFocus;
 use crate::operations::FilesChecksOperation;
@@ -23,15 +21,8 @@ pub struct FilesChecksArgs {
     /// Check exactly this changed file.
     #[facet(args::named)]
     pub path: Option<String>,
-    /// Match words against the current or previous path.
-    #[facet(args::named)]
-    pub query: Option<String>,
-    /// Limit to added, modified, renamed or deleted files.
-    #[facet(args::named)]
-    pub kind: Option<FileChangeKind>,
-    /// Limit to pending or reviewed files.
-    #[facet(args::named)]
-    pub status: Option<ReviewStatus>,
+    #[facet(flatten, default)]
+    pub filter: FileFilterArgs,
     /// Also flag throw statements in entirely new files.
     #[facet(args::named, default)]
     pub include_new_throws: bool,
@@ -51,11 +42,7 @@ impl FilesChecksArgs {
             self.topic.is_none() || self.focus.is_none(),
             "Choose either --topic or --focus."
         );
-        let filter = FileFilter {
-            query: self.query.unwrap_or_default(),
-            kind: self.kind,
-            status: self.status,
-        };
+        let filter = self.filter.into();
         let store = SessionStore::new(AppHome::resolve()?);
         let mut report = FilesChecksOperation::execute(
             &store,

@@ -1,7 +1,5 @@
+use crate::cli::files::FileFilterArgs;
 use crate::cli::output::CliOutput;
-use crate::domain::FileChangeKind;
-use crate::domain::FileFilter;
-use crate::domain::ReviewStatus;
 use crate::domain::SessionId;
 use crate::domain::ViewId;
 use crate::operations::FilesTreeOperation;
@@ -25,15 +23,8 @@ pub struct FilesTreeArgs {
     /// Expand every folder in the report without saving.
     #[facet(args::named, default)]
     pub all: bool,
-    /// Filter paths by words. Filters automatically reveal all matches.
-    #[facet(args::named)]
-    pub query: Option<String>,
-    /// Include only added, modified, deleted or renamed files.
-    #[facet(args::named)]
-    pub kind: Option<FileChangeKind>,
-    /// Include only pending or reviewed files.
-    #[facet(args::named)]
-    pub status: Option<ReviewStatus>,
+    #[facet(flatten, default)]
+    pub filter: FileFilterArgs,
     /// Skip this many visible rows.
     #[facet(args::named, default)]
     pub offset: usize,
@@ -53,11 +44,7 @@ impl FilesTreeArgs {
                 .map(ViewId::parse)
                 .transpose()?
                 .unwrap_or_else(ViewId::default_view),
-            filter: FileFilter {
-                query: self.query.unwrap_or_default(),
-                kind: self.kind,
-                status: self.status,
-            },
+            filter: self.filter.into(),
             all: self.all,
             offset: self.offset,
             limit: self.limit.unwrap_or(100),

@@ -229,6 +229,7 @@ impl ChangedFiles {
             filter = FileFilter::default();
         }
         Self::filter_choices(ui, &mut filter);
+        Self::content_choices(ui, &mut filter.content, state.content_counts);
         if filter != state.file_filter {
             state.file_filter = filter;
             state.rebuild_matches();
@@ -316,6 +317,17 @@ impl ChangedFiles {
     }
 
     fn stats(file: &ChangedFileReport) -> String {
+        if let Some(detail) = file.text_equivalence {
+            return match (
+                detail.banner_side,
+                detail.line_endings || detail.final_newline,
+            ) {
+                (Some(_), true) => "Banner + EOL",
+                (Some(_), false) => "Banner",
+                (None, _) => "EOL only",
+            }
+            .to_owned();
+        }
         if file.added_line_count == 0 && file.deleted_line_count == 0 {
             match file.head_mode.or(file.base_mode) {
                 Some(GitFileMode::Submodule) => return "Submodule".into(),
@@ -420,17 +432,27 @@ impl ChangedFiles {
             FontId::proportional(12.5),
             theme::MUTED,
         );
+        response.on_hover_text(Self::file_tip(file)).clicked()
+    }
+
+    fn file_tip(file: &ChangedFileReport) -> String {
         let path = file.old_path.as_ref().map_or_else(
             || file.path.to_string(),
             |old| format!("{old}\n→ {}", file.path),
         );
-        let tip = if file.anchorable {
+        if let Some(detail) = file.text_equivalence {
+            format!(
+                "{path}\n{}\n+{}  −{}",
+                Self::equivalence_hint(detail),
+                file.added_line_count,
+                file.deleted_line_count
+            )
+        } else if file.anchorable {
             path
         } else if file.base_anchorable {
             format!("{path}\nBase comments available")
         } else {
             format!("{path}\nRead only · comments unavailable")
-        };
-        response.on_hover_text(tip).clicked()
+        }
     }
 }

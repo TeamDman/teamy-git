@@ -1,7 +1,5 @@
+use crate::cli::files::FileFilterArgs;
 use crate::cli::output::CliOutput;
-use crate::domain::FileChangeKind;
-use crate::domain::FileFilter;
-use crate::domain::ReviewStatus;
 use crate::domain::SessionId;
 use crate::operations::FilesListOperation;
 use crate::operations::FilesListRequest;
@@ -18,15 +16,8 @@ pub struct FilesListArgs {
     /// Saved session ID.
     #[facet(args::named)]
     pub session: String,
-    /// Match all words against the current or previous path, ignoring case.
-    #[facet(args::named)]
-    pub query: Option<String>,
-    /// Limit to added, modified, renamed or deleted files.
-    #[facet(args::named)]
-    pub kind: Option<FileChangeKind>,
-    /// Limit to pending or reviewed paths.
-    #[facet(args::named)]
-    pub status: Option<ReviewStatus>,
+    #[facet(flatten, default)]
+    pub filter: FileFilterArgs,
 }
 
 impl FilesListArgs {
@@ -37,11 +28,7 @@ impl FilesListArgs {
         let request = FilesListRequest {
             session_id: SessionId::parse(self.session)?,
         };
-        let filter = FileFilter {
-            query: self.query.unwrap_or_default(),
-            kind: self.kind,
-            status: self.status,
-        };
+        let filter = self.filter.into();
         let report = FilesListOperation::filtered(&store, request, &filter)?;
         Ok(CliOutput::facet(report))
     }

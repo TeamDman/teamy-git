@@ -23,6 +23,7 @@ use crate::domain::RepoRelativePath;
 use crate::domain::SourcePosition;
 use crate::domain::StateProvenance;
 use crate::domain::WindowId;
+use crate::operations::ContentCounts;
 use facet::Facet;
 use teamy_git_review::store::ViewSplitRatios;
 
@@ -72,6 +73,8 @@ pub struct LiveWindowSnapshot {
     pub split_ratios: Option<ViewSplitRatios>,
     pub file_filter: Option<FileFilter>,
     pub matching_files: usize,
+    #[facet(default)]
+    pub content_counts: Option<ContentCounts>,
     #[facet(default)]
     pub progress: Option<ReviewProgress>,
     #[facet(default)]

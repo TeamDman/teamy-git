@@ -1,3 +1,4 @@
+use super::ContentFilter;
 use super::FileChangeKind;
 use super::PathQuery;
 use super::RepoRelativePath;
@@ -10,14 +11,20 @@ pub struct FileFilter {
     pub kind: Option<FileChangeKind>,
     #[facet(default)]
     pub status: Option<ReviewStatus>,
+    #[facet(default,skip_serializing_if=Option::is_none)]
+    pub content: Option<ContentFilter>,
 }
 
 impl FileFilter {
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.kind.is_none() && self.status.is_none() && self.query.trim().is_empty()
+        self.content.is_none()
+            && self.kind.is_none()
+            && self.status.is_none()
+            && self.query.trim().is_empty()
     }
 
+    /// Apply the metadata portion of the filter before loading blobs.
     /// Forward slashes and pasted Windows separators are interchangeable.
     /// All words must match. A renamed file is searchable by either name.
     pub fn predicate(
@@ -45,6 +52,7 @@ fn path_terms_accept_windows_paths_and_old_names() {
         query: r"  SRC\Main  screen old ".into(),
         kind: Some(FileChangeKind::Renamed),
         status: Some(ReviewStatus::Pending),
+        content: None,
     };
     let matches = filter.predicate();
     assert!(!matches(

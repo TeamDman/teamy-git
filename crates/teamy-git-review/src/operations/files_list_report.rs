@@ -1,4 +1,5 @@
 use super::ChangedFileReport;
+use super::ContentCounts;
 use crate::domain::ComparisonIdentity;
 use crate::domain::Revision;
 use crate::domain::SessionId;
@@ -11,5 +12,7 @@ pub struct FilesListReport {
     pub session_revision: Revision,
     pub provenance: StateProvenance,
     pub comparison: ComparisonIdentity,
+    #[facet(default)]
+    pub content_counts: ContentCounts,
     pub files: Vec<ChangedFileReport>,
 }

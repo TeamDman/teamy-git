@@ -3,6 +3,8 @@ use teamy_git::window_ipc::WindowDisplay;
 mod live_browse;
 #[path = "support/live_compare.rs"]
 mod live_compare;
+#[path = "support/live_content.rs"]
+mod live_content;
 #[path = "support/live_diff.rs"]
 mod live_diff;
 #[path = "support/live_editor.rs"]

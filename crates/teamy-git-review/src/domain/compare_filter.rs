@@ -38,6 +38,7 @@ impl CompareFilter {
             query: self.query.clone(),
             kind: self.kind,
             status: None,
+            content: None,
         }
     }
 }

@@ -125,6 +125,8 @@ pub use definition_recommendation::DefinitionRecommendation;
 mod parallel_files;
 mod workspace_operation;
 pub use workspace_operation::WorkspaceOperation;
+mod content_counts;
+pub use content_counts::ContentCounts;
 mod changed_file_report;
 mod view_set_drafts_request;
 pub use view_set_drafts_request::ViewSetDraftsRequest;

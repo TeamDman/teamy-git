@@ -89,6 +89,7 @@ mod close_state;
 use close_state::CloseState;
 mod attached_review_session;
 mod changed_files;
+mod content_filter;
 mod live_editor;
 mod source_navigator;
 mod source_view;

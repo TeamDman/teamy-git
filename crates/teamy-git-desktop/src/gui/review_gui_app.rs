@@ -232,13 +232,7 @@ impl ReviewGuiApp {
         let active = self.active.as_ref().map(|a| &a.state);
         let picker = self.active.as_ref().and_then(|a| a.picker.as_ref());
         let launcher = active.is_none().then_some(&self.launcher);
-        let rows = active
-            .filter(|r| {
-                r.document
-                    .as_ref()
-                    .is_some_and(|doc| doc.source_diff.is_some())
-            })
-            .map(|r| &r.source_rows);
+        let rows = active.and_then(ReviewWindowState::diff_rows);
         let scale = self.ctx.pixels_per_point();
         let size = self.ctx.viewport_rect().size() * scale;
         LiveWindowSnapshot {
@@ -288,6 +282,7 @@ impl ReviewGuiApp {
             file_filter: active.map(|r| r.file_filter.clone()),
             progress: active.map(ReviewWindowState::review_progress),
             matching_files: active.map_or(0, |r| r.matching_files.len()),
+            content_counts: active.map(|r| r.content_counts),
             definition_picker: picker
                 .and_then(ReviewPicker::definitions)
                 .map(DefinitionPicker::snapshot),

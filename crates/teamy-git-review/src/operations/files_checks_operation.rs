@@ -37,17 +37,19 @@ impl FilesChecksOperation {
         let session = store.load_session(&session_id)?;
         let (reader, files) =
             FilesListOperation::matching_changes(&session, &filter, path.as_ref())?;
-        let matching_files = files.len();
-        let results = FilesListOperation::map_files(&reader, files, |reader, mut file| {
-            let content = reader.read_change(&mut file)?;
-            let Some(diff) =
-                FilesDiffOperation::source_diff(&file, &content, RenderMode::PlainSource, false)
-            else {
-                return Ok(None);
-            };
-            let skip_new_throws = !include_new_throws && file.change_kind == FileChangeKind::Added;
-            Ok(Some(Self::inspect(&file.path, &diff, skip_new_throws)))
-        })?;
+        let results =
+            FilesListOperation::map_contents(&reader, files, filter.content, |file, content| {
+                let diff = FilesDiffOperation::source_diff(
+                    &file,
+                    &content,
+                    RenderMode::PlainSource,
+                    false,
+                )?;
+                let skip_new_throws =
+                    !include_new_throws && file.change_kind == FileChangeKind::Added;
+                Some(Self::inspect(&file.path, &diff, skip_new_throws))
+            })?;
+        let matching_files = results.len();
         let mut checks = Vec::new();
         let mut counts = BTreeMap::new();
         let mut files_checked = 0;

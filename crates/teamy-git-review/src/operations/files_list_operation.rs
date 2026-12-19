@@ -84,12 +84,17 @@ impl FilesListOperation {
     ) -> Result<FilesListReport, OperationError> {
         let session = store.load_session(&request.session_id)?;
         let (reader, changes) = Self::matching_changes(&session, filter, None)?;
-        let files = Self::summarize(&session, &reader, changes)?;
+        let mut files = Self::summarize(&session, &reader, changes)?;
+        let content_counts = files.iter().collect();
+        if let Some(want) = filter.content {
+            files.retain(|f| want.matches(f.text_equivalence));
+        }
         Ok(FilesListReport {
             session_id: request.session_id,
             session_revision: session.revision,
             comparison: session.comparison,
             files,
+            content_counts,
             provenance: StateProvenance::Saved,
         })
     }
@@ -104,6 +109,7 @@ impl FilesListOperation {
             let status = ReviewStatus::for_path(&file.path, &session.reviewed_files);
             let content = reader.read_change(&mut file)?;
             let base_anchorable = content.base_anchorable(&file);
+            let text_equivalence = content.equivalence(&file);
             let non_anchorable_reason = match content.head {
                 LoadedBlobContent::Utf8Text { .. } => None,
                 LoadedBlobContent::NonAnchorable { reason, .. } => Some(reason),
@@ -121,6 +127,7 @@ impl FilesListOperation {
                 deletion_count: file.deletions.len(),
                 deleted_line_count: file.deletions.iter().map(|d| d.deleted_line_count).sum(),
                 base_anchorable,
+                text_equivalence,
                 anchorable: non_anchorable_reason.is_none(),
                 non_anchorable_reason,
             })

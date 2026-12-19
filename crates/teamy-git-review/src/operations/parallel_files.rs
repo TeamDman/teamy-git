@@ -1,6 +1,8 @@
 use super::FilesListOperation;
 use super::OperationError;
 use crate::domain::ChangedFile;
+use crate::domain::ContentFilter;
+use crate::git_review::ChangeContent;
 use crate::git_review::GitReviewError;
 use crate::git_review::GitReviewReader;
 use std::sync::Mutex;
@@ -8,6 +10,24 @@ use std::sync::PoisonError;
 use std::thread;
 
 impl FilesListOperation {
+    /// Apply the content filter after reading each pair once. Checks and
+    /// search can consume the same decoded blobs without an extra Git walk.
+    pub(super) fn map_contents<T: Send>(
+        reader: &GitReviewReader,
+        files: Vec<ChangedFile>,
+        content_filter: Option<ContentFilter>,
+        process: impl Fn(ChangedFile, ChangeContent) -> T + Sync,
+    ) -> Result<Vec<T>, OperationError> {
+        let results = Self::map_files(reader, files, |reader, mut file| {
+            let content = reader.read_change(&mut file)?;
+            if content_filter.is_some_and(|want| !want.matches(content.equivalence(&file))) {
+                return Ok(None);
+            }
+            Ok(Some(process(file, content)))
+        })?;
+        Ok(results.into_iter().flatten().collect())
+    }
+
     /// Distribute blob reads across a bounded number of thread-local gix
     /// handles. Keep both output order and the first error in Git path order.
     pub(super) fn map_files<T: Send>(

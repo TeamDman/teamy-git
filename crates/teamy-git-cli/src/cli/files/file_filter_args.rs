@@ -1,0 +1,35 @@
+use crate::domain::ContentFilter;
+use crate::domain::FileChangeKind;
+use crate::domain::FileFilter;
+use crate::domain::ReviewStatus;
+use arbitrary::Arbitrary;
+use facet::Facet;
+use figue as args;
+
+#[derive(Arbitrary, Debug, Default, Facet, PartialEq)]
+#[facet(rename_all = "kebab-case")]
+pub struct FileFilterArgs {
+    /// Match all words against the current or previous path, ignoring case.
+    #[facet(args::named)]
+    pub query: Option<String>,
+    /// Limit to added, modified, renamed or deleted files.
+    #[facet(args::named)]
+    pub kind: Option<FileChangeKind>,
+    /// Limit to pending or reviewed paths.
+    #[facet(args::named)]
+    pub status: Option<ReviewStatus>,
+    /// Select endings, banner, equivalent (either) or other (all remaining files).
+    #[facet(args::named)]
+    pub content: Option<ContentFilter>,
+}
+
+impl From<FileFilterArgs> for FileFilter {
+    fn from(args: FileFilterArgs) -> Self {
+        Self {
+            query: args.query.unwrap_or_default(),
+            kind: args.kind,
+            status: args.status,
+            content: args.content,
+        }
+    }
+}
