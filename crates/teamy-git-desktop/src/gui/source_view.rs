@@ -34,7 +34,7 @@ use eframe::egui::vec2;
 use teamy_git_symbols::identifier_part;
 use teamy_git_symbols::symbol_at;
 
-const FONT_SIZE: f32 = 15.;
+pub(super) const FONT_SIZE: f32 = 15.;
 const REMOVED_EDIT: Color32 = Color32::from_rgb(115, 47, 59);
 const ADDED_EDIT: Color32 = Color32::from_rgb(25, 91, 65);
 const REMOVED: Color32 = Color32::from_rgb(59, 33, 40);

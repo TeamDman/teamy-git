@@ -3,11 +3,12 @@ use super::MarkdownPosition;
 use super::PickerAction;
 use super::ReviewBody;
 use super::markdown_panes;
-use super::source_view::source_job;
+use super::reference_source::ReferenceSource;
 use super::theme;
 use crate::document::ReviewDocument;
 use crate::domain::LineEnding;
 use crate::domain::RenderMode;
+use crate::domain::WordWrap;
 use crate::operations::FilesPreviewReport;
 use crate::operations::OperationError;
 use crate::window_ipc::BrowseAction;
@@ -16,17 +17,18 @@ use crate::window_ipc::PreviewAction;
 use crate::window_ipc::PreviewSnapshot;
 use eframe::egui::Align;
 use eframe::egui::Button;
+use eframe::egui::ComboBox;
 use eframe::egui::Context;
 use eframe::egui::Frame;
+use eframe::egui::Key;
 use eframe::egui::Label;
 use eframe::egui::Layout;
 use eframe::egui::Margin;
+use eframe::egui::Modifiers;
 use eframe::egui::RichText;
-use eframe::egui::ScrollArea;
 use eframe::egui::Ui;
+use eframe::egui::Vec2;
 use eframe::egui::vec2;
-use std::iter;
-use std::mem;
 
 #[derive(Debug)]
 pub(super) struct ReferenceViewer {
@@ -35,7 +37,8 @@ pub(super) struct ReferenceViewer {
     document: Option<ReviewDocument>,
     position: MarkdownPosition,
     mode: RenderMode,
-    reveal: bool,
+    source: ReferenceSource,
+    viewport: Option<Vec2>,
     pub error: Option<String>,
 }
 
@@ -72,7 +75,8 @@ impl ReferenceViewer {
             mode,
             report,
             links: None,
-            reveal: true,
+            source: ReferenceSource::default(),
+            viewport: None,
             error: None,
         }
     }
@@ -91,13 +95,40 @@ impl ReferenceViewer {
         Ok(())
     }
 
+    pub fn set_wrap(&mut self, wrap: WordWrap) {
+        self.source.wrap = wrap;
+        self.error = None;
+    }
+
+    fn wrap_menu(&self, ui: &mut Ui) -> Option<PreviewAction> {
+        let mut next = self.source.wrap;
+        let label = |mode| match mode {
+            WordWrap::Auto => "Wrap · Auto",
+            WordWrap::On => "Wrap · On",
+            WordWrap::Off => "Wrap · Off",
+        };
+        ComboBox::from_id_salt("reference-wrap")
+            .width(108.)
+            .selected_text(label(next))
+            .show_ui(ui, |ui| {
+                for mode in [WordWrap::Auto, WordWrap::On, WordWrap::Off] {
+                    ui.selectable_value(&mut next, mode, label(mode));
+                }
+            })
+            .response
+            .on_hover_text(
+                "Wrap source lines in this reference only. Auto wraps Markdown.   Alt+Z",
+            );
+        (next != self.source.wrap).then_some(PreviewAction::SetWrap(next))
+    }
+
     pub fn reveal(&mut self) -> Result<(), OperationError> {
         if self.report.focus.is_none() {
             return Err(OperationError::InvalidInput {
                 detail: "The reference does not specify a line or heading.".into(),
             });
         }
-        self.reveal = true;
+        self.source.reveal = true;
         self.position = MarkdownPosition::jump(self.report.heading);
         if self.report.heading.is_none() {
             if self.mode == RenderMode::SplitMarkdown {
@@ -122,52 +153,69 @@ impl ReferenceViewer {
             commit: self.report.commit.clone(),
             path: self.report.path.clone(),
             mode: self.mode,
+            wrap: self.source.wrap,
             focus: self.report.focus,
             line_count: self.report.line_count,
         }
+    }
+
+    fn header(&self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            ui.label(theme::title("Pinned reference", 20.));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if ui
+                    .add(Button::new("Return to review   Esc").frame_when_inactive(false))
+                    .clicked()
+                {
+                    ui.close();
+                }
+                ui.add(
+                    Label::new(theme::secondary(format!(
+                        "{}   {}",
+                        self.report.repository,
+                        self.report.commit.short()
+                    )))
+                    .truncate(),
+                )
+                .on_hover_text(self.report.commit.as_str());
+            });
+        });
+        ui.horizontal(|ui| {
+            if let Some(focus) = self.report.focus {
+                ui.label(
+                    RichText::new(if focus.start_line == focus.end_line {
+                        format!("L{}", focus.start_line)
+                    } else {
+                        format!("L{}–{}", focus.start_line, focus.end_line)
+                    })
+                    .color(theme::ACCENT)
+                    .monospace(),
+                );
+            }
+            ui.add(Label::new(theme::title(self.report.path.as_str(), 16.)).truncate())
+                .on_hover_text(self.report.path.as_str());
+        });
     }
 
     pub fn show(&mut self, ctx: &Context) -> Option<PickerAction> {
         let frame = Frame::window(&ctx.global_style())
             .inner_margin(18.)
             .fill(theme::CANVAS);
-        let mut action = None;
+        let show_source = self.mode != RenderMode::RenderedMarkdown;
+        let toggle = show_source && ctx.input_mut(|i| i.consume_key(Modifiers::ALT, Key::Z));
+        let mut action = toggle.then(|| {
+            PreviewAction::SetWrap(if self.source.wrap.enabled(self.document.is_some()) {
+                WordWrap::Off
+            } else {
+                WordWrap::On
+            })
+        });
         let mut return_to = None;
         let modal = theme::modal("pinned-reference")
             .frame(frame)
             .show(ctx, |ui| {
                 ui.set_width((ctx.viewport_rect().width() - 94.).min(1080.));
-                ui.horizontal(|ui| {
-                    ui.label(theme::title("Pinned reference", 20.));
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui
-                            .add(Button::new("Return to review   Esc").frame_when_inactive(false))
-                            .clicked()
-                        {
-                            ui.close();
-                        }
-                        ui.add(
-                            Label::new(theme::secondary(format!(
-                                "{}   {}",
-                                self.report.repository,
-                                self.report.commit.short()
-                            )))
-                            .truncate(),
-                        )
-                        .on_hover_text(self.report.commit.as_str());
-                    });
-                });
-                ui.horizontal(|ui| {
-                    if let Some(focus) = self.report.focus {
-                        ui.label(
-                            RichText::new(format!("L{}–{}", focus.start_line, focus.end_line))
-                                .color(theme::ACCENT)
-                                .monospace(),
-                        );
-                    }
-                    ui.add(Label::new(theme::title(self.report.path.as_str(), 16.)).truncate())
-                        .on_hover_text(self.report.path.as_str());
-                });
+                self.header(ui);
                 if let Some(error) = &self.error {
                     ui.colored_label(theme::WARNING, error);
                 }
@@ -185,7 +233,7 @@ impl ReferenceViewer {
                         });
                     });
                 ui.add_space(4.);
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     let lines = self.report.line_count;
                     ui.label(theme::secondary(format!("{lines} lines   ·   Read only")));
                     if self.report.link.is_none() {
@@ -200,11 +248,20 @@ impl ReferenceViewer {
                     {
                         action = Some(PreviewAction::SetMode(mode));
                     }
+                    if show_source && let Some(wrap) = self.wrap_menu(ui) {
+                        action = Some(wrap);
+                    }
                     if self.report.focus.is_some() && ui.button("Show cited lines").clicked() {
                         action = Some(PreviewAction::Reveal);
                     }
                 });
             });
+        // A centered area starts with the dimensions of its previous frame.
+        // Run a second layout pass before presenting a resized reference.
+        let size = ctx.viewport_rect().size();
+        if self.viewport.replace(size) != Some(size) {
+            ctx.request_discard("center the resized reference");
+        }
         if modal.should_close() {
             Some(PickerAction::Preview(PreviewAction::Dismiss))
         } else {
@@ -217,58 +274,12 @@ impl ReferenceViewer {
             (Some(doc), RenderMode::SplitMarkdown) => {
                 let [mut source, mut preview] = markdown_panes::split(ui);
                 ReviewBody::reference(&mut preview, doc, &mut self.position);
-                self.code(&mut source);
+                self.source.show(&mut source, &self.report);
             }
             (Some(doc), RenderMode::RenderedMarkdown) => {
                 ReviewBody::reference(ui, doc, &mut self.position);
             }
-            _ => self.code(ui),
+            _ => self.source.show(ui, &self.report),
         }
-    }
-
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "Preview row positions are bounded to 100,000 lines"
-    )]
-    fn code(&mut self, ui: &mut Ui) {
-        const HEIGHT: f32 = 22.;
-        let report = &self.report;
-        if report.lines.is_empty() {
-            ui.label(theme::secondary("This file is empty."));
-            return;
-        }
-        let max_height = ui.available_height();
-        let width = ui.available_width();
-        let mut scroll = ScrollArea::both()
-            .id_salt(("ref", &report.blob_id))
-            .animated(false)
-            .min_scrolled_height(max_height)
-            .max_height(max_height)
-            .auto_shrink([false, false]);
-        if mem::take(&mut self.reveal) {
-            let row = report.focus.map_or(0, |f| f.start_line.saturating_sub(3));
-            scroll = scroll.scroll_offset(vec2(0., row as f32 * HEIGHT));
-        }
-        ui.spacing_mut().item_spacing.y = 0.;
-        ui.spacing_mut().interact_size.y = HEIGHT;
-        scroll.show_rows(ui, HEIGHT, report.lines.len(), |ui, rows| {
-            for i in rows {
-                let line = &report.lines[i];
-                let active = report.focus.is_some_and(|range| range.contains_line(i + 1));
-                let job = source_job(line, iter::empty());
-                let fill = if active { theme::SELECTED } else { theme::RAIL };
-                Frame::new().fill(fill).show(ui, |ui| {
-                    ui.set_min_width(width);
-                    ui.horizontal(|ui| {
-                        ui.set_height(HEIGHT);
-                        let number = RichText::new(format!("{:>5} ", i + 1))
-                            .monospace()
-                            .color(if active { theme::ACCENT } else { theme::MUTED });
-                        ui.add(Label::new(number).selectable(false).extend());
-                        ui.add(Label::new(job).selectable(true).extend());
-                    });
-                });
-            }
-        });
     }
 }

@@ -1,5 +1,6 @@
 use super::*;
 use teamy_git::domain::RenderMode;
+use teamy_git::domain::WordWrap;
 
 fn article(root: &Path) {
     article_with_extra(root, "");
@@ -371,18 +372,29 @@ fn direct_file_previews_render_and_reveal_in_place() {
         "--if-revision",
         "1",
     ]);
-    assert_eq!(focus.preview.as_ref().unwrap().focus.unwrap().end_line, 9);
+    let reference = focus.preview.as_ref().unwrap();
+    assert_eq!(reference.focus.unwrap().end_line, 9);
+    assert_eq!(reference.wrap, WordWrap::Auto);
+    let unwrapped = call(&["preview", "--wrap", "off"]);
+    assert_eq!(unwrapped.preview.as_ref().unwrap().wrap, WordWrap::Off);
+    assert_eq!(unwrapped.state, initial.state);
+    assert_eq!(call(&["preview", "--reveal"]), unwrapped);
+    assert_eq!(call(&["preview", "--wrap", "auto"]), focus);
     let md = call(&["preview", "--mode", "rendered-markdown"]);
     assert_eq!(md.preview.unwrap().mode, RenderMode::RenderedMarkdown);
     assert_eq!(call(&["preview", "--reveal"]), focus);
     assert_eq!(call(&["preview", "--dismiss"]), initial);
     let code = call(&["preview", "--path", "lib.rs", "--if-revision", "1"]);
-    assert_eq!(code.preview.unwrap().mode, RenderMode::PlainSource);
+    assert_eq!(code.preview.as_ref().unwrap().mode, RenderMode::PlainSource);
+    assert_eq!(code.preview.unwrap().wrap, WordWrap::Auto);
+    let wrapped = call(&["preview", "--wrap", "on"]);
+    assert_eq!(wrapped.preview.unwrap().wrap, WordWrap::On);
     for args in [
         &["--mode", "rendered-markdown"][..],
         &["--reveal"],
         &["--path", "lib.rs", "--if-revision", "2"],
         &["--line", "1"],
+        &["--wrap", "on", "--dismiss"],
     ] {
         assert!(
             !run(

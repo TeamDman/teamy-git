@@ -336,6 +336,7 @@ impl AttachedReviewSession {
                 }
             }
             PreviewAction::SetMode(mode) => self.viewer()?.set_mode(mode)?,
+            PreviewAction::SetWrap(wrap) => self.viewer()?.set_wrap(wrap),
             PreviewAction::Reveal => self.viewer()?.reveal()?,
         }
         Ok(None)

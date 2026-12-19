@@ -325,3 +325,83 @@ fn go_to_and_drag_inside_a_line_taller_than_the_source_view() {
         assert_eq!(state.source_position().unwrap().head_line, Some(411));
     }
 }
+
+#[test]
+fn reference_wrap_preserves_a_citation_after_a_long_paragraph() {
+    use super::PickerAction;
+    use super::ReferenceViewer;
+    use crate::domain::LineRange;
+    use crate::domain::WordWrap;
+    use crate::operations::FilesPreviewOperation;
+    use crate::operations::FilesPreviewRequest;
+    use crate::window_ipc::PreviewAction;
+
+    let pad = "short\r\n".repeat(200);
+    let source = format!(
+        "{pad}{}\r\nPinpoint\r\n{pad}",
+        "α very long line ".repeat(150)
+    );
+    let (_tmp, state) = markdown_fixture(&source);
+    let report = FilesPreviewOperation::execute(
+        &state.store,
+        FilesPreviewRequest {
+            session_id: state.session.session_id.clone(),
+            path: state.view.selected_file.clone().unwrap(),
+            link: None,
+            repo: None,
+            lines: Some(LineRange::new(202, 202).unwrap()),
+            context: None,
+            syntax: true,
+            if_revision: None,
+        },
+    )
+    .unwrap();
+    let mut viewer = ReferenceViewer::new(report);
+    let ctx = Context::default();
+    theme::configure(&ctx);
+    let frame = |viewer: &mut ReferenceViewer, size: Vec2, toggle: bool| {
+        let mut raw = if toggle {
+            input(
+                vec![Event::Key {
+                    key: Key::Z,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: Modifiers::ALT,
+                }],
+                Modifiers::ALT,
+            )
+        } else {
+            input(vec![], Modifiers::NONE)
+        };
+        raw.screen_rect = Some(Rect::from_min_size(Pos2::ZERO, size));
+        let mut action = None;
+        let mut output = ctx.run_ui(raw, |_| {
+            if let Some(PickerAction::Preview(selected)) = viewer.show(&ctx) {
+                action = Some(selected);
+            }
+        });
+        output.textures_delta.clear();
+        let visible = output.shapes.iter().any(|s| matches!(&s.shape, Shape::Text(t)
+            if t.galley.text() == "Pinpoint" && s.clip_rect.contains(t.pos + t.galley.rect.center().to_vec2())));
+        let gutter = output.shapes.iter().any(|s| {
+            matches!(&s.shape, Shape::Text(t)
+            if t.galley.text() == "202" && t.pos.x > 32. && s.clip_rect.contains(t.pos))
+        });
+        (visible && gutter, action)
+    };
+    let wide = vec2(1140., 760.);
+    let compact = vec2(760., 460.);
+    frame(&mut viewer, wide, false);
+    assert!(frame(&mut viewer, wide, false).0, "initial focus");
+    assert!(frame(&mut viewer, compact, false).0, "narrower source");
+    assert_eq!(
+        frame(&mut viewer, compact, true).1,
+        Some(PreviewAction::SetWrap(WordWrap::Off))
+    );
+    viewer.set_wrap(WordWrap::Off);
+    assert!(frame(&mut viewer, compact, false).0, "unwrapped");
+    viewer.set_wrap(WordWrap::On);
+    assert!(frame(&mut viewer, compact, false).0, "wrapped");
+    assert!(frame(&mut viewer, wide, false).0, "wider source");
+}

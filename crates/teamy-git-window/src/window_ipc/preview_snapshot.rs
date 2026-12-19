@@ -2,6 +2,7 @@ use crate::domain::GitObjectId;
 use crate::domain::LineRange;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
+use crate::domain::WordWrap;
 use facet::Facet;
 
 #[derive(Clone, Debug, Facet, PartialEq, Eq)]
@@ -10,6 +11,8 @@ pub struct PreviewSnapshot {
     pub commit: GitObjectId,
     pub path: RepoRelativePath,
     pub mode: RenderMode,
+    #[facet(default)]
+    pub wrap: WordWrap,
     pub focus: Option<LineRange>,
     pub line_count: usize,
 }

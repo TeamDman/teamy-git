@@ -2,6 +2,7 @@ use crate::domain::LineRange;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
+use crate::domain::WordWrap;
 use facet::Facet;
 
 #[derive(Clone, Debug, Facet, PartialEq, Eq)]
@@ -14,6 +15,7 @@ pub enum PreviewAction {
         expected_view_revision: Revision,
     },
     SetMode(RenderMode),
+    SetWrap(WordWrap),
     Reveal,
     Dismiss,
 }

@@ -34,10 +34,6 @@ impl WrappedRows {
             .min(self.measured.len().saturating_sub(1))
     }
 
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "A scroll estimate in screen points"
-    )]
     pub fn prepare(
         &mut self,
         size: Vec2,
@@ -45,27 +41,40 @@ impl WrappedRows {
         rows: &SourceRows,
         diff: &SourceDiff,
     ) -> bool {
-        if self.size == size && self.measured.len() == rows.len() {
+        let bytes = |i: usize| diff.lines[i].text.len();
+        self.prepare_lengths(size, advance, rows.len(), |row| match rows.row(row) {
+            DisplayRow::Gap { .. } => 0,
+            DisplayRow::Unified(i) => bytes(i),
+            DisplayRow::Split(pair) => pair
+                .base_index
+                .map_or(0, bytes)
+                .max(pair.head_index.map_or(0, bytes)),
+        })
+    }
+
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "A scroll estimate in screen points"
+    )]
+    pub fn prepare_lengths(
+        &mut self,
+        size: Vec2,
+        advance: f32,
+        count: usize,
+        bytes: impl Fn(usize) -> usize,
+    ) -> bool {
+        if self.size == size && self.measured.len() == count {
             return false;
         }
         let reflow = !self.starts.is_empty();
         self.size = size;
         self.measured.clear();
-        self.measured.resize(rows.len(), false);
+        self.measured.resize(count, false);
         self.starts.clear();
         self.starts.push(0.);
         let mut y = 0.;
-        let bytes = |i: usize| diff.lines[i].text.len();
-        for row in 0..rows.len() {
-            let len = match rows.row(row) {
-                DisplayRow::Gap { .. } => 0,
-                DisplayRow::Unified(i) => bytes(i),
-                DisplayRow::Split(pair) => pair
-                    .base_index
-                    .map_or(0, bytes)
-                    .max(pair.head_index.map_or(0, bytes)),
-            };
-            let lines = (len as f32 * advance / size.x).ceil().max(1.);
+        for row in 0..count {
+            let lines = (bytes(row) as f32 * advance / size.x).ceil().max(1.);
             y += lines * size.y;
             self.starts.push(y);
         }

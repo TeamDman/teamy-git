@@ -4,6 +4,7 @@ use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
 use crate::domain::WindowId;
+use crate::domain::WordWrap;
 use crate::paths::AppHome;
 use crate::window_ipc::PreviewAction as Action;
 use crate::window_ipc::WindowIpcClient;
@@ -33,6 +34,9 @@ pub struct WindowPreviewArgs {
     /// Document mode (rendered-markdown, plain-source or split-markdown).
     #[facet(args::named)]
     pub mode: Option<RenderMode>,
+    /// Wrap this reference's source lines (auto for Markdown, on or off).
+    #[facet(args::named)]
+    pub wrap: Option<WordWrap>,
     /// Recenter the currently cited lines.
     #[facet(args::named, default)]
     pub reveal: bool,
@@ -59,10 +63,11 @@ impl WindowPreviewArgs {
             self.path,
             self.if_revision,
             self.mode,
+            self.wrap,
             self.reveal,
             self.dismiss,
         ) {
-            (Some(path), Some(rev), None, false, false) => Action::Open {
+            (Some(path), Some(rev), None, None, false, false) => Action::Open {
                 path: RepoRelativePath::parse(path)?,
                 lines: self
                     .line
@@ -70,11 +75,14 @@ impl WindowPreviewArgs {
                     .transpose()?,
                 expected_view_revision: Revision::new(rev)?,
             },
-            (None, None, Some(mode), false, false) => Action::SetMode(mode),
-            (None, None, None, true, false) => Action::Reveal,
-            (None, None, None, false, true) => Action::Dismiss,
+            (None, None, Some(mode), None, false, false) => Action::SetMode(mode),
+            (None, None, None, Some(wrap), false, false) => Action::SetWrap(wrap),
+            (None, None, None, None, true, false) => Action::Reveal,
+            (None, None, None, None, false, true) => Action::Dismiss,
             _ => {
-                eyre::bail!("choose --path with --if-revision, --mode, --reveal or --dismiss");
+                eyre::bail!(
+                    "choose --path with --if-revision, --mode, --wrap, --reveal or --dismiss"
+                );
             }
         };
         Ok(CliOutput::facet(client.preview(&id, action).await?))
