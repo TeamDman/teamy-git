@@ -1,0 +1,77 @@
+use super::PickerRow;
+use super::theme;
+use eframe::egui::Key;
+use eframe::egui::Modifiers;
+use eframe::egui::ScrollArea;
+use eframe::egui::Ui;
+
+/// A fixed-height result list. Scroll and render just the rows in the viewport.
+#[derive(Debug, Default)]
+pub(super) struct PickerList {
+    pub selected: usize,
+    reveal: bool,
+}
+
+impl PickerList {
+    const ROW_SPACE: f32 = 3.;
+    pub const fn at(selected: usize) -> Self {
+        Self {
+            selected,
+            reveal: true,
+        }
+    }
+
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "Scroll distances are measured in points"
+    )]
+    pub fn show(
+        &mut self,
+        ui: &mut Ui,
+        len: usize,
+        available_height: f32,
+        keyboard: bool,
+        mut row: impl FnMut(&mut Ui, usize, bool) -> bool,
+    ) -> Option<usize> {
+        if len == 0 {
+            return None;
+        }
+        self.selected = self.selected.min(len - 1);
+        let mut chosen = None;
+        if keyboard {
+            for (key, step) in [(Key::ArrowDown, 1), (Key::ArrowUp, len - 1)] {
+                if ui.input_mut(|i| i.consume_key(Modifiers::NONE, key)) {
+                    self.selected = (self.selected + step) % len;
+                    self.reveal = true;
+                }
+            }
+            if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
+                chosen = Some(self.selected);
+            }
+        }
+        let step = PickerRow::HEIGHT + Self::ROW_SPACE;
+        let rows = (available_height / step).floor().clamp(1., 7.);
+        let height = rows * step - Self::ROW_SPACE;
+        ui.spacing_mut().item_spacing.y = Self::ROW_SPACE;
+        let mut scroll = ScrollArea::vertical()
+            .id_salt("matches")
+            .max_height(height)
+            .auto_shrink([false, true]);
+        if self.reveal {
+            scroll = scroll.vertical_scroll_offset(
+                ((self.selected as f32 - (rows / 2.).floor()) * step).max(0.),
+            );
+            self.reveal = false;
+        }
+        scroll.show_rows(ui, PickerRow::HEIGHT, len, |ui, visible| {
+            for i in visible {
+                if row(ui, i, self.selected == i) {
+                    chosen = Some(i);
+                }
+            }
+        });
+        ui.add_space(5.);
+        ui.label(theme::secondary("↑ ↓ to choose     Enter to open     Esc to return").size(13.));
+        chosen
+    }
+}

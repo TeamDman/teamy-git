@@ -1,4 +1,5 @@
 use super::AttachedReviewSession;
+use super::CheckPicker;
 use super::CloseState;
 use super::DefinitionPicker;
 use super::LauncherAction;
@@ -6,6 +7,8 @@ use super::LauncherScreen;
 use super::LiveWindowCapture;
 use super::PendingResize;
 use super::PendingScreen;
+use super::PickerAction;
+use super::ReviewPicker;
 use super::ReviewWindowState;
 use super::Screen;
 use super::SessionLauncherState;
@@ -13,6 +16,7 @@ use crate::domain::LauncherMode;
 use crate::domain::SessionId;
 use crate::domain::StateProvenance;
 use crate::domain::ViewId;
+use crate::operations::OperationError;
 use crate::store::SessionStore;
 use crate::window_ipc::DefinitionAction;
 use crate::window_ipc::IncomingWindowRequest;
@@ -63,10 +67,7 @@ impl eframe::App for ReviewGuiApp {
         }
         self.dispatch();
         if !matches!(self.close, CloseState::Open)
-            || self
-                .active
-                .as_ref()
-                .is_some_and(|a| a.definitions.is_some())
+            || self.active.as_ref().is_some_and(|a| a.picker.is_some())
         {
             ui.disable();
         }
@@ -100,7 +101,7 @@ impl eframe::App for ReviewGuiApp {
         {
             self.launcher_action(action);
         }
-        self.show_definitions();
+        self.show_picker();
         self.close.show(
             &self.ctx,
             self.active.as_mut().map(|a| &mut a.state),
@@ -196,8 +197,15 @@ impl ReviewGuiApp {
             definition_picker: self
                 .active
                 .as_ref()
-                .and_then(|a| a.definitions.as_ref())
+                .and_then(|a| a.picker.as_ref())
+                .and_then(ReviewPicker::definitions)
                 .map(DefinitionPicker::snapshot),
+            check_picker: self
+                .active
+                .as_ref()
+                .and_then(|a| a.picker.as_ref())
+                .and_then(ReviewPicker::checks)
+                .map(CheckPicker::snapshot),
             source_position: active.and_then(ReviewWindowState::source_position),
             selected_file: active.and_then(|r| r.view.selected_file.clone()),
             back_count: active.map_or(0, |state| state.history.back.len()),
@@ -292,7 +300,11 @@ impl ReviewGuiApp {
                     continue;
                 }
                 Request::Definition(action) => {
-                    self.definition_action(action, Some(reply));
+                    self.picker_action(PickerAction::Definition(action), Some(reply));
+                    continue;
+                }
+                Request::Checks(action) => {
+                    self.picker_action(PickerAction::Checks(action), Some(reply));
                     continue;
                 }
                 Request::Review(action) => match &mut self.active {
@@ -307,7 +319,7 @@ impl ReviewGuiApp {
         }
     }
 
-    fn show_definitions(&mut self) {
+    fn show_picker(&mut self) {
         if self.pending.is_some() || !matches!(self.close, CloseState::Open) {
             return;
         }
@@ -316,7 +328,7 @@ impl ReviewGuiApp {
         };
         let revision = active.state.view.view_revision;
         if let Some(action) = active
-            .definition_action
+            .picker_action
             .take()
             .or_else(|| {
                 active
@@ -324,31 +336,29 @@ impl ReviewGuiApp {
                     .navigator
                     .definition_to_open
                     .take()
-                    .map(|symbol| DefinitionAction::Search {
-                        symbol,
-                        jump_if_unique: Some(revision),
+                    .map(|symbol| {
+                        PickerAction::Definition(DefinitionAction::Search {
+                            symbol,
+                            jump_if_unique: Some(revision),
+                        })
                     })
             })
             .or_else(|| {
                 active
-                    .definitions
+                    .picker
                     .as_mut()
-                    .and_then(|picker| picker.show(&self.ctx, revision, active.state.call_site()))
+                    .and_then(|picker| picker.show(&self.ctx, &active.state))
             })
         {
-            self.definition_action(action, None);
+            self.picker_action(action, None);
         }
     }
 
-    fn definition_action(
-        &mut self,
-        action: DefinitionAction,
-        reply: Option<oneshot::Sender<Response>>,
-    ) {
+    fn picker_action(&mut self, action: PickerAction, reply: Option<oneshot::Sender<Response>>) {
         self.ctx.request_repaint();
         let response = match &mut self.active {
             None => Response::error(Kind::NoReviewAttached, "no review attached"),
-            Some(active) => match active.definition(&self.ctx, action) {
+            Some(active) => match active.handle_picker(&self.ctx, action) {
                 Ok(Some(mut pending)) => {
                     pending.reply = reply;
                     self.pending = Some(pending);
@@ -357,7 +367,7 @@ impl ReviewGuiApp {
                 Ok(None) => Response::Snapshot(self.snapshot()),
                 Err(error) => {
                     if reply.is_none() {
-                        self.show_definition_error(error.to_string());
+                        self.show_picker_error(error.to_string());
                     }
                     ReviewWindowState::rpc_error(&error)
                 }
@@ -368,9 +378,9 @@ impl ReviewGuiApp {
         }
     }
 
-    fn show_definition_error(&mut self, message: String) {
-        if let Some(picker) = self.active.as_mut().and_then(|a| a.definitions.as_mut()) {
-            picker.error = Some(message);
+    fn show_picker_error(&mut self, message: String) {
+        if let Some(picker) = self.active.as_mut().and_then(|a| a.picker.as_mut()) {
+            picker.set_error(message);
         } else {
             self.notice = Some(message);
         }
@@ -465,6 +475,25 @@ impl ReviewGuiApp {
         self.ctx.request_repaint();
     }
 
+    fn finish_picker(
+        &mut self,
+        show_error: bool,
+        finish: impl FnOnce(&mut AttachedReviewSession) -> Result<(), OperationError>,
+    ) -> Response {
+        let Some(active) = &mut self.active else {
+            return Response::error(Kind::NoReviewAttached, "no review attached");
+        };
+        match finish(active) {
+            Ok(()) => Response::Snapshot(self.snapshot()),
+            Err(error) => {
+                if show_error {
+                    self.show_picker_error(error.to_string());
+                }
+                ReviewWindowState::rpc_error(&error)
+            }
+        }
+    }
+
     fn finish_switch(&mut self) {
         let Some(mut pending) = self.pending.take() else {
             return;
@@ -478,18 +507,13 @@ impl ReviewGuiApp {
             Err(error) => Err(error.into()),
         };
         let response = match result {
-            Ok(Screen::Definitions(report, revision)) => match &mut self.active {
-                None => Response::error(Kind::NoReviewAttached, "no review attached"),
-                Some(active) => match active.finish_definitions(*report, revision) {
-                    Ok(()) => Response::Snapshot(self.snapshot()),
-                    Err(error) => {
-                        if pending.reply.is_none() {
-                            self.show_definition_error(error.to_string());
-                        }
-                        ReviewWindowState::rpc_error(&error)
-                    }
-                },
-            },
+            Ok(Screen::Definitions(report, revision)) => self
+                .finish_picker(pending.reply.is_none(), |active| {
+                    active.finish_definitions(*report, revision)
+                }),
+            Ok(Screen::Checks(picker)) => self.finish_picker(pending.reply.is_none(), |active| {
+                active.finish_checks(*picker)
+            }),
             Ok(_) if self.dirty() => Response::error(Kind::InvalidInput, Self::DIRTY_HINT),
             Ok(Screen::Review(review)) => {
                 self.active = Some(AttachedReviewSession::attach(*review, &self.ctx));
@@ -509,7 +533,7 @@ impl ReviewGuiApp {
             }
             Err(error) => {
                 if pending.reply.is_none() {
-                    self.show_definition_error(error.to_string());
+                    self.show_picker_error(error.to_string());
                 }
                 Response::error(Kind::InvalidInput, error.to_string())
             }

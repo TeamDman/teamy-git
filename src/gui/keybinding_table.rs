@@ -53,6 +53,7 @@ impl KeybindingTable {
                 false,
                 "V",
             ),
+            Keybinding::new(Action::ReviewChecks, Global, Key::F8, false, false, "F8"),
             Keybinding::new(Action::FindSymbol, Global, Key::T, true, false, "Ctrl+T"),
             Keybinding::new(
                 Action::GoToDefinition,
@@ -142,6 +143,7 @@ fn focus_scopes() {
         for (key, modifiers, action) in [
             (Key::ArrowLeft, Modifiers::ALT, UiAction::Back),
             (Key::ArrowRight, Modifiers::ALT, UiAction::Forward),
+            (Key::F8, Modifiers::NONE, UiAction::ReviewChecks),
             (Key::F12, Modifiers::NONE, UiAction::GoToDefinition),
             (
                 Key::O,

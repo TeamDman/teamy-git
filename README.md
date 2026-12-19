@@ -176,6 +176,20 @@ These are text patterns in changed UTF-8 lines. Conflict markers are checked in 
 
 `--focus` asks the local Julia model to match a topic to your text using two candidate orders. The model receives only your focus and the ten topic labels. Look for `focus.suggested_topic`. Disagreement leaves this empty. All checks remain available. Checking a comparison leaves review progress and drafts unchanged.
 
+In a review, press **F8** or choose **Checks**. The list uses the current file filters. Select **Current file only** to check just the file in the reader. Choose a topic to narrow the list, then press ↑ or ↓ and Enter to open a result. Esc closes the list. A removed line opens on the base side. Markdown opens in source mode for the jump. Alt+Left restores the earlier location and view mode.
+
+```powershell
+$state = teamy-git --output-format json window checks --window $id --topic guard | ConvertFrom-Json
+if ($state.check_picker.visible_count) {
+    teamy-git window checks --window $id --pick $state.check_picker.selected_number --if-revision $state.view_revision
+}
+teamy-git window checks --window $id --current-file --include-new-throws
+teamy-git window checks --window $id --focus "performance of loops"
+teamy-git window checks --window $id --dismiss
+```
+
+`window show` includes the selected check, topic counts and scope in `check_picker`. A local suggestion highlights the first matching check and keeps the full list available. Select the suggested topic to narrow the list. The model setup is described under [Compare possible definitions locally](#compare-possible-definitions-locally).
+
 ### Return to a call site
 
 Use Alt+Left and Alt+Right, the mouse Back and Forward buttons or the arrows beside the file tabs. Each window remembers up to 100 file and line visits for the attached comparison. A definition jump across files is a single visit. Following a new path after Back clears Forward. Changing the comparison clears both directions.

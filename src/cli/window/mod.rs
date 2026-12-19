@@ -1,5 +1,6 @@
 pub mod attach;
 pub mod capture;
+pub mod checks;
 pub mod close;
 pub mod comment;
 pub mod definition;

@@ -1,3 +1,7 @@
+mod check_action;
+pub use check_action::CheckAction;
+mod check_picker_snapshot;
+pub use check_picker_snapshot::CheckPickerSnapshot;
 mod definition_action;
 pub use definition_action::DefinitionAction;
 mod definition_picker_snapshot;

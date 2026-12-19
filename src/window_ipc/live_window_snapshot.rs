@@ -1,3 +1,4 @@
+use super::CheckPickerSnapshot;
 use super::DefinitionPickerSnapshot;
 use super::LiveEditorSnapshot;
 use super::ReviewProgress;
@@ -38,6 +39,8 @@ pub struct LiveWindowSnapshot {
     pub progress: Option<ReviewProgress>,
     #[facet(default)]
     pub definition_picker: Option<DefinitionPickerSnapshot>,
+    #[facet(default)]
+    pub check_picker: Option<CheckPickerSnapshot>,
     pub selected_file: Option<RepoRelativePath>,
     pub open_tabs: Vec<RepoRelativePath>,
     #[facet(default)]

@@ -1,3 +1,5 @@
+use super::PickerList;
+use super::PickerRow;
 use super::theme;
 use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
@@ -13,29 +15,21 @@ use eframe::egui::Frame;
 use eframe::egui::Key;
 use eframe::egui::Label;
 use eframe::egui::Layout;
-use eframe::egui::Margin;
 use eframe::egui::Modifiers;
-use eframe::egui::ScrollArea;
-use eframe::egui::Sense;
 use eframe::egui::TextEdit;
 use eframe::egui::Ui;
-use eframe::egui::WidgetInfo;
-use eframe::egui::WidgetType;
 use eframe::egui::vec2;
 
 #[derive(Debug, Default)]
 pub(super) struct DefinitionPicker {
     query: String,
     pub result: Option<FilesDefinitionsReport>,
-    selected: usize,
+    list: PickerList,
     focus: bool,
-    reveal: bool,
     pub error: Option<String>,
 }
 
 impl DefinitionPicker {
-    const ROW_HEIGHT: f32 = 58.;
-    const ROW_SPACE: f32 = 3.;
     pub fn prompt() -> Self {
         Self {
             focus: true,
@@ -45,14 +39,15 @@ impl DefinitionPicker {
 
     pub fn found(report: FilesDefinitionsReport) -> Self {
         Self {
-            selected: report
-                .recommendation
-                .as_ref()
-                .and_then(|rank| rank.decision.suggested_number)
-                .map_or(0, |n| n.saturating_sub(1)),
+            list: PickerList::at(
+                report
+                    .recommendation
+                    .as_ref()
+                    .and_then(|rank| rank.decision.suggested_number)
+                    .map_or(0, |n| n.saturating_sub(1)),
+            ),
             query: report.symbol.clone().unwrap_or_default(),
             result: Some(report),
-            reveal: true,
             ..Self::default()
         }
     }
@@ -69,7 +64,7 @@ impl DefinitionPicker {
                 .and_then(|r| r.recommendation.as_ref())
                 .and_then(|rank| rank.decision.suggested_number),
             ranked: result.is_some_and(|r| r.recommendation.is_some()),
-            selected_number: (self.selected < match_count).then_some(self.selected + 1),
+            selected_number: (self.list.selected < match_count).then_some(self.list.selected + 1),
         }
     }
 
@@ -200,94 +195,31 @@ impl DefinitionPicker {
         action
     }
 
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "Scroll distances are measured in points"
-    )]
     fn results(&mut self, ui: &mut Ui) -> Option<usize> {
         let hits = &self.result.as_ref()?.definitions;
-        let len = hits.len();
-        for (key, step) in [(Key::ArrowDown, 1), (Key::ArrowUp, len - 1)] {
-            if ui.input_mut(|i| i.consume_key(Modifiers::NONE, key)) {
-                self.selected = (self.selected + step) % len;
-                self.reveal = true;
-            }
-        }
-        let mut chosen = ui
-            .input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter))
-            .then_some(self.selected + 1);
-        let step = Self::ROW_HEIGHT + Self::ROW_SPACE;
-        let rows = ((ui.ctx().viewport_rect().height() - 230.) / step)
-            .floor()
-            .clamp(2., 7.);
-        let height = rows * step - Self::ROW_SPACE;
-        ui.spacing_mut().item_spacing.y = Self::ROW_SPACE;
-        let mut scroll = ScrollArea::vertical()
-            .id_salt("declarations")
-            .max_height(height)
-            .auto_shrink([false, true]);
-        if self.reveal {
-            scroll = scroll.vertical_scroll_offset(
-                ((self.selected as f32 - (rows / 2.).floor()) * step).max(0.),
-            );
-            self.reveal = false;
-        }
-        scroll.show_rows(ui, Self::ROW_HEIGHT, len, |ui, visible| {
-            for i in visible {
-                if Self::row(ui, &hits[i], i + 1, self.selected == i) {
-                    chosen = Some(i + 1);
-                }
-            }
-        });
-        ui.add_space(5.);
-        ui.label(theme::secondary("↑ ↓ to choose     Enter to open     Esc to return").size(13.));
-        chosen
+        self.list
+            .show(
+                ui,
+                hits.len(),
+                ui.ctx().viewport_rect().height() - 230.,
+                true,
+                |ui, i, selected| Self::row(ui, &hits[i], i + 1, selected),
+            )
+            .map(|i| i + 1)
     }
 
     fn row(ui: &mut Ui, hit: &DefinitionMatch, number: usize, selected: bool) -> bool {
         let decl = &hit.declaration;
         let title = decl.qualified_name();
-        let mut card = Frame::new()
-            .corner_radius(5)
-            .inner_margin(Margin::symmetric(10, 6))
-            .begin(ui);
-        let inner = &mut card.content_ui;
-        inner.set_width(inner.available_width());
-        inner.spacing_mut().interact_size.y = 20.;
-        inner.spacing_mut().item_spacing.y = 2.;
-        inner.set_min_height(Self::ROW_HEIGHT - 12.);
-        inner.horizontal(|ui| {
-            ui.label(theme::secondary(format!("{number:>2}")).monospace());
-            ui.label(theme::secondary(decl.kind.label()).color(theme::ACCENT));
-            ui.add(Label::new(theme::title(&title, 15.)).truncate());
-        });
-        inner.horizontal(|ui| {
-            ui.add_space(25.);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.label(theme::secondary(format!("Line {}", decl.line)).size(13.));
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    ui.add(Label::new(theme::secondary(hit.path.as_str()).size(13.)).truncate());
-                });
-            });
-        });
-        let response = card.allocate_space(ui).interact(Sense::click());
-        response.widget_info(|| {
-            WidgetInfo::selected(WidgetType::Button, ui.is_enabled(), selected, &title)
-        });
-        card.frame.fill = if response.hovered() || response.has_focus() {
-            theme::HOVER
-        } else if selected {
-            theme::SELECTED
-        } else {
-            theme::SURFACE
-        };
-        card.paint(ui);
-        response
-            .on_hover_text(format!(
-                "{}\n{}:{}:{}",
-                title, hit.path, decl.line, decl.column
-            ))
-            .clicked()
+        PickerRow {
+            number,
+            kind: decl.kind.label(),
+            title: &title,
+            detail: hit.path.as_str(),
+            location: &format!("Line {}", decl.line),
+            tip: &format!("{}\n{}:{}:{}", title, hit.path, decl.line, decl.column),
+        }
+        .show(ui, selected)
     }
 }
 
@@ -368,7 +300,7 @@ fn declaration_cards_have_a_fixed_height_and_arrows_wrap_to_the_last_row() {
         ui.set_width(460.);
         let row = ui.scope(|ui| DefinitionPicker::row(ui, &hit, 173, true));
         assert!(
-            (row.response.rect.height() - DefinitionPicker::ROW_HEIGHT).abs() <= 0.5,
+            (row.response.rect.height() - PickerRow::HEIGHT).abs() <= 0.5,
             "row was {} points high",
             row.response.rect.height()
         );

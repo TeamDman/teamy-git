@@ -1,3 +1,4 @@
+use super::CheckAction;
 use super::CloseAction;
 use super::DefinitionAction;
 use super::LauncherOptions;
@@ -13,6 +14,7 @@ use std::time::Duration;
 pub enum WindowRpcRequest {
     Show,
     Definition(DefinitionAction),
+    Checks(CheckAction),
     Close(CloseAction),
     Capture,
     Submit,
@@ -33,7 +35,7 @@ impl WindowRpcRequest {
         match self {
             // Reading a large folder pair or fetching a PR can outlast a normal RPC.
             Self::Submit => Duration::from_secs(300),
-            Self::Definition(DefinitionAction::Rank) => Duration::from_secs(55),
+            Self::Definition(DefinitionAction::Rank) | Self::Checks(_) => Duration::from_secs(55),
             _ => Duration::from_secs(30),
         }
     }

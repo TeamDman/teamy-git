@@ -14,6 +14,7 @@ use crate::domain::ReviewAnchor;
 use crate::domain::ReviewStatus;
 use crate::domain::Revision;
 use crate::domain::SessionId;
+use crate::domain::SourceTarget;
 use crate::domain::TabAction;
 use crate::domain::ViewId;
 use crate::git_review::GitReviewReader;
@@ -248,13 +249,35 @@ impl ReviewWindowState {
         let view = self.select_view(
             path,
             expected_view_revision.unwrap_or(self.view.view_revision),
+            None,
         )?;
         self.apply_view(view)
+    }
+    /// A jump to another file or into a Markdown preview is a single visit.
+    /// Save the requested file and source mode under the same revision check.
+    pub(super) fn visit_source(
+        &mut self,
+        path: RepoRelativePath,
+        target: SourceTarget,
+        revision: Revision,
+    ) -> Result<(), OperationError> {
+        let mode = path.is_markdown().then_some(RenderMode::PlainSource);
+        let switch = self.view.selected_file.as_ref() != Some(&path)
+            || mode.is_some_and(|m| m != self.view.render_mode);
+        let from = switch.then(|| self.location()).flatten();
+        let view = self.select_view(path, revision, mode)?;
+        self.replace_view(view)?;
+        self.jump_with_history(target, !switch)?;
+        if switch {
+            self.history.remember(from);
+        }
+        Ok(())
     }
     pub(super) fn select_view(
         &self,
         path: RepoRelativePath,
         expected_revision: Revision,
+        mode: Option<RenderMode>,
     ) -> Result<ViewShowReport, OperationError> {
         ViewSelectFileOperation::select_listed(
             &self.store,
@@ -266,6 +289,7 @@ impl ReviewWindowState {
             },
             &self.session,
             &self.files,
+            mode,
         )
     }
     /// # Errors

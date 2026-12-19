@@ -1,3 +1,4 @@
+use super::CheckAction;
 use super::CloseAction;
 use super::CurrentUserSecurity;
 use super::DefinitionAction;
@@ -235,6 +236,15 @@ impl WindowIpcClient {
             }),
         )
         .await
+    }
+    /// # Errors
+    /// Fails if the target is stale, communication fails or the window rejects the request.
+    pub async fn checks(
+        &self,
+        window_id: &WindowId,
+        action: CheckAction,
+    ) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(window_id, Request::Checks(action)).await
     }
     /// # Errors
     /// Fails if the target is stale, communication fails or the window rejects the request.

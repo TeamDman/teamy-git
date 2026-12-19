@@ -709,6 +709,7 @@ fn rejected_in_launcher(root: &Path, win: &str) {
         "jump --change next",
         "navigate --direction back --if-revision 1",
         "definition --outline",
+        "checks",
         "filter --query readme",
         "drafts set --visibility show --if-revision 1",
         "select-file --path test.md --if-revision 1",
@@ -1085,4 +1086,97 @@ fn check_navigation_history(root: &Path, win: &str, initial: &LiveWindowSnapshot
         navigate("forward", &previous).source_position,
         branch.source_position
     );
+}
+
+#[test]
+fn live_checks_keep_numbers_and_jump_across_both_sides() {
+    use teamy_git::domain::RenderMode;
+    let temp = TempDir::new().unwrap();
+    let root = temp.path();
+    fs::create_dir(root.join("old")).unwrap();
+    fs::create_dir(root.join("new")).unwrap();
+    fs::write(root.join("new/A.md"), "# Review\n<<<<<<< new\n").unwrap();
+    fs::write(
+        root.join("old/B.java"),
+        "class B {\n if (n == 0) return;\n run();\n}\n",
+    )
+    .unwrap();
+    fs::write(root.join("new/B.java"), "class B {\n run();\n}\n").unwrap();
+    fs::write(root.join("new/C.java"), "throw new Error();\n").unwrap();
+    let opened: ReviewOpenReport = json(
+        root,
+        &["review", "folders", "--base", "old", "--head", "new"],
+    );
+    let id = opened.session_id.as_str();
+    let expected: FilesChecksReport = json(root, &["files", "checks", "--session", id]);
+    assert_eq!(expected.checks.len(), 2);
+    fs::write(root.join("new/A.md"), "changed on disk").unwrap();
+    let (_gui, win) = launch(root, id);
+    let command = ["window", "checks", "--window", &win];
+    let checks = |extra: &[&str]| json::<LiveWindowSnapshot>(root, &[&command[..], extra].concat());
+    let reject =
+        |args: &[&str]| assert!(!run(root, &[&command[..], args].concat()).status.success());
+    reject(&["--pick", "1", "--if-revision", "1"]);
+    reject(&["--pick", "1"]);
+    reject(&["--topic", "guard", "--focus", "validation"]);
+    let all = checks(&[]);
+    let picker = all.check_picker.unwrap();
+    assert_eq!(all.render_mode, Some(RenderMode::RenderedMarkdown));
+    assert_eq!(picker.total_count, 2);
+    assert_eq!(picker.skipped_throws, 1);
+    assert_eq!(picker.topics, expected.topics);
+    assert_eq!(
+        checks(&["--include-new-throws"])
+            .check_picker
+            .unwrap()
+            .total_count,
+        3
+    );
+    let guard = checks(&["--topic", "guard"]).check_picker.unwrap();
+    assert_eq!(guard.selected_number, Some(2));
+    assert_eq!(guard.visible_count, 1);
+    assert_eq!(guard.selected.as_ref(), expected.checks.get(1));
+    reject(&["--pick", "1", "--if-revision", "1"]);
+    reject(&["--pick", "2", "--if-revision", "99"]);
+    let selected = checks(&["--pick", "2", "--if-revision", "1"]);
+    assert!(selected.check_picker.is_none());
+    assert_eq!(selected.selected_file.as_ref().unwrap().as_str(), "B.java");
+    assert_eq!(selected.source_position.unwrap().base_line, Some(2));
+    let modified: LiveWindowSnapshot = json(
+        root,
+        &["window", "filter", "--window", &win, "--query", "C.java"],
+    );
+    assert_eq!(modified.matching_files, 1);
+    assert_eq!(checks(&[]).check_picker.unwrap().total_count, 0);
+    let current = checks(&["--current-file"]).check_picker.unwrap();
+    assert_eq!(current.selected_number, Some(1));
+    assert_eq!(current.path, selected.selected_file);
+    assert!(checks(&["--dismiss"]).check_picker.is_none());
+    let _: LiveWindowSnapshot = json(root, &["window", "filter", "--window", &win]);
+    let _: LiveWindowSnapshot = checks(&["--topic", "conflict"]);
+    let text = checks(&["--pick", "1", "--if-revision", "2"]);
+    assert_eq!(text.render_mode, Some(RenderMode::PlainSource));
+    assert_eq!(text.source_position.unwrap().head_line, Some(2));
+    assert_eq!(text.selected_file, all.selected_file);
+    let back = |revision: &str| {
+        json::<LiveWindowSnapshot>(
+            root,
+            &[
+                "window",
+                "navigate",
+                "--window",
+                &win,
+                "--direction",
+                "back",
+                "--if-revision",
+                revision,
+            ],
+        )
+    };
+    let earlier = back("3");
+    assert_eq!(earlier.source_position, selected.source_position);
+    let preview = back("4");
+    assert_eq!(preview.render_mode, all.render_mode);
+    assert_eq!(preview.selected_file, all.selected_file);
+    assert!(preview.source_position.is_none());
 }

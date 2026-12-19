@@ -4,6 +4,7 @@ use super::OperationError;
 use super::SessionShowReport;
 use super::ViewSelectFileRequest;
 use super::ViewShowReport;
+use crate::domain::RenderMode;
 use crate::domain::Revision;
 use crate::store::SessionStore;
 
@@ -21,7 +22,7 @@ impl ViewSelectFileOperation {
         if !files.iter().any(|file| file.path == request.path) {
             return Err(OperationError::missing("changed file", request.path));
         }
-        Self::save(store, request, session.revision)
+        Self::save(store, request, session.revision, None)
     }
     /// A live review already owns the full change list for one immutable
     /// comparison. Check the saved pins before reusing its membership.
@@ -30,6 +31,7 @@ impl ViewSelectFileOperation {
         request: ViewSelectFileRequest,
         loaded: &SessionShowReport,
         files: &[ChangedFileReport],
+        mode: Option<RenderMode>,
     ) -> Result<ViewShowReport, OperationError> {
         let session = store.load_session(&request.session_id)?;
         if session.session_id != loaded.session_id
@@ -43,19 +45,23 @@ impl ViewSelectFileOperation {
         if !files.iter().any(|file| file.path == request.path) {
             return Err(OperationError::missing("changed file", request.path));
         }
-        Self::save(store, request, session.revision)
+        Self::save(store, request, session.revision, mode)
     }
 
     fn save(
         store: &SessionStore,
         request: ViewSelectFileRequest,
         session_revision: Revision,
+        mode: Option<RenderMode>,
     ) -> Result<ViewShowReport, OperationError> {
         let (view, ()) = store.mutate_view(
             &request.session_id,
             &request.view_id,
             request.expected_revision,
             |view| {
+                if let Some(mode) = mode {
+                    view.render_mode = mode;
+                }
                 if view.selected_file.as_ref() != Some(&request.path) {
                     view.scroll_anchor = None;
                 }

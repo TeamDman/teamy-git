@@ -87,6 +87,12 @@ impl AttachedReviewSession {
                 {
                     self.action(UiAction::ToggleExplorer, notice);
                 }
+                if ui.button("Checks")
+                    .on_hover_text("Review questions for the filtered files   F8")
+                    .clicked()
+                {
+                    self.action(UiAction::ReviewChecks, notice);
+                }
                 if self.state.supports_definitions() &&
                     ui.button("Symbols")
                         .on_hover_text("Find a declaration   Ctrl+T\nGo to definition   F12 or Ctrl+click\nFile outline   Ctrl+Shift+O")

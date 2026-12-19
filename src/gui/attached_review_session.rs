@@ -1,8 +1,9 @@
 use super::ChangedFiles;
-use super::DefinitionPicker;
 use super::DraftPreview;
 use super::KeybindingTable;
+use super::PickerAction;
 use super::ReviewBody;
+use super::ReviewPicker;
 use super::ReviewWindowState;
 use super::StoreChangeWatcher;
 use super::UiAction;
@@ -11,6 +12,7 @@ use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
 use crate::domain::SourceTarget;
 use crate::domain::TabAction;
+use crate::window_ipc::CheckAction;
 use crate::window_ipc::DefinitionAction;
 use eframe::egui::CentralPanel;
 use eframe::egui::Context;
@@ -28,8 +30,8 @@ use tokio::sync::mpsc;
 pub struct AttachedReviewSession {
     pub(super) state: ReviewWindowState,
     pub(super) explorer: ChangedFiles,
-    pub(super) definitions: Option<DefinitionPicker>,
-    pub(super) definition_action: Option<DefinitionAction>,
+    pub(super) picker: Option<ReviewPicker>,
+    pub(super) picker_action: Option<PickerAction>,
     pub(super) last_painted_tab: Option<(RepoRelativePath, f32)>,
     pub(super) watcher_rx: mpsc::Receiver<()>,
     pub(super) _watcher: StoreChangeWatcher,
@@ -49,8 +51,8 @@ impl AttachedReviewSession {
         Self {
             state,
             explorer: ChangedFiles::default(),
-            definitions: None,
-            definition_action: None,
+            picker: None,
+            picker_action: None,
             last_painted_tab: None,
             watcher_rx,
             _watcher: watcher,
@@ -123,7 +125,7 @@ impl AttachedReviewSession {
         if reloaded {
             self.action(UiAction::ReloadFromStore, notice);
         }
-        if self.definitions.is_none() {
+        if self.picker.is_none() {
             self.shortcuts(ctx, notice);
         }
     }
@@ -161,12 +163,16 @@ impl AttachedReviewSession {
     pub(super) fn action(&mut self, action: UiAction, notice: &mut Option<String>) {
         let state = &mut self.state;
         let result = match action {
+            UiAction::ReviewChecks => {
+                self.picker_action = Some(PickerAction::Checks(CheckAction::open()));
+                return;
+            }
             UiAction::FindSymbol | UiAction::GoToDefinition | UiAction::FileOutline => {
-                self.definition_action = Some(match action {
+                self.picker_action = Some(PickerAction::Definition(match action {
                     UiAction::GoToDefinition => state.current_definition(),
                     UiAction::FileOutline => DefinitionAction::Outline,
                     _ => DefinitionAction::Prompt,
-                });
+                }));
                 return;
             }
             UiAction::Back | UiAction::Forward => {

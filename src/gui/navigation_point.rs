@@ -1,3 +1,4 @@
+use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
 use eframe::egui::Vec2;
 
@@ -6,6 +7,7 @@ use eframe::egui::Vec2;
 #[derive(Clone, Debug)]
 pub(super) struct NavigationPoint {
     pub path: RepoRelativePath,
+    pub mode: RenderMode,
     pub row: Option<usize>,
     pub offset: Option<Vec2>,
 }

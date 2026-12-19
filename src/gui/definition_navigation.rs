@@ -1,6 +1,7 @@
 use super::AttachedReviewSession;
 use super::DefinitionPicker;
 use super::PendingScreen;
+use super::ReviewPicker;
 use super::ReviewWindowState;
 use super::Screen;
 use crate::domain::RepoRelativePath;
@@ -52,11 +53,13 @@ impl AttachedReviewSession {
     ) -> Result<Option<PendingScreen>, OperationError> {
         let (symbol, path, revision) = match action {
             Action::Prompt => {
-                self.definitions = Some(DefinitionPicker::prompt());
+                self.picker = Some(ReviewPicker::Definitions(DefinitionPicker::prompt()));
                 return Ok(None);
             }
             Action::Dismiss => {
-                self.definitions = None;
+                if matches!(self.picker, Some(ReviewPicker::Definitions(_))) {
+                    self.picker = None;
+                }
                 return Ok(None);
             }
             Action::Pick {
@@ -68,8 +71,9 @@ impl AttachedReviewSession {
             }
             Action::Rank => {
                 let report = self
-                    .definitions
+                    .picker
                     .as_ref()
+                    .and_then(ReviewPicker::definitions)
                     .and_then(|d| d.result.as_ref())
                     .ok_or_else(|| OperationError::InvalidInput {
                         detail: "Look up a name before requesting a local suggestion.".into(),
@@ -134,7 +138,7 @@ impl AttachedReviewSession {
             });
         }
         let unique = report.definitions.len() == 1;
-        self.definitions = Some(DefinitionPicker::found(report));
+        self.picker = Some(ReviewPicker::Definitions(DefinitionPicker::found(report)));
         if unique && let Some(revision) = jump_if_unique {
             self.pick_definition(1, revision)?;
         }
@@ -143,8 +147,9 @@ impl AttachedReviewSession {
 
     fn pick_definition(&mut self, number: usize, revision: Revision) -> Result<(), OperationError> {
         let report = self
-            .definitions
+            .picker
             .as_ref()
+            .and_then(ReviewPicker::definitions)
             .and_then(|picker| picker.result.as_ref())
             .ok_or_else(|| OperationError::InvalidInput {
                 detail: "Search for a name or open the file outline before choosing a definition."
@@ -166,13 +171,12 @@ impl AttachedReviewSession {
                 detail: "The comparison changed. Search again.".into(),
             });
         }
-        // An inter-file definition jump is one visit. Don't insert a stop
-        // at the top of the destination file on the way back.
-        let within_file = self.state.view.selected_file.as_ref() == Some(&hit.path);
-        self.state.select_file(hit.path.clone(), Some(revision))?;
-        self.state
-            .jump_with_history(SourceTarget::Head(hit.declaration.line), within_file)?;
-        self.definitions = None;
+        self.state.visit_source(
+            hit.path.clone(),
+            SourceTarget::Head(hit.declaration.line),
+            revision,
+        )?;
+        self.picker = None;
         Ok(())
     }
 }

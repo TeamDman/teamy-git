@@ -41,6 +41,7 @@ impl ReviewWindowState {
     pub(super) fn location(&self) -> Option<NavigationPoint> {
         Some(NavigationPoint {
             path: self.view.selected_file.clone()?,
+            mode: self.view.render_mode,
             row: self.navigator.row,
             offset: self.navigator.offset,
         })
@@ -62,7 +63,7 @@ impl ReviewWindowState {
             }
         })?;
         let from = self.location();
-        let next = self.select_view(destination.path, revision)?;
+        let next = self.select_view(destination.path, revision, Some(destination.mode))?;
         // Back and Forward move entries between stacks only after a successful
         // view change. A rejected revision must leave both directions intact.
         self.replace_view(next)?;
