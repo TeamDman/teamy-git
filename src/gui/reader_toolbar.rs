@@ -38,14 +38,11 @@ impl AttachedReviewSession {
             }
             return format!("{}   →   {}", pair.base, pair.head);
         }
-        let repo = Path::new(&source.repo_path)
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or(&source.repo_path)
-            .trim_end_matches(".git");
-        source
-            .pr_number
-            .map_or_else(|| repo.to_owned(), |n| format!("{repo}   #{n}"))
+        let repo = source.repository_name();
+        match source.pr_number {
+            Some(n) => format!("{repo}   #{n}"),
+            None => repo,
+        }
     }
 
     pub(super) fn toolbar(

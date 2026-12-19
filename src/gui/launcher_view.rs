@@ -199,14 +199,10 @@ impl LauncherScreen {
                 .collect::<Vec<_>>();
             return source.into_iter().rev().collect::<Vec<_>>().join("/");
         }
-        let repo = Path::new(&entry.source.repo_path)
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or(&entry.source.repo_path)
-            .trim_end_matches(".git");
+        let repo = entry.source.repository_name();
         match entry.source.pr_number {
             Some(n) => format!("{repo}   #{n}"),
-            None => repo.to_owned(),
+            None => repo,
         }
     }
 

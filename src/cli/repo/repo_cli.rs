@@ -1,6 +1,7 @@
 use super::browse::RepoBrowseArgs;
 use super::inspect::RepoInspectArgs;
 use super::list::RepoListArgs;
+use super::pulls::RepoPullsArgs;
 use crate::cli::output::CliOutput;
 use arbitrary::Arbitrary;
 use facet::Facet;
@@ -20,6 +21,8 @@ pub struct RepoArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum RepoCommand {
+    /// List open GitHub pull requests for a public owner/repository.
+    Pulls(RepoPullsArgs),
     /// List local checkout candidates without reading history.
     List(RepoListArgs),
     /// List folders and Git markers one level below a path.
@@ -31,8 +34,9 @@ pub enum RepoCommand {
 impl RepoArgs {
     /// # Errors
     /// Returns validation and operation errors.
-    pub fn invoke(self, cancel: &CancellationScope) -> eyre::Result<CliOutput> {
+    pub async fn invoke(self, cancel: &CancellationScope) -> eyre::Result<CliOutput> {
         match self.command {
+            RepoCommand::Pulls(args) => args.invoke().await,
             RepoCommand::List(args) => args.invoke(cancel),
             RepoCommand::Browse(args) => args.invoke(),
             RepoCommand::Inspect(args) => args.invoke(),

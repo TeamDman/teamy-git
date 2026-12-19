@@ -1,0 +1,20 @@
+[package]
+name = "teamy-git-github"
+version = "0.1.0"
+edition = "2024"
+authors = ["TeamDman"]
+description = "Read-only pull request discovery and pinned GitHub snapshots for Teamy Git"
+license = "MPL-2.0"
+repository = "https://github.com/TeamDman/teamy-git"
+publish = false
+
+[dependencies]
+eyre.workspace = true
+facet.workspace = true
+facet-json.workspace = true
+gix = { workspace = true, features = ["blocking-http-transport-reqwest-native-tls"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["blocking", "native-tls"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -34,6 +34,21 @@ Both commands accept `next`, `previous`, `close`, `close-others` or `close-all`.
 
 Use Ctrl+Shift+E for Files, Ctrl+Shift+D for Drafts and Ctrl+Shift+M for Markdown or source. Outside text input, backtick moves to the next file, Shift+backtick moves back and Ctrl+R reloads saved state. New views start with Drafts hidden to leave more space for the document.
 
+## Review a public GitHub pull request
+
+```powershell
+$pr = 'https://github.com/TeamDman/teamy-docs/pull/4'
+teamy-git repo pulls --repo TeamDman/teamy-docs --page 1
+teamy-git review github --url $pr --inspect
+teamy-git review github --url $pr --session docs-pr-4
+teamy-git files list --session docs-pr-4
+teamy-git review gui --session docs-pr-4
+```
+
+A copied Files changed link or `'TeamDman/teamy-docs#4'` works too. `--inspect` looks up the pull request and its merge base without saving a session. Opening it downloads the pinned base, merge base and head as a shallow bare repository under `TEAMY_GIT_HOME/pulls`. The comparison uses the merge base and head. Saved sessions open offline. Open a fresh session to see later pushes.
+
+These requests are anonymous and subject to GitHub’s public rate limits. No local checkout, GitHub CLI login or token is needed. For a private or offline repository with both commits locally, use `review open` with `--pr` and `--remote-url`. Drafts remain on this computer.
+
 ## Find local projects
 
 `teamy-git locate` accepts the search and catalogue flags of `locate-git-projects-on-my-computer`. Output is one path per line at a terminal or a JSON array when piped. Use `--catalogue` to include marker evidence, Git directories, worktree associations, cache classification and coverage limits. Catalogue results contain local paths, identities and URLs.

@@ -121,3 +121,7 @@ mod view_tab_operation;
 pub use view_tab_operation::ViewTabOperation;
 mod view_tab_request;
 pub use view_tab_request::ViewTabRequest;
+mod review_github_operation;
+pub use review_github_operation::ReviewGithubOperation;
+mod review_github_request;
+pub use review_github_request::ReviewGithubRequest;

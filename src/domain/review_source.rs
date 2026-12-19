@@ -1,5 +1,7 @@
 use super::FolderPair;
 use facet::Facet;
+use std::path::Path;
+use teamy_git_github::GithubRepository;
 
 #[derive(Clone, Debug, Facet, PartialEq, Eq)]
 pub struct ReviewSource {
@@ -11,6 +13,22 @@ pub struct ReviewSource {
 }
 
 impl ReviewSource {
+    /// Prefer the public repository name over a generated snapshot directory.
+    #[must_use]
+    pub fn repository_name(&self) -> String {
+        if let Some(remote) = self.remote_url.as_deref()
+            && let Ok(repository) = GithubRepository::parse(remote)
+        {
+            return repository.to_string();
+        }
+        Path::new(&self.repo_path)
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or(&self.repo_path)
+            .trim_end_matches(".git")
+            .to_owned()
+    }
+
     /// # Errors
     /// Rejects empty paths, line breaks, NUL and PR number zero.
     pub fn validate(&self) -> eyre::Result<()> {
