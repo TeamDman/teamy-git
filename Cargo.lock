@@ -5958,6 +5958,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "teamy-git-vineflower"
+version = "0.1.0"
+dependencies = [
+ "eyre",
+ "sha2 0.10.9",
+ "teamy-cancellation",
+ "teamy-facet",
+ "teamy-git-jar",
+ "tempfile",
+]
+
+[[package]]
 name = "teamy-git-window"
 version = "0.1.0"
 dependencies = [

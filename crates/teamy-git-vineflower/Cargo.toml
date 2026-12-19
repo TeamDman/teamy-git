@@ -1,0 +1,22 @@
+[package]
+name = "teamy-git-vineflower"
+version = "0.1.0"
+edition = "2024"
+authors = ["TeamDman"]
+description = "Optional single-class Vineflower source views for Teamy Git"
+license = "MPL-2.0"
+repository = "https://github.com/TeamDman/teamy-git"
+publish = false
+
+[dependencies]
+eyre.workspace = true
+facet.workspace = true
+sha2.workspace = true
+teamy-cancellation.workspace = true
+tempfile.workspace = true
+
+[dev-dependencies]
+teamy-git-jar = { path = "../teamy-git-jar", features = ["fixtures"] }
+
+[lints]
+workspace = true

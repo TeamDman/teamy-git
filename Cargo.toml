@@ -11,6 +11,7 @@ members = [
     "crates/teamy-git-raster",
     "crates/teamy-git-review",
     "crates/teamy-git-symbols",
+    "crates/teamy-git-vineflower",
     "crates/teamy-git-window",
 ]
 resolver = "3"
