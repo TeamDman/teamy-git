@@ -26,6 +26,7 @@ use super::WindowRpcResponse as Response;
 use crate::domain::DiffUpdate;
 use crate::domain::ExplorerAction;
 use crate::domain::FileFilter;
+use crate::domain::LayoutUpdate;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
 use crate::domain::ReviewStatus;
@@ -208,6 +209,23 @@ impl WindowIpcClient {
     }
     /// # Errors
     /// Fails if the target is stale, communication fails or the window rejects the request.
+    pub async fn set_layout(
+        &self,
+        window_id: &WindowId,
+        update: LayoutUpdate,
+        expected_view_revision: Revision,
+    ) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(
+            window_id,
+            Request::Review(ReviewAction::SetLayout {
+                update,
+                expected_view_revision,
+            }),
+        )
+        .await
+    }
+    /// # Errors
+    /// Fails on a stale view, a rejected change or a transport failure.
     pub async fn set_diff(
         &self,
         window_id: &WindowId,

@@ -1,3 +1,7 @@
+mod view_layout_operation;
+pub use view_layout_operation::ViewLayoutOperation;
+mod view_layout_request;
+pub use view_layout_request::ViewLayoutRequest;
 mod draft_export_operation;
 pub use draft_export_operation::DraftExportOperation;
 mod draft_export_report;

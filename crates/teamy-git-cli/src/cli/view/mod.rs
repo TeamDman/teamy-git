@@ -1,6 +1,7 @@
 pub mod diff;
 pub mod drafts;
 pub mod explorer;
+pub mod layout;
 pub mod open;
 pub mod render_mode;
 pub mod select_file;

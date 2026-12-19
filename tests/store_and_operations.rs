@@ -595,6 +595,7 @@ fn view_versions_and_invalid_ratios_fail_closed() {
             v.split_ratios = ViewSplitRatios {
                 explorer_ratio,
                 comments_ratio,
+                ..ViewSplitRatios::default()
             };
             Ok(())
         });
@@ -945,4 +946,97 @@ fn tree_expansion_is_checked_and_tabs_reveal_saved_ancestors() {
     assert_eq!(report(false, 100).unwrap().rows, all.rows);
     let _ = report(false, 0).unwrap_err();
     let _ = report(false, 1001).unwrap_err();
+}
+
+#[test]
+fn pane_sizes_default_for_old_views_and_update_without_touching_the_session() {
+    let (_tmp, store, opened) = fixture();
+    let start = show(&store, &opened.session_id, &opened.view_id);
+    let defaults = ViewSplitRatios::default();
+    let legacy: ViewSplitRatios =
+        facet_json::from_str(r#"{"explorer_ratio":0.22,"comments_ratio":0.28}"#).unwrap();
+    assert_eq!(legacy, defaults);
+    assert_eq!(start.split_ratios, defaults);
+    let resize = |expected_revision, update| {
+        ViewLayoutOperation::execute(
+            &store,
+            &ViewLayoutRequest {
+                session_id: opened.session_id.clone(),
+                view_id: opened.view_id.clone(),
+                expected_revision,
+                update,
+            },
+        )
+    };
+    let initial = start.view_revision;
+    for update in [
+        LayoutUpdate::default(),
+        LayoutUpdate {
+            reset: true,
+            source_percent: Some(60),
+            ..LayoutUpdate::default()
+        },
+        LayoutUpdate {
+            explorer_percent: Some(9),
+            ..LayoutUpdate::default()
+        },
+        LayoutUpdate {
+            drafts_percent: Some(51),
+            ..LayoutUpdate::default()
+        },
+        LayoutUpdate {
+            source_percent: Some(20),
+            ..LayoutUpdate::default()
+        },
+        LayoutUpdate {
+            explorer_percent: Some(48),
+            drafts_percent: Some(38),
+            ..LayoutUpdate::default()
+        },
+    ] {
+        resize(initial, update).unwrap_err();
+        assert_eq!(show(&store, &opened.session_id, &opened.view_id), start);
+    }
+    let sizes = LayoutUpdate {
+        explorer_percent: Some(35),
+        drafts_percent: Some(50),
+        source_percent: Some(25),
+        reset: false,
+    };
+    let wide = resize(initial, sizes).unwrap();
+    assert_eq!(wide.view_revision, initial.next().unwrap());
+    assert_eq!(wide.session_revision, start.session_revision);
+    assert_eq!(
+        wide.split_ratios,
+        ViewSplitRatios {
+            explorer_ratio: 0.35,
+            comments_ratio: 0.50,
+            source_ratio: 0.25
+        }
+    );
+    let partial = LayoutUpdate {
+        source_percent: Some(70),
+        ..LayoutUpdate::default()
+    };
+    resize(initial, partial).unwrap_err();
+    let narrowed = resize(wide.view_revision, partial).unwrap();
+    assert_eq!(
+        narrowed.split_ratios,
+        ViewSplitRatios {
+            source_ratio: 0.70,
+            ..wide.split_ratios
+        }
+    );
+    assert_eq!(narrowed.selected_file, start.selected_file);
+    assert_eq!(narrowed.render_mode, start.render_mode);
+    let reset = resize(
+        narrowed.view_revision,
+        LayoutUpdate {
+            reset: true,
+            ..LayoutUpdate::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(reset.split_ratios, defaults);
+    assert_eq!(reset.session_revision, start.session_revision);
 }

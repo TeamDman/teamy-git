@@ -22,6 +22,7 @@ use crate::domain::SourcePosition;
 use crate::domain::StateProvenance;
 use crate::domain::WindowId;
 use facet::Facet;
+use teamy_git_review::store::ViewSplitRatios;
 
 #[derive(Clone, Debug, Facet, PartialEq)]
 
@@ -55,6 +56,8 @@ pub struct LiveWindowSnapshot {
     #[facet(default)]
     pub visible_tree_rows: Option<usize>,
     pub drafts_visible: bool,
+    #[facet(default)]
+    pub split_ratios: Option<ViewSplitRatios>,
     pub file_filter: Option<FileFilter>,
     pub matching_files: usize,
     #[facet(default)]

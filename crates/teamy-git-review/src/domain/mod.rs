@@ -1,3 +1,5 @@
+mod layout_update;
+pub use layout_update::LayoutUpdate;
 mod anchor_text;
 pub(crate) use anchor_text::AnchorText;
 mod path_query;

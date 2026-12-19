@@ -269,6 +269,7 @@ impl ReviewGuiApp {
                 .map(|r| r.tree_rows.len()),
             explorer_visible: active.is_some_and(|r| r.view.explorer_visible),
             drafts_visible: active.is_some_and(|r| r.view.drafts_visible),
+            split_ratios: active.map(|r| r.view.split_ratios),
             file_filter: active.map(|r| r.file_filter.clone()),
             progress: active.map(ReviewWindowState::review_progress),
             matching_files: active.map_or(0, |r| r.matching_files.len()),

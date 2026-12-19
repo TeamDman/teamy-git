@@ -16,6 +16,7 @@ pub mod filter;
 pub mod find;
 pub mod jump;
 pub mod launcher;
+pub mod layout;
 pub mod links;
 pub mod list;
 pub mod mark;

@@ -96,6 +96,7 @@ fn launcher_snapshot_has_no_review_identity() {
         markdown: None,
         preview: None,
         export: None,
+        split_ratios: None,
         browser: None,
         command_palette: None,
         back_count: 0,
@@ -216,6 +217,7 @@ fn host(dir: &TempDir) -> (WindowIpcServerHandle, Arc<AtomicUsize>) {
         markdown: None,
         preview: None,
         export: None,
+        split_ratios: None,
         browser: None,
         command_palette: None,
         back_count: 0,
@@ -242,6 +244,10 @@ fn respond(state: &mut LiveWindowSnapshot, request: Request) -> Response {
         Request::Review(action) => action,
         _ => panic!("unexpected window command"),
     };
+    respond_to_review(state, request)
+}
+
+fn respond_to_review(state: &mut LiveWindowSnapshot, request: ReviewAction) -> Response {
     let WindowState::Review(identity) = &mut state.state else {
         panic!("fixture needs a review")
     };
@@ -271,6 +277,10 @@ fn respond(state: &mut LiveWindowSnapshot, request: Request) -> Response {
             ..
         }
         | ReviewAction::SelectFile {
+            expected_view_revision,
+            ..
+        }
+        | ReviewAction::SetLayout {
             expected_view_revision,
             ..
         }
@@ -304,7 +314,8 @@ fn respond(state: &mut LiveWindowSnapshot, request: Request) -> Response {
         };
     }
     match request {
-        ReviewAction::SetDiff { .. }
+        ReviewAction::SetLayout { .. }
+        | ReviewAction::SetDiff { .. }
         | ReviewAction::Tab { .. }
         | ReviewAction::Step { .. }
         | ReviewAction::Navigate { .. } => {}

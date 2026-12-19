@@ -3,6 +3,7 @@ use super::FindAction;
 use crate::domain::DiffUpdate;
 use crate::domain::ExplorerAction;
 use crate::domain::FileFilter;
+use crate::domain::LayoutUpdate;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
 use crate::domain::ReviewStatus;
@@ -33,6 +34,10 @@ pub enum ReviewAction {
     Jump(SourceTarget),
     RevealSource {
         target: SourceTarget,
+        expected_view_revision: Revision,
+    },
+    SetLayout {
+        update: LayoutUpdate,
         expected_view_revision: Revision,
     },
     SetDiff {

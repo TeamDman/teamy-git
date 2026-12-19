@@ -16,6 +16,7 @@ use super::filter::WindowFilterArgs;
 use super::find::WindowFindArgs;
 use super::jump::WindowJumpArgs;
 use super::launcher::WindowLauncherArgs;
+use super::layout::WindowLayoutArgs;
 use super::links::WindowLinksArgs;
 use super::list::WindowListArgs;
 use super::mark::WindowMarkArgs;
@@ -46,6 +47,8 @@ pub struct WindowArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum WindowCommand {
+    /// Size the Explorer, Drafts and Markdown panes.
+    Layout(WindowLayoutArgs),
     /// Preview or copy saved review drafts as Markdown in this window.
     Export(WindowExportArgs),
     /// Search the pinned tree and preview files without changing the review.
@@ -110,6 +113,7 @@ impl WindowArgs {
     /// Returns validation and live window errors.
     pub async fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
+            WindowCommand::Layout(args) => args.invoke().await,
             WindowCommand::Export(args) => args.invoke().await,
             WindowCommand::Browse(args) => args.invoke().await,
             WindowCommand::Preview(args) => args.invoke().await,

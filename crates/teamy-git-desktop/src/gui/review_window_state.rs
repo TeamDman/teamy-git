@@ -11,6 +11,7 @@ use crate::document::ReviewDocument;
 use crate::domain::DraftId;
 use crate::domain::DraftStaleness;
 use crate::domain::FileFilter;
+use crate::domain::LayoutUpdate;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
 use crate::domain::ReviewAnchor;
@@ -37,6 +38,8 @@ use crate::operations::OperationError;
 use crate::operations::ReviewSnapshot;
 use crate::operations::SessionShowReport;
 use crate::operations::TreeRow;
+use crate::operations::ViewLayoutOperation;
+use crate::operations::ViewLayoutRequest;
 use crate::operations::ViewSelectFileOperation;
 use crate::operations::ViewSelectFileRequest;
 use crate::operations::ViewSetDraftsOperation;
@@ -447,6 +450,23 @@ impl ReviewWindowState {
         )?;
         self.apply_view(view)
     }
+    pub(super) fn set_layout(
+        &mut self,
+        update: LayoutUpdate,
+        expected_revision: Revision,
+    ) -> Result<(), OperationError> {
+        let view = ViewLayoutOperation::execute(
+            &self.store,
+            &ViewLayoutRequest {
+                session_id: self.session.session_id.clone(),
+                view_id: self.view.view_id.clone(),
+                expected_revision,
+                update,
+            },
+        )?;
+        self.apply_view(view)
+    }
+
     pub(super) fn rebuild_matches(&mut self) {
         self.matching_files.clear();
         let matches = self.file_filter.predicate();
@@ -655,6 +675,10 @@ impl ReviewWindowState {
                 expected_view_revision,
             } => self.navigate(forward, expected_view_revision),
             ReviewAction::Find(action) => self.find(action),
+            ReviewAction::SetLayout {
+                update,
+                expected_view_revision,
+            } => self.set_layout(update, expected_view_revision),
             ReviewAction::SetDiff {
                 update,
                 expected_view_revision,
