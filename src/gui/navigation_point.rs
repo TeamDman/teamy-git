@@ -1,0 +1,11 @@
+use crate::domain::RepoRelativePath;
+use eframe::egui::Vec2;
+
+/// A return location in this pinned comparison. A diff row can point to
+/// base-only text. Keep the scroll offset too, for the original context.
+#[derive(Clone, Debug)]
+pub(super) struct NavigationPoint {
+    pub path: RepoRelativePath,
+    pub row: Option<usize>,
+    pub offset: Option<Vec2>,
+}

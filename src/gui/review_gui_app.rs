@@ -200,6 +200,8 @@ impl ReviewGuiApp {
                 .map(DefinitionPicker::snapshot),
             source_position: active.and_then(ReviewWindowState::source_position),
             selected_file: active.and_then(|r| r.view.selected_file.clone()),
+            back_count: active.map_or(0, |state| state.history.back.len()),
+            forward_count: active.map_or(0, |state| state.history.forward.len()),
             open_tabs: active.map_or_else(Vec::new, |r| r.view.open_tabs.clone()),
             render_mode: active.map(|r| {
                 r.document

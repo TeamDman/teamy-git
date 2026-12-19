@@ -40,6 +40,10 @@ pub struct LiveWindowSnapshot {
     pub definition_picker: Option<DefinitionPickerSnapshot>,
     pub selected_file: Option<RepoRelativePath>,
     pub open_tabs: Vec<RepoRelativePath>,
+    #[facet(default)]
+    pub back_count: usize,
+    #[facet(default)]
+    pub forward_count: usize,
     pub render_mode: Option<RenderMode>,
     #[facet(default)]
     pub source_position: Option<SourcePosition>,

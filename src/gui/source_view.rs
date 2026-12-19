@@ -75,19 +75,13 @@ impl ReviewBody<'_> {
                     .is_some_and(|bytes| bytes.overlaps(&draft.byte_range))
             })
         {
-            navigator.row = Some(i);
-            navigator.reveal = true;
+            *navigator = SourceNavigator::at(Some(i), None);
         }
-        if let Some(i) = navigator.row
-            && navigator.reveal
-        {
-            navigator.reveal = false;
-            area = area.vertical_scroll_offset(
-                ((i as f32 + 0.5) * height - ui.available_height() / 2.).max(0.),
-            );
+        if let Some(offset) = navigator.scroll_offset(height, ui.available_height()) {
+            area = area.scroll_offset(offset);
         }
         ui.spacing_mut().item_spacing.y = 0.;
-        area.show_rows(ui, height, diff.lines.len(), |ui, visible| {
+        let rendered = area.show_rows(ui, height, diff.lines.len(), |ui, visible| {
             ui.set_min_width(width);
             for i in visible {
                 let line = &diff.lines[i];
@@ -105,6 +99,9 @@ impl ReviewBody<'_> {
                 let mut cell = ui.new_child(UiBuilder::new().id_salt(i).max_rect(text_rect));
                 let output = self.source_text(&mut cell, line);
                 ui.expand_to_include_x(cell.min_rect().right());
+                if output.response.clicked() {
+                    navigator.row = Some(i);
+                }
                 if line.head_line.is_some()
                     && output.response.clicked()
                     && ui.input(|input| input.modifiers.command)
@@ -131,6 +128,7 @@ impl ReviewBody<'_> {
                 }
             }
         });
+        navigator.offset = Some(rendered.state.offset);
     }
 
     fn gutter(ui: &Ui, line: &DiffLine, rect: Rect, column: f32) {

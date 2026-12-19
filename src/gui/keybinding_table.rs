@@ -15,6 +15,8 @@ impl KeybindingTable {
         use FocusScope::NonTextInput;
         use UiAction as Action;
         &[
+            Keybinding::alt(Action::Back, Key::ArrowLeft, "Alt+Left"),
+            Keybinding::alt(Action::Forward, Key::ArrowRight, "Alt+Right"),
             Keybinding::new(Action::CloseTab, Global, Key::W, true, false, "Ctrl+W"),
             Keybinding::new(
                 Action::CloseAllTabs,
@@ -127,7 +129,7 @@ impl KeybindingTable {
                 b.key == key
                     && b.ctrl == modifiers.ctrl
                     && b.shift == modifiers.shift
-                    && !modifiers.alt
+                    && b.alt == modifiers.alt
                     && !modifiers.mac_cmd
                     && (!text_input_focused || b.scope == FocusScope::Global)
             })
@@ -138,6 +140,8 @@ impl KeybindingTable {
 fn focus_scopes() {
     for focused in [true, false] {
         for (key, modifiers, action) in [
+            (Key::ArrowLeft, Modifiers::ALT, UiAction::Back),
+            (Key::ArrowRight, Modifiers::ALT, UiAction::Forward),
             (Key::F12, Modifiers::NONE, UiAction::GoToDefinition),
             (
                 Key::O,

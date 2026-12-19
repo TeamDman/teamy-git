@@ -80,6 +80,8 @@ fn launcher_snapshot_has_no_review_identity() {
         dirty_draft_editor: false,
         progress: None,
         definition_picker: None,
+        back_count: 0,
+        forward_count: 0,
         editor: None,
     };
     let snapshot = Response::Snapshot(state);
@@ -181,6 +183,8 @@ fn host(dir: &TempDir) -> (WindowIpcServerHandle, Arc<AtomicUsize>) {
         dirty_draft_editor: false,
         progress: None,
         definition_picker: None,
+        back_count: 0,
+        forward_count: 0,
         editor: None,
     };
     tokio::spawn(async move {
@@ -218,6 +222,10 @@ fn respond(state: &mut LiveWindowSnapshot, request: Request) -> Response {
             expected_view_revision,
             ..
         }
+        | ReviewAction::Navigate {
+            expected_view_revision,
+            ..
+        }
         | ReviewAction::Step {
             expected_view_revision,
             ..
@@ -248,7 +256,7 @@ fn respond(state: &mut LiveWindowSnapshot, request: Request) -> Response {
         };
     }
     match request {
-        ReviewAction::Tab { .. } | ReviewAction::Step { .. } => {}
+        ReviewAction::Tab { .. } | ReviewAction::Step { .. } | ReviewAction::Navigate { .. } => {}
         ReviewAction::SelectFile { path, .. } => state.selected_file = Some(path),
         ReviewAction::Filter(_)
         | ReviewAction::Mark { .. }

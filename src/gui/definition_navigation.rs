@@ -128,8 +128,12 @@ impl AttachedReviewSession {
                 detail: "The comparison changed. Search again.".into(),
             });
         }
+        // An inter-file definition jump is one visit. Don't insert a stop
+        // at the top of the destination file on the way back.
+        let within_file = self.state.view.selected_file.as_ref() == Some(&hit.path);
         self.state.select_file(hit.path.clone(), Some(revision))?;
-        self.state.jump(SourceTarget::Head(hit.declaration.line))?;
+        self.state
+            .jump_with_history(SourceTarget::Head(hit.declaration.line), within_file)?;
         self.definitions = None;
         Ok(())
     }

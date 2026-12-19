@@ -11,6 +11,7 @@ use super::jump::WindowJumpArgs;
 use super::launcher::WindowLauncherArgs;
 use super::list::WindowListArgs;
 use super::mark::WindowMarkArgs;
+use super::navigate::WindowNavigateArgs;
 use super::render_mode::WindowRenderModeArgs;
 use super::resize::WindowResizeArgs;
 use super::select_file::WindowSelectFileArgs;
@@ -34,6 +35,8 @@ pub struct WindowArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum WindowCommand {
+    /// Return to an earlier file or source line, or go forward again.
+    Navigate(WindowNavigateArgs),
     /// Look up an exact declaration, browse the current outline or jump to a result.
     Definition(WindowDefinitionArgs),
     /// Select the next or previous file matching this window’s filters.
@@ -74,6 +77,7 @@ impl WindowArgs {
     /// Returns validation and live window errors.
     pub async fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
+            WindowCommand::Navigate(args) => args.invoke().await,
             WindowCommand::Definition(args) => args.invoke().await,
             WindowCommand::Step(args) => args.invoke().await,
             WindowCommand::Mark(args) => args.invoke().await,

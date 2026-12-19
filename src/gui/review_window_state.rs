@@ -1,6 +1,7 @@
 use super::DraftEditorState;
 use super::DraftGroups;
 use super::DraftPreview;
+use super::NavigationHistory;
 use super::SourceNavigator;
 use crate::document::DocumentContentState;
 use crate::document::ReviewDocument;
@@ -61,6 +62,7 @@ pub struct ReviewWindowState {
     pub(super) file_filter: FileFilter,
     pub(super) matching_files: Vec<usize>,
     pub document: Option<ReviewDocument>,
+    pub(super) history: NavigationHistory,
     pub(super) navigator: SourceNavigator,
     pub active_selection: Option<ReviewAnchor>,
     pub selection_error: Option<String>,
@@ -93,6 +95,7 @@ impl ReviewWindowState {
             matching_files: (0..files.len()).collect(),
             files,
             document,
+            history: NavigationHistory::default(),
             navigator: SourceNavigator::default(),
             active_selection: None,
             selection_error: None,
@@ -157,6 +160,7 @@ impl ReviewWindowState {
             let files =
                 FilesListOperation::execute(&self.store, FilesListRequest { session_id })?.files;
             let document = Self::read_document(&session, &self.view, &files)?;
+            self.history = NavigationHistory::default();
             self.files = files;
             self.rebuild_matches();
             self.replace_document(document);
@@ -207,6 +211,16 @@ impl ReviewWindowState {
         self.apply_view(view)
     }
     fn apply_view(&mut self, view: ViewShowReport) -> Result<(), OperationError> {
+        let changed = self.view.selected_file != view.selected_file;
+        let from = changed.then(|| self.location()).flatten();
+        self.replace_view(view)?;
+        if changed {
+            self.history.remember(from);
+        }
+        Ok(())
+    }
+
+    pub(super) fn replace_view(&mut self, view: ViewShowReport) -> Result<(), OperationError> {
         if view.selected_file != self.view.selected_file
             || view.render_mode != self.view.render_mode
         {
@@ -231,18 +245,28 @@ impl ReviewWindowState {
         path: RepoRelativePath,
         expected_view_revision: Option<Revision>,
     ) -> Result<(), OperationError> {
-        let view = ViewSelectFileOperation::select_listed(
+        let view = self.select_view(
+            path,
+            expected_view_revision.unwrap_or(self.view.view_revision),
+        )?;
+        self.apply_view(view)
+    }
+    pub(super) fn select_view(
+        &self,
+        path: RepoRelativePath,
+        expected_revision: Revision,
+    ) -> Result<ViewShowReport, OperationError> {
+        ViewSelectFileOperation::select_listed(
             &self.store,
             ViewSelectFileRequest {
                 session_id: self.session.session_id.clone(),
                 view_id: self.view.view_id.clone(),
                 path,
-                expected_revision: expected_view_revision.unwrap_or(self.view.view_revision),
+                expected_revision,
             },
             &self.session,
             &self.files,
-        )?;
-        self.apply_view(view)
+        )
     }
     /// # Errors
     /// Propagates operation conflicts and document read failures.
@@ -485,6 +509,10 @@ impl ReviewWindowState {
                 forward,
                 expected_view_revision,
             } => self.step_file(forward, expected_view_revision),
+            ReviewAction::Navigate {
+                forward,
+                expected_view_revision,
+            } => self.navigate(forward, expected_view_revision),
             ReviewAction::Jump(target) => self.jump(target),
             ReviewAction::Filter(filter) => {
                 self.file_filter = filter;

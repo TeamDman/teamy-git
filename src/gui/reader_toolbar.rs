@@ -181,14 +181,13 @@ impl AttachedReviewSession {
                 {
                     self.action(UiAction::NextChangedFile, notice);
                 }
-                let position = self
-                    .state
-                    .file_position()
-                    .map_or_else(|| "–".into(), |i| (i + 1).to_string());
-                ui.label(
-                    theme::secondary(format!("{position} of {}", self.state.matching_files.len()))
-                        .size(13.),
+                let count = self.state.matching_files.len();
+                let position = self.state.file_position().map_or_else(
+                    || format!("{count} matches"),
+                    |i| format!("{} of {count}", i + 1),
                 );
+                ui.label(theme::secondary(position).size(13.))
+                    .on_hover_text("Position in the filtered file list");
                 if ui
                     .add_enabled(
                         !self.state.matching_files.is_empty(),
@@ -221,7 +220,11 @@ impl AttachedReviewSession {
         let mut chosen = None;
         let mut action = None;
         let width = (ui.available_width() - 46.).clamp(72., 240.);
-        let reveal = self.last_painted_tab.as_ref() != Some(current);
+        let available = ui.available_width();
+        let reveal = self
+            .last_painted_tab
+            .as_ref()
+            .is_none_or(|(last, old_width)| last != current || available < *old_width);
         ScrollArea::horizontal()
             .animated(false)
             .id_salt("open-files")
@@ -288,7 +291,7 @@ impl AttachedReviewSession {
                     }
                 });
             });
-        self.last_painted_tab = Some(current.clone());
+        self.last_painted_tab = Some((current.clone(), available));
         let result = if let Some(action) = action {
             self.state.tab(action, self.state.view.view_revision)
         } else if let Some(path) = chosen {
@@ -300,12 +303,53 @@ impl AttachedReviewSession {
             *notice = Some(error.to_string());
         }
     }
+    fn history_buttons(&mut self, ui: &mut Ui, notice: &mut Option<String>) {
+        ui.scope(|ui| {
+            ui.spacing_mut().button_padding.x = 5.;
+            ui.spacing_mut().item_spacing.x = 2.;
+            ui.horizontal(|ui| {
+                for (action, label, hint, point) in [
+                    (
+                        UiAction::Back,
+                        "←",
+                        "Back   Alt+Left",
+                        self.state.history.back.back().cloned(),
+                    ),
+                    (
+                        UiAction::Forward,
+                        "→",
+                        "Forward   Alt+Right",
+                        self.state.history.forward.back().cloned(),
+                    ),
+                ] {
+                    let tip = point
+                        .as_ref()
+                        .map_or_else(|| hint.to_owned(), |p| format!("{hint}\n{}", p.path));
+                    if ui
+                        .add_enabled(
+                            point.is_some(),
+                            Button::new(label).frame_when_inactive(false),
+                        )
+                        .on_hover_text(tip)
+                        .on_disabled_hover_text(hint)
+                        .clicked()
+                    {
+                        self.action(action, notice);
+                    }
+                }
+            });
+        });
+    }
+
     pub(super) fn tabs(&mut self, ui: &mut Ui, notice: &mut Option<String>) {
-        let Some(current) = self.state.view.selected_file.clone() else {
-            self.last_painted_tab = None;
-            return;
-        };
-        self.file_tabs(ui, notice, &current);
+        ui.horizontal(|ui| {
+            self.history_buttons(ui, notice);
+            if let Some(current) = self.state.view.selected_file.clone() {
+                self.file_tabs(ui, notice, &current);
+            } else {
+                self.last_painted_tab = None;
+            }
+        });
         let Some(current) = self.state.view.selected_file.clone() else {
             return;
         };

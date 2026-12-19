@@ -1,5 +1,7 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UiAction {
+    Back,
+    Forward,
     CloseTab,
     CloseAllTabs,
     NextTab,

@@ -709,6 +709,7 @@ fn rejected_in_launcher(root: &Path, win: &str) {
         "mark --path a.md --status reviewed --if-revision 1",
         "step --direction next --if-revision 1",
         "jump --change next",
+        "navigate --direction back --if-revision 1",
         "definition --outline",
         "filter --query readme",
         "drafts set --visibility show --if-revision 1",
@@ -1026,6 +1027,60 @@ fn definitions_inspect_and_navigate_the_same_pinned_review() {
     assert_eq!(empty.selected_file.as_ref(), Some(&b.path));
     let unique = lookup(&["--symbol", "A", "--if-revision", &revision]);
     assert!(unique.definition_picker.is_none());
+    check_navigation_history(root, &win, &unique);
     assert_eq!(unique.selected_file.unwrap().as_str(), "A.java");
     assert_eq!(unique.source_position.unwrap().head_line, Some(1));
+}
+
+fn check_navigation_history(root: &Path, win: &str, initial: &LiveWindowSnapshot) {
+    fn revision(state: &LiveWindowSnapshot) -> String {
+        state
+            .state
+            .review()
+            .unwrap()
+            .view_revision
+            .value()
+            .to_string()
+    }
+    let args = ["window", "navigate", "--window", win, "--direction"];
+    let navigate = |direction: &str, state: &LiveWindowSnapshot| {
+        json::<LiveWindowSnapshot>(
+            root,
+            &[&args[..], &[direction, "--if-revision", &revision(state)]].concat(),
+        )
+    };
+    let rejected = |direction: &str, rev: &str| {
+        assert!(
+            !run(
+                root,
+                &[&args[..], &[direction, "--if-revision", rev]].concat()
+            )
+            .status
+            .success()
+        );
+    };
+    assert_eq!((initial.back_count, initial.forward_count), (2, 0));
+    rejected("forward", &revision(initial));
+    rejected("back", "1");
+    let back = navigate("back", initial);
+    assert_eq!(back.selected_file.as_ref().unwrap().as_str(), "B.java");
+    assert_eq!(back.source_position.unwrap().head_line, Some(3));
+    assert_eq!((back.back_count, back.forward_count), (1, 1));
+    let forward = navigate("forward", &back);
+    assert_eq!(forward.selected_file, initial.selected_file);
+    assert_eq!(forward.source_position, initial.source_position);
+    let at_start = navigate("back", &navigate("back", &forward));
+    assert_eq!(at_start.selected_file.as_ref().unwrap().as_str(), "A.java");
+    assert_eq!((at_start.back_count, at_start.forward_count), (0, 2));
+    rejected("back", &revision(&at_start));
+    let branch: LiveWindowSnapshot =
+        json(root, &["window", "jump", "--window", win, "--line", "2"]);
+    assert_eq!((branch.back_count, branch.forward_count), (1, 0));
+    rejected("forward", &revision(&branch));
+    let previous = navigate("back", &branch);
+    assert_eq!(previous.source_position, at_start.source_position);
+    assert_eq!(
+        navigate("forward", &previous).source_position,
+        branch.source_position
+    );
 }

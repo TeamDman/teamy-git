@@ -23,6 +23,10 @@ pub enum ReviewAction {
         action: TabAction,
         expected_view_revision: Revision,
     },
+    Navigate {
+        forward: bool,
+        expected_view_revision: Revision,
+    },
     Jump(SourceTarget),
     Filter(FileFilter),
     Step {

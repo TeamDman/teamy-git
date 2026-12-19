@@ -1,3 +1,7 @@
+mod navigation_history;
+mod navigation_point;
+use navigation_history::NavigationHistory;
+use navigation_point::NavigationPoint;
 mod definition_picker;
 use definition_picker::DefinitionPicker;
 mod definition_navigation;

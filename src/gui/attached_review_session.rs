@@ -30,7 +30,7 @@ pub struct AttachedReviewSession {
     pub(super) explorer: ChangedFiles,
     pub(super) definitions: Option<DefinitionPicker>,
     pub(super) definition_action: Option<DefinitionAction>,
-    pub(super) last_painted_tab: Option<RepoRelativePath>,
+    pub(super) last_painted_tab: Option<(RepoRelativePath, f32)>,
     pub(super) watcher_rx: mpsc::Receiver<()>,
     pub(super) _watcher: StoreChangeWatcher,
 }
@@ -133,6 +133,16 @@ impl AttachedReviewSession {
             i.events
                 .iter()
                 .filter_map(|event| match event {
+                    egui::Event::PointerButton {
+                        button: egui::PointerButton::Extra1,
+                        pressed: true,
+                        ..
+                    } => Some(UiAction::Back),
+                    egui::Event::PointerButton {
+                        button: egui::PointerButton::Extra2,
+                        pressed: true,
+                        ..
+                    } => Some(UiAction::Forward),
                     egui::Event::Key {
                         key,
                         modifiers,
@@ -158,6 +168,9 @@ impl AttachedReviewSession {
                     _ => DefinitionAction::Prompt,
                 });
                 return;
+            }
+            UiAction::Back | UiAction::Forward => {
+                state.navigate(action == UiAction::Forward, state.view.view_revision)
             }
             UiAction::ToggleReviewed => state.toggle_reviewed(),
             UiAction::CloseTab => state.tab(TabAction::Close(None), state.view.view_revision),

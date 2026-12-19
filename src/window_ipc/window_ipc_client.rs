@@ -247,6 +247,23 @@ impl WindowIpcClient {
     }
     /// # Errors
     /// Fails if the target is stale, communication fails or the window rejects the request.
+    pub async fn navigate(
+        &self,
+        window_id: &WindowId,
+        forward: bool,
+        expected_view_revision: Revision,
+    ) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(
+            window_id,
+            Request::Review(ReviewAction::Navigate {
+                forward,
+                expected_view_revision,
+            }),
+        )
+        .await
+    }
+    /// # Errors
+    /// Fails if the target is stale, communication fails or the window rejects the request.
     pub async fn jump(
         &self,
         window_id: &WindowId,

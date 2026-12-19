@@ -7,18 +7,54 @@ use eframe::egui::Button;
 use eframe::egui::Key;
 use eframe::egui::TextEdit;
 use eframe::egui::Ui;
+use eframe::egui::Vec2;
+use std::mem;
 
 #[derive(Debug, Default)]
 pub(super) struct SourceNavigator {
     pub caret: Option<String>,
     pub definition_to_open: Option<String>,
     pub row: Option<usize>,
-    pub reveal: bool,
+    pub offset: Option<Vec2>,
+    last_height: f32,
+    reveal: bool,
     input: Option<String>,
     focus: bool,
 }
 
 impl SourceNavigator {
+    pub fn at(row: Option<usize>, offset: Option<Vec2>) -> Self {
+        Self {
+            row,
+            offset,
+            reveal: true,
+            ..Self::default()
+        }
+    }
+
+    /// Keep a visible jump in view if the reading area shrinks. Leave a
+    /// manually scrolled page alone once its target is already off screen.
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "Row positions are measured in screen points"
+    )]
+    pub fn scroll_offset(&mut self, row_height: f32, available: f32) -> Option<Vec2> {
+        let previous_height = mem::replace(&mut self.last_height, available);
+        let reveal = mem::take(&mut self.reveal);
+        let offset = self.offset.unwrap_or_default();
+        if let Some(row) = self.row {
+            let middle = (row as f32 + 0.5) * row_height;
+            let relative = middle - offset.y;
+            let clipped = available < previous_height
+                && (0. ..previous_height).contains(&relative)
+                && relative + 0.5 * row_height > available;
+            if (reveal && self.offset.is_none()) || clipped {
+                return Some(Vec2::new(offset.x, (middle - available * 0.5).max(0.)));
+            }
+        }
+        reveal.then_some(offset)
+    }
+
     pub fn prompt(&mut self) {
         self.input = Some(String::new());
         self.focus = true;
@@ -79,6 +115,14 @@ impl ReviewWindowState {
     /// # Errors
     /// Fails without a source diff or if the requested target does not exist.
     pub fn jump(&mut self, target: SourceTarget) -> Result<(), OperationError> {
+        self.jump_with_history(target, true)
+    }
+
+    pub(super) fn jump_with_history(
+        &mut self,
+        target: SourceTarget,
+        remember: bool,
+    ) -> Result<(), OperationError> {
         let diff = self
             .document
             .as_ref()
@@ -91,9 +135,10 @@ impl ReviewWindowState {
                 .map_err(|e| OperationError::InvalidInput {
                     detail: e.to_string(),
                 })?;
-        self.navigator.caret = None;
-        self.navigator.row = Some(row);
-        self.navigator.reveal = true;
+        if remember && self.navigator.row != Some(row) {
+            self.history.remember(self.location());
+        }
+        self.navigator = SourceNavigator::at(Some(row), None);
         self.jump_to_draft_id = None;
         self.active_selection = None;
         self.selection_error = None;
@@ -148,4 +193,15 @@ impl ReviewWindowState {
             *notice = Some(e.to_string());
         }
     }
+}
+
+#[test]
+fn resize_only_reveals_a_previously_visible_jump() {
+    let mut nav = SourceNavigator::at(Some(49), None);
+    nav.offset = nav.scroll_offset(20., 600.);
+    assert_eq!(nav.offset, Some(Vec2::new(0., 690.)));
+    assert_eq!(nav.scroll_offset(20., 600.), None);
+    assert_eq!(nav.scroll_offset(20., 220.), Some(Vec2::new(0., 880.)));
+    nav.offset = Some(Vec2::new(33., 50.));
+    assert_eq!(nav.scroll_offset(20., 160.), None);
 }

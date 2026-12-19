@@ -162,6 +162,18 @@ teamy-git --output-format json files diff --session projections --path main/java
 
 Omit `--context` for the full file, or use `--context 0` for changes alone. This command returns source text. Each row has one-based `base_line` and `head_line` numbers. Additions have no base number and removals have no head number. The `ending` field distinguishes `lf`, `crlf` and `missing`. Use `head_bytes` for a draft on nonempty head text. Its end is exclusive and excludes the line terminator.
 
+### Return to a call site
+
+Use Alt+Left and Alt+Right, the mouse Back and Forward buttons or the arrows beside the file tabs. Each window remembers up to 100 file and line visits for the attached comparison. A definition jump across files is a single visit. Following a new path after Back clears Forward. Changing the comparison clears both directions.
+
+```powershell
+$view = teamy-git --output-format json window show --window $id | ConvertFrom-Json
+$prior = teamy-git --output-format json window navigate --window $id --direction back --if-revision $view.view_revision | ConvertFrom-Json
+teamy-git window navigate --window $id --direction forward --if-revision $prior.view_revision
+```
+
+Use `back_count` and `forward_count` to check availability. Each visit through the history updates the saved view selection and revision. The history itself stays in memory.
+
 ### Find declarations in a comparison
 
 ```powershell

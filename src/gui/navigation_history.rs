@@ -1,0 +1,81 @@
+use super::NavigationPoint;
+use super::ReviewWindowState;
+use super::SourceNavigator;
+use crate::domain::Revision;
+use crate::operations::OperationError;
+use std::collections::VecDeque;
+
+#[derive(Debug, Default)]
+pub(super) struct NavigationHistory {
+    pub back: VecDeque<NavigationPoint>,
+    pub forward: VecDeque<NavigationPoint>,
+}
+
+impl NavigationHistory {
+    const LIMIT: usize = 100;
+
+    fn push(stack: &mut VecDeque<NavigationPoint>, point: NavigationPoint) {
+        if stack.len() == Self::LIMIT {
+            stack.pop_front();
+        }
+        stack.push_back(point);
+    }
+
+    pub fn remember(&mut self, from: Option<NavigationPoint>) {
+        if let Some(point) = from {
+            Self::push(&mut self.back, point);
+        }
+        self.forward.clear();
+    }
+
+    fn stack(&mut self, forward: bool) -> &mut VecDeque<NavigationPoint> {
+        if forward {
+            &mut self.forward
+        } else {
+            &mut self.back
+        }
+    }
+}
+
+impl ReviewWindowState {
+    pub(super) fn location(&self) -> Option<NavigationPoint> {
+        Some(NavigationPoint {
+            path: self.view.selected_file.clone()?,
+            row: self.navigator.row,
+            offset: self.navigator.offset,
+        })
+    }
+
+    pub(super) fn navigate(
+        &mut self,
+        forward: bool,
+        revision: Revision,
+    ) -> Result<(), OperationError> {
+        let destination = self.history.stack(forward).back().cloned().ok_or_else(|| {
+            OperationError::InvalidInput {
+                detail: if forward {
+                    "No forward location."
+                } else {
+                    "No previous location."
+                }
+                .into(),
+            }
+        })?;
+        let from = self.location();
+        let next = self.select_view(destination.path, revision)?;
+        // Back and Forward move entries between stacks only after a successful
+        // view change. A rejected revision must leave both directions intact.
+        self.replace_view(next)?;
+        self.history.stack(forward).pop_back();
+        if let Some(point) = from {
+            NavigationHistory::push(self.history.stack(!forward), point);
+        }
+        if self.source_position().is_some() {
+            self.navigator = SourceNavigator::at(destination.row, destination.offset);
+        }
+        self.jump_to_draft_id = None;
+        self.active_selection = None;
+        self.selection_error = None;
+        Ok(())
+    }
+}

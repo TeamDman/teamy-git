@@ -11,6 +11,7 @@ pub mod jump;
 pub mod launcher;
 pub mod list;
 pub mod mark;
+pub mod navigate;
 pub mod render_mode;
 pub mod resize;
 pub mod select_file;
