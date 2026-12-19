@@ -57,6 +57,10 @@ pub struct JarChange {
     pub kind: JarKind,
     pub changed_methods: usize,
     pub bytecode_methods: usize,
+    /// Methods with identical instruction bytes that use a changed pool entry.
+    /// The entry or one of its indices can differ without changing behavior.
+    #[facet(default)]
+    pub referenced_constant_methods: usize,
     pub signature_changed: bool,
     pub proven_line_cells: usize,
     #[facet(default,skip_serializing_if=Option::is_none)]
@@ -69,6 +73,7 @@ impl JarChange {
             kind,
             changed_methods: 0,
             bytecode_methods: 0,
+            referenced_constant_methods: 0,
             signature_changed: false,
             proven_line_cells: 0,
             reason: None,

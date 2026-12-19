@@ -29,8 +29,16 @@ pub(super) fn tint(kind: JarKind) -> Color32 {
     }
 }
 
-pub(super) fn short(kind: JarKind) -> &'static str {
-    match kind {
+pub(super) fn label(jar: &JarChange) -> &'static str {
+    if jar.kind == JarKind::Unclassified && jar.referenced_constant_methods > 0 {
+        "Constant ref."
+    } else {
+        jar.kind.label()
+    }
+}
+
+pub(super) fn short(jar: &JarChange) -> &'static str {
+    match jar.kind {
         JarKind::ArchiveMetadata => "ZIP",
         JarKind::Resource => "Data",
         JarKind::ClassAdded => "New",
@@ -38,6 +46,7 @@ pub(super) fn short(kind: JarKind) -> &'static str {
         JarKind::LineNumbersOnly => "Lines",
         JarKind::Bytecode => "Code",
         JarKind::Signature => "Decl.",
+        JarKind::Unclassified if jar.referenced_constant_methods > 0 => "Ref.",
         JarKind::Unclassified => "Other",
         JarKind::Unchanged => "Same",
     }
@@ -45,7 +54,7 @@ pub(super) fn short(kind: JarKind) -> &'static str {
 
 pub(super) fn detail(jar: &JarChange) -> String {
     let plural = |n| if n == 1 { "" } else { "s" };
-    match jar.kind {
+    let mut detail = match jar.kind {
         JarKind::LineNumbersOnly => format!(
             "Only {} line number{} changed. Every other byte is identical.",
             jar.proven_line_cells,
@@ -76,7 +85,16 @@ pub(super) fn detail(jar: &JarChange) -> String {
         ),
         JarKind::Resource => "The uncompressed resource changed.".into(),
         JarKind::Unchanged => "Identical payloads.".into(),
+    };
+    let n = jar.referenced_constant_methods;
+    if n > 0 {
+        detail = format!(
+            "{n} method{} with identical instructions refer{} to changed constant pool data. {detail}",
+            plural(n),
+            if n == 1 { "s" } else { "" }
+        );
     }
+    detail
 }
 
 impl ChangedFiles {

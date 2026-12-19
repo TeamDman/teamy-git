@@ -368,7 +368,7 @@ impl ChangedFiles {
 
     fn stats(file: &ChangedFileReport) -> String {
         if let Some(jar) = &file.jar {
-            return jar.kind.label().to_owned();
+            return jar_filter::label(jar).to_owned();
         }
         if file.java_spacing.is_some() {
             return "Spacing".to_owned();

@@ -149,6 +149,11 @@ impl<'a> Pair<'a> {
             .iter()
             .filter(|method| method.kind == MethodKind::Bytecode)
             .count();
+        summary.referenced_constant_methods = report
+            .methods
+            .iter()
+            .filter(|method| method.code_changes.referenced_constant)
+            .count();
         summary.signature_changed |= report.methods.iter().any(|m| m.declaration_changed);
         if summary.kind == JarKind::Unclassified {
             if summary.bytecode_methods > 0 {

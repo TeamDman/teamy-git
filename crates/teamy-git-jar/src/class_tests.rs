@@ -219,6 +219,7 @@ fn changed_literal_with_identical_opcodes_is_not_debug_only() -> Result<()> {
     assert_eq!(change.evidence.summary.kind, JarKind::Unclassified);
     assert_eq!(change.evidence.summary.bytecode_methods, 0);
     assert_eq!(change.evidence.methods.len(), 1);
+    assert_eq!(change.evidence.summary.referenced_constant_methods, 1);
     assert!(change.evidence.methods[0].code_changes.referenced_constant);
     assert_eq!(
         change.evidence.methods[0].kind,

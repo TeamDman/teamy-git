@@ -217,7 +217,7 @@ impl ChangedFiles {
                     let stats = painter.text(
                         egui::pos2(end, rect.center().y),
                         Align2::RIGHT_CENTER,
-                        jar_filter::short(jar.kind),
+                        jar_filter::short(jar),
                         FontId::proportional(12.),
                         jar_filter::tint(jar.kind),
                     );

@@ -14,6 +14,7 @@ use super::markdown_panes;
 use super::theme;
 use crate::domain::DiffSide;
 use crate::domain::ExplorerAction;
+use crate::domain::JarKind;
 use crate::domain::LayoutUpdate;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
@@ -413,9 +414,18 @@ impl AttachedReviewSession {
                 self.state.editor.start_new(anchor.clone());
             }
         } else {
-            ui.label(theme::secondary(
-                "Select text and press Ctrl+Enter to comment.",
-            ));
+            let generated = self.state.document.as_ref().is_some_and(|doc| {
+                doc.class.is_some()
+                    || doc
+                        .jar
+                        .as_ref()
+                        .is_some_and(|jar| jar.kind == JarKind::ArchiveMetadata)
+            });
+            ui.label(theme::secondary(if generated {
+                "This view is generated. Select text in an original resource to comment."
+            } else {
+                "Select text and press Ctrl+Enter to comment."
+            }));
         }
         let active = self.state.editor.draft_id.as_ref();
         let selected = self.state.view.selected_file.as_ref();

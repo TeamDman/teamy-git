@@ -126,6 +126,9 @@ fn summary(ui: &mut Ui, class: &ClassDisplay, jar: &JarChange) {
                 jar.proven_line_cells,
                 if jar.proven_line_cells == 1 { "" } else { "s" }
             ),
+            JarKind::Unclassified if jar.referenced_constant_methods > 0 => {
+                "Referenced constant changed   ·   Unclassified".into()
+            }
             JarKind::Unclassified => format!("Unclassified   ·   {detail}"),
             _ => jar.kind.label().into(),
         }
