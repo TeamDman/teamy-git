@@ -190,11 +190,9 @@ impl PaletteEntry {
                 "Go to definition at cursor",
                 "window definition --at-cursor",
             ),
-            A::FileOutline => item("Source", "Show file outline", "window definition --outline")
-                .unless(
-                    state.supports_definitions(),
-                    "Open a supported code file first",
-                ),
+            A::ShowLinks => item("Search", "Browse Markdown links", "window links")
+                .unless(state.markdown().is_some(), "Show rendered Markdown first"),
+            A::FileOutline => Self::outline(state, binding.label),
             A::ToggleSplit | A::ToggleContext => Self::diff(state, binding),
             A::GoToLine => source("Go to line or change", "window jump --line"),
             A::NextChange => source("Next change", "window jump --change next"),
@@ -252,6 +250,31 @@ impl PaletteEntry {
             A::ToggleDrafts => item("View", "Show drafts", "window drafts set --visibility show"),
             A::ToggleRenderMode => Self::render_mode(state, binding.label),
             A::ReloadFromStore => item("Reviews", "Reload saved state", "window reload"),
+        }
+    }
+
+    fn outline(state: &ReviewWindowState, shortcut: &'static str) -> Self {
+        let action = Action::Reader(UiAction::FileOutline);
+        if state.markdown().is_some() {
+            Self::new(
+                action,
+                "Search",
+                "Jump to Markdown heading",
+                shortcut,
+                "window links --headings",
+            )
+        } else {
+            Self::new(
+                action,
+                "Source",
+                "Show file outline",
+                shortcut,
+                "window definition --outline",
+            )
+            .unless(
+                state.supports_definitions(),
+                "Open a supported code file first",
+            )
         }
     }
 

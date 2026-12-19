@@ -317,6 +317,24 @@ The output includes the target commit and blob, the file’s full line count, an
 
 Previews are local reads. They never follow filesystem links, check out code or fetch missing objects. Only regular files up to 2 MiB and 100,000 lines are supported. Folder comparisons contain only changed paths, so a link to an unchanged file there can be unavailable.
 
+### Follow links in the reader
+
+In rendered Markdown, press **Ctrl+K** for links or **Ctrl+Shift+O** for headings. Type part of the label, path or address and press Enter. **Ctrl+click** also follows a link. Dragging still selects the article text for a draft. Use **Alt+Left** and **Alt+Right** to return to a reading position.
+
+Links to a changed file open it in the same review. Other files open in a read-only reference with the cited lines highlighted. Press Esc to return. An external address is displayed for selection and copying. Teamy Git never opens a browser from a document.
+
+```powershell
+$window = teamy-git --output-format json window show --window $windowId | ConvertFrom-Json
+teamy-git window links --window $windowId --headings
+teamy-git window links --window $windowId --heading 4 --if-revision $window.view_revision
+teamy-git window links --window $windowId --query "root enum"
+teamy-git window links --window $windowId --link 3 --if-revision $window.view_revision
+teamy-git window capture --window $windowId --out citation.png
+teamy-git window links --window $windowId --dismiss
+```
+
+Numbers match `files links` for the current document even when filtered. A GitHub link also accepts `--repo`. Use `window show` to check the current `view_revision`, `markdown` counts, picker selection and `preview` location. Status replies omit the document, URL and search text.
+
 ### Find in the current file
 
 Use **Ctrl+F** or **Find**. A selection fills in the search text. **Aa** matches case and **Word** skips occurrences inside longer identifiers. Use Enter or F3 for the next match, Shift+Enter or Shift+F3 for the previous match and Esc to close. Navigation wraps.

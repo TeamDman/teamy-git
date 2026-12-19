@@ -1,3 +1,11 @@
+mod link_action;
+pub use link_action::LinkAction;
+mod link_picker_snapshot;
+pub use link_picker_snapshot::LinkPickerSnapshot;
+mod markdown_snapshot;
+pub use markdown_snapshot::MarkdownSnapshot;
+mod preview_snapshot;
+pub use preview_snapshot::PreviewSnapshot;
 mod compare_action;
 pub use compare_action::CompareAction;
 mod compare_picker_snapshot;

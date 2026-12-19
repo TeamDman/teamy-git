@@ -71,6 +71,7 @@ impl KeybindingTable {
                 "V",
             ),
             Keybinding::new(Action::ReviewChecks, Global, Key::F8, false, false, "F8"),
+            Keybinding::new(Action::ShowLinks, Global, Key::K, true, false, "Ctrl+K"),
             Keybinding::new(Action::FindSymbol, Global, Key::T, true, false, "Ctrl+T"),
             Keybinding::new(
                 Action::GoToDefinition,
@@ -209,6 +210,7 @@ fn focus_scopes() {
                 Modifiers::CTRL | Modifiers::SHIFT,
                 UiAction::FileOutline,
             ),
+            (Key::K, Modifiers::CTRL, UiAction::ShowLinks),
             (Key::T, Modifiers::CTRL, UiAction::FindSymbol),
             (Key::S, Modifiers::CTRL, UiAction::SaveDraft),
             (

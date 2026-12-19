@@ -1,3 +1,4 @@
+use super::MarkdownPosition;
 use crate::domain::DiffSettings;
 use crate::domain::DiffSide;
 use crate::domain::RenderMode;
@@ -15,4 +16,5 @@ pub(super) struct NavigationPoint {
     pub diff: DiffSettings,
     pub column: Option<usize>,
     pub offset: Option<Vec2>,
+    pub markdown: MarkdownPosition,
 }

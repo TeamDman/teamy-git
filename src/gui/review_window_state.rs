@@ -2,6 +2,7 @@ use super::DraftEditorState;
 use super::DraftGroups;
 use super::DraftPreview;
 use super::FindBar;
+use super::MarkdownPosition;
 use super::NavigationHistory;
 use super::SourceNavigator;
 use super::source_rows::SourceRows;
@@ -73,6 +74,7 @@ pub struct ReviewWindowState {
     pub(super) source_rows: SourceRows,
     pub(super) history: NavigationHistory,
     pub(super) navigator: SourceNavigator,
+    pub(super) markdown_position: MarkdownPosition,
     pub(super) find_bar: Option<FindBar>,
     pub active_selection: Option<ReviewAnchor>,
     pub selection_error: Option<String>,
@@ -111,6 +113,7 @@ impl ReviewWindowState {
             document,
             history: NavigationHistory::default(),
             navigator: SourceNavigator::default(),
+            markdown_position: MarkdownPosition::default(),
             find_bar: None,
             active_selection: None,
             selection_error: None,
@@ -215,6 +218,7 @@ impl ReviewWindowState {
         self.document = doc;
         self.find_bar = None;
         self.navigator = SourceNavigator::default();
+        self.markdown_position = MarkdownPosition::default();
         self.reset_source_rows();
         self.active_selection = None;
         self.selection_error = None;

@@ -14,6 +14,7 @@ use super::filter::WindowFilterArgs;
 use super::find::WindowFindArgs;
 use super::jump::WindowJumpArgs;
 use super::launcher::WindowLauncherArgs;
+use super::links::WindowLinksArgs;
 use super::list::WindowListArgs;
 use super::mark::WindowMarkArgs;
 use super::navigate::WindowNavigateArgs;
@@ -42,6 +43,8 @@ pub struct WindowArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum WindowCommand {
+    /// Search headings or follow rendered Markdown links.
+    Links(WindowLinksArgs),
     /// Control live source layout and unchanged context.
     Diff(WindowDiffArgs),
     /// Compare saved reviews in this window or open a selected version.
@@ -98,6 +101,7 @@ impl WindowArgs {
     /// Returns validation and live window errors.
     pub async fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
+            WindowCommand::Links(args) => args.invoke().await,
             WindowCommand::Diff(args) => args.invoke().await,
             WindowCommand::Compare(args) => args.invoke().await,
             WindowCommand::Reload(args) => args.invoke().await,

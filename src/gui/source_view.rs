@@ -381,7 +381,7 @@ fn color(kind: SyntaxKind) -> Color32 {
 
 /// Split runs at syntax and draft boundaries. Underlining leaves both
 /// the glyph color and the text used by the editor's cursor unchanged.
-fn source_job(line: &DiffLine, drafts: impl Iterator<Item = ByteRange>) -> LayoutJob {
+pub(super) fn source_job(line: &DiffLine, drafts: impl Iterator<Item = ByteRange>) -> LayoutJob {
     let content = line.text.as_str();
     let mut marks = Vec::new();
     if let Some(bytes) = line.head_bytes {

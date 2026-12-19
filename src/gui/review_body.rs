@@ -1,9 +1,13 @@
 use super::FindBar;
+use super::MarkdownPosition;
 use super::ReviewWindowState;
 use super::theme;
 use crate::document::DocumentBlock;
 use crate::document::DocumentBlockKind as Kind;
 use crate::document::DocumentContentState;
+use crate::document::DocumentNavigation;
+use crate::document::LinkTarget;
+use crate::document::ReviewDocument;
 use crate::document::TextStyle;
 use crate::domain::AnchorResolutionError;
 use crate::domain::BaseDeletionIndicator;
@@ -32,16 +36,19 @@ use std::ops::Range;
 pub(super) struct ReviewBody<'a> {
     pub(super) drafts: Vec<&'a DraftSummary>,
     reveal: Option<egui::Rect>,
+    navigation: &'a DocumentNavigation,
+    heading: Option<usize>,
+    follow: Option<usize>,
     pub(super) find: Option<&'a mut FindBar>,
     pub(super) jump: &'a mut Option<DraftId>,
     pub(super) selection: Option<(usize, Range<usize>)>,
 }
 
 impl ReviewBody<'_> {
-    pub fn show(ui: &mut Ui, state: &mut ReviewWindowState) {
+    pub fn show(ui: &mut Ui, state: &mut ReviewWindowState) -> Option<usize> {
         let Some(doc) = &state.document else {
             Self::empty_state(ui, state);
-            return;
+            return None;
         };
         if let Some(file) = state.current_file() {
             Self::details(ui, file, &doc.state, doc.source_diff.is_some());
@@ -56,6 +63,13 @@ impl ReviewBody<'_> {
             jump: &mut state.jump_to_draft_id,
             find: state.find_bar.as_mut(),
             reveal: None,
+            navigation: &doc.navigation,
+            heading: state
+                .markdown_position
+                .heading
+                .and_then(|n| doc.navigation.headings.get(n.checked_sub(1)?))
+                .map(|h| h.block),
+            follow: None,
             selection: None,
         };
         if let Some(diff) = &doc.source_diff {
@@ -68,49 +82,7 @@ impl ReviewBody<'_> {
                 body.source(ui, diff, &mut state.navigator, &mut state.source_rows);
             });
         } else {
-            let (blocks, trailing) = match &doc.state {
-                DocumentContentState::NonAnchorable { .. } => return,
-                DocumentContentState::Anchorable {
-                    blocks,
-                    trailing_deletions,
-                    ..
-                } => (blocks, trailing_deletions),
-            };
-            let source = doc.render_mode == RenderMode::PlainSource;
-            ScrollArea::vertical()
-                .animated(false)
-                .auto_shrink([false, false])
-                .id_salt(("reader", &doc.blob_id, source))
-                .show(ui, |ui| {
-                    let mut i = 0;
-                    while i < blocks.len() {
-                        let block = &blocks[i];
-                        let used = ui
-                            .push_id((&doc.blob_id, source, i), |ui| {
-                                if let Kind::TableCell { columns, .. } = block.kind {
-                                    body.table(ui, &blocks[i..], i, columns)
-                                } else {
-                                    Self::deletions(ui, &block.deletions_before);
-                                    let output = body.passage(ui, i, block);
-                                    body.observe(ui, i, block, &output);
-                                    1
-                                }
-                            })
-                            .inner;
-                        i += used;
-                        if !source {
-                            ui.add_space(10.);
-                        }
-                    }
-                    Self::deletions(ui, trailing);
-                    // A nested horizontal table consumes both scroll axes.
-                    // Submit the vertical target to the document once outside it.
-                    if let Some(rect) = body.reveal {
-                        ui.scroll_to_rect(rect, Some(Align::Center));
-                        ui.ctx()
-                            .request_discard("reveal the Markdown target before capture");
-                    }
-                });
+            body.page(ui, doc, &mut state.markdown_position);
         }
         if let Some((index, chars)) = body.selection {
             state.active_selection = None;
@@ -130,6 +102,67 @@ impl ReviewBody<'_> {
                 }
             }
         }
+        body.follow
+    }
+
+    fn page(&mut self, ui: &mut Ui, doc: &ReviewDocument, position: &mut MarkdownPosition) {
+        let (blocks, trailing) = match &doc.state {
+            DocumentContentState::NonAnchorable { .. } => return,
+            DocumentContentState::Anchorable {
+                blocks,
+                trailing_deletions,
+                ..
+            } => (blocks, trailing_deletions),
+        };
+        let source = doc.render_mode == RenderMode::PlainSource;
+        let mut scroll = ScrollArea::vertical()
+            .animated(false)
+            .auto_shrink([false, false])
+            .id_salt(("reader", &doc.path, &doc.blob_id, source));
+        if position.restore {
+            scroll = scroll.vertical_scroll_offset(position.offset);
+            position.restore = false;
+        }
+        let output = scroll.show(ui, |ui| {
+            let mut i = 0;
+            while i < blocks.len() {
+                let block = &blocks[i];
+                let used = ui
+                    .push_id((&doc.blob_id, source, i), |ui| {
+                        if let Kind::TableCell { columns, .. } = block.kind {
+                            self.table(ui, &blocks[i..], i, columns)
+                        } else {
+                            Self::deletions(ui, &block.deletions_before);
+                            let output = self.passage(ui, i, block);
+                            if position.reveal && self.heading == Some(i) {
+                                ui.scroll_to_rect(
+                                    output.response.rect.expand(5.),
+                                    Some(Align::Min),
+                                );
+                                ui.ctx()
+                                    .request_discard("reveal the requested heading before capture");
+                                position.reveal = false;
+                            }
+                            self.observe(ui, i, block, &output);
+                            1
+                        }
+                    })
+                    .inner;
+                i += used;
+                if !source {
+                    ui.add_space(10.);
+                }
+            }
+            Self::deletions(ui, trailing);
+            // A nested horizontal table consumes both scroll axes.
+            // Submit the vertical target to the document once outside it.
+            if let Some(rect) = self.reveal {
+                ui.scroll_to_rect(rect, Some(Align::Center));
+                ui.ctx()
+                    .request_discard("reveal the Markdown target before capture");
+            }
+        });
+        position.offset = output.state.offset.y;
     }
 
     fn empty_state(ui: &mut Ui, state: &ReviewWindowState) {
@@ -175,12 +208,64 @@ impl ReviewBody<'_> {
         {
             ui.scroll_to_rect(rect, Some(Align::Center));
         }
+        self.observe_link(ui, index, output);
         if output.response.has_focus()
             && let Some(range) = output.cursor_range
         {
             let chars = range.as_sorted_char_range();
             self.selection = Some((index, chars.start.0..chars.end.0));
         }
+    }
+
+    fn observe_link(&mut self, ui: &Ui, index: usize, output: &TextEditOutput) {
+        let response = &output.response;
+        if self.navigation.links.is_empty() || !response.hovered() {
+            return;
+        }
+        let Some(pos) = response.hover_pos() else {
+            return;
+        };
+        let relative = (pos - output.galley_pos).to_pos2();
+        let Some(character) = Self::character_at(&output.galley, relative) else {
+            return;
+        };
+        let Some(link) = self.navigation.link_at(index, character) else {
+            return;
+        };
+        let command = ui.input(|i| i.modifiers.command);
+        if command {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            if response.clicked() {
+                self.follow = Some(link.number);
+            }
+        }
+        let hint = match link.target {
+            LinkTarget::External | LinkTarget::Unsupported => "Ctrl+click to inspect address",
+            _ => "Ctrl+click to follow locally",
+        };
+        let destination = link.destination.chars().take(280).collect::<String>();
+        response
+            .response
+            .clone()
+            .on_hover_text(format!("{hint}\n{destination}"));
+    }
+
+    /// An insertion cursor rounds by half a glyph, which can activate the
+    /// adjacent link. Only a character directly under the pointer is a hit.
+    fn character_at(galley: &egui::Galley, pos: egui::Pos2) -> Option<usize> {
+        let mut start = 0;
+        for row in &galley.rows {
+            if row.rect().contains(pos) {
+                let x = pos.x - row.pos.x;
+                return row
+                    .glyphs
+                    .iter()
+                    .position(|g| g.pos.x <= x && x < g.max_x())
+                    .map(|i| start + i);
+            }
+            start += row.glyphs.len() + usize::from(row.ends_with_newline);
+        }
+        None
     }
 
     /// Keep columns aligned across the whole table. A short label column needs
@@ -269,7 +354,9 @@ impl ReviewBody<'_> {
         let source = matches!(block.kind, Kind::PlainLine { .. });
         let frame = Frame::new()
             .inner_margin(Margin::symmetric(12, if code { 10 } else { 0 }))
-            .fill(if code {
+            .fill(if self.heading == Some(row) {
+                theme::SELECTED
+            } else if code {
                 theme::RAIL
             } else if source && added {
                 theme::ADDED_FILL

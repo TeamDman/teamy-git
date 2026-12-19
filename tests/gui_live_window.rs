@@ -4,6 +4,8 @@ mod live_compare;
 mod live_diff;
 #[path = "support/live_editor.rs"]
 mod live_editor;
+#[path = "support/live_links.rs"]
+mod live_links;
 #[path = "support/live_tree.rs"]
 mod live_tree;
 use facet::Facet;

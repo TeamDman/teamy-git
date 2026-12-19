@@ -97,6 +97,10 @@ impl AttachedReviewSession {
                 {
                     self.action(UiAction::ReviewChecks, notice);
                 }
+                if self.state.markdown().is_some() && ui.button("Links")
+                    .on_hover_text("Browse links   Ctrl+K\nJump to a heading   Ctrl+Shift+O\nFollow a link   Ctrl+click").clicked(){
+                    self.action(UiAction::ShowLinks,notice);
+                }
                 if self.state.supports_definitions() &&
                     ui.button("Symbols")
                         .on_hover_text("Find a declaration   Ctrl+T\nGo to definition   F12 or Ctrl+click\nFile outline   Ctrl+Shift+O")

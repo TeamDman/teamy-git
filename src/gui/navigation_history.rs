@@ -47,6 +47,7 @@ impl ReviewWindowState {
             diff: self.view.diff,
             column: self.navigator.column,
             offset: self.navigator.offset,
+            markdown: self.markdown_position,
         })
     }
 
@@ -86,6 +87,9 @@ impl ReviewWindowState {
             };
             self.navigator = SourceNavigator::at(destination.row, destination.column, offset);
             self.navigator.side = destination.side;
+        } else if self.markdown().is_some() {
+            self.markdown_position = destination.markdown;
+            self.markdown_position.restore = true;
         }
         self.jump_to_draft_id = None;
         self.active_selection = None;

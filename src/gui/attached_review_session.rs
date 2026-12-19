@@ -17,6 +17,7 @@ use crate::domain::TabAction;
 use crate::window_ipc::CheckAction;
 use crate::window_ipc::DefinitionAction;
 use crate::window_ipc::FindAction;
+use crate::window_ipc::LinkAction;
 use crate::window_ipc::SearchAction;
 use eframe::egui::CentralPanel;
 use eframe::egui::Context;
@@ -150,14 +151,22 @@ impl AttachedReviewSession {
                     .inner_margin(Margin::symmetric(if narrow { 10 } else { 18 }, 6)),
             )
             .show(ui, |ui| self.tabs(ui, notice));
-        CentralPanel::default()
+        let follow = CentralPanel::default()
             .frame(
                 Frame::central_panel(ui.style()).inner_margin(Margin::symmetric(
                     if narrow { 8 } else { 20 },
                     if narrow { 8 } else { 14 },
                 )),
             )
-            .show(ui, |ui| ReviewBody::show(ui, &mut self.state));
+            .show(ui, |ui| ReviewBody::show(ui, &mut self.state))
+            .inner;
+        if let Some(number) = follow {
+            self.picker_action = Some(PickerAction::Links(LinkAction::Follow {
+                number,
+                expected_view_revision: self.state.view.view_revision,
+                repo: None,
+            }));
+        }
 
         sessions
     }
@@ -236,20 +245,13 @@ impl AttachedReviewSession {
                     FindAction::Previous
                 })
             }
-            UiAction::SearchFiles => {
-                self.picker_action = Some(PickerAction::Search(SearchAction::Prompt));
-                return;
-            }
-            UiAction::ReviewChecks => {
-                self.picker_action = Some(PickerAction::Checks(CheckAction::open()));
-                return;
-            }
-            UiAction::FindSymbol | UiAction::GoToDefinition | UiAction::FileOutline => {
-                self.picker_action = Some(PickerAction::Definition(match action {
-                    UiAction::GoToDefinition => state.current_definition(),
-                    UiAction::FileOutline => DefinitionAction::Outline,
-                    _ => DefinitionAction::Prompt,
-                }));
+            UiAction::SearchFiles
+            | UiAction::ReviewChecks
+            | UiAction::ShowLinks
+            | UiAction::FileOutline
+            | UiAction::FindSymbol
+            | UiAction::GoToDefinition => {
+                self.picker_action = Some(self.open_picker(action));
                 return;
             }
             UiAction::Back | UiAction::Forward => {
@@ -313,6 +315,27 @@ impl AttachedReviewSession {
             *notice = Some(e.to_string());
         }
     }
+    fn open_picker(&self, action: UiAction) -> PickerAction {
+        match action {
+            UiAction::SearchFiles => PickerAction::Search(SearchAction::Prompt),
+            UiAction::ReviewChecks => PickerAction::Checks(CheckAction::open()),
+            UiAction::ShowLinks => PickerAction::Links(LinkAction::Show {
+                headings: false,
+                query: String::new(),
+            }),
+            UiAction::FileOutline if self.state.markdown().is_some() => {
+                PickerAction::Links(LinkAction::Show {
+                    headings: true,
+                    query: String::new(),
+                })
+            }
+            UiAction::FileOutline => PickerAction::Definition(DefinitionAction::Outline),
+            UiAction::GoToDefinition => PickerAction::Definition(self.state.current_definition()),
+            UiAction::FindSymbol => PickerAction::Definition(DefinitionAction::Prompt),
+            _ => unreachable!("only picker actions are dispatched here"),
+        }
+    }
+
     fn comments(&mut self, ui: &mut Ui, notice: &mut Option<String>) {
         ui.label(theme::title("Local drafts", 18.));
         if let Some(message) = &self.state.selection_error {

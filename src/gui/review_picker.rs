@@ -1,6 +1,8 @@
 use super::CheckPicker;
 use super::DefinitionPicker;
+use super::LinkPicker;
 use super::PickerAction;
+use super::ReferenceViewer;
 use super::ReviewWindowState;
 use super::SearchPicker;
 use eframe::egui::Context;
@@ -10,6 +12,8 @@ pub(super) enum ReviewPicker {
     Definitions(DefinitionPicker),
     Checks(CheckPicker),
     Search(Box<SearchPicker>),
+    Links(Box<LinkPicker>),
+    Preview(Box<ReferenceViewer>),
 }
 
 impl ReviewPicker {
@@ -40,6 +44,8 @@ impl ReviewPicker {
     pub fn set_error(&mut self, message: String) {
         match self {
             Self::Definitions(picker) => picker.error = Some(message),
+            Self::Links(picker) => picker.error = Some(message),
+            Self::Preview(picker) => picker.error = Some(message),
             Self::Search(picker) => picker.error = Some(message),
             Self::Checks(picker) => picker.error = Some(message),
         }
@@ -51,6 +57,8 @@ impl ReviewPicker {
             Self::Definitions(picker) => picker
                 .show(ctx, revision, state.call_site())
                 .map(PickerAction::Definition),
+            Self::Links(picker) => picker.show(ctx, state).map(PickerAction::Links),
+            Self::Preview(picker) => picker.show(ctx).map(PickerAction::Links),
             Self::Search(picker) => picker
                 .show(ctx, revision, state.matching_files.len())
                 .map(PickerAction::Search),

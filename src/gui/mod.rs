@@ -1,3 +1,10 @@
+mod link_navigation;
+mod link_picker;
+use link_picker::LinkPicker;
+mod markdown_position;
+use markdown_position::MarkdownPosition;
+mod reference_viewer;
+use reference_viewer::ReferenceViewer;
 mod compare_browser;
 mod diff_menu;
 mod diff_state;

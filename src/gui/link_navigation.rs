@@ -1,0 +1,199 @@
+use super::AttachedReviewSession;
+use super::LinkPicker;
+use super::MarkdownPosition;
+use super::PendingScreen;
+use super::ReferenceViewer;
+use super::ReviewPicker;
+use super::ReviewWindowState;
+use super::Screen;
+use crate::document::DocumentNavigation;
+use crate::document::LinkTarget;
+use crate::domain::RenderMode;
+use crate::domain::Revision;
+use crate::domain::SourceTarget;
+use crate::operations::FilesPreviewOperation;
+use crate::operations::FilesPreviewReport;
+use crate::operations::FilesPreviewRequest;
+use crate::operations::OperationError as Error;
+use crate::window_ipc::LinkAction as Action;
+use crate::window_ipc::MarkdownSnapshot;
+use eframe::egui::Context;
+use std::path::PathBuf;
+
+fn invalid(detail: &str) -> Error {
+    Error::InvalidInput {
+        detail: detail.to_owned(),
+    }
+}
+
+impl ReviewWindowState {
+    pub(super) fn markdown(&self) -> Option<&DocumentNavigation> {
+        let doc = self.document.as_ref()?;
+        (doc.render_mode == RenderMode::RenderedMarkdown && self.can_preview_markdown())
+            .then_some(&doc.navigation)
+    }
+
+    fn require_view(&self, expected: Revision) -> Result<(), Error> {
+        if self.view.view_revision != expected {
+            return Err(invalid(
+                "The view changed. Check the current document and view revision.",
+            ));
+        }
+        Ok(())
+    }
+
+    fn jump_heading(&mut self, number: usize, expected: Revision) -> Result<(), Error> {
+        self.require_view(expected)?;
+        if number == 0
+            || self
+                .markdown()
+                .is_none_or(|nav| number > nav.headings.len())
+        {
+            return Err(invalid("Choose a heading number in this document."));
+        }
+        let from = self.location();
+        self.history.remember(from);
+        self.markdown_position = MarkdownPosition::jump(Some(number));
+        self.jump_to_draft_id = None;
+        Ok(())
+    }
+}
+
+impl AttachedReviewSession {
+    pub(super) fn markdown_snapshot(&self) -> Option<MarkdownSnapshot> {
+        let nav = self.state.markdown()?;
+        let picker = match &self.picker {
+            Some(ReviewPicker::Links(p)) => Some(p.snapshot()),
+            _ => None,
+        };
+        Some(MarkdownSnapshot {
+            heading_count: nav.headings.len(),
+            link_count: nav.links.len(),
+            links_truncated: nav.links_truncated,
+            heading: self.state.markdown_position.heading,
+            picker,
+        })
+    }
+
+    pub(super) fn links(
+        &mut self,
+        ctx: &Context,
+        action: Action,
+    ) -> Result<Option<PendingScreen>, Error> {
+        if matches!(action, Action::Dismiss) {
+            if matches!(
+                self.picker,
+                Some(ReviewPicker::Links(_) | ReviewPicker::Preview(_))
+            ) {
+                self.picker = None;
+            }
+            return Ok(None);
+        }
+        let state = &mut self.state;
+        let nav = state
+            .markdown()
+            .ok_or_else(|| invalid("Open rendered Markdown to follow links and headings."))?;
+        match action {
+            Action::Show { query, headings } => {
+                self.picker = Some(ReviewPicker::Links(Box::new(LinkPicker::new(
+                    nav, headings, query,
+                ))));
+            }
+            Action::Heading {
+                number,
+                expected_view_revision,
+            } => {
+                state.jump_heading(number, expected_view_revision)?;
+                self.picker = None;
+            }
+            Action::Follow {
+                number,
+                expected_view_revision,
+                repo,
+            } => {
+                state.require_view(expected_view_revision)?;
+                let link = number
+                    .checked_sub(1)
+                    .and_then(|n| nav.links.get(n))
+                    .ok_or_else(|| invalid("Choose a link number in this document."))?;
+                if repo.is_some() && !matches!(link.target, LinkTarget::Github { .. }) {
+                    return Err(invalid("Only a pinned GitHub code link takes --repo."));
+                }
+                if matches!(link.target, LinkTarget::External | LinkTarget::Unsupported) {
+                    self.picker = Some(ReviewPicker::Links(Box::new(LinkPicker::address(
+                        nav, number,
+                    ))));
+                    return Ok(None);
+                }
+                let path = state
+                    .view
+                    .selected_file
+                    .clone()
+                    .ok_or_else(|| invalid("Open a file first."))?;
+                let store = state.store.clone();
+                let request = FilesPreviewRequest {
+                    session_id: state.session.session_id.clone(),
+                    path,
+                    link: Some(number),
+                    repo: repo.map(PathBuf::from),
+                    lines: None,
+                    context: None,
+                    syntax: true,
+                    if_revision: Some(state.session.session_revision),
+                };
+                return Ok(Some(PendingScreen::start(
+                    ctx.clone(),
+                    "Reading pinned reference…",
+                    None,
+                    move || {
+                        let preview = FilesPreviewOperation::execute(&store, request)?;
+                        Ok(Screen::Preview(Box::new(preview), expected_view_revision))
+                    },
+                )));
+            }
+            Action::Dismiss => unreachable!(),
+        }
+        Ok(None)
+    }
+
+    pub(super) fn finish_preview(
+        &mut self,
+        report: FilesPreviewReport,
+        revision: Revision,
+    ) -> Result<(), Error> {
+        let state = &mut self.state;
+        state.require_view(revision)?;
+        if state.session.session_revision != report.session_revision
+            || state.view.selected_file.as_ref() != Some(&report.origin)
+        {
+            return Err(invalid("The review changed. Follow the reference again."));
+        }
+        let local = report
+            .link
+            .and_then(|n| state.markdown()?.links.get(n.checked_sub(1)?))
+            .is_some_and(|item| matches!(item.target, LinkTarget::Local { .. }));
+        if !local || !state.files.iter().any(|file| file.path == report.path) {
+            self.picker = Some(ReviewPicker::Preview(Box::new(ReferenceViewer::new(
+                report,
+            ))));
+            return Ok(());
+        }
+        if let Some(range) = report.focus
+            && report.heading.is_none()
+        {
+            state.visit_source(report.path, SourceTarget::Head(range.start_line), revision)?;
+        } else {
+            let from = state.location();
+            let mode = report
+                .path
+                .is_markdown()
+                .then_some(RenderMode::RenderedMarkdown);
+            let view = state.select_view(report.path, revision, mode)?;
+            state.replace_view(view)?;
+            state.history.remember(from);
+            state.markdown_position = MarkdownPosition::jump(report.heading);
+        }
+        self.picker = None;
+        Ok(())
+    }
+}

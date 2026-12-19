@@ -4,6 +4,8 @@ use super::ComparePickerSnapshot;
 use super::DefinitionPickerSnapshot;
 use super::FindSnapshot;
 use super::LiveEditorSnapshot;
+use super::MarkdownSnapshot;
+use super::PreviewSnapshot;
 use super::ReviewProgress;
 use super::SearchPickerSnapshot;
 use super::WindowState;
@@ -63,6 +65,10 @@ pub struct LiveWindowSnapshot {
     pub compare_picker: Option<ComparePickerSnapshot>,
     #[facet(default)]
     pub search_picker: Option<SearchPickerSnapshot>,
+    #[facet(default)]
+    pub markdown: Option<Box<MarkdownSnapshot>>,
+    #[facet(default)]
+    pub preview: Option<Box<PreviewSnapshot>>,
     pub selected_file: Option<RepoRelativePath>,
     pub open_tabs: Vec<RepoRelativePath>,
     #[facet(default)]

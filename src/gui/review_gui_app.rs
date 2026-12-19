@@ -261,6 +261,18 @@ impl ReviewGuiApp {
             definition_picker: picker
                 .and_then(ReviewPicker::definitions)
                 .map(DefinitionPicker::snapshot),
+            markdown: self
+                .active
+                .as_ref()
+                .and_then(AttachedReviewSession::markdown_snapshot)
+                .map(Box::new),
+            preview: picker.and_then(|p| {
+                if let ReviewPicker::Preview(v) = p {
+                    Some(Box::new(v.snapshot()))
+                } else {
+                    None
+                }
+            }),
             search_picker: picker
                 .and_then(ReviewPicker::search)
                 .map(SearchPicker::snapshot),
@@ -281,22 +293,37 @@ impl ReviewGuiApp {
                     .map_or(r.view.render_mode, |d| d.render_mode)
             }),
             dirty_draft_editor: self.dirty(),
-            editor: active.and_then(|r| {
-                let anchor = r.editor.pending_anchor.as_ref()?;
-                Some(LiveEditorSnapshot {
-                    revision: r.editor.revision?,
-                    draft_id: r.editor.draft_id.clone(),
-                    path: anchor.path.clone(),
-                    blob_id: anchor.blob_id.clone(),
-                    byte_range: anchor.byte_range,
-                    conflict: r.editor.is_conflict,
-                    confirming_close: matches!(self.close, CloseState::Confirm),
-                })
-            }),
+            editor: self.editor_snapshot(),
             viewport_width_px: size.x.round() as u32,
             viewport_height_px: size.y.round() as u32,
             pixels_per_point: scale,
         }
+    }
+
+    fn editor_snapshot(&self) -> Option<LiveEditorSnapshot> {
+        let r = &self.active.as_ref()?.state;
+        let anchor = r.editor.pending_anchor.as_ref()?;
+        Some(LiveEditorSnapshot {
+            revision: r.editor.revision?,
+            draft_id: r.editor.draft_id.clone(),
+            path: anchor.path.clone(),
+            blob_id: anchor.blob_id.clone(),
+            byte_range: anchor.byte_range,
+            conflict: r.editor.is_conflict,
+            confirming_close: matches!(self.close, CloseState::Confirm),
+        })
+    }
+
+    fn reload(&mut self, reply: oneshot::Sender<Response>) {
+        let Some(active) = &mut self.active else {
+            self.return_to_launcher(LauncherOptions::default(), Some(reply));
+            return;
+        };
+        let response = match active.state.reload_from_store() {
+            Ok(()) => Response::Snapshot(self.snapshot()),
+            Err(error) => Response::error(Kind::Internal, error.to_string()),
+        };
+        let _ = reply.send(response);
     }
 
     fn dispatch(&mut self) {
@@ -350,14 +377,8 @@ impl ReviewGuiApp {
                 }
                 Request::Commands { query } => self.configure_commands(query),
                 Request::Reload => {
-                    let Some(active) = &mut self.active else {
-                        self.return_to_launcher(LauncherOptions::default(), Some(reply));
-                        continue;
-                    };
-                    match active.state.reload_from_store() {
-                        Ok(()) => Response::Snapshot(self.snapshot()),
-                        Err(error) => Response::error(Kind::Internal, error.to_string()),
-                    }
+                    self.reload(reply);
+                    continue;
                 }
                 Request::Submit => {
                     if let Some(reason) = self.cannot_submit() {
@@ -387,6 +408,10 @@ impl ReviewGuiApp {
                 }
                 Request::Definition(action) => {
                     self.picker_action(PickerAction::Definition(action), Some(reply));
+                    continue;
+                }
+                Request::Links(action) => {
+                    self.picker_action(PickerAction::Links(action), Some(reply));
                     continue;
                 }
                 Request::Search(action) => {
@@ -727,6 +752,10 @@ impl ReviewGuiApp {
             Ok(Screen::Definitions(report, revision)) => self
                 .finish_picker(pending.reply.is_none(), |active| {
                     active.finish_definitions(*report, revision)
+                }),
+            Ok(Screen::Preview(report, revision)) => self
+                .finish_picker(pending.reply.is_none(), |active| {
+                    active.finish_preview(*report, revision)
                 }),
             Ok(Screen::Search(picker)) => self.finish_picker(pending.reply.is_none(), |active| {
                 active.finish_search(picker)

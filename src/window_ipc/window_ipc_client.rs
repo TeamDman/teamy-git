@@ -6,6 +6,7 @@ use super::DefinitionAction;
 use super::EditorAction;
 use super::FindAction;
 use super::LauncherOptions;
+use super::LinkAction;
 use super::LiveWindowSnapshot;
 use super::ReviewAction;
 use super::SearchAction;
@@ -320,6 +321,16 @@ impl WindowIpcClient {
     }
     /// # Errors
     /// Fails if the target is stale, communication fails or the window rejects the request.
+    pub async fn links(
+        &self,
+        window_id: &WindowId,
+        action: LinkAction,
+    ) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(window_id, Request::Links(action)).await
+    }
+
+    /// # Errors
+    /// Fails on a stale window, a transport failure or rejected search.
     pub async fn search(
         &self,
         window_id: &WindowId,

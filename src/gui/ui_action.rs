@@ -21,6 +21,7 @@ pub enum UiAction {
     FindSymbol,
     GoToDefinition,
     FileOutline,
+    ShowLinks,
     ToggleDrafts,
     ToggleReviewed,
     ToggleRenderMode,
