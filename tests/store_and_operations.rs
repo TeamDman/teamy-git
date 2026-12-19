@@ -583,8 +583,8 @@ fn view_versions_and_invalid_ratios_fail_closed() {
         Err(StoreError::AlreadyExists { .. })
     ));
     for (explorer_ratio, comments_ratio) in [
-        (f32::NAN, 0.2),
-        (0.2, f32::INFINITY),
+        (f64::NAN, 0.2),
+        (0.2, f64::INFINITY),
         (0.09, 0.2),
         (0.2, 0.14),
         (0.51, 0.2),
@@ -956,6 +956,13 @@ fn pane_sizes_default_for_old_views_and_update_without_touching_the_session() {
     let legacy: ViewSplitRatios =
         facet_json::from_str(r#"{"explorer_ratio":0.22,"comments_ratio":0.28}"#).unwrap();
     assert_eq!(legacy, defaults);
+    let old_limit: ViewSplitRatios = facet_json::from_str(
+        r#"{"explorer_ratio":0.36000001430511475,"comments_ratio":0.49000000953674316}"#,
+    )
+    .unwrap();
+    old_limit.validate().unwrap();
+    let json = facet_json::to_string(&defaults).unwrap();
+    assert!(json.contains(r#""explorer_ratio":0.22,"#), "{json}");
     assert_eq!(start.split_ratios, defaults);
     let resize = |expected_revision, update| {
         ViewLayoutOperation::execute(

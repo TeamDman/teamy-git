@@ -17,7 +17,8 @@ impl AttachedReviewSession {
         let area = ui.available_rect_before_wrap();
         let width = area.width();
         let view = &self.state.view;
-        let ratios = view.split_ratios;
+        let explorer = PaneDivider::Explorer.ratio(view.split_ratios);
+        let drafts = PaneDivider::Drafts.ratio(view.split_ratios);
         let revision = view.view_revision;
         let key = Id::new((&view.session_id, &view.view_id, revision));
         let mut update = LayoutUpdate::default();
@@ -25,11 +26,10 @@ impl AttachedReviewSession {
         if view.explorer_visible {
             let other = if view.drafts_visible { MIN_DRAFTS } else { 0. };
             let min = (width * 0.10).max(162.);
-            let limit = (width * (0.85 - ratios.comments_ratio).min(0.50))
+            let limit = (width * (0.85 - drafts).min(0.50))
                 .min(width - other - MIN_READER)
                 .max(min);
-            let (size, change) =
-                PaneDivider::Explorer.size(ui, key, area, ratios.explorer_ratio, min..=limit);
+            let (size, change) = PaneDivider::Explorer.size(ui, key, area, explorer, min..=limit);
             update.explorer_percent = change;
             let search = Panel::left("explorer")
                 .exact_size(size)
@@ -47,11 +47,10 @@ impl AttachedReviewSession {
         }
         if self.state.view.drafts_visible {
             let min = (width * 0.15).max(MIN_DRAFTS);
-            let limit = (width * (0.85 - ratios.explorer_ratio).min(0.50))
+            let limit = (width * (0.85 - explorer).min(0.50))
                 .min(ui.available_width() - MIN_READER)
                 .max(min);
-            let (size, change) =
-                PaneDivider::Drafts.size(ui, key, area, ratios.comments_ratio, min..=limit);
+            let (size, change) = PaneDivider::Drafts.size(ui, key, area, drafts, min..=limit);
             update.drafts_percent = change;
             Panel::right("comments")
                 .exact_size(size)

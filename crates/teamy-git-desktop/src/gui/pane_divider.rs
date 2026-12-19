@@ -16,6 +16,19 @@ pub(super) enum PaneDivider {
 }
 
 impl PaneDivider {
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "Keep JSON ratios precise and convert to egui coordinates only for layout."
+    )]
+    pub fn ratio(self, ratios: ViewSplitRatios) -> f32 {
+        let preferred = match self {
+            Self::Explorer => ratios.explorer_ratio,
+            Self::Drafts => ratios.comments_ratio,
+            Self::Source => ratios.source_ratio,
+        };
+        preferred as f32
+    }
+
     pub fn stacked(area: Rect) -> bool {
         area.width() < 720.
     }
@@ -63,12 +76,7 @@ impl PaneDivider {
         let mut update = None;
         let mut shown = size(ratio);
         if ui.is_enabled() && response.double_clicked() {
-            let defaults = ViewSplitRatios::default();
-            let reset = match self {
-                Self::Explorer => defaults.explorer_ratio,
-                Self::Drafts => defaults.comments_ratio,
-                Self::Source => defaults.source_ratio,
-            };
+            let reset = self.ratio(ViewSplitRatios::default());
             shown = size(reset);
             update = Some(Self::percent(reset));
         } else if ui.is_enabled()

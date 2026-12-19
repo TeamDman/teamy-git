@@ -109,8 +109,8 @@ fn dragging_either_side_saves_once_and_a_narrow_frame_keeps_the_preferences() {
         true,
     );
     let view = app.state.view.clone();
-    assert!((view.split_ratios.explorer_ratio - 0.30).abs() < f32::EPSILON);
-    assert!((view.split_ratios.comments_ratio - 0.32).abs() < f32::EPSILON);
+    assert!((view.split_ratios.explorer_ratio - 0.30).abs() < f64::EPSILON);
+    assert!((view.split_ratios.comments_ratio - 0.32).abs() < f64::EPSILON);
     let narrow = frame(&ctx, &mut app, vec2(760., 460.), vec![], true);
     assert!(narrow.width() >= 384., "{narrow:?}");
     let restored = frame(&ctx, &mut app, wide, vec![], true);
@@ -135,13 +135,13 @@ fn markdown_drag_and_double_click_go_through_the_reader() {
     frame(&ctx, &mut app, wide, vec![], false);
     let end = pos2(390., 380.);
     drag(&ctx, &mut app, wide, pos2(520., 380.), end, false);
-    assert!((app.state.view.split_ratios.source_ratio - 0.37).abs() < f32::EPSILON);
+    assert!((app.state.view.split_ratios.source_ratio - 0.37).abs() < f64::EPSILON);
     let rev = app.state.view.view_revision;
     for pressed in [true, false, true, false] {
         frame(&ctx, &mut app, wide, pointer(end, pressed), false);
     }
     assert_eq!(app.state.view.view_revision, rev.next().unwrap());
-    assert!((app.state.view.split_ratios.source_ratio - 0.50).abs() < f32::EPSILON);
+    assert!((app.state.view.split_ratios.source_ratio - 0.50).abs() < f64::EPSILON);
 }
 
 #[test]

@@ -5,10 +5,10 @@ use facet::Facet;
 #[derive(Clone, Copy, Debug, Facet, PartialEq)]
 #[facet(deny_unknown_fields)]
 pub struct ViewSplitRatios {
-    pub explorer_ratio: f32,
-    pub comments_ratio: f32,
+    pub explorer_ratio: f64,
+    pub comments_ratio: f64,
     #[facet(default = 0.5)]
-    pub source_ratio: f32,
+    pub source_ratio: f64,
 }
 
 impl Default for ViewSplitRatios {
@@ -27,13 +27,13 @@ impl ViewSplitRatios {
             *self = Self::default();
         }
         if let Some(percent) = update.explorer_percent {
-            self.explorer_ratio = f32::from(percent) / 100.;
+            self.explorer_ratio = f64::from(percent) / 100.;
         }
         if let Some(percent) = update.drafts_percent {
-            self.comments_ratio = f32::from(percent) / 100.;
+            self.comments_ratio = f64::from(percent) / 100.;
         }
         if let Some(percent) = update.source_percent {
-            self.source_ratio = f32::from(percent) / 100.;
+            self.source_ratio = f64::from(percent) / 100.;
         }
     }
 
@@ -46,7 +46,9 @@ impl ViewSplitRatios {
         {
             return Err(StoreError::invalid("invalid view split ratios"));
         }
-        if self.explorer_ratio + self.comments_ratio > 0.85 + f32::EPSILON {
+        // Older views persisted f32 values in JSON, including a small rounding
+        // error at the 85% boundary. Keep accepting those saved preferences.
+        if self.explorer_ratio + self.comments_ratio > 0.85 + f64::from(f32::EPSILON) {
             return Err(StoreError::invalid(
                 "Explorer and Drafts together cannot exceed 85 percent.",
             ));

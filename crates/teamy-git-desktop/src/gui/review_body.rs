@@ -1,6 +1,7 @@
 use super::FindBar;
 use super::MarkdownClick;
 use super::MarkdownPosition;
+use super::PaneDivider;
 use super::ReviewWindowState;
 use super::SourceNavigator;
 use super::markdown_panes;
@@ -147,7 +148,7 @@ impl ReviewBody<'_> {
             .id()
             .with((&view.session_id, &view.view_id, view.view_revision));
         let ([mut source, mut preview], resize) =
-            markdown_panes::split(ui, key, view.split_ratios.source_ratio);
+            markdown_panes::split(ui, key, PaneDivider::Source.ratio(view.split_ratios));
         if let Some(percent) = resize {
             self.click = Some(MarkdownClick::Resize(percent));
         }
