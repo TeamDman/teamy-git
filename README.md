@@ -25,6 +25,21 @@ Select text within one passage or table cell and choose **Comment** or press Ctr
 
 Use Ctrl+Shift+E for Files, Ctrl+Shift+D for Drafts and Ctrl+Shift+M for Markdown or source. Outside text input, backtick moves to the next file, Shift+backtick moves back and Ctrl+R reloads saved state. New views start with Drafts hidden to leave more space for the document.
 
+## Find local projects
+
+`teamy-git locate` accepts the search and catalogue flags of `locate-git-projects-on-my-computer`. Output is one path per line at a terminal or a JSON array when piped. Use `--catalogue` to include marker evidence, Git directories, worktree associations, cache classification and coverage limits. Catalogue results contain local paths, identities and URLs.
+
+```powershell
+teamy-git locate --name teamy_docs --name teamy-git
+teamy-git locate --catalogue --author TeamDman --ahead-or-dirty
+teamy-git locate --root 'G:\Programming\Repos\teamy-git' --root 'G:\Programming\Repos\teamy-docs' --status
+teamy-git locate --include-cargo-cache --name arborium --activity 7days
+```
+
+The default search calls `teamy-mft query --no-daemon` on PATH. It reads the published index without refreshing it. For new or unindexed projects, repeat `--root` to scan specific folders directly. Direct scans skip links, junctions, `node_modules` and tagged Cargo target caches. Both modes exclude the selected Cargo home before enrichment unless you pass `--include-cargo-cache`. Override that location with `--cargo-home`.
+
+Name and author searches ignore case. Names also treat `-` and `_` alike. The metadata tests (`--name`, `--author`, exact `--url`) are alternatives. Each supplied status filter (`--ahead`, `--dirty`, `--ahead-or-dirty`, `--no-upstream`) must hold. Ahead means a local commit is unreachable from every remote ref. Dirty includes staged changes, unstaged changes and non-ignored untracked files. Status is read by `gix` on request. Use `--status` to get both fields without filtering. A null field means unknown or unrequested. External filters and nested submodule status checks are disabled.
+
 ## Propose a checkout path
 
 ```powershell

@@ -1,3 +1,5 @@
+pub mod locate;
+use crate::cli::locate::LocateArgs;
 pub mod source;
 use crate::cli::source::SourceArgs;
 pub mod cache;
@@ -82,6 +84,8 @@ impl Cli {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum Command {
+    /// Find local Git and Cargo projects in the Teamy MFT index or explicit roots.
+    Locate(LocateArgs),
     /// Inspect source locations.
     Source(SourceArgs),
     /// Open the review window.
@@ -112,8 +116,9 @@ impl Command {
     /// # Errors
     ///
     /// This function will return an error if the subcommand fails.
-    pub async fn invoke(self, _cancellation: &CancellationScope) -> eyre::Result<CliOutput> {
+    pub async fn invoke(self, cancellation: &CancellationScope) -> eyre::Result<CliOutput> {
         match self {
+            Command::Locate(args) => args.invoke(cancellation),
             Command::Source(args) => args.invoke(),
             Command::Gui(args) => args.invoke(),
             Command::Cache(args) => args.invoke(),

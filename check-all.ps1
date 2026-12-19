@@ -7,7 +7,10 @@ function Invoke-Step {
 	)
 
 	Write-Host -ForegroundColor Yellow "Running $Label..."
+	$timer = [System.Diagnostics.Stopwatch]::StartNew()
 	& $Action
+	$timer.Stop()
+	Write-Host ("{0} took {1:N2}s" -f $Label, $timer.Elapsed.TotalSeconds)
 	if ($LASTEXITCODE -ne 0) {
 		throw "$Label failed with exit code $LASTEXITCODE"
 	}
@@ -40,14 +43,14 @@ Invoke-Step -Label "format check" -Action {
 }
 
 Invoke-Step -Label "clippy lint check" -Action {
-	cargo clippy --all-targets --all-features --no-deps -- -D warnings
+	cargo clippy --workspace --all-targets --all-features --no-deps -- -D warnings
 }
 
 Invoke-Step -Label "build" -Action {
-	cargo build --all-features --quiet
+	cargo build --workspace --all-features --quiet
 }
 
 Invoke-Step -Label "tests" -Action {
 	$featuresArg = Get-NonTracyTestFeatureArgs
-	cargo test @featuresArg --quiet
+	cargo test --workspace @featuresArg --quiet
 }

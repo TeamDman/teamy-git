@@ -1,3 +1,4 @@
+mod project_rows;
 use arbitrary::Arbitrary;
 use eyre::Context;
 use facet::Facet;
@@ -19,12 +20,13 @@ pub enum OutputFormat {
     Csv,
 }
 
-pub struct CliOutput(Option<Box<dyn CliOutputValue>>);
+pub struct CliOutput(Option<Box<dyn CliOutputValue>>, Option<OutputFormat>);
 
 impl fmt::Debug for CliOutput {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("CliOutput")
             .field("has_value", &self.0.is_some())
+            .field("default_format", &self.1)
             .finish()
     }
 }
@@ -46,7 +48,7 @@ struct FacetCliOutput<T> {
 impl CliOutput {
     #[must_use]
     pub const fn none() -> Self {
-        Self(None)
+        Self(None, None)
     }
 
     #[must_use]
@@ -54,7 +56,12 @@ impl CliOutput {
     where
         T: Facet<'static> + 'static,
     {
-        Self(Some(Box::new(FacetCliOutput { value })))
+        Self(Some(Box::new(FacetCliOutput { value })), None)
+    }
+
+    pub(crate) fn prefer_json(mut self) -> Self {
+        self.1 = Some(OutputFormat::Json);
+        self
     }
 
     /// Render into the caller's writer, using its terminal status for automatic
@@ -75,11 +82,13 @@ impl CliOutput {
         let Some(output) = self.0 else {
             return Ok(());
         };
-        let format = requested_format.unwrap_or(if output_is_terminal {
-            OutputFormat::Text
-        } else {
-            OutputFormat::Json
-        });
+        let format = requested_format
+            .or(self.1)
+            .unwrap_or(if output_is_terminal {
+                OutputFormat::Text
+            } else {
+                OutputFormat::Json
+            });
         let mut writer = CancellableWriter::new(writer, cancellation);
         output.write_to(format, output_is_terminal, &mut writer, cancellation)?;
         writer.flush().wrap_err("failed to flush command output")

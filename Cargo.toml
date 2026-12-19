@@ -1,3 +1,17 @@
+[workspace]
+members = ["crates/teamy-git-projects"]
+resolver = "3"
+
+[workspace.dependencies]
+gix = { version = "0.91", default-features = false, features = ["sha1", "sha256", "revision", "blob-diff", "pack-cache-lru-static", "auto-chain-error"] }
+chrono = "0.4"
+eyre = "0.6.12"
+tracing = "0.1.41"
+teamy-cancellation = { version = "=0.8.3", features = ["async", "figue", "arbitrary", "io"] }
+directories-next = "2"
+facet = { package = "teamy-facet", version = "=0.50.0-rc.10", features = ["uuid", "compact_str", "chrono", "net"] }
+tempfile = "3.27"
+
 [package]
 # TODO(template): replace the package name, description, repository, documentation URL, and keywords in generated repositories.
 name = "teamy-git"
@@ -14,24 +28,25 @@ categories = ["command-line-utilities"]
 documentation = "https://github.com/TeamDman/teamy-git" # "https://docs.rs/crate/abc"
 
 [dependencies]
+teamy-git-projects = { path = "crates/teamy-git-projects" }
 arborium = { version = "2.18.2", default-features = false, features = ["lang-java", "lang-javascript", "lang-json", "lang-markdown", "lang-rust", "lang-toml", "lang-typescript"] }
-gix = { version = "0.91", default-features = false, features = ["sha1", "sha256", "revision", "blob-diff", "pack-cache-lru-static", "auto-chain-error"] }
+gix.workspace = true
 eframe = { version = "0.36.2", default-features = false, features = ["default_fonts", "glow", "accesskit"] }
 pulldown-cmark = { version = "0.13", default-features = false }
 sha2 = "0.10"
 image = { version = "0.25", default-features = false, features = ["png"] }
 arbitrary = { version = "1.4.1", features = ["derive"] }
-chrono = "0.4"
+chrono.workspace = true
 color-eyre = "0.6.5"
-eyre = "0.6.12"
-tracing = "0.1.41"
+eyre.workspace = true
+tracing.workspace = true
 tracing-subscriber = { version = "0.3.19", features = ["env-filter"] }
 teamy-tracing = "=0.2.3"
 tracing-tracy = { version = "0.11", optional = true, default-features = false, features = ["enable", "system-tracing", "context-switch-tracing", "sampling", "code-transfer", "callstack-inlines", "only-localhost"] }
-directories-next = "2"
+directories-next.workspace = true
 tokio = { version = "1.49.0", features = ["full"] }
-teamy-cancellation = { version = "=0.8.3", features = ["async", "figue", "arbitrary", "io"] }
-facet = { package = "teamy-facet", version = "=0.50.0-rc.10", features = ["uuid", "compact_str", "chrono", "net"] }
+teamy-cancellation.workspace = true
+facet.workspace = true
 facet-csv = { package = "teamy-facet-csv", version = "=0.50.0-rc.12" }
 facet-json = { package = "teamy-facet-json", version = "=0.50.0-rc.12" }
 facet-pretty = { package = "teamy-facet-pretty", version = "=0.50.0-rc.8" }
@@ -42,7 +57,7 @@ crossterm = { version = "0.29", optional = true }
 ratatui = { version = "0.30.2", default-features = false, features = ["crossterm"], optional = true }
 unicode-width = { version = "0.2", optional = true }
 
-tempfile = "3.27"
+tempfile.workspace = true
 
 # Keep high-DPI CLI captures responsive when iterating on the native UI.
 [profile.dev.package.png]
@@ -89,7 +104,10 @@ required-features = ["ui-process-fixtures"]
 [build-dependencies]
 embed-resource = { package = "teamy-embed-resource", version = "=0.1.0", default-features = false }
 
-[lints.rust]
+[lints]
+workspace = true
+
+[workspace.lints.rust]
 ambiguous_negative_literals = "warn"
 unfulfilled_lint_expectations = "deny"
 missing_debug_implementations = "warn"
@@ -99,7 +117,7 @@ trivial_numeric_casts = "warn"
 unsafe_op_in_unsafe_fn = "warn"
 unused_lifetimes = "warn"
 
-[lints.clippy]
+[workspace.lints.clippy]
 absolute_paths = "warn"
 disallowed_macros = "deny"
 disallowed_methods = "deny"
