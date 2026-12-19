@@ -1,6 +1,7 @@
 use crate::cli::output::CliOutput;
 use crate::domain::RepoRelativePath;
 use crate::domain::SessionId;
+use crate::operations::DiffOptions;
 use crate::operations::FilesDiffOperation;
 use crate::paths::AppHome;
 use crate::store::SessionStore;
@@ -24,6 +25,9 @@ pub struct FilesDiffArgs {
     /// Include syntax spans with UTF-8 byte offsets relative to each line.
     #[facet(args::named, default)]
     pub syntax: bool,
+    /// Include paired replacement lines and within-line UTF-8 edit ranges.
+    #[facet(args::named, default)]
+    pub inline: bool,
 }
 
 impl FilesDiffArgs {
@@ -31,12 +35,15 @@ impl FilesDiffArgs {
     /// Returns validation and operation errors.
     pub fn invoke(self) -> eyre::Result<CliOutput> {
         let store = SessionStore::new(AppHome::resolve()?);
-        Ok(CliOutput::facet(FilesDiffOperation::execute(
+        Ok(CliOutput::facet(FilesDiffOperation::with_options(
             &store,
             SessionId::parse(self.session)?,
             &RepoRelativePath::parse(self.path)?,
-            self.context,
-            self.syntax,
+            DiffOptions {
+                context: self.context,
+                syntax: self.syntax,
+                inline: self.inline,
+            },
         )?))
     }
 }

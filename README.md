@@ -264,6 +264,8 @@ teamy-git window jump --window $id --change next
 teamy-git --output-format json files diff --session projections --path main/java/ca/teamdman/sfml/ast/InputStatement.java --context 3
 ```
 
+Add `--inline` to compare replacement lines word by word. A paired line has an `inline.counterpart_line` on the other side, `ranges` of changed UTF-8 bytes within this line, and `ending_changed` for newline-only differences. These ranges are half-open and exclude line endings. A pure insertion or removal has no partner. Teamy Git bounds the extra work on very large replacements, so a line can have no marks even when its text changed. You can combine this with `--syntax` and `--context`.
+
 Omit `--context` for the full file, or use `--context 0` for changes alone. This command returns source text. Each row has one-based `base_line` and `head_line` numbers. Additions have no base number and removals have no head number. The `ending` field distinguishes `lf`, `crlf` and `missing`. Use `head_bytes` for a draft on nonempty head text. Its end is exclusive and excludes the line terminator.
 
 ### Find in the current file

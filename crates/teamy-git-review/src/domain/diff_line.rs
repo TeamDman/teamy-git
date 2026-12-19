@@ -1,4 +1,5 @@
 use super::ByteRange;
+use super::LineEdits;
 use super::LineEnding;
 use super::SyntaxSpan;
 use core::fmt;
@@ -15,6 +16,8 @@ pub struct DiffLine {
     pub ending: LineEnding,
     #[facet(default, skip_serializing_if = Vec::is_empty)]
     pub syntax: Vec<SyntaxSpan>,
+    #[facet(default, skip_serializing_if=Option::is_none)]
+    pub inline: Option<Box<LineEdits>>,
 }
 
 impl DiffLine {

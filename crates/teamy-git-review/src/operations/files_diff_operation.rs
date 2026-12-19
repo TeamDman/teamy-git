@@ -1,3 +1,4 @@
+use super::DiffOptions;
 use super::FilesDiffReport;
 use super::FilesListOperation;
 use super::OperationError;
@@ -30,6 +31,32 @@ impl FilesDiffOperation {
         context: Option<usize>,
         syntax: bool,
     ) -> Result<FilesDiffReport, OperationError> {
+        Self::with_options(
+            store,
+            session_id,
+            path,
+            DiffOptions {
+                context,
+                syntax,
+                inline: false,
+            },
+        )
+    }
+
+    /// Read a pinned diff and apply optional annotations before filtering.
+    /// # Errors
+    /// Returns saved session, missing path or pinned object read failures.
+    pub fn with_options(
+        store: &SessionStore,
+        session_id: SessionId,
+        path: &RepoRelativePath,
+        options: DiffOptions,
+    ) -> Result<FilesDiffReport, OperationError> {
+        let DiffOptions {
+            context,
+            syntax,
+            inline,
+        } = options;
         let session = store.load_session(&session_id)?;
         let (reader, files) = FilesListOperation::changes(&session)?;
         let file = files
@@ -40,7 +67,10 @@ impl FilesDiffOperation {
         let change_kind = file.change_kind;
         let base_mode = file.base_mode;
         let head_mode = file.head_mode;
-        let doc = Self::document(&reader, file, RenderMode::PlainSource, syntax)?;
+        let mut doc = Self::document(&reader, file, RenderMode::PlainSource, syntax)?;
+        if inline && let Some(diff) = doc.source_diff.as_mut() {
+            diff.mark_inline_edits();
+        }
         let reason = match doc.state {
             DocumentContentState::NonAnchorable { reason, .. } => Some(reason),
             DocumentContentState::Anchorable { .. } => None,

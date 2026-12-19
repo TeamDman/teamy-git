@@ -1,4 +1,6 @@
+mod edit_token;
 mod find_hit;
+mod inline_edits;
 pub use find_hit::FindHit;
 mod find_pattern;
 pub use find_pattern::FindPattern;

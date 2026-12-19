@@ -19,6 +19,8 @@ mod comparison_identity;
 mod diff_line;
 mod diff_side;
 pub use diff_line::DiffLine;
+mod line_edits;
+pub use line_edits::LineEdits;
 mod line_ending;
 pub use line_ending::LineEnding;
 mod draft_id;

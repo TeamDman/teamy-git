@@ -214,6 +214,7 @@ fn syntax_comes_from_separate_whole_files_before_context_filtering() {
             "--context",
             "0",
             "--syntax",
+            "--inline",
         ])
         .output()
         .unwrap();
@@ -228,6 +229,15 @@ fn syntax_comes_from_separate_whole_files_before_context_filtering() {
     assert_eq!(report.lines[0].syntax[0].kind, SyntaxKind::Comment);
     let added = &report.lines[2];
     assert_eq!(added.head_line, Some(2));
+    let edits = added.inline.as_ref().unwrap();
+    assert_eq!(edits.counterpart_line, 3);
+    assert_eq!(
+        edits.ranges[0].slice_utf8(&added.text).unwrap(),
+        " public class Demo {}"
+    );
+    assert!(!edits.ending_changed);
+    assert_eq!(report.lines[1].inline.as_ref().unwrap().counterpart_line, 2);
+    assert_eq!(report.lines[0].inline, None);
     let keyword = added
         .syntax
         .iter()
@@ -275,6 +285,7 @@ fn source_rows_reconstruct_both_sides_and_never_anchor_removed_lines() {
     };
     let full = diff("file", None);
     assert_eq!(full.lines.len(), 7);
+    assert!(full.lines.iter().all(|line| line.inline.is_none()));
     check_jump(&store, &report);
     let mut old = String::new();
     let mut new = String::new();

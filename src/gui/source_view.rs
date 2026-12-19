@@ -332,6 +332,7 @@ fn source_styles_and_drafts_preserve_displayed_bytes() {
         head_bytes: Some(ByteRange { start: 20, end: 28 }),
         text: "let 🦀".into(),
         ending: LineEnding::Crlf,
+        inline: None,
         syntax: vec![SyntaxSpan {
             kind: SyntaxKind::Keyword,
             bytes: ByteRange { start: 0, end: 3 },
