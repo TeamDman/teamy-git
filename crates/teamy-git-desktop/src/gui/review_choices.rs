@@ -1,4 +1,4 @@
-use super::LauncherScreen;
+use super::ReviewLabel;
 use super::SessionLauncherState;
 use super::theme;
 use crate::domain::CompareFilter;
@@ -22,7 +22,7 @@ use std::mem;
 #[derive(Debug)]
 pub(super) struct ReviewChoices {
     choices: Vec<SessionListEntry>,
-    titles: Vec<String>,
+    titles: Vec<ReviewLabel>,
     pub sessions: Vec<SessionId>,
     pub query: String,
     pub matching: Vec<usize>,
@@ -52,7 +52,7 @@ impl ReviewChoices {
         }
         let titles = choices
             .iter()
-            .map(|entry| LauncherScreen::source_title(&entry.source))
+            .map(|entry| ReviewLabel::new(&entry.session_id, &entry.source))
             .collect();
         let mut form = Self {
             sessions,
@@ -73,10 +73,8 @@ impl ReviewChoices {
             .iter()
             .enumerate()
             .filter_map(|(i, entry)| {
-                let name = format!("{} {}", self.titles[i], entry.session_id).to_lowercase();
-                query
-                    .split_whitespace()
-                    .all(|q| name.contains(q))
+                self.titles[i]
+                    .matches(&query, &entry.session_id, &entry.source)
                     .then_some(i)
             })
             .collect();
@@ -109,7 +107,11 @@ impl ReviewChoices {
                             ui.scope(|ui| {
                                 ui.set_width(width);
                                 ui.style_mut().wrap_mode = Some(TextWrapMode::Truncate);
-                                if ui.checkbox(&mut check, &self.titles[i]).changed() {
+                                if ui
+                                    .checkbox(&mut check, &self.titles[i].title)
+                                    .on_hover_text(id.as_str())
+                                    .changed()
+                                {
                                     if check {
                                         self.sessions.push(id.clone());
                                     } else {
@@ -125,8 +127,11 @@ impl ReviewChoices {
                                 );
                                 ui.label(theme::secondary(change).size(13.).monospace());
                                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                                    ui.add(Label::new(theme::secondary(id.to_string())).truncate())
-                                        .on_hover_text(id.to_string());
+                                    ui.add(
+                                        Label::new(theme::secondary(&self.titles[i].detail))
+                                            .truncate(),
+                                    )
+                                    .on_hover_text(id.to_string());
                                 });
                             });
                         });

@@ -1,6 +1,7 @@
 use super::ChangedFiles;
 use super::CompareResults;
 use super::PickerRow;
+use super::ReviewIcon;
 use super::theme;
 use crate::domain::BlobId;
 use crate::domain::ChangeOverlap as Overlap;
@@ -10,7 +11,9 @@ use crate::operations::ChangeVariant;
 use crate::operations::ComparedPath;
 use crate::window_ipc::CompareAction as Action;
 use eframe::egui::Align;
+use eframe::egui::Atom;
 use eframe::egui::Button;
+use eframe::egui::Id;
 use eframe::egui::Key;
 use eframe::egui::Label;
 use eframe::egui::Layout;
@@ -302,19 +305,21 @@ impl CompareResults {
     }
 
     fn button(&self, ui: &mut Ui, id: &SessionId, reviewed: bool) -> bool {
-        let title = &self.titles[id];
-        let name = if id.as_str().starts_with("sess-") {
-            title
+        let label = &self.titles[id];
+        let icon = Id::new(("review-mark", id));
+        let response = if reviewed {
+            let button = Button::new((Atom::custom(icon, [16., 16.]), &label.button))
+                .truncate()
+                .atom_ui(ui);
+            if let Some(rect) = button.rect(icon) {
+                ReviewIcon::Check.paint(ui.painter(), rect, theme::ADDED);
+            }
+            button.response
         } else {
-            id.as_str()
+            ui.add(Button::new(format!("{}  →", label.button)).truncate())
         };
-        let action = if reviewed {
-            format!("✓  {name}")
-        } else {
-            format!("{name}  →")
-        };
-        ui.add(Button::new(action).truncate())
-            .on_hover_text(format!("Open {title}\n{id}"))
+        response
+            .on_hover_text(format!("Open {}\n{}\n{id}", label.title, label.detail))
             .clicked()
     }
 }

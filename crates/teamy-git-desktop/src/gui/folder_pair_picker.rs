@@ -2,6 +2,7 @@ use super::theme;
 use crate::operations::MatchedFolder;
 use crate::operations::ReviewPairsReport;
 use eframe::egui::Align;
+use eframe::egui::Atom;
 use eframe::egui::Button;
 use eframe::egui::Key;
 use eframe::egui::Label;
@@ -172,7 +173,7 @@ impl FolderPairPicker {
     ) -> Response {
         ui.horizontal(|ui| {
             let width = (ui.available_width() - 198.).max(60.);
-            let button = Button::selectable(selected, pair.name.as_str())
+            let button = Button::selectable(selected, (pair.name.as_str(), Atom::grow()))
                 .min_size(vec2(width, Self::HEIGHT))
                 .truncate();
             let clicked = ui

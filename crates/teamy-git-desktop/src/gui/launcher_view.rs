@@ -2,8 +2,8 @@ use super::CommandPalette;
 use super::LauncherAction as Action;
 use super::LauncherScreen;
 use super::ReviewIcon;
+use super::ReviewLabel;
 use super::theme;
-use crate::domain::ReviewSource;
 use crate::operations::SessionListEntry;
 use eframe::egui::Align;
 use eframe::egui::Button;
@@ -22,7 +22,6 @@ use eframe::egui::TextEdit;
 use eframe::egui::Ui;
 use eframe::egui::WidgetInfo;
 use eframe::egui::WidgetType;
-use std::path::Path;
 
 impl LauncherScreen {
     pub(super) fn show(
@@ -174,19 +173,15 @@ impl LauncherScreen {
                         );
                         ui.add_space(4.);
                     }
-                    let query = self.search.to_lowercase();
+                    let query = &self.search;
                     let mut any = false;
                     for entry in &self.form.sessions {
-                        let title = Self::source_title(&entry.source);
-                        let id = entry.session_id.as_str();
-                        if !query.is_empty()
-                            && !title.to_lowercase().contains(&query)
-                            && !id.to_lowercase().contains(&query)
-                        {
+                        let label = ReviewLabel::new(&entry.session_id, &entry.source);
+                        if !label.matches(query, &entry.session_id, &entry.source) {
                             continue;
                         }
                         any = true;
-                        if Self::session_row(ui, entry, &title) {
+                        if Self::session_row(ui, entry, &label) {
                             *action = Some(Action::Resume(entry.session_id.clone()));
                         }
                     }
@@ -219,31 +214,14 @@ impl LauncherScreen {
         });
     }
 
-    pub(super) fn source_title(source: &ReviewSource) -> String {
-        if let Some(pair) = &source.folders {
-            let path = Path::new(&pair.head);
-            let source = path
-                .components()
-                .rev()
-                .take(3)
-                .map(|c| c.as_os_str().to_string_lossy().into_owned())
-                .collect::<Vec<_>>();
-            return source.into_iter().rev().collect::<Vec<_>>().join("/");
-        }
-        let repo = source.repository_name();
-        match source.pr_number {
-            Some(n) => format!("{repo}   #{n}"),
-            None => repo,
-        }
-    }
-
-    fn session_row(ui: &mut Ui, entry: &SessionListEntry, title: &str) -> bool {
+    fn session_row(ui: &mut Ui, entry: &SessionListEntry, label: &ReviewLabel) -> bool {
+        let title = &label.title;
         let id = entry.session_id.as_str();
         let row = Frame::new().inner_margin(8).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 3.;
             ui.add(Label::new(theme::title(title, 15.)).truncate());
-            ui.add(Label::new(theme::secondary(id)).truncate());
+            ui.add(Label::new(theme::secondary(&label.detail)).truncate());
             let drafts = match entry.draft_count {
                 0 => String::new(),
                 1 => "   ·   1 draft".into(),

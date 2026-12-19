@@ -1,3 +1,5 @@
+mod review_label;
+use review_label::ReviewLabel;
 mod batch_task;
 use batch_task::BatchTask;
 mod pane_divider;

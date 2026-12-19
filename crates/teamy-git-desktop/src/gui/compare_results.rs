@@ -1,4 +1,4 @@
-use super::LauncherScreen;
+use super::ReviewLabel;
 use super::SessionLauncherState;
 use crate::domain::CompareFilter;
 use crate::domain::ComparisonIdentity;
@@ -19,7 +19,7 @@ use std::collections::BTreeMap;
 pub(super) struct CompareResults {
     pub report: SessionCompareReport,
     pub targets: Vec<ReviewIdentity>,
-    pub titles: BTreeMap<SessionId, String>,
+    pub titles: BTreeMap<SessionId, ReviewLabel>,
     pub matching: Vec<usize>,
     pub position: usize,
     pub reveal: bool,
@@ -46,7 +46,7 @@ impl CompareResults {
             };
             let saved = store.load_view(id, &view)?;
             let source = store.load_session(id)?.source;
-            titles.insert(id.clone(), LauncherScreen::source_title(&source));
+            titles.insert(id.clone(), ReviewLabel::new(id, &source));
             targets.push(ReviewIdentity {
                 session_id: id.clone(),
                 view_id: saved.view_id,
@@ -54,6 +54,7 @@ impl CompareResults {
                 view_revision: saved.revision,
             });
         }
+        ReviewLabel::distinguish(&mut titles);
         let matching = report.matching(&filter);
         let index = path.and_then(|p| matching.iter().position(|&i| report.paths[i].path == *p));
         eyre::ensure!(

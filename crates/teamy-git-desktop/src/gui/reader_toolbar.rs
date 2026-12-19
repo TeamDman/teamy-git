@@ -2,6 +2,7 @@ use super::AttachedReviewSession;
 use super::CommandPalette;
 use super::ReviewGuiApp;
 use super::ReviewIcon;
+use super::ReviewLabel;
 use super::UiAction;
 use super::markdown_panes;
 use super::theme;
@@ -237,12 +238,11 @@ impl AttachedReviewSession {
                 {
                     self.action(UiAction::ReloadFromStore, notice);
                 }
-                let view = format!(
-                    "{}  /  {}",
-                    self.state.session.session_id, self.state.view.view_id
-                );
-                ui.add(Label::new(theme::secondary(&view).size(13.)).truncate())
-                    .on_hover_text(view);
+                let id = &self.state.session.session_id;
+                let view = &self.state.view.view_id;
+                let shown = format!("{}  /  {view}", ReviewLabel::short_id(id));
+                ui.add(Label::new(theme::secondary(shown).size(13.)).truncate())
+                    .on_hover_text(format!("{id}  /  {view}"));
             });
         });
     }
