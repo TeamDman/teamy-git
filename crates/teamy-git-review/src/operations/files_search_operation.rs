@@ -49,12 +49,8 @@ impl FilesSearchOperation {
         let session = store.load_session(&session_id)?;
         let (reader, files) =
             FilesListOperation::matching_changes(&session, &filter, path.as_ref())?;
-        let counts = FilesListOperation::map_contents(
-            &reader,
-            files,
-            filter.content,
-            eol,
-            |mut file, content| {
+        let counts =
+            FilesListOperation::map_contents(&reader, files, &filter, eol, |mut file, content| {
                 let diff = FilesDiffOperation::source_diff(
                     &file,
                     &content,
@@ -66,8 +62,7 @@ impl FilesSearchOperation {
                 file.added_lines = Vec::new();
                 file.deletions = Vec::new();
                 (file, count)
-            },
-        )?;
+            })?;
         let mut report = FilesSearchReport {
             session_id,
             session_revision: session.revision,

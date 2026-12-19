@@ -14,11 +14,17 @@ pub struct JarPair {
     pub head: String,
     pub inventory: JarInventory,
     pub counts: JarCounts,
+    /// A changed class with concrete evidence takes priority over ZIP headers.
+    #[facet(default,skip_serializing_if=Option::is_none)]
+    pub initial_path: Option<RepoRelativePath>,
 }
 
 impl JarPair {
     pub(super) fn validate(&self) -> Result<()> {
         let entries = &self.inventory;
+        if let Some(path) = &self.initial_path {
+            RepoRelativePath::parse(path.as_str())?;
+        }
         for (path, side) in [(&self.base, &entries.base), (&self.head, &entries.head)] {
             ensure!(
                 !path.trim().is_empty() && !path.contains(['\0', '\r', '\n']),

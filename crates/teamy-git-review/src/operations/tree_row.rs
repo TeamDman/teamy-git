@@ -1,6 +1,7 @@
 use super::ChangedFileReport;
 use super::TreeEntry;
 use crate::domain::FileChangeKind;
+use crate::domain::JarChange;
 use crate::domain::RepoRelativePath;
 use crate::domain::ReviewStatus;
 use facet::Facet;
@@ -14,6 +15,8 @@ pub struct TreeRow {
     pub depth: usize,
     #[facet(flatten)]
     pub entry: TreeEntry,
+    #[facet(default,skip_serializing_if=Option::is_none)]
+    pub jar: Option<Box<JarChange>>,
     pub file_count: usize,
     pub reviewed_count: usize,
     pub added_line_count: usize,
@@ -29,6 +32,7 @@ impl TreeRow {
             entry: TreeEntry::Folder { expanded: true },
             file_count: 0,
             reviewed_count: 0,
+            jar: None,
             added_line_count: 0,
             deleted_line_count: 0,
         }
@@ -42,6 +46,7 @@ impl TreeRow {
             entry: TreeEntry::File { change_kind },
             file_count: 1,
             reviewed_count: 0,
+            jar: None,
             added_line_count: 0,
             deleted_line_count: 0,
         }
@@ -64,6 +69,7 @@ impl From<&ChangedFileReport> for TreeRow {
     fn from(file: &ChangedFileReport) -> Self {
         Self {
             reviewed_count: usize::from(file.status == ReviewStatus::Reviewed),
+            jar: file.jar.clone().map(Box::new),
             added_line_count: file.added_line_count,
             deleted_line_count: file.deleted_line_count,
             ..Self::file(&file.path, file.change_kind)

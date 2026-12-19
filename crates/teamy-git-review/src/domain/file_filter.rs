@@ -1,5 +1,7 @@
 use super::ContentFilter;
 use super::FileChangeKind;
+use super::JarChange;
+use super::JarKind;
 use super::PathQuery;
 use super::RepoRelativePath;
 use super::ReviewStatus;
@@ -13,15 +15,24 @@ pub struct FileFilter {
     pub status: Option<ReviewStatus>,
     #[facet(default,skip_serializing_if=Option::is_none)]
     pub content: Option<ContentFilter>,
+    #[facet(default,skip_serializing_if=Option::is_none)]
+    pub jar_kind: Option<JarKind>,
 }
 
 impl FileFilter {
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.content.is_none()
+        self.jar_kind.is_none()
+            && self.content.is_none()
             && self.kind.is_none()
             && self.status.is_none()
             && self.query.trim().is_empty()
+    }
+
+    #[must_use]
+    pub fn matches_jar(&self, change: Option<&JarChange>) -> bool {
+        self.jar_kind
+            .is_none_or(|wanted| change.is_some_and(|entry| entry.kind == wanted))
     }
 
     /// Apply the metadata portion of the filter before loading blobs.
@@ -53,6 +64,7 @@ fn path_terms_accept_windows_paths_and_old_names() {
         kind: Some(FileChangeKind::Renamed),
         status: Some(ReviewStatus::Pending),
         content: None,
+        jar_kind: None,
     };
     let matches = filter.predicate();
     assert!(!matches(

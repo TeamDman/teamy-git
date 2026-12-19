@@ -120,6 +120,21 @@ impl JarCounts {
     }
 
     #[must_use]
+    pub const fn count(&self, kind: JarKind) -> usize {
+        match kind {
+            JarKind::ArchiveMetadata => self.archive_metadata,
+            JarKind::Resource => self.resources,
+            JarKind::ClassAdded => self.added_classes,
+            JarKind::ClassRemoved => self.removed_classes,
+            JarKind::LineNumbersOnly => self.line_numbers_only,
+            JarKind::Bytecode => self.bytecode,
+            JarKind::Signature => self.signature,
+            JarKind::Unclassified => self.unclassified,
+            JarKind::Unchanged => 0,
+        }
+    }
+
+    #[must_use]
     pub fn total(&self) -> usize {
         self.archive_metadata
             .saturating_add(self.resources)
@@ -129,5 +144,15 @@ impl JarCounts {
             .saturating_add(self.bytecode)
             .saturating_add(self.signature)
             .saturating_add(self.unclassified)
+    }
+}
+
+impl FromIterator<JarKind> for JarCounts {
+    fn from_iter<T: IntoIterator<Item = JarKind>>(iter: T) -> Self {
+        let mut counts = Self::default();
+        for kind in iter {
+            counts.record(kind);
+        }
+        counts
     }
 }

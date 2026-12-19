@@ -26,6 +26,10 @@ use std::path::Path;
 impl AttachedReviewSession {
     fn source_title(&self) -> String {
         let source = &self.state.session.source;
+        if let Some(jars) = &source.jars {
+            let (base, head) = jars.names();
+            return format!("{base}   →   {head}");
+        }
         if let Some(pair) = &source.folders {
             if let Some(pin) = &pair.base_git {
                 let label = ReviewLabel::new(&self.state.session.session_id, source);
@@ -130,8 +134,9 @@ impl AttachedReviewSession {
                 }
                 let title = self.source_title();
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    let source=&self.state.session.source;
                     ui.add(Label::new(theme::title(&title, 17.)).truncate())
-                        .on_hover_text(self.state.session.source.folders.as_ref().map_or(title,ReviewLabel::folder_tip));
+                        .on_hover_text(if let Some(pair)=&source.jars{ReviewLabel::jar_tip(pair)}else{source.folders.as_ref().map_or(title,ReviewLabel::folder_tip)});
                 });
             });
         });

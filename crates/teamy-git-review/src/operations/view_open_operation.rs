@@ -6,6 +6,7 @@ use crate::domain::ChangedFile;
 use crate::domain::DiffSettings;
 use crate::domain::ExplorerLayout;
 use crate::domain::GitFileMode;
+use crate::domain::JarPair;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
@@ -48,8 +49,13 @@ impl ViewOpenOperation {
         session_id: SessionId,
         view_id: ViewId,
         files: &[ChangedFile],
+        jars: Option<&JarPair>,
     ) -> StoredView {
-        let selected_file = Self::initial_file(files).cloned();
+        let selected_file = jars
+            .and_then(|jars| jars.initial_path.as_ref())
+            .filter(|path| files.iter().any(|file| file.path == **path))
+            .or_else(|| Self::initial_file(files))
+            .cloned();
         let render_mode = if selected_file
             .as_ref()
             .is_some_and(RepoRelativePath::is_markdown)
@@ -67,7 +73,10 @@ impl ViewOpenOperation {
             explorer_visible: true,
             drafts_visible: false,
             explorer_layout: ExplorerLayout::default(),
-            diff: DiffSettings::default(),
+            diff: DiffSettings {
+                context: jars.map(|_| 5),
+                ..DiffSettings::default()
+            },
             expanded_dirs: selected_file
                 .as_ref()
                 .map_or_else(Vec::new, RepoRelativePath::parent_dirs),
@@ -87,7 +96,12 @@ impl ViewOpenOperation {
     ) -> Result<ViewShowReport, OperationError> {
         let session = store.load_session(&request.session_id)?;
         let (_, files) = FilesListOperation::changes(&session)?;
-        let view = Self::initial(request.session_id, request.view_id, &files);
+        let view = Self::initial(
+            request.session_id,
+            request.view_id,
+            &files,
+            session.source.jars.as_deref(),
+        );
         store.create_view(&view)?;
         Ok(ViewShowReport::saved(session.revision, view))
     }

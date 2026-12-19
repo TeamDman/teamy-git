@@ -293,3 +293,62 @@ fn zip_comments_are_a_separate_read_only_diff() -> Result<()> {
     );
     Ok(())
 }
+
+use teamy_git::gui::ReviewWindowState;
+use teamy_git::operations::FilesSearchReport;
+use teamy_git::operations::FilesTreeReport;
+
+#[test]
+fn filter_and_tree_preserve_the_primary_jar_category_in_both_readers() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let root = tmp.path();
+    let report = open(root, &review_jar(false)?, &review_jar(true)?)?;
+    let store = SessionStore::new(AppHome(root.join("home")));
+    let window = ReviewWindowState::load(store, report.session_id, report.view_id)?;
+    let initial = window.document.as_ref().unwrap();
+    assert_eq!(initial.path.as_str(), "demo/Counter.class");
+    assert_eq!(initial.jar, window.files[1].jar);
+    assert_eq!(
+        initial.class.as_ref().unwrap().methods[0].descriptor,
+        "(I)I"
+    );
+    assert_eq!(window.view.diff.context, Some(5));
+    for (name, index) in [("resource", 0), ("bytecode", 1), ("line-numbers-only", 2)] {
+        let list: FilesListReport = facet_json::from_slice(&ok(
+            root,
+            &["files", "list", "--session", "jars", "--jar-kind", name],
+        ))
+        .unwrap();
+        assert_eq!(
+            list.jar_counts.as_ref(),
+            Some(&report.source.jars.as_ref().unwrap().counts)
+        );
+        assert_eq!(list.files.len(), 1);
+        assert_eq!(list.files[0], window.files[index]);
+        let tree: FilesTreeReport = facet_json::from_slice(&ok(
+            root,
+            &["files", "tree", "--session", "jars", "--jar-kind", name],
+        ))
+        .unwrap();
+        assert_eq!(tree.file_count, 1);
+        let row = tree.rows.iter().find(|r| !r.is_folder()).unwrap();
+        assert_eq!(row.jar.as_deref(), window.files[index].jar.as_ref());
+    }
+    let search: FilesSearchReport = facet_json::from_slice(&ok(
+        root,
+        &[
+            "files",
+            "search",
+            "--session",
+            "jars",
+            "--text",
+            "offset",
+            "--jar-kind",
+            "resource",
+        ],
+    ))
+    .unwrap();
+    assert_eq!(search.matching_files, 1);
+    assert_eq!(search.files_with_matches, 1);
+    Ok(())
+}

@@ -1,5 +1,6 @@
 use super::ReviewIcon;
 use super::ReviewWindowState;
+use super::jar_filter;
 use super::theme;
 use crate::domain::FileChangeKind;
 use crate::domain::FileFilter;
@@ -232,6 +233,9 @@ impl ChangedFiles {
             filter = FileFilter::default();
         }
         Self::filter_choices(ui, &mut filter);
+        if let Some(counts) = &state.jar_counts {
+            Self::jar_choices(ui, &mut filter.jar_kind, counts);
+        }
         Self::content_choices(ui, &mut filter.content, state.content_counts);
         if filter != state.file_filter {
             state.file_filter = filter;
@@ -287,6 +291,34 @@ impl ChangedFiles {
     }
 
     fn totals(ui: &mut Ui, state: &mut ReviewWindowState) {
+        if let Some(counts) = &state.jar_counts {
+            let unknown = counts.unclassified;
+            let lines = counts.line_numbers_only;
+            let n = state.matching_files.len();
+            ui.horizontal_wrapped(|ui| {
+                let label = if state.file_filter.is_empty() {
+                    if unknown > 0 {
+                        format!("{n} changed   ·   {unknown} unclassified")
+                    } else if lines > 0 {
+                        format!("{n} changed   ·   {lines} line-only")
+                    } else {
+                        format!("{n} changed")
+                    }
+                } else {
+                    format!("{n} of {} changed", state.files.len())
+                };
+                ui.label(theme::secondary(label).size(13.));
+                if !state.file_filter.is_empty()
+                    && ui
+                        .add(Button::new("Clear").frame_when_inactive(false))
+                        .clicked()
+                {
+                    state.file_filter = FileFilter::default();
+                    state.rebuild_matches();
+                }
+            });
+            return;
+        }
         let mut plus = 0;
         let mut minus = 0;
         for &i in &state.matching_files {
@@ -335,6 +367,9 @@ impl ChangedFiles {
     }
 
     fn stats(file: &ChangedFileReport) -> String {
+        if let Some(jar) = &file.jar {
+            return jar.kind.label().to_owned();
+        }
         if file.java_spacing.is_some() {
             return "Spacing".to_owned();
         }
@@ -432,8 +467,14 @@ impl ChangedFiles {
             rect.right_bottom() - vec2(8., 5.),
             Align2::RIGHT_BOTTOM,
             stats,
-            FontId::monospace(12.),
-            theme::MUTED,
+            if file.jar.is_some() {
+                FontId::proportional(12.5)
+            } else {
+                FontId::monospace(12.)
+            },
+            file.jar
+                .as_ref()
+                .map_or(theme::MUTED, |change| jar_filter::tint(change.kind)),
         );
         let parent = file
             .path
@@ -461,6 +502,9 @@ impl ChangedFiles {
             || file.path.to_string(),
             |old| format!("{old}\n→ {}", file.path),
         );
+        if let Some(jar) = &file.jar {
+            return format!("{path}\n{}\n{}", jar.kind.label(), jar_filter::detail(jar));
+        }
         let evidence = file
             .text_equivalence
             .map(Self::equivalence_hint)

@@ -244,12 +244,7 @@ impl ReviewGuiApp {
             window_id: window_id.clone(),
             pid: process::id(),
             display: self.display,
-            state: active.map_or(
-                WindowState::Launcher {
-                    saved_session_count: self.launcher.form.sessions.len(),
-                },
-                |r| WindowState::Review(r.identity()),
-            ),
+            state: self.window_state(),
             provenance: StateProvenance::Live {
                 window_id: window_id.to_string(),
             },
@@ -286,6 +281,9 @@ impl ReviewGuiApp {
             progress: active.map(ReviewWindowState::review_progress),
             matching_files: active.map_or(0, |r| r.matching_files.len()),
             content_counts: active.map(|r| r.content_counts),
+            jar_counts: active.and_then(|r| r.jar_counts.clone()),
+            jar: active.and_then(|r| r.current_file()?.jar.clone()),
+            class_selection: active.and_then(ReviewWindowState::class_selection),
             definition_picker: picker
                 .and_then(ReviewPicker::definitions)
                 .map(DefinitionPicker::snapshot),
@@ -326,6 +324,15 @@ impl ReviewGuiApp {
             viewport_height_px: size.y.round() as u32,
             pixels_per_point: scale,
         }
+    }
+
+    fn window_state(&self) -> WindowState {
+        self.active.as_ref().map_or(
+            WindowState::Launcher {
+                saved_session_count: self.launcher.form.sessions.len(),
+            },
+            |review| WindowState::Review(review.state.identity()),
+        )
     }
 
     fn pending_operation(&self) -> Option<String> {

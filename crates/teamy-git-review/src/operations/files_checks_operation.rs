@@ -59,12 +59,8 @@ impl FilesChecksOperation {
         let session = store.load_session(&session_id)?;
         let (reader, files) =
             FilesListOperation::matching_changes(&session, &filter, path.as_ref())?;
-        let results = FilesListOperation::map_contents(
-            &reader,
-            files,
-            filter.content,
-            eol,
-            |file, content| {
+        let results =
+            FilesListOperation::map_contents(&reader, files, &filter, eol, |file, content| {
                 let diff = FilesDiffOperation::source_diff(
                     &file,
                     &content,
@@ -74,8 +70,7 @@ impl FilesChecksOperation {
                 let skip_new_throws =
                     !include_new_throws && file.change_kind == FileChangeKind::Added;
                 Some(Self::inspect(&file.path, &diff, skip_new_throws))
-            },
-        )?;
+            })?;
         let matching_files = results.len();
         let mut checks = Vec::new();
         let mut counts = BTreeMap::new();

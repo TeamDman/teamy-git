@@ -17,6 +17,7 @@ use teamy_cancellation::CancellationScope;
 use teamy_cancellation::CancellationToken;
 use teamy_git_jar::JarChange;
 use teamy_git_jar::JarCounts;
+use teamy_git_jar::JarKind;
 use teamy_git_jar::compare_jars;
 use teamy_git_jar::read_jar;
 
@@ -54,9 +55,23 @@ impl ReviewJarsOperation {
         let mut left = repo.empty_tree().edit()?;
         let mut right = repo.empty_tree().edit()?;
         let mut counts = JarCounts::default();
+        let mut initial = None;
         let inventory = compare_jars(&before, &after, cancel, |entry| {
             let path = RepoRelativePath::parse(entry.path)?;
-            counts.record(JarChange::classify(&entry).kind);
+            let kind = JarChange::classify(&entry).kind;
+            counts.record(kind);
+            let priority = match kind {
+                JarKind::Bytecode => 0,
+                JarKind::Signature => 1,
+                JarKind::Unclassified => 2,
+                JarKind::Resource => 3,
+                JarKind::ClassAdded | JarKind::ClassRemoved => 4,
+                JarKind::LineNumbersOnly => 5,
+                JarKind::ArchiveMetadata | JarKind::Unchanged => 6,
+            };
+            if initial.as_ref().is_none_or(|(best, _)| priority < *best) {
+                initial = Some((priority, path.clone()));
+            }
             if let Some(bytes) = entry.base {
                 left.upsert(path.as_str(), EntryKind::Blob, pack.add(bytes)?)?;
             }
@@ -80,6 +95,7 @@ impl ReviewJarsOperation {
                 .into(),
             inventory,
             counts,
+            initial_path: initial.map(|(_, path)| path),
         };
         cancel.bail_if_cancelled()?;
         let result = ReviewOpenOperation::open(store, open, None, Some(Box::new(pair)))?;

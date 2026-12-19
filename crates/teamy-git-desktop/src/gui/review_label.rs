@@ -1,4 +1,5 @@
 use crate::domain::FolderPair;
+use crate::domain::JarPair;
 use crate::domain::ReviewSource;
 use crate::domain::SessionId;
 use std::collections::BTreeMap;
@@ -16,7 +17,11 @@ impl ReviewLabel {
     pub fn new(id: &SessionId, source: &ReviewSource) -> Self {
         let token = Self::generated_token(id);
         let mut detail = Self::short_id(id);
-        let title = if let Some(pair) = &source.folders {
+        let title = if let Some(pair) = &source.jars {
+            let (a, b) = pair.names();
+            detail = format!("JAR   ·   {} changes   ·   {detail}", pair.counts.total());
+            format!("{a} → {b}")
+        } else if let Some(pair) = &source.folders {
             if token.is_some()
                 && let Some((name, parents)) = Self::shared_folder(pair)
             {
@@ -54,6 +59,14 @@ impl ReviewLabel {
         }
     }
 
+    pub fn jar_tip(pair: &JarPair) -> String {
+        let left = &pair.inventory.base;
+        let right = &pair.inventory.head;
+        format!(
+            "Base   ·   {} entries\n{}\nSHA-256 {}\n\nHead   ·   {} entries\n{}\nSHA-256 {}",
+            left.entries, pair.base, left.sha256, right.entries, pair.head, right.sha256
+        )
+    }
     pub fn folder_tip(pair: &FolderPair) -> String {
         if let Some(pin) = &pair.base_git {
             let directory = pin.prefix.as_ref().map_or("Whole tree", |p| p.as_str());
@@ -119,6 +132,10 @@ impl ReviewLabel {
             return true;
         }
         let mut text = format!("{} {} {id}", self.title, self.detail);
+        if let Some(jars) = &source.jars {
+            text.push(' ');
+            text.push_str(&Self::jar_tip(jars));
+        }
         if let Some(paths) = &source.folders {
             text.push(' ');
             text.push_str(&paths.base);

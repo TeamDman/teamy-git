@@ -47,7 +47,7 @@ impl Listing {
         }
     }
 
-    fn class(&mut self, file: &ClassFile) {
+    fn class(&mut self, file: &ClassFile, other: Option<&ClassFile>) {
         let class = &file.class;
         self.line(format_args!(
             "class {}  ·  {}.{}  ·  flags 0x{:04x}",
@@ -61,6 +61,9 @@ impl Listing {
         }
         self.declaration(&class.declaration);
         for (key, field) in &file.fields {
+            if other.is_some_and(|previous| previous.fields.get(key) == Some(field)) {
+                continue;
+            }
             self.line(format_args!(
                 "field {} {}  ·  flags 0x{:04x}",
                 key.name, key.descriptor, field.flags
@@ -141,7 +144,7 @@ impl Listing {
         selected: Option<(&str, &str)>,
     ) -> Result<Self> {
         let mut out = Self::default();
-        out.class(file);
+        out.class(file, other);
         for (key, method) in &file.methods {
             if out.truncated {
                 break;

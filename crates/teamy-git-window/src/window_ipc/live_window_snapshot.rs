@@ -13,10 +13,13 @@ use super::ReviewProgress;
 use super::SearchPickerSnapshot;
 use super::WindowDisplay;
 use super::WindowState;
+use crate::domain::ClassSelection;
 use crate::domain::DiffSettings;
 use crate::domain::ExplorerLayout;
 use crate::domain::FileFilter;
 use crate::domain::FolderRevision;
+use crate::domain::JarChange;
+use crate::domain::JarCounts;
 use crate::domain::LauncherMode;
 use crate::domain::LauncherPicker;
 use crate::domain::RenderMode;
@@ -82,6 +85,12 @@ pub struct LiveWindowSnapshot {
     pub matching_files: usize,
     #[facet(default)]
     pub content_counts: Option<ContentCounts>,
+    #[facet(default,skip_serializing_if=Option::is_none)]
+    pub jar_counts: Option<JarCounts>,
+    #[facet(default,skip_serializing_if=Option::is_none)]
+    pub jar: Option<JarChange>,
+    #[facet(default,skip_serializing_if=Option::is_none)]
+    pub class_selection: Option<ClassSelection>,
     #[facet(default)]
     pub progress: Option<ReviewProgress>,
     #[facet(default)]

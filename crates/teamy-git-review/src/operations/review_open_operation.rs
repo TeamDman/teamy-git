@@ -74,6 +74,7 @@ impl ReviewOpenOperation {
             session.session_id.clone(),
             request.view_id.unwrap_or_else(ViewId::default_view),
             &files,
+            session.source.jars.as_deref(),
         );
         store.create_session(&session, &view)?;
         Ok(ReviewOpenReport {

@@ -1,12 +1,14 @@
 use super::ChangedFiles;
 use super::ReviewIcon;
 use super::ReviewWindowState;
+use super::jar_filter;
 use super::theme;
 use crate::domain::ExplorerAction as Action;
 use crate::domain::ExplorerLayout;
 use crate::domain::FileChangeKind;
 use crate::operations::TreeEntry;
 use crate::operations::TreeRow;
+use eframe::egui;
 use eframe::egui::Align2;
 use eframe::egui::Button;
 use eframe::egui::Color32;
@@ -211,6 +213,16 @@ impl ChangedFiles {
                     );
                     end -= 16.;
                 }
+                if let Some(jar) = &row.jar {
+                    let stats = painter.text(
+                        egui::pos2(end, rect.center().y),
+                        Align2::RIGHT_CENTER,
+                        jar_filter::short(jar.kind),
+                        FontId::proportional(12.),
+                        jar_filter::tint(jar.kind),
+                    );
+                    end = stats.left() - 5.;
+                }
                 row.label.clone()
             }
         };
@@ -223,16 +235,26 @@ impl ChangedFiles {
         job.wrap = TextWrapping::truncate_at_width((end - start.x).max(1.));
         let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
         painter.galley(start - vec2(0., galley.size().y / 2.), galley, text_color);
-        response
-            .on_hover_text(format!(
-                "{}\n{} of {} reviewed    +{}  −{}",
+        response.on_hover_text(Self::tree_tip(row)).clicked()
+    }
+
+    fn tree_tip(row: &TreeRow) -> String {
+        if let Some(jar) = &row.jar {
+            return format!(
+                "{}\n{}\n{}",
                 row.path,
-                row.reviewed_count,
-                row.file_count,
-                row.added_line_count,
-                row.deleted_line_count
-            ))
-            .clicked()
+                jar.kind.label(),
+                jar_filter::detail(jar)
+            );
+        }
+        format!(
+            "{}\n{} of {} reviewed    +{}  −{}",
+            row.path,
+            row.reviewed_count,
+            row.file_count,
+            row.added_line_count,
+            row.deleted_line_count
+        )
     }
 
     fn draw_folder(

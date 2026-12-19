@@ -8,9 +8,11 @@ use super::SourceNavigator;
 use super::source_rows::SourceRows;
 use crate::document::DocumentContentState;
 use crate::document::ReviewDocument;
+use crate::domain::ClassSelection;
 use crate::domain::DraftId;
 use crate::domain::DraftStaleness;
 use crate::domain::FileFilter;
+use crate::domain::JarCounts;
 use crate::domain::LayoutUpdate;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
@@ -73,6 +75,7 @@ pub struct ReviewWindowState {
     pub(super) file_filter: FileFilter,
     pub(super) matching_files: Vec<usize>,
     pub(super) content_counts: ContentCounts,
+    pub(super) jar_counts: Option<JarCounts>,
     pub document: Option<ReviewDocument>,
     pub(super) source_rows: SourceRows,
     pub(super) history: NavigationHistory,
@@ -116,8 +119,9 @@ impl ReviewWindowState {
             session,
             view,
             file_filter: FileFilter::default(),
-            matching_files: (0..files.len()).collect(),
-            content_counts: files.iter().collect(),
+            matching_files: Vec::with_capacity(files.len()),
+            content_counts: ContentCounts::default(),
+            jar_counts: None,
             files,
             document,
             history: NavigationHistory::default(),
@@ -130,6 +134,7 @@ impl ReviewWindowState {
             draft_groups,
             edit_revision: None,
         };
+        state.rebuild_matches();
         state.refresh_tree();
         state.reset_source_rows();
         Ok(state)
@@ -484,6 +489,12 @@ impl ReviewWindowState {
     pub(super) fn rebuild_matches(&mut self) {
         self.matching_files.clear();
         self.content_counts = ContentCounts::default();
+        self.jar_counts = self
+            .session
+            .source
+            .jars
+            .as_ref()
+            .map(|_| JarCounts::default());
         let matches = self.file_filter.predicate();
         for (index, file) in self.files.iter().enumerate() {
             if matches(
@@ -492,6 +503,12 @@ impl ReviewWindowState {
                 file.change_kind,
                 file.status,
             ) {
+                if let (Some(jar), Some(counts)) = (&file.jar, &mut self.jar_counts) {
+                    counts.record(jar.kind);
+                }
+                if !self.file_filter.matches_jar(file.jar.as_ref()) {
+                    continue;
+                }
                 self.content_counts.record(file);
                 if self
                     .file_filter
@@ -502,6 +519,10 @@ impl ReviewWindowState {
                 }
             }
         }
+    }
+
+    pub(super) fn class_selection(&self) -> Option<ClassSelection> {
+        Some(self.document.as_ref()?.class.as_ref()?.selection.clone())
     }
 
     pub(super) fn current_file(&self) -> Option<&ChangedFileReport> {

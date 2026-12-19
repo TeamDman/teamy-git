@@ -84,6 +84,13 @@ impl FilesListOperation {
         let session = store.load_session(&request.session_id)?;
         let (reader, changes) = Self::matching_changes(&session, filter, None)?;
         let mut files = Self::summarize(&session, &reader, changes)?;
+        let jar_counts = reader.jars().map(|_| {
+            files
+                .iter()
+                .filter_map(|f| f.jar.as_ref().map(|j| j.kind))
+                .collect()
+        });
+        files.retain(|file| filter.matches_jar(file.jar.as_ref()));
         let content_counts = files.iter().collect();
         if let Some(want) = filter.content {
             files.retain(|f| want.matches(f.text_equivalence, f.java_spacing));
@@ -94,6 +101,7 @@ impl FilesListOperation {
             comparison: session.comparison,
             files,
             content_counts,
+            jar_counts,
             provenance: StateProvenance::Saved,
         })
     }

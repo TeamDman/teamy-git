@@ -39,6 +39,7 @@ impl CompareFilter {
             kind: self.kind,
             status: None,
             content: None,
+            jar_kind: None,
         }
     }
 }

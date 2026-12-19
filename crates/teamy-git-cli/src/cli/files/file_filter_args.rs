@@ -1,6 +1,7 @@
 use crate::domain::ContentFilter;
 use crate::domain::FileChangeKind;
 use crate::domain::FileFilter;
+use crate::domain::JarKind;
 use crate::domain::ReviewStatus;
 use arbitrary::Arbitrary;
 use facet::Facet;
@@ -21,6 +22,9 @@ pub struct FileFilterArgs {
     /// Choose banner, endings, equivalent (either), other, java-spacing or unclassified.
     #[facet(args::named)]
     pub content: Option<ContentFilter>,
+    /// Filter JARs by bytecode, signature, line-numbers-only, resource, class-added, class-removed, unclassified or archive-metadata.
+    #[facet(args::named)]
+    pub jar_kind: Option<JarKind>,
 }
 
 impl From<FileFilterArgs> for FileFilter {
@@ -30,6 +34,7 @@ impl From<FileFilterArgs> for FileFilter {
             kind: args.kind,
             status: args.status,
             content: args.content,
+            jar_kind: args.jar_kind,
         }
     }
 }

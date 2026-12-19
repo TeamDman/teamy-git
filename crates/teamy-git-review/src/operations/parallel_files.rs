@@ -1,8 +1,8 @@
 use super::FilesListOperation;
 use super::OperationError;
 use crate::domain::ChangedFile;
-use crate::domain::ContentFilter;
 use crate::domain::EolMode;
+use crate::domain::FileFilter;
 use crate::git_review::ChangeContent;
 use crate::git_review::GitReviewError;
 use crate::git_review::GitReviewReader;
@@ -16,13 +16,17 @@ impl FilesListOperation {
     pub(super) fn map_contents<T: Send>(
         reader: &GitReviewReader,
         files: Vec<ChangedFile>,
-        content_filter: Option<ContentFilter>,
+        filter: &FileFilter,
         eol: EolMode,
         process: impl Fn(ChangedFile, ChangeContent) -> T + Sync,
     ) -> Result<Vec<T>, OperationError> {
         let results = Self::map_files(reader, files, |reader, mut file| {
             let content = reader.read_aligned(&mut file, eol)?;
-            if content_filter.is_some_and(|want| !content.matches(&file, want)) {
+            if !filter.matches_jar(content.jar.as_ref())
+                || filter
+                    .content
+                    .is_some_and(|want| !content.matches(&file, want))
+            {
                 return Ok(None);
             }
             Ok(Some(process(file, content)))
