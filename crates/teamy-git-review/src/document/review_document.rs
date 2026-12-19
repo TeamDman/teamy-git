@@ -63,10 +63,13 @@ impl ReviewDocument {
         let mut navigation = DocumentNavigation::default();
         let positioned = match render_mode {
             RenderMode::PlainSource => Self::plain(&source, &index),
-            RenderMode::RenderedMarkdown => Self::markdown(&source, &path, &index, &mut navigation),
+            RenderMode::RenderedMarkdown | RenderMode::SplitMarkdown => {
+                Self::markdown(&source, &path, &index, &mut navigation)
+            }
         };
         let (starts, mut blocks): (Vec<_>, Vec<_>) = positioned.into_iter().unzip();
-        for block in &mut blocks {
+        for (&start, block) in starts.iter().zip(&mut blocks) {
+            block.source_start = start;
             block.added_char_mask = block
                 .char_mappings
                 .iter()

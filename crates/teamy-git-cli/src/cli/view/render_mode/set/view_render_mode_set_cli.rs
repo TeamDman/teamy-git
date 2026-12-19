@@ -1,4 +1,3 @@
-use super::RenderModeArg;
 use crate::cli::output::CliOutput;
 use crate::domain::RenderMode;
 use crate::domain::Revision;
@@ -22,9 +21,9 @@ pub struct ViewRenderModeSetArgs {
     /// View ID (defaults to default).
     #[facet(args::named)]
     pub view: Option<String>,
-    /// Document mode (rendered-markdown or plain-source).
+    /// Document mode (rendered-markdown, plain-source or split-markdown).
     #[facet(args::named)]
-    pub mode: RenderModeArg,
+    pub mode: RenderMode,
     /// Expected view revision.
     #[facet(args::named)]
     pub if_revision: u64,
@@ -47,10 +46,7 @@ impl ViewRenderModeSetArgs {
                 .map(ViewId::parse)
                 .transpose()?
                 .unwrap_or_else(ViewId::default_view),
-            render_mode: match self.mode {
-                RenderModeArg::RenderedMarkdown => RenderMode::RenderedMarkdown,
-                RenderModeArg::PlainSource => RenderMode::PlainSource,
-            },
+            render_mode: self.mode,
             expected_revision: Revision::new(self.if_revision)?,
         })
     }

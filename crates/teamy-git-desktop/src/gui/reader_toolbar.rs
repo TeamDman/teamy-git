@@ -3,8 +3,8 @@ use super::CommandPalette;
 use super::ReviewGuiApp;
 use super::ReviewIcon;
 use super::UiAction;
+use super::markdown_panes;
 use super::theme;
-use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
 use crate::domain::ReviewStatus;
 use crate::domain::TabAction;
@@ -108,17 +108,10 @@ impl AttachedReviewSession {
                 {
                     self.action(UiAction::FindSymbol, notice);
                 }
-                let mode = match self.state.view.render_mode {
-                    RenderMode::RenderedMarkdown => "Show source",
-                    RenderMode::PlainSource => "Show Markdown",
-                };
                 if self.state.can_preview_markdown()
-                    && ui
-                        .button(mode)
-                        .on_hover_text("Toggle source and preview   Ctrl+Shift+M")
-                        .clicked()
-                {
-                    self.action(UiAction::ToggleRenderMode, notice);
+                    && let Some(mode) = markdown_panes::choose(ui,self.state.view.render_mode)
+                    && let Err(e) = self.state.set_render_mode(mode,None) {
+                    *notice = Some(e.to_string());
                 }
                 if ui.is_enabled() && self.state.active_selection.is_some()
                     && !self.state.editor.dirty

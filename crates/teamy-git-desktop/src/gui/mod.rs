@@ -4,6 +4,7 @@ mod browse_navigation;
 mod link_navigation;
 mod link_picker;
 use link_picker::LinkPicker;
+mod markdown_panes;
 mod markdown_position;
 use markdown_position::MarkdownPosition;
 mod reference_viewer;

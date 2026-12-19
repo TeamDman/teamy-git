@@ -1,8 +1,12 @@
 use super::FindBar;
 use super::MarkdownPosition;
 use super::ReviewWindowState;
+use super::SourceNavigator;
+use super::markdown_panes;
 use super::reader_selection::ReaderSelection;
+use super::source_rows::SourceRows;
 use super::theme;
+use crate::document::CharSpanMapping;
 use crate::document::DocumentBlock;
 use crate::document::DocumentBlockKind as Kind;
 use crate::document::DocumentContentState;
@@ -12,6 +16,7 @@ use crate::document::ReviewDocument;
 use crate::document::TextStyle;
 use crate::domain::AnchorResolutionError;
 use crate::domain::BaseDeletionIndicator;
+use crate::domain::ByteRange;
 use crate::domain::DraftId;
 use crate::domain::DraftStaleness;
 use crate::domain::RenderMode;
@@ -38,7 +43,9 @@ pub(super) struct ReviewBody<'a> {
     reveal: Option<egui::Rect>,
     navigation: &'a DocumentNavigation,
     reference: bool,
-    heading: Option<usize>,
+    marked: Option<usize>,
+    seek_byte: Option<usize>,
+    source_match: Option<ByteRange>,
     follow: Option<usize>,
     pub(super) find: Option<&'a mut FindBar>,
     pub(super) jump: &'a mut Option<DraftId>,
@@ -66,15 +73,23 @@ impl ReviewBody<'_> {
             reveal: None,
             navigation: &doc.navigation,
             reference: false,
-            heading: state
-                .markdown_position
-                .heading
-                .and_then(|n| doc.navigation.headings.get(n.checked_sub(1)?))
-                .map(|h| h.block),
+            marked: None,
+            seek_byte: None,
+            source_match: None,
             follow: None,
             selection: None,
         };
-        if let Some(diff) = &doc.source_diff {
+        if doc.render_mode == RenderMode::SplitMarkdown
+            && matches!(doc.state, DocumentContentState::Anchorable { .. })
+        {
+            body.both(
+                ui,
+                doc,
+                &mut state.navigator,
+                &mut state.source_rows,
+                &mut state.markdown_position,
+            );
+        } else if let Some(diff) = &doc.source_diff {
             if doc.blob_id.is_none() {
                 ui.label(theme::secondary(
                     "Deleted on head. Removed text is available for copying only.",
@@ -100,6 +115,50 @@ impl ReviewBody<'_> {
         body.follow
     }
 
+    fn both(
+        &mut self,
+        ui: &mut Ui,
+        doc: &ReviewDocument,
+        navigator: &mut SourceNavigator,
+        rows: &mut SourceRows,
+        position: &mut MarkdownPosition,
+    ) {
+        let Some(diff) = &doc.source_diff else {
+            self.page(ui, doc, position);
+            return;
+        };
+        let [mut source, mut preview] = markdown_panes::split(ui);
+        let before = (navigator.row, navigator.column);
+        let draft = self.jump.as_ref().and_then(|id| {
+            self.drafts
+                .iter()
+                .find(|d| &d.draft_id == id)
+                .map(|d| d.byte_range.start)
+        });
+        source.push_id((&doc.path, &doc.blob_id), |ui| {
+            self.source(ui, diff, navigator, rows);
+        });
+        // A find hit is relative to a source line. The preview may have
+        // fewer characters, multiple cells per line, or no visible text.
+        self.source_match = self
+            .find
+            .take()
+            .and_then(|bar| bar.hits.get(bar.current))
+            .and_then(|hit| {
+                let start = diff.lines.get(hit.row)?.head_bytes?.start;
+                Some(ByteRange {
+                    start: start + hit.bytes.start,
+                    end: start + hit.bytes.end,
+                })
+            });
+        if let Some(start) = draft {
+            position.follow_source(Some(start));
+        } else if before != (navigator.row, navigator.column) {
+            position.follow_source(navigator.head_byte(diff));
+        }
+        self.page(&mut preview, doc, position);
+    }
+
     pub(super) fn reference(ui: &mut Ui, doc: &ReviewDocument, position: &mut MarkdownPosition) {
         let mut jump = None;
         let mut body = ReviewBody {
@@ -109,10 +168,9 @@ impl ReviewBody<'_> {
             reveal: None,
             navigation: &doc.navigation,
             reference: true,
-            heading: position
-                .heading
-                .and_then(|n| doc.navigation.headings.get(n.checked_sub(1)?))
-                .map(|h| h.block),
+            marked: None,
+            seek_byte: None,
+            source_match: None,
             follow: None,
             selection: None,
         };
@@ -128,6 +186,19 @@ impl ReviewBody<'_> {
                 ..
             } => (blocks, trailing_deletions),
         };
+        self.marked = position
+            .heading
+            .and_then(|n| doc.navigation.headings.get(n.checked_sub(1)?))
+            .map(|h| h.block);
+        if let Some(byte) = position.source {
+            self.marked = blocks
+                .partition_point(|block| block.source_start <= byte)
+                .checked_sub(1);
+            if position.reveal {
+                self.seek_byte = Some(byte);
+                position.reveal = false;
+            }
+        }
         let source = doc.render_mode == RenderMode::PlainSource;
         let mut scroll = ScrollArea::vertical()
             .animated(false)
@@ -148,7 +219,7 @@ impl ReviewBody<'_> {
                         } else {
                             Self::deletions(ui, &block.deletions_before);
                             let output = self.passage(ui, i, block);
-                            if position.reveal && self.heading == Some(i) {
+                            if position.reveal && self.marked == Some(i) {
                                 ui.scroll_to_rect(
                                     output.response.rect.expand(5.),
                                     Some(Align::Min),
@@ -201,6 +272,22 @@ impl ReviewBody<'_> {
         ui.label(theme::secondary(detail));
     }
     fn observe(&mut self, ui: &Ui, index: usize, block: &DocumentBlock, output: &TextEditOutput) {
+        if let Some(byte) = self.seek_byte
+            && self.marked == Some(index)
+        {
+            let character = block
+                .char_mappings
+                .iter()
+                .position(
+                    |mapping| matches!(mapping, CharSpanMapping::Verified(span) if span.end > byte),
+                )
+                .unwrap_or(block.char_mappings.len());
+            let cursor = output.galley.pos_from_cursor(CCursor::new(character));
+            self.reveal = Some(cursor.translate(output.galley_pos.to_vec2()));
+        }
+        if self.seek_byte.is_some() && output.response.has_focus() {
+            output.response.surrender_focus();
+        }
         if let Some(bar) = self.find.as_deref_mut()
             && bar.scroll_to == Some(index)
             && let Some(hit) = bar.hits.get(bar.current).filter(|h| h.row == index)
@@ -376,7 +463,7 @@ impl ReviewBody<'_> {
         let source = matches!(block.kind, Kind::PlainLine { .. });
         let frame = Frame::new()
             .inner_margin(Margin::symmetric(12, if code { 10 } else { 0 }))
-            .fill(if self.heading == Some(row) {
+            .fill(if self.marked == Some(row) {
                 theme::SELECTED
             } else if code {
                 theme::RAIL
@@ -426,6 +513,7 @@ impl ReviewBody<'_> {
             let mixed = block.added_char_mask.contains(&false);
             for run in &block.runs {
                 let mut format = Self::format(block.kind, run.style);
+                let base_color = format.color;
                 let mut start = 0;
 
                 for (offset, _) in run.text.char_indices() {
@@ -434,7 +522,13 @@ impl ReviewBody<'_> {
                         .drafts
                         .iter()
                         .any(|d| block.char_is_in_byte_range(index, &d.byte_range));
-                    let background = if added {
+                    let found = self
+                        .source_match
+                        .is_some_and(|bytes| block.char_is_in_byte_range(index, &bytes));
+                    let color = if found { theme::INK } else { base_color };
+                    let background = if found {
+                        theme::WARNING
+                    } else if added {
                         theme::ADDED_FILL
                     } else {
                         Color32::TRANSPARENT
@@ -444,11 +538,15 @@ impl ReviewBody<'_> {
                     } else {
                         Stroke::NONE
                     };
-                    if format.background != background || format.underline != underline {
+                    if format.color != color
+                        || format.background != background
+                        || format.underline != underline
+                    {
                         if offset > start {
                             job.append(&run.text[start..offset], 0., format.clone());
                         }
                         start = offset;
+                        format.color = color;
                         format.background = background;
                         format.underline = underline;
                     }

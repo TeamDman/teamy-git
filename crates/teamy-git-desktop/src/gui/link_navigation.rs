@@ -34,7 +34,7 @@ fn invalid(detail: &str) -> Error {
 impl ReviewWindowState {
     pub(super) fn markdown(&self) -> Option<&DocumentNavigation> {
         let doc = self.document.as_ref()?;
-        (doc.render_mode == RenderMode::RenderedMarkdown && self.can_preview_markdown())
+        (doc.render_mode != RenderMode::PlainSource && self.can_preview_markdown())
             .then_some(&doc.navigation)
     }
 
@@ -142,14 +142,15 @@ impl ReviewWindowState {
 
     fn jump_heading(&mut self, number: usize, expected: Revision) -> Result<(), Error> {
         self.require_view(expected)?;
-        if number == 0
-            || self
-                .markdown()
-                .is_none_or(|nav| number > nav.headings.len())
-        {
-            return Err(invalid("Choose a heading number in this document."));
-        }
+        let line = number
+            .checked_sub(1)
+            .and_then(|i| self.markdown()?.headings.get(i))
+            .ok_or_else(|| invalid("Choose a heading number in this document."))?
+            .line;
         let from = self.location();
+        if self.view.render_mode == RenderMode::SplitMarkdown {
+            self.jump_with_history(SourceTarget::Head(line), false)?;
+        }
         self.history.remember(from);
         self.markdown_position = MarkdownPosition::jump(Some(number));
         self.jump_to_draft_id = None;
@@ -385,13 +386,17 @@ impl AttachedReviewSession {
             )?;
         } else {
             let from = state.location();
-            let mode = report
-                .path
-                .is_markdown()
+            let mode = (report.path.is_markdown()
+                && state.view.render_mode != RenderMode::SplitMarkdown)
                 .then_some(RenderMode::RenderedMarkdown);
             let view = state.select_view(report.path.clone(), revision, mode)?;
             state.replace_view(view)?;
             state.history.remember(from);
+            if state.view.render_mode == RenderMode::SplitMarkdown
+                && let Some(focus) = report.focus
+            {
+                state.jump_with_history(SourceTarget::Head(focus.start_line), false)?;
+            }
             state.markdown_position = MarkdownPosition::jump(report.heading);
         }
         self.picker = None;

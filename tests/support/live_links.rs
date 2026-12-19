@@ -125,6 +125,93 @@ fn links_preserve_review_identity_and_history_across_reference_previews() {
 }
 
 #[test]
+fn split_markdown_keeps_both_navigation_surfaces_and_a_single_revision() {
+    let temp = TempDir::new().unwrap();
+    let root = temp.path();
+    article(root);
+    let mode = RenderMode::SplitMarkdown;
+    let saved: ViewShowReport = json(
+        root,
+        &[
+            "view",
+            "render-mode",
+            "set",
+            "--mode",
+            "split-markdown",
+            "--session",
+            "book",
+            "--if-revision",
+            "1",
+        ],
+    );
+    assert_eq!(saved.render_mode, mode);
+    let (gui, win) = launch(root, "book");
+    let call = |command: &[&str]| {
+        json::<LiveWindowSnapshot>(
+            root,
+            &[&["window"][..], command, &["--window", &win]].concat(),
+        )
+    };
+    let initial = call(&["show"]);
+    assert_eq!(initial.render_mode, Some(mode));
+    assert_eq!(initial.markdown.unwrap().link_count, 4);
+    assert!(initial.source_position.is_some());
+    let start = capture(root, &win, "start.png");
+    let second = call(&["links", "--heading", "2", "--if-revision", "2"]);
+    assert_eq!(second.markdown.unwrap().heading, Some(2));
+    assert_eq!(second.source_position.unwrap().head_line, Some(141));
+    assert_ne!(start.sha256, capture(root, &win, "heading.png").sha256);
+    let found = call(&["find", "--text", "example.org/private"]);
+    assert_eq!(found.find.unwrap().match_count, 1);
+    assert_eq!(found.source_position.unwrap().head_line, Some(7));
+    assert_eq!(found.markdown.unwrap().heading, None);
+    let source = call(&["links", "--source", "2", "--if-revision", "2"]);
+    assert_eq!(source.render_mode, Some(mode));
+    assert_eq!(source.source_position.unwrap().head_line, Some(5));
+    assert!(source.markdown.is_some());
+    let target = call(&["links", "--link", "1", "--if-revision", "3"]);
+    assert_eq!(target.render_mode, Some(mode));
+    assert_eq!(target.selected_file.unwrap().as_str(), "b.md");
+    assert_eq!(target.source_position.unwrap().head_line, Some(133));
+    assert_eq!(target.markdown.unwrap().heading, Some(2));
+    let back = call(&["navigate", "--direction", "back", "--if-revision", "4"]);
+    assert_eq!(back.render_mode, Some(mode));
+    assert_eq!(back.selected_file, initial.selected_file);
+    assert_eq!(back.source_position, source.source_position);
+    call(&["resize", "--width", "760", "--height", "460"]);
+    call(&[
+        "preview",
+        "--path",
+        "b.md",
+        "--line",
+        "133",
+        "--if-revision",
+        "5",
+    ]);
+    let viewer = call(&["preview", "--mode", "split-markdown"]);
+    assert_eq!(viewer.preview.unwrap().mode, mode);
+    assert_eq!(call(&["preview", "--reveal"]).preview.unwrap().mode, mode);
+    let small = capture(root, &win, "small.png");
+    assert_ne!(start.sha256, small.sha256);
+    call(&["preview", "--dismiss"]);
+    for (name, revision) in [("plain-source", "5"), ("split-markdown", "6")] {
+        call(&[
+            "render-mode",
+            "set",
+            "--mode",
+            name,
+            "--if-revision",
+            revision,
+        ]);
+    }
+    let final_state = call(&["show"]);
+    assert!(final_state.markdown.is_some());
+    assert_eq!(final_state.render_mode, Some(mode));
+    call(&["close"]);
+    await_exit(gui, root, &win);
+}
+
+#[test]
 fn resuming_a_citation_and_jumping_to_a_link_use_the_original_position() {
     let temp = TempDir::new().unwrap();
     let root = temp.path();

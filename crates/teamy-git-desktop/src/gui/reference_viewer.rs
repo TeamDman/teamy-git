@@ -2,6 +2,7 @@ use super::LinkPicker;
 use super::MarkdownPosition;
 use super::PickerAction;
 use super::ReviewBody;
+use super::markdown_panes;
 use super::source_view::source_job;
 use super::theme;
 use crate::document::ReviewDocument;
@@ -77,12 +78,15 @@ impl ReferenceViewer {
     }
 
     pub fn set_mode(&mut self, mode: RenderMode) -> Result<(), OperationError> {
-        if mode == RenderMode::RenderedMarkdown && self.document.is_none() {
+        if mode != RenderMode::PlainSource && self.document.is_none() {
             return Err(OperationError::InvalidInput {
                 detail: "Choose a Markdown reference to render.".into(),
             });
         }
         self.mode = mode;
+        if mode == RenderMode::SplitMarkdown && self.report.focus.is_some() {
+            self.reveal()?;
+        }
         self.error = None;
         Ok(())
     }
@@ -93,11 +97,21 @@ impl ReferenceViewer {
                 detail: "The reference does not specify a line or heading.".into(),
             });
         }
-        if self.report.heading.is_none() {
-            self.mode = RenderMode::PlainSource;
-        }
         self.reveal = true;
         self.position = MarkdownPosition::jump(self.report.heading);
+        if self.report.heading.is_none() {
+            if self.mode == RenderMode::SplitMarkdown {
+                let byte = self
+                    .report
+                    .focus
+                    .and_then(|r| self.report.lines.get(r.start_line.checked_sub(1)?))
+                    .and_then(|line| line.head_bytes)
+                    .map(|r| r.start);
+                self.position.follow_source(byte);
+            } else {
+                self.mode = RenderMode::PlainSource;
+            }
+        }
         self.error = None;
         Ok(())
     }
@@ -163,18 +177,12 @@ impl ReferenceViewer {
                     .corner_radius(6)
                     .inner_margin(Margin::symmetric(8, 6))
                     .show(ui, |ui| {
-                        if self.mode == RenderMode::RenderedMarkdown
-                            && let Some(doc) = &self.document
-                        {
-                            let max_height = (ctx.viewport_rect().height() - 210.).max(100.);
-                            let size = vec2(ui.available_width(), max_height);
-                            ui.allocate_ui_with_layout(size, Layout::top_down(Align::Min), |ui| {
-                                ui.set_height(max_height);
-                                ReviewBody::reference(ui, doc, &mut self.position);
-                            });
-                        } else {
-                            self.code(ui);
-                        }
+                        let max_height = (ctx.viewport_rect().height() - 210.).max(100.);
+                        let size = vec2(ui.available_width(), max_height);
+                        ui.allocate_ui_with_layout(size, Layout::top_down(Align::Min), |ui| {
+                            ui.set_height(max_height);
+                            self.content(ui);
+                        });
                     });
                 ui.add_space(4.);
                 ui.horizontal(|ui| {
@@ -187,18 +195,10 @@ impl ReferenceViewer {
                     } else if self.links.is_some() && ui.button("Back to links").clicked() {
                         return_to = Some(PickerAction::Links(LinkAction::Resume));
                     }
-                    if self.document.is_some() {
-                        let (next, title) = match self.mode {
-                            RenderMode::RenderedMarkdown => {
-                                (RenderMode::PlainSource, "Show source")
-                            }
-                            RenderMode::PlainSource => {
-                                (RenderMode::RenderedMarkdown, "Show Markdown")
-                            }
-                        };
-                        if ui.button(title).clicked() {
-                            action = Some(PreviewAction::SetMode(next));
-                        }
+                    if self.document.is_some()
+                        && let Some(mode) = markdown_panes::choose(ui, self.mode)
+                    {
+                        action = Some(PreviewAction::SetMode(mode));
                     }
                     if self.report.focus.is_some() && ui.button("Show cited lines").clicked() {
                         action = Some(PreviewAction::Reveal);
@@ -209,6 +209,20 @@ impl ReferenceViewer {
             Some(PickerAction::Preview(PreviewAction::Dismiss))
         } else {
             return_to.or_else(|| action.map(PickerAction::Preview))
+        }
+    }
+
+    fn content(&mut self, ui: &mut Ui) {
+        match (&self.document, self.mode) {
+            (Some(doc), RenderMode::SplitMarkdown) => {
+                let [mut source, mut preview] = markdown_panes::split(ui);
+                ReviewBody::reference(&mut preview, doc, &mut self.position);
+                self.code(&mut source);
+            }
+            (Some(doc), RenderMode::RenderedMarkdown) => {
+                ReviewBody::reference(ui, doc, &mut self.position);
+            }
+            _ => self.code(ui),
         }
     }
 
@@ -223,7 +237,7 @@ impl ReferenceViewer {
             ui.label(theme::secondary("This file is empty."));
             return;
         }
-        let max_height = (ui.ctx().viewport_rect().height() - 210.).max(100.);
+        let max_height = ui.available_height();
         let width = ui.available_width();
         let mut scroll = ScrollArea::both()
             .id_salt(("ref", &report.blob_id))

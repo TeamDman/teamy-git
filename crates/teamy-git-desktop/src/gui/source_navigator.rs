@@ -1,7 +1,9 @@
 use super::ReviewWindowState;
 use super::source_rows::SourceRows;
 use super::theme;
+use crate::document::SourceDiff;
 use crate::domain::DiffSide;
+use crate::domain::RenderMode;
 use crate::domain::SourcePosition;
 use crate::domain::SourceTarget;
 use crate::operations::OperationError;
@@ -34,6 +36,18 @@ impl SourceNavigator {
             reveal: true,
             ..Self::default()
         }
+    }
+
+    pub fn head_byte(&self, diff: &SourceDiff) -> Option<usize> {
+        let line = diff.lines.get(self.row?)?;
+        let span = line.head_bytes?;
+        let offset = self.column.map_or(0, |col| {
+            line.text
+                .char_indices()
+                .nth(col.saturating_sub(1))
+                .map_or(line.text.len(), |(i, _)| i)
+        });
+        Some(span.start + offset)
     }
 
     pub fn recenter(&mut self) {
@@ -156,6 +170,18 @@ impl SourceNavigator {
 }
 
 impl ReviewWindowState {
+    /// Update both locations before IPC reports the resulting state. Painting
+    /// consumes the reveal later and never has to invalidate a stale heading.
+    pub(super) fn follow_source_position(&mut self) {
+        if let Some(doc) = &self.document
+            && doc.render_mode == RenderMode::SplitMarkdown
+            && let Some(diff) = &doc.source_diff
+        {
+            self.markdown_position
+                .follow_source(self.navigator.head_byte(diff));
+        }
+    }
+
     #[must_use]
     pub fn source_position(&self) -> Option<SourcePosition> {
         let diff = self.document.as_ref()?.source_diff.as_ref()?;
@@ -207,6 +233,7 @@ impl ReviewWindowState {
         self.navigator = SourceNavigator::at(Some(row), column, None);
         self.navigator.side = Some(side);
         self.source_rows.reveal(row);
+        self.follow_source_position();
         self.jump_to_draft_id = None;
         self.active_selection = None;
         self.selection_error = None;

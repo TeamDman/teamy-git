@@ -87,7 +87,8 @@ impl ReviewWindowState {
             };
             self.navigator = SourceNavigator::at(destination.row, destination.column, offset);
             self.navigator.side = destination.side;
-        } else if self.markdown().is_some() {
+        }
+        if self.markdown().is_some() {
             self.markdown_position = destination.markdown;
             self.markdown_position.restore = true;
         }

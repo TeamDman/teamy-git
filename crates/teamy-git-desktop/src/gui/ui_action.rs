@@ -26,6 +26,7 @@ pub enum UiAction {
     ToggleDrafts,
     ToggleReviewed,
     ToggleRenderMode,
+    ToggleMarkdownSplit,
     NextChange,
     PreviousChange,
     GoToLine,

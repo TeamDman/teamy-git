@@ -1,5 +1,4 @@
 use crate::cli::output::CliOutput;
-use crate::cli::view::render_mode::set::RenderModeArg;
 use crate::domain::RenderMode;
 use crate::domain::Revision;
 use crate::domain::WindowId;
@@ -15,9 +14,9 @@ pub struct WindowRenderModeSetArgs {
     /// Live window ID.
     #[facet(args::named)]
     pub window: String,
-    /// Document render mode.
+    /// Document mode (rendered-markdown, plain-source or split-markdown).
     #[facet(args::named)]
-    pub mode: RenderModeArg,
+    pub mode: RenderMode,
     /// Expected live view revision.
     #[facet(args::named)]
     pub if_revision: u64,
@@ -31,14 +30,7 @@ impl WindowRenderModeSetArgs {
         let id = WindowId::parse(self.window)?;
         Ok(CliOutput::facet(
             client
-                .set_render_mode(
-                    &id,
-                    match self.mode {
-                        RenderModeArg::PlainSource => RenderMode::PlainSource,
-                        RenderModeArg::RenderedMarkdown => RenderMode::RenderedMarkdown,
-                    },
-                    Revision::new(self.if_revision)?,
-                )
+                .set_render_mode(&id, self.mode, Revision::new(self.if_revision)?)
                 .await?,
         ))
     }

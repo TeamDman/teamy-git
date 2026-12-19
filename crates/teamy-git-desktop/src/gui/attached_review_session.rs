@@ -9,6 +9,7 @@ use super::SearchPicker;
 use super::StoreChangeWatcher;
 use super::TreeBrowser;
 use super::UiAction;
+use super::markdown_panes;
 use super::theme;
 use crate::domain::ExplorerAction;
 use crate::domain::RenderMode;
@@ -325,14 +326,16 @@ impl AttachedReviewSession {
                 state.set_explorer_visible(!state.view.explorer_visible, None)
             }
             UiAction::ToggleDrafts => state.set_drafts_visible(!state.view.drafts_visible, None),
-            UiAction::ToggleRenderMode if !state.can_preview_markdown() => return,
-            UiAction::ToggleRenderMode => state.set_render_mode(
-                match state.view.render_mode {
-                    RenderMode::PlainSource => RenderMode::RenderedMarkdown,
-                    RenderMode::RenderedMarkdown => RenderMode::PlainSource,
-                },
-                None,
-            ),
+            UiAction::ToggleRenderMode | UiAction::ToggleMarkdownSplit => {
+                if !state.can_preview_markdown() {
+                    return;
+                }
+                let mode = markdown_panes::alternate(
+                    state.view.render_mode,
+                    action == UiAction::ToggleMarkdownSplit,
+                );
+                state.set_render_mode(mode, None)
+            }
             UiAction::NextChangedFile | UiAction::PreviousChangedFile => {
                 return state.step_changed_file(action == UiAction::NextChangedFile);
             }

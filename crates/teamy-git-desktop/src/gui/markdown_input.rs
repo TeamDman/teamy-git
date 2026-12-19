@@ -214,3 +214,24 @@ fn drag_a_raw_link_destination_after_multibyte_text() {
     assert_eq!(selected.raw_source_slice, "b.md");
     assert_eq!(selected.rendered_quote, "b.md");
 }
+
+#[test]
+fn both_panes_resolve_the_same_quote_and_keep_hidden_destinations_selectable() {
+    let raw = "café [**Read** me](b.md) after";
+    let source = format!("# Title\r\n\r\n{raw}\r\n");
+    let (_tmp, mut state) = markdown_fixture(&source);
+    state
+        .set_render_mode(RenderMode::SplitMarkdown, None)
+        .unwrap();
+    let ctx = Context::default();
+    theme::configure(&ctx);
+    drag_text(&ctx, &mut state, raw, "Read");
+    let raw_anchor = state.active_selection.clone().unwrap();
+    assert_eq!(raw_anchor.byte_range.start, source.find("Read").unwrap());
+    assert_eq!(raw_anchor.rendered_quote, "Read");
+    drag_text(&ctx, &mut state, raw, "b.md");
+    let hidden = state.active_selection.as_ref().unwrap();
+    assert_eq!(hidden.raw_source_slice, "b.md");
+    drag_text(&ctx, &mut state, "café Read me after", "Read");
+    assert_eq!(state.active_selection.as_ref(), Some(&raw_anchor));
+}

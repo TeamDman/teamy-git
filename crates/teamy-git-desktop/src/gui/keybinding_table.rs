@@ -150,6 +150,14 @@ impl KeybindingTable {
                 "Ctrl+Shift+M",
             ),
             Keybinding::new(
+                Action::ToggleMarkdownSplit,
+                Global,
+                Key::B,
+                true,
+                true,
+                "Ctrl+Shift+B",
+            ),
+            Keybinding::new(
                 Action::NextChangedFile,
                 NonTextInput,
                 Key::Backtick,
@@ -212,6 +220,11 @@ fn focus_scopes() {
                 UiAction::FileOutline,
             ),
             (Key::U, Modifiers::CTRL, UiAction::BrowseHead),
+            (
+                Key::B,
+                Modifiers::CTRL | Modifiers::SHIFT,
+                UiAction::ToggleMarkdownSplit,
+            ),
             (Key::K, Modifiers::CTRL, UiAction::ShowLinks),
             (Key::T, Modifiers::CTRL, UiAction::FindSymbol),
             (Key::S, Modifiers::CTRL, UiAction::SaveDraft),

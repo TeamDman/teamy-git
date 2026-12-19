@@ -143,7 +143,10 @@ impl FilesDiffOperation {
             .ok()
             .filter(|text| !text.contains('\0'));
         let mut source_diff = match (&content.head, mode) {
-            (LoadedBlobContent::Utf8Text { text, .. }, RenderMode::PlainSource) => {
+            (
+                LoadedBlobContent::Utf8Text { text, .. },
+                RenderMode::PlainSource | RenderMode::SplitMarkdown,
+            ) => {
                 if let Some(base) = before {
                     Some(SourceDiff::build(file, base, text))
                 } else {

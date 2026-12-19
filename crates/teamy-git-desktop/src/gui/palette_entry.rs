@@ -4,6 +4,7 @@ use super::PaletteAction as Action;
 use super::ReviewWindowState;
 use super::SessionLauncherState;
 use super::UiAction;
+use super::markdown_panes;
 use crate::domain::DiffLayout;
 use crate::domain::LauncherMode;
 use crate::domain::LauncherPicker;
@@ -249,7 +250,7 @@ impl PaletteEntry {
                 item("View", "Hide drafts", "window drafts set --visibility hide")
             }
             A::ToggleDrafts => item("View", "Show drafts", "window drafts set --visibility show"),
-            A::ToggleRenderMode => Self::render_mode(state, binding.label),
+            A::ToggleRenderMode | A::ToggleMarkdownSplit => Self::render_mode(state, binding),
             A::ReloadFromStore => item("Reviews", "Reload saved state", "window reload"),
         }
     }
@@ -337,22 +338,30 @@ impl PaletteEntry {
         }
     }
 
-    fn render_mode(state: &ReviewWindowState, shortcut: &'static str) -> Self {
-        let (title, cli) = match state.view.render_mode {
-            RenderMode::PlainSource => (
+    fn render_mode(state: &ReviewWindowState, binding: &Keybinding) -> Self {
+        let mode = markdown_panes::alternate(
+            state.view.render_mode,
+            binding.action == UiAction::ToggleMarkdownSplit,
+        );
+        let (title, cli) = match mode {
+            RenderMode::RenderedMarkdown => (
                 "Show Markdown preview",
                 "window render-mode set --mode rendered-markdown",
             ),
-            RenderMode::RenderedMarkdown => (
+            RenderMode::PlainSource => (
                 "Show Markdown source",
                 "window render-mode set --mode plain-source",
             ),
+            RenderMode::SplitMarkdown => (
+                "Show Markdown source and preview together",
+                "window render-mode set --mode split-markdown",
+            ),
         };
         Self::new(
-            Action::Reader(UiAction::ToggleRenderMode),
+            Action::Reader(binding.action),
             "View",
             title,
-            shortcut,
+            binding.label,
             cli,
         )
         .unless(state.can_preview_markdown(), "Open a Markdown file first")

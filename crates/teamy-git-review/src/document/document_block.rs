@@ -10,6 +10,9 @@ use std::ops::Range;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DocumentBlock {
     pub kind: DocumentBlockKind,
+    /// Byte offset for navigating to this passage. Only verified character
+    /// mappings can be used to create a comment anchor.
+    pub source_start: usize,
     pub text: String,
     pub runs: Vec<StyledRun>,
     pub char_mappings: Vec<CharSpanMapping>,
@@ -21,6 +24,7 @@ impl DocumentBlock {
     pub(super) fn new(kind: DocumentBlockKind) -> Self {
         Self {
             kind,
+            source_start: 0,
             text: String::new(),
             runs: vec![],
             char_mappings: vec![],

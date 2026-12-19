@@ -147,6 +147,7 @@ impl ReviewWindowState {
             } else {
                 self.source_rows.reveal(hit.row);
                 self.navigator = SourceNavigator::at(Some(hit.row), Some(hit.column), None);
+                self.follow_source_position();
             }
         }
         Ok(())

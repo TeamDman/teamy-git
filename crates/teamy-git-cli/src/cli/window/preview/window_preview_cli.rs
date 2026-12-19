@@ -1,5 +1,4 @@
 use crate::cli::output::CliOutput;
-use crate::cli::view::render_mode::set::RenderModeArg;
 use crate::domain::LineRange;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
@@ -31,9 +30,9 @@ pub struct WindowPreviewArgs {
     /// Required for --path. Use the current view revision.
     #[facet(args::named)]
     pub if_revision: Option<u64>,
-    /// Change the open preview between source and rendered Markdown.
+    /// Document mode (rendered-markdown, plain-source or split-markdown).
     #[facet(args::named)]
-    pub mode: Option<RenderModeArg>,
+    pub mode: Option<RenderMode>,
     /// Recenter the currently cited lines.
     #[facet(args::named, default)]
     pub reveal: bool,
@@ -71,10 +70,7 @@ impl WindowPreviewArgs {
                     .transpose()?,
                 expected_view_revision: Revision::new(rev)?,
             },
-            (None, None, Some(mode), false, false) => Action::SetMode(match mode {
-                RenderModeArg::PlainSource => RenderMode::PlainSource,
-                RenderModeArg::RenderedMarkdown => RenderMode::RenderedMarkdown,
-            }),
+            (None, None, Some(mode), false, false) => Action::SetMode(mode),
             (None, None, None, true, false) => Action::Reveal,
             (None, None, None, false, true) => Action::Dismiss,
             _ => {

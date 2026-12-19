@@ -39,7 +39,7 @@ teamy-git review gui --session example
 
 New views open the first changed file. For mdBook reviews where the first file is `SUMMARY.md`, a changed Markdown chapter in that book opens first if available. The file list keeps its original order. Reopening a saved view restores your selection.
 
-Select text within one passage or table cell and choose **Comment** or press Ctrl+Enter. A green bar marks added passages. Inline shading marks additions within a passage. Deletion markers describe base lines and cannot take comments. For an ambiguous selection, choose **Show source** and select it again.
+Select text within one passage or table cell and choose **Comment** or press Ctrl+Enter. A green bar marks added passages. Inline shading marks additions within a passage. Deletion markers describe base lines and cannot take comments. For an ambiguous selection, choose **Source** and select the exact characters.
 
 Ctrl+Tab and Ctrl+Shift+Tab cycle through open files. Close a tab with its ×, a middle click, or Ctrl+W. Right-click a tab to keep only that file. Ctrl+Shift+W closes all file tabs. These commands leave local drafts untouched. Ctrl+P reopens a file after closing the last tab.
 
@@ -51,6 +51,20 @@ teamy-git view tab --session example --action close --path README.md --if-revisi
 Both commands accept `next`, `previous`, `close`, `close-others` or `close-all`. Supply the current view revision from `window show` or `view show`. `close` and `close-others` default to the active file and accept `--path`.
 
 Use Ctrl+Shift+E for Files, Ctrl+Shift+D for Drafts and Ctrl+Shift+M for Markdown or source. Outside text input, backtick moves to the next file, Shift+backtick moves back and Ctrl+R reloads saved state. New views start with Drafts hidden to leave more space for the document.
+
+### Read Markdown beside its source
+
+Choose **Both** from the **Preview** menu or press Ctrl+Shift+B. On a narrow screen the preview moves below the source. Ctrl+Shift+B again returns to the preview. The two panes scroll independently. Jumping to a heading moves both panes. Clicking a source line or using Ctrl+G reveals the corresponding passage where one exists.
+
+Ctrl+F searches the diff in this mode, including removed text, Markdown punctuation and link destinations. The preview highlights the current match if the text is visible there. Select text in either pane to draft a comment on the same pinned head. A source selection stays exact even for a URL that appears only as linked text in the preview.
+
+```powershell
+$window = teamy-git --output-format json window show --window $windowId | ConvertFrom-Json
+teamy-git window render-mode set --window $windowId --mode split-markdown --if-revision $window.view_revision
+teamy-git window find --window $windowId --text "Program Manager"
+```
+
+Use `view render-mode set --session example --mode split-markdown --if-revision 1` to set the saved preference without a live window. Both commands also accept `rendered-markdown` or `plain-source`. The source pane uses the saved diff layout and context settings.
 
 ### Browse a folder tree
 
@@ -364,6 +378,7 @@ Use `window preview` to read a file without moving the selection, changing the o
 
 ```powershell
 teamy-git window preview --window $windowId --path src/screen-capture.md --if-revision 1
+teamy-git window preview --window $windowId --mode split-markdown
 teamy-git window preview --window $windowId --mode plain-source
 teamy-git window preview --window $windowId --mode rendered-markdown
 teamy-git window preview --window $windowId --path src/screen-capture.md --line 25 --end-line 28 --if-revision 1

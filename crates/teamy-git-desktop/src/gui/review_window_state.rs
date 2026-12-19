@@ -303,7 +303,8 @@ impl ReviewWindowState {
         target: SourceTarget,
         revision: Revision,
     ) -> Result<(), OperationError> {
-        let mode = path.is_markdown().then_some(RenderMode::PlainSource);
+        let mode = (path.is_markdown() && self.view.render_mode != RenderMode::SplitMarkdown)
+            .then_some(RenderMode::PlainSource);
         let switch = self.view.selected_file.as_ref() != Some(&path)
             || mode.is_some_and(|m| m != self.view.render_mode);
         let from = switch.then(|| self.location()).flatten();
