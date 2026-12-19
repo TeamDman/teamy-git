@@ -87,7 +87,7 @@ impl FilesListOperation {
         let mut files = Self::summarize(&session, &reader, changes)?;
         let content_counts = files.iter().collect();
         if let Some(want) = filter.content {
-            files.retain(|f| want.matches(f.text_equivalence));
+            files.retain(|f| want.matches(f.text_equivalence, f.java_spacing));
         }
         Ok(FilesListReport {
             session_id: request.session_id,
@@ -109,7 +109,7 @@ impl FilesListOperation {
             let status = ReviewStatus::for_path(&file.path, &session.reviewed_files);
             let content = reader.read_change(&mut file)?;
             let base_anchorable = content.base_anchorable(&file);
-            let text_equivalence = content.equivalence(&file);
+            let (text_equivalence, java_spacing) = content.classify(&file, true);
             let non_anchorable_reason = match content.head {
                 LoadedBlobContent::Utf8Text { .. } => None,
                 LoadedBlobContent::NonAnchorable { reason, .. } => Some(reason),
@@ -128,6 +128,7 @@ impl FilesListOperation {
                 deleted_line_count: file.deletions.iter().map(|d| d.deleted_line_count).sum(),
                 base_anchorable,
                 text_equivalence,
+                java_spacing,
                 anchorable: non_anchorable_reason.is_none(),
                 non_anchorable_reason,
             })

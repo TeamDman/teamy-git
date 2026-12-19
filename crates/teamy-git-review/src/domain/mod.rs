@@ -48,6 +48,8 @@ pub use line_ending::LineEnding;
 mod draft_id;
 mod draft_staleness;
 mod file_change_kind;
+mod java_formatting;
+pub use java_formatting::JavaFormatting;
 mod text_equivalence;
 pub use text_equivalence::TextEquivalence;
 mod content_filter;

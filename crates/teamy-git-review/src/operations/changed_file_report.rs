@@ -2,6 +2,7 @@ use crate::domain::BlobId;
 use crate::domain::ChangedFile;
 use crate::domain::FileChangeKind;
 use crate::domain::GitFileMode;
+use crate::domain::JavaFormatting;
 use crate::domain::NonAnchorableReason;
 use crate::domain::RepoRelativePath;
 use crate::domain::ReviewStatus;
@@ -22,6 +23,8 @@ pub struct ChangedFileReport {
     pub head_blob_id: Option<BlobId>,
     #[facet(default,skip_serializing_if=Option::is_none)]
     pub text_equivalence: Option<TextEquivalence>,
+    #[facet(default,skip_serializing_if=Option::is_none)]
+    pub java_spacing: Option<JavaFormatting>,
     pub added_line_count: usize,
     /// Number of contiguous deletion ranges, retained for existing clients.
     pub deletion_count: usize,

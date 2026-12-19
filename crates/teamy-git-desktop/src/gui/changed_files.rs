@@ -111,6 +111,9 @@ impl ChangedFiles {
         let open_first = self.filter(ui, state);
         ui.separator();
         if state.matching_files.is_empty() {
+            if Self::explain_hidden(ui, state) {
+                return search;
+            }
             ui.label(theme::secondary(if state.files.is_empty() {
                 "This comparison has no changes."
             } else if state.file_filter.status == Some(ReviewStatus::Pending)
@@ -235,6 +238,13 @@ impl ChangedFiles {
             state.rebuild_matches();
         }
         Self::totals(ui, state);
+        if !state.file_filter.is_empty()
+            && state.view.selected_file.is_some()
+            && state.file_position().is_none()
+        {
+            ui.add(Label::new(theme::secondary("Open file outside filter").size(12.)).truncate())
+                .on_hover_text("The reader keeps your place while you filter. Use Next or Previous to open a match.");
+        }
         open_first
     }
 
@@ -295,22 +305,24 @@ impl ChangedFiles {
                 format!("{n} of {}", state.files.len())
             };
             ui.label(theme::secondary(summary).size(13.));
-            if !state.view.diff.eol.is_exact() {
+            if n > 0 && !state.view.diff.eol.is_exact() {
                 ui.spacing_mut().item_spacing.x = 5.;
                 ui.label(theme::secondary("Raw").size(12.)).on_hover_text(
                     "File list totals include CRLF changes. The reader aligns those lines.",
                 );
             }
-            ui.label(
-                RichText::new(format!("+{plus}"))
-                    .color(theme::ADDED)
-                    .size(13.),
-            );
-            ui.label(
-                RichText::new(format!("−{minus}"))
-                    .color(theme::ERROR)
-                    .size(13.),
-            );
+            if n > 0 {
+                ui.label(
+                    RichText::new(format!("+{plus}"))
+                        .color(theme::ADDED)
+                        .size(13.),
+                );
+                ui.label(
+                    RichText::new(format!("−{minus}"))
+                        .color(theme::ERROR)
+                        .size(13.),
+                );
+            }
             if !state.file_filter.is_empty()
                 && ui
                     .add(Button::new("Clear").frame_when_inactive(false))
@@ -323,6 +335,9 @@ impl ChangedFiles {
     }
 
     fn stats(file: &ChangedFileReport) -> String {
+        if file.java_spacing.is_some() {
+            return "Spacing".to_owned();
+        }
         if let Some(detail) = file.text_equivalence {
             return match (
                 detail.banner_side,
@@ -446,12 +461,14 @@ impl ChangedFiles {
             || file.path.to_string(),
             |old| format!("{old}\n→ {}", file.path),
         );
-        if let Some(detail) = file.text_equivalence {
+        let evidence = file
+            .text_equivalence
+            .map(Self::equivalence_hint)
+            .or_else(|| file.java_spacing.map(Self::spacing_hint));
+        if let Some(detail) = evidence {
             format!(
                 "{path}\n{}\n+{}  −{}",
-                Self::equivalence_hint(detail),
-                file.added_line_count,
-                file.deleted_line_count
+                detail, file.added_line_count, file.deleted_line_count
             )
         } else if file.anchorable {
             path

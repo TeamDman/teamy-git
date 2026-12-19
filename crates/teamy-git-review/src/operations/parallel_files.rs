@@ -22,7 +22,7 @@ impl FilesListOperation {
     ) -> Result<Vec<T>, OperationError> {
         let results = Self::map_files(reader, files, |reader, mut file| {
             let content = reader.read_aligned(&mut file, eol)?;
-            if content_filter.is_some_and(|want| !want.matches(content.equivalence(&file))) {
+            if content_filter.is_some_and(|want| !content.matches(&file, want)) {
                 return Ok(None);
             }
             Ok(Some(process(file, content)))

@@ -26,7 +26,11 @@ impl TextEquivalence {
             .or_else(|| rest.strip_prefix('\n'))
     }
 
-    pub(crate) fn compare(mut before: &str, mut after: &str, java: bool) -> Option<Self> {
+    pub(crate) fn bodies<'a>(
+        mut before: &'a str,
+        mut after: &'a str,
+        java: bool,
+    ) -> Option<(&'a str, &'a str, Option<DiffSide>)> {
         if before == after {
             return None;
         }
@@ -56,6 +60,11 @@ impl TextEquivalence {
         } else {
             None
         };
+        Some((before, after, banner_side))
+    }
+
+    pub(crate) fn compare(before: &str, after: &str, java: bool) -> Option<Self> {
+        let (mut before, mut after, banner_side) = Self::bodies(before, after, java)?;
         let final_newline = before.ends_with('\n') != after.ends_with('\n');
         if final_newline {
             before = LineEnding::split(before).0;

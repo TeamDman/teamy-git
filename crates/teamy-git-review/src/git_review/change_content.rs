@@ -1,9 +1,12 @@
 use super::LoadedBlobContent;
 use crate::domain::ChangedFile;
+use crate::domain::ContentFilter;
 use crate::domain::FileChangeKind;
 use crate::domain::GitFileMode;
+use crate::domain::JavaFormatting;
 use crate::domain::TextEquivalence;
 use std::str;
+use teamy_git_symbols::JavaSpacing;
 
 pub(crate) struct ChangeContent {
     pub base: Vec<u8>,
@@ -16,7 +19,7 @@ impl ChangeContent {
             && matches!(self.head, LoadedBlobContent::Utf8Text { .. })
     }
 
-    pub fn equivalence(&self, file: &ChangedFile) -> Option<TextEquivalence> {
+    fn modified_text(&self, file: &ChangedFile) -> Option<(&str, &str, bool)> {
         if file.change_kind != FileChangeKind::Modified
             || file.old_path.is_some()
             || file.base_mode != file.head_mode
@@ -32,7 +35,41 @@ impl ChangeContent {
             .path
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("java"));
-        TextEquivalence::compare(str::from_utf8(&self.base).ok()?, text, java)
+        Some((str::from_utf8(&self.base).ok()?, text, java))
+    }
+
+    pub fn classify(
+        &self,
+        file: &ChangedFile,
+        include_spacing: bool,
+    ) -> (Option<TextEquivalence>, Option<JavaFormatting>) {
+        let Some((before, after, java)) = self.modified_text(file) else {
+            return (None, None);
+        };
+        let exact = TextEquivalence::compare(before, after, java);
+        if exact.is_some() || !java || !include_spacing {
+            return (exact, None);
+        }
+        let spacing =
+            TextEquivalence::bodies(before, after, true).and_then(|(left, right, banner_side)| {
+                let evidence = JavaSpacing::compare(left, right)?;
+                Some(JavaFormatting {
+                    banner_side,
+                    tokens: evidence.tokens,
+                    multiline_endings: evidence.multiline_endings,
+                    changed_gaps: evidence.changed_gaps,
+                })
+            });
+        (None, spacing)
+    }
+
+    pub fn matches(&self, file: &ChangedFile, filter: ContentFilter) -> bool {
+        let spacing = matches!(
+            filter,
+            ContentFilter::JavaSpacing | ContentFilter::Unclassified
+        );
+        let (exact, formatting) = self.classify(file, spacing);
+        filter.matches(exact, formatting)
     }
 
     pub fn base_anchorable(&self, file: &ChangedFile) -> bool {

@@ -1,3 +1,4 @@
+use super::JavaFormatting;
 use super::TextEquivalence;
 use arbitrary::Arbitrary;
 use facet::Facet;
@@ -16,13 +17,23 @@ pub enum ContentFilter {
     Banner,
     /// The only differences are CRLF vs LF or one final newline.
     Endings,
+    /// Only changes between matching Java tokens, with or without a banner.
+    JavaSpacing,
+    /// Everything remaining after excluding banner, endings and Java spacing.
+    Unclassified,
 }
 
 impl ContentFilter {
     #[must_use]
-    pub fn matches(self, evidence: Option<TextEquivalence>) -> bool {
+    pub fn matches(
+        self,
+        evidence: Option<TextEquivalence>,
+        spacing: Option<JavaFormatting>,
+    ) -> bool {
         match self {
             Self::Other => evidence.is_none(),
+            Self::JavaSpacing => spacing.is_some(),
+            Self::Unclassified => evidence.is_none() && spacing.is_none(),
             Self::Equivalent => evidence.is_some(),
             Self::Banner => evidence.is_some_and(|detail| detail.banner_side.is_some()),
             Self::Endings => evidence.is_some_and(|detail| detail.banner_side.is_none()),

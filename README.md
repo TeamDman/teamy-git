@@ -229,7 +229,7 @@ Use `--picker base-revision` on the form to browse history. The window reports `
 
 ### Separate banner and line ending changes
 
-The **Changed files** panel offers a content filter when it finds a file whose only changes are a generated banner or line endings. **Other changes** hides those files. Choose **All content** to see every file again. Hover over a file labeled **Banner**, **EOL only** or **Banner + EOL** for the reason and exact line totals.
+The **Changed files** panel offers a content filter when it finds changes limited to a generated banner, line endings or Java spacing. **Other changes** sets aside the banner and line-ending groups. **Unclassified** sets aside Java spacing too. Choose **All content** to see every file again. Hover over a file labeled **Banner**, **EOL only**, **Banner + EOL** or **Spacing** for the reason and exact line totals.
 
 ```powershell
 $files = teamy-git --output-format json files list --session minecraft | ConvertFrom-Json
@@ -245,8 +245,18 @@ Use `--content` with `files list`, `tree`, `search`, `checks` or `window filter`
 - **endings** matches only CRLF versus LF or a single final newline.
 - **equivalent** combines these two groups. See each file’s `text_equivalence` for details.
 - **other** keeps everything else, including edits alongside the header, new files, deletions, renames, mode changes and binary files.
+- **java-spacing** selects a subset of **other** where the remaining differences are whitespace between matching Java tokens. These files can also differ in the SFM banner and line endings.
+- **unclassified** leaves out all the recognized groups. It includes files Teamy Git could not verify.
 
-Only regular UTF-8 files qualify. The complete header must be the first line of a Java file. Extra spaces, a changed byte-order mark and additional blank lines all count as other changes. Filtering preserves the original bytes, line numbers, draft anchors and review marks.
+Choose **Java spacing** or **Unclassified** in the content menu. For Java spacing, Teamy Git uses Arborium to compare both syntax trees after setting aside any recognized leading banner. Comments, literals and token boundaries must match. Inside block comments and text blocks only physical CRLF versus LF can differ. Indentation, escaped characters and every other byte within those tokens must match. The `java_spacing` evidence includes `banner_side`, `tokens`, `changed_gaps` and the number of multiline tokens that needed CRLF alignment in `multiline_endings`. Inputs over 1 MiB per side, traversals over 250,000 nodes, parse errors, lone carriage returns and Unicode escape sequences stay unclassified by this check. Line numbers and debug metadata can still change.
+
+```powershell
+teamy-git files list --session minecraft --content java-spacing
+teamy-git files list --session minecraft --content unclassified --query .java
+teamy-git window filter --window $windowId --content unclassified
+```
+
+Only modified regular UTF-8 files with matching modes qualify. The complete header must be the first line of a Java file. A changed byte-order mark always stays unclassified. Filtering preserves the original bytes, line numbers, draft anchors and review marks.
 
 ### Review several generated versions together
 

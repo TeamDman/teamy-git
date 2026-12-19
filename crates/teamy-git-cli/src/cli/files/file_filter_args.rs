@@ -18,7 +18,7 @@ pub struct FileFilterArgs {
     /// Limit to pending or reviewed paths.
     #[facet(args::named)]
     pub status: Option<ReviewStatus>,
-    /// Select endings, banner, equivalent (either) or other (all remaining files).
+    /// Choose banner, endings, equivalent (either), other, java-spacing or unclassified.
     #[facet(args::named)]
     pub content: Option<ContentFilter>,
 }

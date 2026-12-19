@@ -21,6 +21,12 @@ fn content_filter_keeps_the_reader_and_review_marks_untouched() {
         .unwrap();
         fs::write(path.join("line.txt"), format!("stable{end}")).unwrap();
         fs::write(path.join("different"), dir).unwrap();
+        let whitespace = if dir == "a" { "  " } else { "\n" };
+        fs::write(
+            path.join("Spacing.java"),
+            format!("{banner}class Spacing{whitespace}{{}}"),
+        )
+        .unwrap();
     }
     let (gui, win) = registered(root, empty_window(root));
     let send = |command: &str, extra: &[&str]| {
@@ -42,8 +48,10 @@ fn content_filter_keeps_the_reader_and_review_marks_untouched() {
     );
     let review = send("submit", &[]);
     let counts = ContentCounts {
-        total: 3,
-        other: 1,
+        total: 4,
+        other: 2,
+        java_spacing: 1,
+        unclassified: 1,
         equivalent: 2,
         banner: 1,
         endings: 1,
@@ -54,7 +62,9 @@ fn content_filter_keeps_the_reader_and_review_marks_untouched() {
         ("equivalent", 2),
         ("banner", 1),
         ("endings", 1),
-        ("other", 1),
+        ("java-spacing", 1),
+        ("unclassified", 1),
+        ("other", 2),
     ] {
         let filtered = send("filter", &["--content", value]);
         assert_eq!(filtered.matching_files, want);
@@ -66,8 +76,19 @@ fn content_filter_keeps_the_reader_and_review_marks_untouched() {
     let none = send("filter", &["--content", "other", "--query", "First.java"]);
     assert_eq!(none.matching_files, 0);
     assert_eq!(none.content_counts.unwrap().banner, 1);
+    let empty = send("filter", &["--content", "unclassified", "--query", ".java"]);
+    assert_eq!(empty.matching_files, 0);
+    let hidden = empty.content_counts.unwrap();
+    assert_eq!(hidden.total, 2);
+    assert_eq!(hidden.equivalent, 1);
+    assert_eq!(hidden.java_spacing, 1);
+    assert_eq!(empty.selected_file, review.selected_file);
+    assert_eq!(empty.state, review.state);
+    let filtered = send("filter", &["--query", ".java"]);
+    assert_eq!(filtered.matching_files, 2);
+    assert_eq!(filtered.content_counts, Some(hidden));
     let clear = send("filter", &[]);
-    assert_eq!(clear.matching_files, 3);
+    assert_eq!(clear.matching_files, 4);
     assert_eq!(clear.selected_file, review.selected_file);
     assert_eq!(clear.state, review.state);
     close_window(gui, root, &win);

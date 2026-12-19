@@ -497,7 +497,7 @@ impl ReviewWindowState {
                 if self
                     .file_filter
                     .content
-                    .is_none_or(|want| want.matches(file.text_equivalence))
+                    .is_none_or(|want| want.matches(file.text_equivalence, file.java_spacing))
                 {
                     self.matching_files.push(index);
                 }
