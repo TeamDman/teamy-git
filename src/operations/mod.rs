@@ -1,12 +1,16 @@
 mod clone_location_proposal;
+mod workspace_operation;
 pub use clone_location_proposal::CloneLocationProposal;
+pub use workspace_operation::WorkspaceOperation;
 mod changed_file_report;
 mod view_set_drafts_request;
 pub use view_set_drafts_request::ViewSetDraftsRequest;
 mod view_set_drafts_operation;
 pub use view_set_drafts_operation::ViewSetDraftsOperation;
 mod repo_browse_operation;
+mod repo_list_operation;
 pub use repo_browse_operation::RepoBrowseOperation;
+pub use repo_list_operation::RepoListOperation;
 mod repo_browse_report;
 pub use repo_browse_report::RepoBrowseReport;
 mod folder_entry;

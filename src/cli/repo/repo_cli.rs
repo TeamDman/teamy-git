@@ -1,9 +1,11 @@
 use super::browse::RepoBrowseArgs;
 use super::inspect::RepoInspectArgs;
+use super::list::RepoListArgs;
 use crate::cli::output::CliOutput;
 use arbitrary::Arbitrary;
 use facet::Facet;
 use figue as args;
+use teamy_cancellation::CancellationScope;
 
 /// Browse and inspect local repositories.
 #[derive(Arbitrary, Debug, Facet, PartialEq)]
@@ -18,6 +20,8 @@ pub struct RepoArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum RepoCommand {
+    /// List local checkout candidates without reading history.
+    List(RepoListArgs),
     /// List folders and Git markers one level below a path.
     Browse(RepoBrowseArgs),
     /// List branches, tags and a page of first-parent commits.
@@ -27,8 +31,9 @@ pub enum RepoCommand {
 impl RepoArgs {
     /// # Errors
     /// Returns validation and operation errors.
-    pub fn invoke(self) -> eyre::Result<CliOutput> {
+    pub fn invoke(self, cancel: &CancellationScope) -> eyre::Result<CliOutput> {
         match self.command {
+            RepoCommand::List(args) => args.invoke(cancel),
             RepoCommand::Browse(args) => args.invoke(),
             RepoCommand::Inspect(args) => args.invoke(),
         }

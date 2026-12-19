@@ -40,6 +40,20 @@ The default search calls `teamy-mft query --no-daemon` on PATH. It reads the pub
 
 Name and author searches ignore case. Names also treat `-` and `_` alike. The metadata tests (`--name`, `--author`, exact `--url`) are alternatives. Each supplied status filter (`--ahead`, `--dirty`, `--ahead-or-dirty`, `--no-upstream`) must hold. Ahead means a local commit is unreachable from every remote ref. Dirty includes staged changes, unstaged changes and non-ignored untracked files. Status is read by `gix` on request. Use `--status` to get both fields without filtering. A null field means unknown or unrequested. External filters and nested submodule status checks are disabled.
 
+### Keep a workspace
+
+```powershell
+teamy-git workspace add --root 'G:\Programming\Repos\teamy-git' --root 'G:\Programming\Repos\teamy-docs'
+teamy-git workspace list
+teamy-git repo list --workspace --query 'teamy docs'
+teamy-git locate --workspace --name teamy_git --status
+teamy-git workspace remove --root 'G:\Programming\Repos\teamy-docs'
+```
+
+Workspace roots are folder references stored in `workspace.json` under the app home. Removing a root leaves its files untouched and works after the folder disappears. An empty `--workspace` fails without searching other drives.
+
+`repo list` returns checkout candidates from Git markers. Use it for quick path searches. `locate` also reads Cargo package and Git metadata. Both commands accept `--workspace`, repeated `--root` paths, or no scope for Teamy MFT. A path from a published index can be stale. Use `repo inspect` to check the current repository and its revisions.
+
 ## Propose a checkout path
 
 ```powershell

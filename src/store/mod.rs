@@ -7,6 +7,8 @@ mod store_error;
 mod stored_draft;
 mod stored_session;
 mod stored_view;
+mod stored_workspace;
+pub use stored_workspace::StoredWorkspace;
 mod view_split_ratios;
 
 pub use atomic_file_writer::AtomicFileWriter;

@@ -1,3 +1,5 @@
+pub mod workspace;
+use crate::cli::workspace::WorkspaceArgs;
 pub mod locate;
 use crate::cli::locate::LocateArgs;
 pub mod source;
@@ -84,6 +86,8 @@ impl Cli {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum Command {
+    /// Add, remove or list folder references for reviews.
+    Workspace(WorkspaceArgs),
     /// Find local Git and Cargo projects in the Teamy MFT index or explicit roots.
     Locate(LocateArgs),
     /// Inspect source locations.
@@ -118,12 +122,13 @@ impl Command {
     /// This function will return an error if the subcommand fails.
     pub async fn invoke(self, cancellation: &CancellationScope) -> eyre::Result<CliOutput> {
         match self {
+            Command::Workspace(args) => args.invoke(),
             Command::Locate(args) => args.invoke(cancellation),
             Command::Source(args) => args.invoke(),
             Command::Gui(args) => args.invoke(),
             Command::Cache(args) => args.invoke(),
             Command::Review(args) => args.invoke(),
-            Command::Repo(args) => args.invoke(),
+            Command::Repo(args) => args.invoke(cancellation),
             Command::Session(args) => args.invoke(),
             Command::Files(args) => args.invoke(),
             Command::View(args) => args.invoke(),

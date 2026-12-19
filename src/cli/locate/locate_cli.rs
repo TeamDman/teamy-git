@@ -1,9 +1,11 @@
 use crate::cli::output::CliOutput;
+use crate::operations::WorkspaceOperation;
+use crate::paths::AppHome;
+use crate::store::SessionStore;
 use arbitrary::Arbitrary;
 use facet::Facet;
 use figue as args;
 use std::path::Path;
-use std::path::PathBuf;
 use std::time::Duration;
 use teamy_cancellation::CancellationScope;
 use teamy_git_projects::ProjectQuery;
@@ -20,6 +22,9 @@ pub struct LocateArgs {
     /// Scan this directory directly. Repeat for multiple roots. Omit to use the published index.
     #[facet(args::named, default)]
     pub root: Vec<String>,
+    /// Limit discovery to folders saved by workspace add.
+    #[facet(args::named, default)]
+    pub workspace: bool,
     /// Match any project name by substring, ignoring case and hyphen/underscore differences.
     #[facet(args::named, default)]
     pub name: Vec<String>,
@@ -78,7 +83,11 @@ impl LocateArgs {
             self.cargo_home.as_deref().map(Path::new),
             self.include_cargo_cache,
         )?);
-        query.roots = self.root.into_iter().map(PathBuf::from).collect();
+        query.roots = WorkspaceOperation::roots(
+            &SessionStore::new(AppHome::resolve()?),
+            self.workspace,
+            self.root,
+        )?;
         query.names = self.name;
         query.authors = self.author;
         query.urls = self.url;

@@ -50,7 +50,11 @@ impl SessionStore {
             .join(format!("{view_id}.json"))
     }
 
-    fn read<T: Facet<'static>>(path: &Path, entity: &str, id: &str) -> Result<T, StoreError> {
+    pub(super) fn read<T: Facet<'static>>(
+        path: &Path,
+        entity: &str,
+        id: &str,
+    ) -> Result<T, StoreError> {
         let bytes = fs::read(path).map_err(|e| {
             if e.kind() == ErrorKind::NotFound {
                 StoreError::NotFound {
@@ -66,7 +70,7 @@ impl SessionStore {
         facet_json::from_str(&json).map_err(|e| StoreError::corrupt(path, e))
     }
 
-    fn save<T: Facet<'static>>(path: &Path, record: &T) -> Result<(), StoreError> {
+    pub(super) fn save<T: Facet<'static>>(path: &Path, record: &T) -> Result<(), StoreError> {
         let json = facet_json::to_string_pretty(record).map_err(StoreError::invalid)?;
         AtomicFileWriter::replace_atomically(path, json.as_bytes())
     }

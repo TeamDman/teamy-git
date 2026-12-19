@@ -26,7 +26,7 @@ impl MarkerGroup {
         cancel.bail_if_cancelled()?;
         let mut groups = BTreeMap::new();
         let paths = if query.roots.is_empty() {
-            ProjectQuery::indexed_markers(cancel)?
+            ProjectQuery::indexed_markers(cancel, "<.git> | <Cargo.toml>")?
         } else {
             query.walk_markers(cancel)?
         };

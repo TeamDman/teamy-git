@@ -2,20 +2,55 @@ use crate::MarkerGroup;
 use crate::ProjectQuery;
 use crate::normalized_metadata_path;
 use eyre::Context;
+use std::collections::BTreeMap;
 use std::collections::HashSet;
 use std::env;
 use std::fs;
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
+use std::path::Path;
 use std::path::PathBuf;
 use std::path::{self};
 use std::process::Command;
 use teamy_cancellation::CancellationScope;
 
 impl ProjectQuery {
+    /// List .git marker parents without opening repositories. Stale indexed
+    /// candidates are checked when the user picks a checkout for a review.
+    /// # Errors
+    /// Propagates cancellation, root validation and published index errors.
+    pub fn checkout_paths(&self, cancel: &CancellationScope) -> eyre::Result<Vec<String>> {
+        cancel.bail_if_cancelled()?;
+        let paths = if self.roots.is_empty() {
+            Self::indexed_markers(cancel, "<.git>")?
+        } else {
+            self.walk_markers(cancel)?
+        };
+        let mut repos = BTreeMap::new();
+        for marker in paths {
+            cancel.bail_if_cancelled()?;
+            if marker
+                .file_name()
+                .is_none_or(|name| !name.eq_ignore_ascii_case(".git"))
+                || !self.selection.accepts_indexed_path(&marker)
+            {
+                continue;
+            }
+            if let Some(dir) = marker.parent() {
+                repos
+                    .entry(normalized_metadata_path(dir))
+                    .or_insert_with(|| dir.to_string_lossy().into_owned());
+            }
+        }
+        Ok(repos.into_values().collect())
+    }
+
     /// The command's line format is a single absolute path per row when
     /// redirected. --no-daemon reads already published indexes only.
-    pub(crate) fn indexed_markers(cancel: &CancellationScope) -> eyre::Result<Vec<PathBuf>> {
+    pub(crate) fn indexed_markers(
+        cancel: &CancellationScope,
+        pattern: &str,
+    ) -> eyre::Result<Vec<PathBuf>> {
         let program = format!("teamy-mft{}", env::consts::EXE_SUFFIX);
         let executable = env::split_paths(&env::var_os("PATH").unwrap_or_default())
             .filter(|path| path.is_absolute())
@@ -28,13 +63,7 @@ impl ProjectQuery {
         #[cfg(windows)]
         command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
         let output = command
-            .args([
-                "query",
-                "--no-daemon",
-                "--density",
-                "lines",
-                "<.git> | <Cargo.toml>",
-            ])
+            .args(["query", "--no-daemon", "--density", "lines", pattern])
             .output()
             .wrap_err("reading the published Teamy MFT index")?;
         cancel.bail_if_cancelled()?;
@@ -58,19 +87,25 @@ impl ProjectQuery {
         Ok(markers)
     }
 
+    /// # Errors
+    /// Rejects missing directories, links and junctions. Does not descend into the root.
+    pub fn validate_root(path: &Path) -> eyre::Result<()> {
+        eyre::ensure!(!path.as_os_str().is_empty(), "empty project root");
+        let meta = fs::symlink_metadata(path)
+            .wrap_err_with(|| format!("reading root {}", path.display()))?;
+        eyre::ensure!(
+            meta.is_dir() && !MarkerGroup::is_link(&meta),
+            "expected a directory without a link or junction at {}",
+            path.display()
+        );
+        Ok(())
+    }
+
     pub(crate) fn walk_markers(&self, cancel: &CancellationScope) -> eyre::Result<Vec<PathBuf>> {
         let mut stack = Vec::new();
         for root in &self.roots {
-            eyre::ensure!(!root.as_os_str().is_empty(), "empty project root");
-            let path = path::absolute(root)?;
-            let meta = fs::symlink_metadata(&path)
-                .wrap_err_with(|| format!("reading root {}", path.display()))?;
-            eyre::ensure!(
-                meta.is_dir() && !MarkerGroup::is_link(&meta),
-                "expected a directory without a link or junction at {}",
-                root.display()
-            );
-            stack.push((path, true));
+            Self::validate_root(root)?;
+            stack.push((path::absolute(root)?, true));
         }
         let mut visited = HashSet::new();
         let mut markers = Vec::new();
