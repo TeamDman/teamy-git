@@ -195,11 +195,15 @@ impl WindowIpcServer {
             let wake = Arc::clone(&wake);
             tasks.spawn(async move {
                 let _permit = permit;
-                let _ = timeout(
+                match timeout(
                     Duration::from_secs(30),
                     Self::handle(stream, &marker, tx, wake),
                 )
-                .await;
+                .await {
+                    Ok(Ok(())) => {}
+                    Ok(Err(error)) => {tracing::debug!(window_id = %marker.window_id, %error, "window request failed");}
+                    Err(error) => {tracing::warn!(window_id = %marker.window_id, %error, "window request timed out");}
+                }
             });
         }
     }
@@ -240,6 +244,6 @@ impl WindowIpcServer {
             wake();
             rx.await.map_err(Error::transport)?
         };
-        Codec::write_frame(&mut stream, &response).await
+        Codec::write_response(&mut stream, &response).await
     }
 }

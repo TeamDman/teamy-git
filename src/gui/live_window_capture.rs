@@ -75,14 +75,22 @@ impl LiveWindowCapture {
     ) -> eyre::Result<LiveWindowCapturePayload> {
         snapshot.viewport_width_px = image.size[0].try_into()?;
         snapshot.viewport_height_px = image.size[1].try_into()?;
-        let rgba: Vec<_> = image
-            .pixels
-            .iter()
-            .flat_map(Color32::to_srgba_unmultiplied)
-            .collect();
+        // Native opaque surfaces already have the PNG channel order. Only convert
+        // if premultiplied alpha can actually change a channel.
+        let converted;
+        let rgba = if image.pixels.iter().all(|p| p.a() == 255) {
+            image.as_raw()
+        } else {
+            converted = image
+                .pixels
+                .iter()
+                .map(Color32::to_srgba_unmultiplied)
+                .collect::<Vec<_>>();
+            converted.as_flattened()
+        };
         let mut png_bytes = Vec::new();
         PngEncoder::new(&mut png_bytes).write_image(
-            &rgba,
+            rgba,
             snapshot.viewport_width_px,
             snapshot.viewport_height_px,
             ColorType::Rgba8.into(),

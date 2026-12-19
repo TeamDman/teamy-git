@@ -43,6 +43,13 @@ unicode-width = { version = "0.2", optional = true }
 [dev-dependencies]
 tempfile = "3.27"
 
+# Keep high-DPI CLI captures responsive when iterating on the native UI.
+[profile.dev.package.png]
+opt-level = 2
+
+[profile.dev.package.fdeflate]
+opt-level = 2
+
 [target.'cfg(windows)'.dependencies]
 raw-window-handle = "0.6"
 windows = { version = "0.62.2", features = [

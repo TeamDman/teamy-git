@@ -307,7 +307,7 @@ impl WindowIpcClient {
         };
         let response = timeout(Duration::from_secs(30), async {
             Codec::write_frame(&mut stream, &envelope).await?;
-            Codec::read_frame::<_, Response>(&mut stream).await
+            Codec::read_response(&mut stream).await
         })
         .await
         .map_err(Error::transport)??;
