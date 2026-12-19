@@ -178,11 +178,16 @@ impl CompareResults {
             .min_scrolled_height(height)
             .max_height(height)
             .auto_shrink([false, false]);
-        if mem::take(&mut self.reveal) {
-            let top = (self.position as f32 + 0.5) * (PickerRow::HEIGHT + 3.) - height * 0.5;
+        let stride = PickerRow::HEIGHT + ui.spacing().item_spacing.y;
+        if mem::take(&mut self.reveal)
+            || self
+                .visible_bottom
+                .is_some_and(|bottom| bottom > height + 0.5)
+        {
+            let top = (self.position as f32 + 0.5) * stride - height * 0.5;
             scroll = scroll.vertical_scroll_offset(top.max(0.));
         }
-        scroll.show_rows(ui, PickerRow::HEIGHT, len, |ui, visible| {
+        let output = scroll.show_rows(ui, PickerRow::HEIGHT, len, |ui, visible| {
             for i in visible {
                 let path = &self.report.paths[self.matching[i]];
                 let reviews = path
@@ -191,17 +196,15 @@ impl CompareResults {
                     .map(|v| v.sessions.len())
                     .sum::<usize>();
                 let kind = match path.overlap {
-                    Overlap::Different => format!(
-                        "{} · {}",
-                        path.variants.len(),
-                        path.difference.map_or("Versions", difference_filter::label)
-                    ),
+                    Overlap::Different => format!("{} versions", path.variants.len()),
                     Overlap::Unique => "Only one".to_string(),
                     Overlap::Subset => format!("Same in {reviews}"),
                     Overlap::Common => "Same in all".to_string(),
                 };
                 let location = if path.variants.iter().all(|v| !v.reviewed_in.is_empty()) {
                     "Reviewed"
+                } else if self.report.filter.difference.is_none() {
+                    path.difference.map_or("", difference_filter::label)
                 } else {
                     ""
                 };
@@ -224,6 +227,10 @@ impl CompareResults {
                 }
             }
         });
+        let relative = self.position as f32 * stride - output.state.offset.y;
+        let bottom = relative + PickerRow::HEIGHT;
+        self.visible_bottom =
+            (relative >= -0.5 && bottom <= output.inner_rect.height() + 0.5).then_some(bottom);
     }
 
     fn versions(&self, ui: &mut Ui, path: &ComparedPath, height: f32) -> Option<Action> {

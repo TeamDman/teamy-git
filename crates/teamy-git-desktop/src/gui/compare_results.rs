@@ -25,6 +25,9 @@ pub(super) struct CompareResults {
     pub matching: Vec<usize>,
     pub position: usize,
     pub reveal: bool,
+    /// Track a fully visible selection through a resize without forcing a
+    /// manually scrolled list back to the selected row.
+    pub visible_bottom: Option<f32>,
     pub focus: bool,
 }
 
@@ -72,6 +75,7 @@ impl CompareResults {
             matching,
             position: index.unwrap_or_default(),
             reveal: true,
+            visible_bottom: None,
             focus: true,
         })
     }

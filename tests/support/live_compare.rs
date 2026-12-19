@@ -379,3 +379,63 @@ fn version_diff_stays_on_the_selected_path_without_editing_a_review() {
     );
     close_window(gui, root, &win);
 }
+
+#[test]
+fn shrinking_compare_results_keeps_the_selected_row_in_view() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    let (gui, win) = registered(root, empty_window(root));
+    for id in ["base", "a", "b"] {
+        let folder = root.join(id);
+        fs::create_dir(&folder).unwrap();
+        for n in 1..=6 {
+            fs::write(folder.join(format!("file{n}")), id).unwrap();
+        }
+        if id != "base" {
+            let _: ReviewOpenReport = json(
+                root,
+                &[
+                    "review",
+                    "folders",
+                    "--base",
+                    "base",
+                    "--head",
+                    id,
+                    "--session",
+                    id,
+                ],
+            );
+        }
+    }
+    let select = || {
+        let result: LiveWindowSnapshot = json(
+            root,
+            &[
+                "window",
+                "compare",
+                "--window",
+                &win,
+                "--session",
+                "a",
+                "--session",
+                "b",
+                "--difference",
+                "diverged",
+                "--path",
+                "file6",
+            ],
+        );
+        let picker = result.compare_picker.unwrap();
+        assert_eq!(picker.matching_paths, 6);
+        assert_eq!(picker.selected.unwrap().path.as_str(), "file6");
+    };
+    select();
+    capture(root, &win, "wide.png");
+    let small = check_resize(root, &win, "760", "460", "small.png");
+    select();
+    assert_eq!(
+        small.sha256,
+        capture(root, &win, "selected-again.png").sha256
+    );
+    close_window(gui, root, &win);
+}
