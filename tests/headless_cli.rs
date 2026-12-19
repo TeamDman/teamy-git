@@ -1,3 +1,5 @@
+#[path = "support/draft_export.rs"]
+mod draft_export;
 use facet::Facet;
 use std::collections::BTreeMap;
 use std::fs;
@@ -50,6 +52,7 @@ fn help_has_no_side_effects() {
         "view select-file",
         "draft create",
         "draft get",
+        "draft export",
     ] {
         let output = cli(root)
             .args(command.split_whitespace())
@@ -164,7 +167,9 @@ fn run(root: &Path, args: &[&str], input: Option<&str>) -> Output {
     ] {
         assert!(!log.contains(private));
         assert!(!String::from_utf8_lossy(&output.stderr).contains(private));
-        if !args.starts_with(&["draft", "get"]) {
+        let reveals = args.starts_with(&["draft", "get"])
+            || (args.starts_with(&["draft", "export"]) && !args.contains(&"--out"));
+        if !reveals {
             assert!(!String::from_utf8_lossy(&output.stdout).contains(private));
         }
     }

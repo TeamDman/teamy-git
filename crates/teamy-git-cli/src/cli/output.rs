@@ -1,3 +1,4 @@
+mod draft_markdown;
 mod project_rows;
 use arbitrary::Arbitrary;
 use eyre::Context;

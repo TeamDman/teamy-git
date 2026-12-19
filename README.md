@@ -570,7 +570,7 @@ if ($line) {
 }
 ```
 
-Set `$draftId` to the ID from the list. Verified draft reports include `lines` with one-based, inclusive `start_line` and `end_line` values on the indicated side. Stale comments omit this range. Only `draft get` reveals the full body and anchor in draft reports. Use `draft update` with `--body-stdin` or `--body-file`, or `draft delete`, with the draft ID and current session revision.
+Set `$draftId` to the ID from the list. Verified draft reports include `lines` with one-based, inclusive `start_line` and `end_line` values on the indicated side. Stale comments omit this range. Use `draft get` for the full body, source anchor and surrounding context. Use `draft update` with `--body-stdin` or `--body-file`, or `draft delete`, with the draft ID and current session revision.
 
 To comment in the reader, select text in a source line or rendered passage and press Ctrl+Enter. A removed line in a unified diff or any selection in the left pane of a split diff uses the base blob. A shared line in a unified diff uses head. Opening a saved base comment on Markdown shows the source alongside the preview.
 
@@ -586,6 +586,18 @@ teamy-git window editor --window $windowId --action save --if-edit $pending.edit
 `window comment --draft $draftId` opens an existing draft with the same window and session revision flags. Supplying text via `--body-stdin` or `--body-file` leaves an unsaved edit. The `editor.revision` in `window show` changes on each edit. Use the revision you inspected when you save, discard or reload. Both `discard` and `reload` drop the unsaved text. Reload opens the last saved draft if one exists. Normal window reports omit draft bodies and quotes. Screenshots include visible drafts.
 
 Moving a branch leaves the review pinned. Use `session update-comparison` with `--session`, `--base`, `--head` and `--if-revision` to change it. Stale drafts retain their original anchors. The window reloads saved changes and preserves unsaved text. After a conflict, copy any edits you need before choosing **Reload latest**.
+
+### Export the review as Markdown
+
+`draft export` prepares saved comments locally. Nothing is posted. Source quotes and stale comments are omitted by default. Add `--include-quotes` to show selected text, or `--include-stale` to append earlier or unverified notes in their own section. Local folder paths and raw remote URLs are excluded. Draft bodies are Markdown, so review them before sharing.
+
+```powershell
+teamy-git --output-format text draft export --session example
+$report = teamy-git --output-format json draft export --session example --include-quotes | ConvertFrom-Json
+teamy-git draft export --session example --include-quotes --if-revision $report.session_revision --out notes.md
+```
+
+The text form is Markdown. JSON includes `markdown` and counts. With `--out`, Teamy Git creates a new UTF-8 file in an existing directory and prints only a receipt. Existing files are left untouched. For a recognized GitHub repository, each verified line label links to the exact commit and path. A comment on the base of a rename points to the earlier name.
 
 ## Inspect a live window
 
