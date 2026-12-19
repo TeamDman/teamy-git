@@ -1,6 +1,7 @@
 use super::DiffOptions;
 use super::FilesDiffReport;
 use super::FilesListOperation;
+use super::JavaClassSource;
 use super::OperationError;
 use crate::document::BaseSource;
 use crate::document::DocumentContentState;
@@ -8,6 +9,7 @@ use crate::document::ReviewDocument;
 use crate::document::SourceDiff;
 use crate::domain::ChangedFile;
 use crate::domain::ClassSelection;
+use crate::domain::ClassView;
 use crate::domain::EolMode;
 use crate::domain::GitFileMode;
 use crate::domain::NonAnchorableReason;
@@ -20,6 +22,8 @@ use crate::git_review::GitReviewReader;
 use crate::git_review::LoadedBlobContent;
 use crate::store::SessionStore;
 use std::str;
+use teamy_cancellation::CancellationScope;
+use teamy_cancellation::CancellationToken;
 
 #[derive(Debug)]
 pub struct FilesDiffOperation;
@@ -58,7 +62,7 @@ impl FilesDiffOperation {
         Self::with_selection(store, session_id, path, options, None)
     }
 
-    /// Select a bytecode or raw presentation for a changed class.
+    /// Select a bytecode, raw or Java presentation for a changed class.
     /// # Errors
     /// Reports missing pins or invalid class and method selections.
     pub fn with_selection(
@@ -67,6 +71,20 @@ impl FilesDiffOperation {
         path: &RepoRelativePath,
         options: DiffOptions,
         selection: Option<&ClassSelection>,
+    ) -> Result<FilesDiffReport, OperationError> {
+        Self::with_cancellation(store, session_id, path, options, selection, None)
+    }
+
+    /// Read a selected view with a caller's cancellation scope for optional Java.
+    /// # Errors
+    /// Reports saved review, selection and source provider errors.
+    pub fn with_cancellation(
+        store: &SessionStore,
+        session_id: SessionId,
+        path: &RepoRelativePath,
+        options: DiffOptions,
+        selection: Option<&ClassSelection>,
+        cancel: Option<&CancellationScope>,
     ) -> Result<FilesDiffReport, OperationError> {
         let DiffOptions {
             context,
@@ -82,7 +100,19 @@ impl FilesDiffOperation {
         let base_mode = file.base_mode;
         let head_mode = file.head_mode;
         let mut doc = if let Some(selection) = selection {
-            Self::class_document(&reader, file, selection)?
+            if selection.view == ClassView::Source {
+                let load = |scope: &CancellationScope| {
+                    JavaClassSource::load(store, &reader, file, selection, scope)
+                };
+                let source = match cancel {
+                    Some(scope) => load(scope),
+                    None => CancellationToken::new().with_scope(|scope| load(&scope)),
+                }
+                .map_err(OperationError::invalid)?;
+                source.document(selection, syntax)?
+            } else {
+                Self::class_document(&reader, file, selection)?
+            }
         } else {
             Self::aligned_document(&reader, file, RenderMode::PlainSource, syntax, eol)?
         };

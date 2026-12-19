@@ -29,7 +29,7 @@ impl ClassInput<'_> {
     }
 
     pub(super) fn decode(self, stdout: &[u8]) -> Result<(JavaFile, SourceRecord)> {
-        let console = str::from_utf8(stdout)?;
+        let (console, diagnostics) = split_diagnostics(str::from_utf8(stdout)?)?;
         let (header, body) = console
             .split_once('\n')
             .ok_or_else(|| eyre::eyre!("Vineflower returned no Java file."))?;
@@ -55,6 +55,7 @@ impl ClassInput<'_> {
             class_sha256: digest(self.bytes),
             java_sha256: digest(java.text.as_bytes()),
             java_bytes: java.text.len(),
+            diagnostics,
         };
         Ok((java, record))
     }
@@ -67,6 +68,8 @@ pub struct SourceRecord {
     /// SHA-256 of the full generated Java, before any method selection.
     pub java_sha256: String,
     pub java_bytes: usize,
+    #[facet(default,skip_serializing_if=Vec::is_empty)]
+    pub diagnostics: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Facet)]
@@ -82,4 +85,27 @@ pub struct SourcePair {
     pub base: Option<JavaFile>,
     pub head: Option<JavaFile>,
     pub provenance: VineflowerProvenance,
+}
+
+// Isolated classes can lack an enum switch helper. Vineflower still emits
+// Java and a token map, with this specific diagnostic preceding the header.
+// Keep it with its side. Other errors and missing files remain failures.
+fn split_diagnostics(mut output: &str) -> Result<(&str, Vec<String>)> {
+    let mut diagnostics = Vec::new();
+    while output.starts_with("ERROR: Unable to simplify switch on enum:") {
+        let (line, rest) = output
+            .split_once('\n')
+            .ok_or_else(|| eyre::eyre!("Vineflower returned no Java."))?;
+        let line = line.trim_end();
+        ensure!(
+            line.len() <= 1024 && !line.chars().any(char::is_control),
+            "Invalid Vineflower diagnostic."
+        );
+        if !diagnostics.iter().any(|d| d == line) {
+            ensure!(diagnostics.len() < 8, "Too many Vineflower diagnostics.");
+            diagnostics.push(line.to_owned());
+        }
+        output = rest;
+    }
+    Ok((output, diagnostics))
 }

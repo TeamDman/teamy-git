@@ -3,6 +3,7 @@ use super::run;
 use eyre::Result;
 use std::fs;
 use std::path::Path;
+use std::process::Command;
 use teamy_cancellation::CancellationToken;
 use teamy_git::domain::AnchorResolutionError;
 use teamy_git::domain::ByteRange;
@@ -420,5 +421,127 @@ fn cancellation_at_each_jar_checkpoint_leaves_no_saved_review_or_private_pack() 
             assert_eq!(entries.count(), 0);
         }
     }
+    Ok(())
+}
+
+#[test]
+fn source_mode_is_opt_in_and_checks_the_method_before_launching_java() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let root = tmp.path();
+    open(root, &review_jar(false)?, &review_jar(true)?)?;
+    let invoke = |extra: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_teamy-git"))
+            .current_dir(root)
+            .env("TEAMY_GIT_HOME", root.join("home"))
+            .env("TEAMY_GIT_CACHE", root.join("cache"))
+            .env_remove("TEAMY_GIT_VINEFLOWER")
+            .args([
+                "files",
+                "diff",
+                "--session",
+                "jars",
+                "--path",
+                "demo/Counter.class",
+                "--class-view",
+                "source",
+            ])
+            .args(extra)
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        String::from_utf8_lossy(&output.stderr).into_owned()
+    };
+    assert!(invoke(&[]).contains("TEAMY_GIT_VINEFLOWER"));
+    assert!(invoke(&["--method", "value", "--descriptor", "()I"]).contains("No changed method"));
+    let listing = diff(root, "demo/Counter.class", &[]);
+    let class = listing.class.unwrap();
+    assert_eq!(class.selection.view, ClassView::Bytecode);
+    assert!(class.source.is_none());
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires explicitly configured local Vineflower 1.12.0 and Java 17+"]
+fn java_source_is_derived_from_pins_and_keeps_raw_evidence() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let root = tmp.path();
+    open(root, &review_jar(false)?, &review_jar(true)?)?;
+    fs::write(root.join("base.jar"), b"modified after open")?;
+    fs::write(root.join("head.jar"), b"modified after open")?;
+    let path = "demo/Counter.class";
+    let listing = diff(root, path, &[]);
+    let java = diff(
+        root,
+        path,
+        &[
+            "--class-view",
+            "source",
+            "--method",
+            "value",
+            "--descriptor",
+            "(I)I",
+            "--syntax",
+            "--split",
+        ],
+    );
+    assert_eq!(listing.jar, java.jar);
+    assert_eq!(listing.base_blob_id, java.base_blob_id);
+    assert_eq!(listing.head_blob_id, java.head_blob_id);
+    assert_eq!(
+        java.non_anchorable_reason,
+        Some(NonAnchorableReason::GeneratedEvidence)
+    );
+    assert!(
+        java.lines
+            .iter()
+            .all(|line| line.head_bytes.is_none() && line.base_bytes.is_none())
+    );
+    assert_eq!(java.lines.iter().filter(|line| line.is_change()).count(), 2);
+    assert!(java.lines.iter().any(|line| !line.syntax.is_empty()));
+    assert!(
+        java.lines
+            .iter()
+            .any(|line| line.text.contains("return var0 + 1"))
+    );
+    assert!(
+        java.lines
+            .iter()
+            .any(|line| line.text.contains("return var0 + 2"))
+    );
+    assert!(
+        java.lines
+            .iter()
+            .all(|line| !line.text.contains("42") && !line.text.contains("Tokens:"))
+    );
+    let class = java.class.unwrap();
+    assert_eq!(class.java_methods.len(), 1);
+    assert_eq!(class.java_methods[0].head.unwrap().start_line, 4);
+    assert_eq!(class.java_methods[0].head.unwrap().end_line, 6);
+    let status = class.source.unwrap();
+    assert!(status.method_focused && !status.identical_text && status.fallback.is_none());
+    let info = status.provenance;
+    assert_eq!(info.version, "1.12.0");
+    assert_ne!(
+        info.base.unwrap().class_sha256,
+        info.head.unwrap().class_sha256
+    );
+    let line = diff(
+        root,
+        "demo/Shifted.class",
+        &[
+            "--class-view",
+            "source",
+            "--method",
+            "<init>",
+            "--descriptor",
+            "()V",
+        ],
+    );
+    let source = line.class.unwrap().source.unwrap();
+    assert!(!source.method_focused && source.fallback.is_some());
+    assert!(source.identical_text);
+    assert_eq!(line.jar.unwrap().kind, JarKind::LineNumbersOnly);
+    assert!(line.lines.iter().all(|l| !l.is_change()));
+    assert!(line.lines.iter().any(|l| l.text.contains("class Shifted")));
     Ok(())
 }

@@ -10,6 +10,7 @@ use crate::store::SessionStore;
 use arbitrary::Arbitrary;
 use facet::Facet;
 use figue as args;
+use teamy_cancellation::CancellationScope;
 
 /// Read the pinned text diff, including removed lines. Output contains source code.
 #[derive(Arbitrary, Debug, Facet, PartialEq)]
@@ -43,10 +44,10 @@ pub struct FilesDiffArgs {
 impl FilesDiffArgs {
     /// # Errors
     /// Returns validation and operation errors.
-    pub fn invoke(self) -> eyre::Result<CliOutput> {
+    pub fn invoke(self, cancel: &CancellationScope) -> eyre::Result<CliOutput> {
         let store = SessionStore::new(AppHome::resolve()?);
         let selection = self.evidence.parse()?;
-        Ok(CliOutput::facet(FilesDiffOperation::with_selection(
+        Ok(CliOutput::facet(FilesDiffOperation::with_cancellation(
             &store,
             SessionId::parse(self.session)?,
             &RepoRelativePath::parse(self.path)?,
@@ -58,6 +59,7 @@ impl FilesDiffArgs {
                 eol: self.eol.unwrap_or_default(),
             },
             selection.as_ref(),
+            Some(cancel),
         )?))
     }
 }

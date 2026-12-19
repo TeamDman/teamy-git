@@ -12,6 +12,7 @@ use crate::cli::output::CliOutput;
 use arbitrary::Arbitrary;
 use facet::Facet;
 use figue as args;
+use teamy_cancellation::CancellationScope;
 
 /// Inspect a pinned comparison.
 #[derive(Arbitrary, Debug, Facet, PartialEq)]
@@ -51,7 +52,7 @@ pub enum FilesCommand {
 impl FilesArgs {
     /// # Errors
     /// Returns an error if the command fails.
-    pub async fn invoke(self) -> eyre::Result<CliOutput> {
+    pub async fn invoke(self, cancel: &CancellationScope) -> eyre::Result<CliOutput> {
         match self.command {
             FilesCommand::Variants(args) => args.invoke(),
             FilesCommand::Browse(args) => args.invoke(),
@@ -62,7 +63,7 @@ impl FilesArgs {
             FilesCommand::Checks(args) => args.invoke().await,
             FilesCommand::Definitions(args) => args.invoke().await,
             FilesCommand::List(args) => args.invoke(),
-            FilesCommand::Diff(args) => args.invoke(),
+            FilesCommand::Diff(args) => args.invoke(cancel),
         }
     }
 }

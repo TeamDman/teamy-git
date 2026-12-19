@@ -10,9 +10,11 @@ pub enum ClassView {
     Bytecode,
     /// Show differing 16-byte blocks of the original class files.
     Raw,
+    /// Generate Java for this class with the configured local Vineflower.
+    Source,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Facet)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Facet)]
 pub struct MethodKey {
     pub name: String,
     pub descriptor: String,

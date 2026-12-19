@@ -1,4 +1,6 @@
 use super::ClassSelection;
+use super::JavaMethodRange;
+use super::JavaSourceStatus;
 use facet::Facet;
 use teamy_git_jar::ClassInfo;
 use teamy_git_jar::MethodEvidence;
@@ -10,4 +12,8 @@ pub struct ClassDisplay {
     pub head: Option<ClassInfo>,
     pub methods: Vec<MethodEvidence>,
     pub truncated: bool,
+    #[facet(default,skip_serializing_if=Option::is_none)]
+    pub source: Option<Box<JavaSourceStatus>>,
+    #[facet(default,skip_serializing_if=Vec::is_empty)]
+    pub java_methods: Vec<JavaMethodRange>,
 }

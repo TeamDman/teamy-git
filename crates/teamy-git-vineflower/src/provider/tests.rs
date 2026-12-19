@@ -115,3 +115,21 @@ fn configured_provider_processes_a_single_changed_class_on_each_side() -> Result
     assert_eq!(fs::read_dir(dir.path())?.count(), 0);
     Ok(())
 }
+
+#[test]
+fn isolated_enum_switch_diagnostic_is_retained_while_other_errors_still_fail() -> Result<()> {
+    let bytes = counter(false);
+    let input = ClassInput {
+        name: "demo/Counter",
+        bytes: &bytes,
+    };
+    let msg = "ERROR: Unable to simplify switch on enum: missing helper";
+    let output = "==== Counter.java ====\nclass Counter {}\n\n/*\nTokens:\n(1:7, 1:14) class [declaration] demo/Counter\n*/\n";
+    let (java, record) = input.decode(format!("{msg}\r\n{msg}\r\n{output}").as_bytes())?;
+    assert_eq!(record.diagnostics, [msg]);
+    assert_eq!(java.text, "class Counter {}\n");
+    let _ = input
+        .decode(format!("ERROR: unresolved failure\n{output}").as_bytes())
+        .unwrap_err();
+    Ok(())
+}

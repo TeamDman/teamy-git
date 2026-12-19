@@ -45,6 +45,9 @@ impl FilesDiffOperation {
             ClassView::Bytecode => bytecode_diff(before.as_deref(), after.as_deref(), method)
                 .map_err(Error::invalid)?,
             ClassView::Raw => raw_class_diff(before.as_deref(), after.as_deref()),
+            ClassView::Source => {
+                return Err(Error::invalid("Load the Java source view explicitly."));
+            }
         };
         let mut doc = Self::generated_document(
             file,
@@ -59,6 +62,8 @@ impl FilesDiffOperation {
             head: data.evidence.head,
             methods: data.evidence.methods,
             truncated: data.truncated,
+            source: None,
+            java_methods: Vec::new(),
         }));
         Ok(doc)
     }
@@ -86,7 +91,7 @@ impl FilesDiffOperation {
         )
     }
 
-    fn generated_document(
+    pub(super) fn generated_document(
         file: ChangedFile,
         head_bytes: usize,
         change: JarChange,

@@ -29,6 +29,7 @@ teamy-git-github = { path = "../teamy-git-github" }
 teamy-git-jar = { path = "../teamy-git-jar" }
 teamy-git-projects = { path = "../teamy-git-projects" }
 teamy-git-symbols = { path = "../teamy-git-symbols" }
+teamy-git-vineflower = { path = "../teamy-git-vineflower" }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["rt"] }
 tracing.workspace = true

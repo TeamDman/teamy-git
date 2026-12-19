@@ -5942,6 +5942,7 @@ dependencies = [
  "teamy-git-jar",
  "teamy-git-projects",
  "teamy-git-symbols",
+ "teamy-git-vineflower",
  "tempfile",
  "tokio",
  "tracing",

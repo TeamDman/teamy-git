@@ -161,7 +161,7 @@ impl Command {
             Command::Review(args) => args.invoke(cancellation, host).await,
             Command::Repo(args) => args.invoke(cancellation).await,
             Command::Session(args) => args.invoke(),
-            Command::Files(args) => args.invoke().await,
+            Command::Files(args) => args.invoke(cancellation).await,
             Command::View(args) => args.invoke(),
             Command::Window(args) => args.invoke().await,
             Command::Draft(args) => args.invoke(),

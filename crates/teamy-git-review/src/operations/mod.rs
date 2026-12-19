@@ -1,4 +1,7 @@
+mod java_class_source;
+pub use java_class_source::JavaClassSource;
 mod jar_evidence;
+mod java_method_map;
 mod review_jars_operation;
 pub use review_jars_operation::JarStage;
 pub use review_jars_operation::ReviewJarsOperation;

@@ -1,3 +1,6 @@
+mod java_source_status;
+pub use java_source_status::JavaMethodRange;
+pub use java_source_status::JavaSourceStatus;
 mod class_selection;
 pub use class_selection::ClassSelection;
 pub use class_selection::ClassView;
