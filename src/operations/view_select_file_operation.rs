@@ -1,7 +1,10 @@
+use super::ChangedFileReport;
 use super::FilesListOperation;
 use super::OperationError;
+use super::SessionShowReport;
 use super::ViewSelectFileRequest;
 use super::ViewShowReport;
+use crate::domain::Revision;
 use crate::store::SessionStore;
 
 #[derive(Debug)]
@@ -18,6 +21,36 @@ impl ViewSelectFileOperation {
         if !files.iter().any(|file| file.path == request.path) {
             return Err(OperationError::missing("changed file", request.path));
         }
+        Self::save(store, request, session.revision)
+    }
+    /// A live review already owns the full change list for one immutable
+    /// comparison. Check the saved pins before reusing its membership.
+    pub(crate) fn select_listed(
+        store: &SessionStore,
+        request: ViewSelectFileRequest,
+        loaded: &SessionShowReport,
+        files: &[ChangedFileReport],
+    ) -> Result<ViewShowReport, OperationError> {
+        let session = store.load_session(&request.session_id)?;
+        if session.session_id != loaded.session_id
+            || session.source != loaded.source
+            || session.comparison != loaded.comparison
+        {
+            return Err(OperationError::invalid(
+                "The comparison changed. Reload the review before selecting a file.",
+            ));
+        }
+        if !files.iter().any(|file| file.path == request.path) {
+            return Err(OperationError::missing("changed file", request.path));
+        }
+        Self::save(store, request, session.revision)
+    }
+
+    fn save(
+        store: &SessionStore,
+        request: ViewSelectFileRequest,
+        session_revision: Revision,
+    ) -> Result<ViewShowReport, OperationError> {
         let (view, ()) = store.mutate_view(
             &request.session_id,
             &request.view_id,
@@ -40,6 +73,6 @@ impl ViewSelectFileOperation {
                 Ok(())
             },
         )?;
-        Ok(ViewShowReport::saved(session.revision, view))
+        Ok(ViewShowReport::saved(session_revision, view))
     }
 }

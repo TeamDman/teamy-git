@@ -232,7 +232,7 @@ impl ReviewWindowState {
         path: RepoRelativePath,
         expected_view_revision: Option<Revision>,
     ) -> Result<(), OperationError> {
-        let view = ViewSelectFileOperation::execute(
+        let view = ViewSelectFileOperation::select_listed(
             &self.store,
             ViewSelectFileRequest {
                 session_id: self.session.session_id.clone(),
@@ -240,6 +240,8 @@ impl ReviewWindowState {
                 path,
                 expected_revision: expected_view_revision.unwrap_or(self.view.view_revision),
             },
+            &self.session,
+            &self.files,
         )?;
         self.apply_view(view)
     }
@@ -625,6 +627,39 @@ mod tests {
         state.delete_draft(id).unwrap();
         assert_eq!(state.session.drafts, []);
     }
+    #[test]
+    fn stale_change_list_cannot_select_a_file_from_a_previous_comparison() {
+        let (_dir, mut state) = fixture();
+        let before = state.view.clone();
+        let path = state.files[1].path.clone();
+        let missing = RepoRelativePath::parse("not-in-review.md").unwrap();
+        assert!(matches!(
+            state.select_file(missing, None),
+            Err(OperationError::NotFound { .. })
+        ));
+        let session = &state.session;
+        state
+            .store
+            .mutate_session(&session.session_id, session.session_revision, |record| {
+                record.comparison.head = record.comparison.base.clone();
+                Ok(())
+            })
+            .unwrap();
+        assert!(matches!(
+            state.select_file(path, None),
+            Err(OperationError::InvalidInput { .. })
+        ));
+        assert_eq!(state.view, before);
+        assert_eq!(
+            state
+                .store
+                .load_view(&before.session_id, &before.view_id)
+                .unwrap()
+                .revision,
+            before.view_revision
+        );
+    }
+
     #[test]
     fn ipc_and_file_steps_share_view_revisions() {
         let (_dir, mut state) = fixture();
