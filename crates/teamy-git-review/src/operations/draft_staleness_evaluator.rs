@@ -1,4 +1,3 @@
-use super::FilesListOperation;
 use super::OperationError;
 use crate::domain::ChangedFile;
 use crate::domain::ComparisonIdentity;
@@ -8,6 +7,7 @@ use crate::git_review::GitReviewReader;
 use crate::git_review::LoadedBlobContent;
 use crate::store::StoredDraft;
 use crate::store::StoredSession;
+use std::path::Path;
 
 #[derive(Debug)]
 pub struct DraftStalenessEvaluator;
@@ -64,11 +64,12 @@ impl DraftStalenessEvaluator {
         if draft.anchor.comparison != session.comparison {
             return Ok(DraftStaleness::StaleComparisonChanged);
         }
-        let (reader, files) = FilesListOperation::changes(session)?;
+        let reader = GitReviewReader::open(Path::new(&session.source.repo_path))?;
+        let entry = reader.changed_entry(&session.comparison, &draft.anchor.path)?;
         Ok(Self::checked(
             draft,
             &session.comparison,
-            &files,
+            entry.as_slice(),
             Some(&reader),
         )?)
     }

@@ -2,13 +2,8 @@ use super::theme;
 use crate::domain::DraftId;
 use crate::domain::DraftStaleness;
 use crate::domain::RepoRelativePath;
-use crate::domain::SessionId;
 use crate::operations::DraftSummary;
-use crate::operations::OperationError;
-use crate::operations::SessionShowOperation;
-use crate::operations::SessionShowReport;
-use crate::operations::SessionShowRequest;
-use crate::store::SessionStore;
+use crate::operations::ReviewSnapshot;
 use core::fmt;
 use eframe::egui::Frame;
 use eframe::egui::Label;
@@ -35,14 +30,9 @@ impl fmt::Debug for DraftPreview {
 }
 
 impl DraftPreview {
-    pub(super) fn read(
-        store: &SessionStore,
-        session_id: SessionId,
-    ) -> Result<(SessionShowReport, DraftGroups), OperationError> {
-        let (session, drafts) =
-            SessionShowOperation::with_drafts(store, SessionShowRequest { session_id })?;
+    pub(super) fn grouped(snapshot: &ReviewSnapshot) -> DraftGroups {
         let mut groups = DraftGroups::new();
-        for (draft, summary) in drafts.into_iter().zip(&session.drafts) {
+        for (draft, summary) in snapshot.drafts.iter().zip(&snapshot.session.drafts) {
             debug_assert_eq!(draft.draft_id, summary.draft_id);
             groups.entry(summary.path.clone()).or_default().push(Self {
                 summary: summary.clone(),
@@ -53,7 +43,7 @@ impl DraftPreview {
         for group in groups.values_mut() {
             group.sort_by_key(|d| d.summary.byte_range.start);
         }
-        Ok((session, groups))
+        groups
     }
 
     fn preview(s: &str) -> String {

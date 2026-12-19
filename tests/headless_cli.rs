@@ -464,6 +464,7 @@ fn headless_review_preserves_source_and_private_text() {
     for phase in [
         "list_changes",
         "compare_pinned_trees",
+        "diff_trees",
         "summarize_changed_blobs",
         "emit_command_output",
     ] {

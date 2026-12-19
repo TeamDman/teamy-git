@@ -4,6 +4,7 @@ use crate::domain::ReviewAnchor;
 use crate::domain::Revision;
 use crate::domain::SessionId;
 use crate::domain::StateProvenance;
+use crate::store::StoredDraft;
 use core::fmt;
 use facet::Facet;
 
@@ -18,6 +19,27 @@ pub struct DraftDetail {
     pub body: String,
     pub created_at: String,
     pub updated_at: String,
+}
+
+impl DraftDetail {
+    pub(super) fn saved(
+        session_id: SessionId,
+        session_revision: Revision,
+        draft: &StoredDraft,
+        staleness: DraftStaleness,
+    ) -> Self {
+        Self {
+            session_id,
+            session_revision,
+            provenance: StateProvenance::Saved,
+            draft_id: draft.draft_id.clone(),
+            staleness,
+            anchor: draft.anchor.clone(),
+            body: draft.body.clone(),
+            created_at: draft.created_at.clone(),
+            updated_at: draft.updated_at.clone(),
+        }
+    }
 }
 
 impl fmt::Debug for DraftDetail {

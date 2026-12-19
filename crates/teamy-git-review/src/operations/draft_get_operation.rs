@@ -2,7 +2,6 @@ use super::DraftDetail;
 use super::DraftGetRequest;
 use super::DraftStalenessEvaluator;
 use super::OperationError;
-use crate::domain::StateProvenance;
 use crate::store::SessionStore;
 
 #[derive(Debug)]
@@ -21,16 +20,11 @@ impl DraftGetOperation {
             .find(|d| d.draft_id == request.draft_id)
             .ok_or_else(|| OperationError::missing("draft", &request.draft_id))?;
         let staleness = DraftStalenessEvaluator::for_draft(&session, draft)?;
-        Ok(DraftDetail {
-            session_id: request.session_id,
-            session_revision: session.revision,
-            provenance: StateProvenance::Saved,
-            draft_id: request.draft_id,
+        Ok(DraftDetail::saved(
+            request.session_id,
+            session.revision,
+            draft,
             staleness,
-            anchor: draft.anchor.clone(),
-            body: draft.body.clone(),
-            created_at: draft.created_at.clone(),
-            updated_at: draft.updated_at.clone(),
-        })
+        ))
     }
 }

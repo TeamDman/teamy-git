@@ -33,9 +33,8 @@ use crate::operations::DraftUpdateOperation;
 use crate::operations::DraftUpdateRequest;
 use crate::operations::FileTree;
 use crate::operations::FilesDiffOperation;
-use crate::operations::FilesListOperation;
-use crate::operations::FilesListRequest;
 use crate::operations::OperationError;
+use crate::operations::ReviewSnapshot;
 use crate::operations::SessionShowReport;
 use crate::operations::TreeRow;
 use crate::operations::ViewSelectFileOperation;
@@ -90,15 +89,15 @@ impl ReviewWindowState {
     /// Returns session, view and pinned comparison read failures.
     #[tracing::instrument(name = "load_review_window", level = "info", skip_all)]
     pub fn load(store: SessionStore, session_id: SessionId, view_id: ViewId) -> eyre::Result<Self> {
-        let view = ViewShowOperation::execute(
+        let (snapshot, view, files) = ReviewSnapshot::open(
             &store,
             ViewShowRequest {
-                session_id: session_id.clone(),
+                session_id,
                 view_id,
             },
         )?;
-        let (session, draft_groups) = DraftPreview::read(&store, session_id.clone())?;
-        let files = FilesListOperation::execute(&store, FilesListRequest { session_id })?.files;
+        let draft_groups = DraftPreview::grouped(&snapshot);
+        let session = snapshot.session;
         let document = Self::read_document(&session, &view, &files)?;
         let mut state = Self {
             tree: None,
@@ -173,20 +172,17 @@ impl ReviewWindowState {
                 view_id: self.view.view_id.clone(),
             },
         )?;
-        if view.session_revision != self.session.session_revision {
-            self.refresh_session()?;
-        }
         self.apply_view(view)?;
         Ok(())
     }
 
     pub(super) fn refresh_session(&mut self) -> Result<(), OperationError> {
-        let session_id = self.session.session_id.clone();
-        let (session, draft_groups) = DraftPreview::read(&self.store, session_id.clone())?;
-        if session.comparison != self.session.comparison {
-            let files =
-                FilesListOperation::execute(&self.store, FilesListRequest { session_id })?.files;
-            let document = Self::read_document(&session, &self.view, &files)?;
+        let (snapshot, changed_files) =
+            ReviewSnapshot::refresh(&self.store, &self.session, &self.files)?;
+        let session = &snapshot.session;
+        let comparison_changed = changed_files.is_some();
+        if let Some(files) = changed_files {
+            let document = Self::read_document(session, &self.view, &files)?;
             self.history = NavigationHistory::default();
             self.files = files;
             self.rebuild_matches();
@@ -202,18 +198,18 @@ impl ReviewWindowState {
         if self.editor.dirty {
             self.edit_revision
                 .get_or_insert(self.session.session_revision);
-        } else if let Some(id) = self.editor.draft_id.clone() {
-            if session.drafts.iter().any(|d| d.draft_id == id) {
-                self.editor.load_existing(self.detail(id)?);
+        } else if let Some(id) = &self.editor.draft_id {
+            if let Some(detail) = snapshot.detail(id) {
+                self.editor.load_existing(detail);
             } else {
                 self.editor.clear();
             }
-        } else if session.comparison != self.session.comparison {
+        } else if comparison_changed {
             self.editor.clear();
         }
         self.view.session_revision = session.session_revision;
-        self.draft_groups = draft_groups;
-        self.session = session;
+        self.draft_groups = DraftPreview::grouped(&snapshot);
+        self.session = snapshot.session;
         Ok(())
     }
     fn replace_document(&mut self, doc: Option<ReviewDocument>) {
@@ -243,6 +239,9 @@ impl ReviewWindowState {
         self.apply_view(view)
     }
     pub(super) fn apply_view(&mut self, view: ViewShowReport) -> Result<(), OperationError> {
+        if view.session_revision != self.session.session_revision {
+            self.refresh_session()?;
+        }
         let changed = self.view.selected_file != view.selected_file;
         let from = changed.then(|| self.location()).flatten();
         self.replace_view(view)?;
@@ -252,7 +251,10 @@ impl ReviewWindowState {
         Ok(())
     }
 
-    pub(super) fn replace_view(&mut self, view: ViewShowReport) -> Result<(), OperationError> {
+    pub(super) fn replace_view(&mut self, mut view: ViewShowReport) -> Result<(), OperationError> {
+        // A view write can race a session save. Never claim a newer
+        // session revision than the data actually loaded by this window.
+        view.session_revision = self.session.session_revision;
         if view.selected_file != self.view.selected_file
             || view.render_mode != self.view.render_mode
         {
@@ -443,13 +445,23 @@ impl ReviewWindowState {
         self.select_file(file.path.clone(), Some(revision))
     }
     fn detail(&self, draft_id: DraftId) -> Result<DraftDetail, OperationError> {
-        DraftGetOperation::execute(
+        let detail = DraftGetOperation::execute(
             &self.store,
             DraftGetRequest {
                 session_id: self.session.session_id.clone(),
                 draft_id,
             },
-        )
+        )?;
+        if detail.session_revision != self.session.session_revision {
+            return Err(StoreError::RevisionConflict {
+                entity: "session".into(),
+                id: self.session.session_id.to_string(),
+                expected: self.session.session_revision,
+                actual: detail.session_revision,
+            }
+            .into());
+        }
+        Ok(detail)
     }
     /// # Errors
     /// Rejects missing drafts and replacement of unsaved edits.
@@ -660,6 +672,88 @@ mod tests {
     fn fixture() -> (TempDir, ReviewWindowState) {
         markdown_fixture("Passage\n")
     }
+    #[test]
+    fn snapshots_keep_editor_and_view_on_one_revision_across_external_writes() {
+        let (_dir, mut state) = fixture();
+        let anchor = state
+            .document
+            .as_ref()
+            .unwrap()
+            .build_anchor(
+                state.session.source.clone(),
+                state.session.comparison.clone(),
+                0,
+                0..4,
+            )
+            .unwrap();
+        state.editor.start_new(anchor);
+        state.editor.body = "private first version".into();
+        state.save_draft().unwrap();
+        let id = state.editor.draft_id.clone().unwrap();
+        let session_id = state.session.session_id.clone();
+        let (snapshot, view, files) = ReviewSnapshot::open(
+            &state.store,
+            ViewShowRequest {
+                session_id: session_id.clone(),
+                view_id: state.view.view_id.clone(),
+            },
+        )
+        .unwrap();
+        let revision = snapshot.session.session_revision;
+        assert_eq!(view.session_revision, revision);
+        assert_eq!(files, state.files);
+        assert!(!format!("{snapshot:?}").contains("private first version"));
+
+        DraftUpdateOperation::execute(
+            &state.store,
+            DraftUpdateRequest {
+                session_id: session_id.clone(),
+                draft_id: id.clone(),
+                body: "external update".into(),
+                expected_revision: revision,
+            },
+        )
+        .unwrap();
+        assert!(matches!(
+            state.open_draft_in_editor(id.clone()),
+            Err(OperationError::Store(StoreError::RevisionConflict { .. }))
+        ));
+        assert_eq!(state.editor.body, "private first version");
+        let detail = snapshot.detail(&id).unwrap();
+        assert_eq!(detail.session_revision, revision);
+        assert_eq!(detail.body, "private first version");
+
+        let (fresh, changes) =
+            ReviewSnapshot::refresh(&state.store, &snapshot.session, &files).unwrap();
+        assert!(changes.is_none());
+        assert_eq!(fresh.detail(&id).unwrap().body, "external update");
+        assert_eq!(fresh.detail(&id).unwrap().staleness, DraftStaleness::Fresh);
+        state.reload_from_store().unwrap();
+        assert_eq!(state.editor.body, "external update");
+        assert_eq!(state.session, fresh.session);
+        assert_eq!(state.session.session_revision, state.view.session_revision);
+
+        state
+            .store
+            .mutate_session(&session_id, fresh.session.session_revision, |stored| {
+                stored.comparison.head = stored.comparison.merge_base.clone();
+                Ok(())
+            })
+            .unwrap();
+        let (replaced, changes) =
+            ReviewSnapshot::refresh(&state.store, &fresh.session, &files).unwrap();
+        assert_eq!(changes.unwrap(), []);
+        assert_eq!(
+            replaced.detail(&id).unwrap().staleness,
+            DraftStaleness::StaleComparisonChanged
+        );
+        state.reload_from_store().unwrap();
+        assert_eq!(state.session, replaced.session);
+        assert_eq!(state.view.session_revision, state.session.session_revision);
+        assert!(state.files.is_empty() && state.document.is_none());
+        assert_eq!(state.editor.body, "external update");
+    }
+
     #[test]
     fn dirty_reload_conflict_and_explicit_reload() {
         let (_dir, mut state) = fixture();

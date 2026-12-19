@@ -628,4 +628,4 @@ Get-Content ./review-timing.ndjson | ForEach-Object { $_ | ConvertFrom-Json } |
     ForEach-Object { "$($_.span.name)  $($_.fields.'time.busy')" }
 ```
 
-`load_review_window` includes `list_changes` and `open_selected_file`. Compare the child durations to see what contributes to the total. The first includes `compare_pinned_trees` and `summarize_changed_blobs`. The second includes `build_source_diff` and `map_document_text`. `emit_command_output` measures rendering and writing the result, including time waiting for a slow pipe. Timing spans omit arguments.
+`load_review_window` includes `list_changes` and `open_selected_file`. Compare the child durations to see what contributes to the total. The first includes `compare_pinned_trees` and `summarize_changed_blobs`. Count `diff_trees` entries to see how often gix walks both trees. Opening a review shares one walk between the file list and draft verification. The second includes `build_source_diff` and `map_document_text`. `emit_command_output` measures rendering and writing the result, including time waiting for a slow pipe. Timing spans omit arguments.

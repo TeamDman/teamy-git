@@ -84,36 +84,43 @@ impl FilesListOperation {
     ) -> Result<FilesListReport, OperationError> {
         let session = store.load_session(&request.session_id)?;
         let (reader, changes) = Self::matching_changes(&session, filter, None)?;
-        let files = tracing::info_span!("summarize_changed_blobs").in_scope(|| {
-            Self::map_files(&reader, changes, |reader, mut file| {
-                let status = ReviewStatus::for_path(&file.path, &session.reviewed_files);
-                let non_anchorable_reason = match reader.read_change(&mut file)?.head {
-                    LoadedBlobContent::Utf8Text { .. } => None,
-                    LoadedBlobContent::NonAnchorable { reason, .. } => Some(reason),
-                };
-                Ok(ChangedFileReport {
-                    path: file.path,
-                    old_path: file.old_path,
-                    change_kind: file.change_kind,
-                    status,
-                    base_mode: file.base_mode,
-                    head_mode: file.head_mode,
-                    base_blob_id: file.base_blob_id,
-                    head_blob_id: file.head_blob_id,
-                    added_line_count: file.added_lines.iter().map(LineRange::line_count).sum(),
-                    deletion_count: file.deletions.len(),
-                    deleted_line_count: file.deletions.iter().map(|d| d.deleted_line_count).sum(),
-                    anchorable: non_anchorable_reason.is_none(),
-                    non_anchorable_reason,
-                })
-            })
-        })?;
+        let files = Self::summarize(&session, &reader, changes)?;
         Ok(FilesListReport {
             session_id: request.session_id,
             session_revision: session.revision,
             comparison: session.comparison,
             files,
             provenance: StateProvenance::Saved,
+        })
+    }
+
+    #[tracing::instrument(name = "summarize_changed_blobs", level = "info", skip_all)]
+    pub(super) fn summarize(
+        session: &StoredSession,
+        reader: &GitReviewReader,
+        changes: Vec<ChangedFile>,
+    ) -> Result<Vec<ChangedFileReport>, OperationError> {
+        Self::map_files(reader, changes, |reader, mut file| {
+            let status = ReviewStatus::for_path(&file.path, &session.reviewed_files);
+            let non_anchorable_reason = match reader.read_change(&mut file)?.head {
+                LoadedBlobContent::Utf8Text { .. } => None,
+                LoadedBlobContent::NonAnchorable { reason, .. } => Some(reason),
+            };
+            Ok(ChangedFileReport {
+                path: file.path,
+                old_path: file.old_path,
+                change_kind: file.change_kind,
+                status,
+                base_mode: file.base_mode,
+                head_mode: file.head_mode,
+                base_blob_id: file.base_blob_id,
+                head_blob_id: file.head_blob_id,
+                added_line_count: file.added_lines.iter().map(LineRange::line_count).sum(),
+                deletion_count: file.deletions.len(),
+                deleted_line_count: file.deletions.iter().map(|d| d.deleted_line_count).sum(),
+                anchorable: non_anchorable_reason.is_none(),
+                non_anchorable_reason,
+            })
         })
     }
 }

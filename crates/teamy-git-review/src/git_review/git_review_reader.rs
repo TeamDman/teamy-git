@@ -175,6 +175,7 @@ impl GitReviewReader {
             .map_err(Error::read("read commit tree"))
     }
 
+    #[tracing::instrument(name = "diff_trees", level = "info", skip_all)]
     fn changes(&self, comparison: &ComparisonIdentity) -> Result<Vec<Change>, Error> {
         let base = self.tree(&comparison.merge_base)?;
         let head = self.tree(&comparison.head)?;

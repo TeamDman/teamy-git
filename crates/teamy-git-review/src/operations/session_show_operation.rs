@@ -47,13 +47,19 @@ impl SessionShowOperation {
         store: &SessionStore,
         request: SessionShowRequest,
     ) -> Result<(SessionShowReport, Vec<StoredDraft>), OperationError> {
-        let mut session = store.load_session(&request.session_id)?;
-        let views = store.list_view_ids(&request.session_id)?;
+        let session = store.load_session(&request.session_id)?;
         let drafts = DraftListOperation::summaries(&session)?;
+        Self::with_summaries(store, request.session_id, session, drafts)
+    }
+
+    pub(super) fn with_summaries(
+        store: &SessionStore,
+        session_id: SessionId,
+        mut session: StoredSession,
+        drafts: Vec<DraftSummary>,
+    ) -> Result<(SessionShowReport, Vec<StoredDraft>), OperationError> {
+        let views = store.list_view_ids(&session.session_id)?;
         let originals = mem::take(&mut session.drafts);
-        Ok((
-            Self::report(request.session_id, session, views, drafts),
-            originals,
-        ))
+        Ok((Self::report(session_id, session, views, drafts), originals))
     }
 }
