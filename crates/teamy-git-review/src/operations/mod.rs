@@ -1,3 +1,7 @@
+mod files_links_operation;
+pub use files_links_operation::FilesLinksOperation;
+mod files_links_report;
+pub use files_links_report::FilesLinksReport;
 mod view_diff_operation;
 pub use view_diff_operation::ViewDiffOperation;
 mod view_diff_request;

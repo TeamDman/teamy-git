@@ -2,6 +2,7 @@ pub mod checks;
 pub mod definitions;
 pub mod diff;
 mod files_cli;
+pub mod links;
 pub mod list;
 pub mod search;
 pub mod tree;

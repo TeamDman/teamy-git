@@ -2,6 +2,8 @@ use super::CharSpanMapping as Mapping;
 use super::DocumentBlock;
 use super::DocumentBlockKind as Kind;
 use super::DocumentContentState as State;
+use super::DocumentNavigation;
+use super::PendingLink;
 use super::SourceDiff;
 use super::SourceLineIndex;
 use super::TextStyle;
@@ -31,6 +33,7 @@ pub struct ReviewDocument {
     pub blob_id: Option<BlobId>,
     pub render_mode: RenderMode,
     pub state: State,
+    pub navigation: DocumentNavigation,
     pub source_diff: Option<SourceDiff>,
 }
 
@@ -57,9 +60,10 @@ impl ReviewDocument {
                 false
             }
         });
+        let mut navigation = DocumentNavigation::default();
         let positioned = match render_mode {
             RenderMode::PlainSource => Self::plain(&source, &index),
-            RenderMode::RenderedMarkdown => Self::markdown(&source),
+            RenderMode::RenderedMarkdown => Self::markdown(&source, &path, &index, &mut navigation),
         };
         let (starts, mut blocks): (Vec<_>, Vec<_>) = positioned.into_iter().unzip();
         for block in &mut blocks {
@@ -92,6 +96,7 @@ impl ReviewDocument {
             old_path,
             blob_id: Some(blob_id),
             source_diff: None,
+            navigation,
             render_mode,
             state: State::Anchorable {
                 source,
@@ -117,6 +122,7 @@ impl ReviewDocument {
             blob_id,
             render_mode,
             state: State::NonAnchorable { reason, byte_len },
+            navigation: DocumentNavigation::default(),
             source_diff: None,
         }
     }
@@ -160,7 +166,12 @@ impl ReviewDocument {
         }
     }
 
-    fn markdown(source: &str) -> Vec<(usize, DocumentBlock)> {
+    fn markdown(
+        source: &str,
+        path: &RepoRelativePath,
+        index: &SourceLineIndex,
+        navigation: &mut DocumentNavigation,
+    ) -> Vec<(usize, DocumentBlock)> {
         let options =
             Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TABLES | Options::ENABLE_TASKLISTS;
         let mut blocks = vec![];
@@ -170,6 +181,8 @@ impl ReviewDocument {
         let mut images = 0usize;
         let mut columns = 0;
         let mut header = false;
+        let mut pending = None;
+        let mut link_budget = 4 * 1024 * 1024;
         for (event, range) in Parser::new_ext(source, options).into_offset_iter() {
             match event {
                 Event::Start(Tag::Image { .. }) => images += 1,
@@ -186,6 +199,15 @@ impl ReviewDocument {
                     active = Some((range.start, DocumentBlock::new(kind)));
                 }
                 Event::Start(tag) => {
+                    if let Tag::Link { dest_url, .. } = &tag {
+                        pending = PendingLink::begin(
+                            active.as_ref(),
+                            dest_url,
+                            range.clone(),
+                            &mut link_budget,
+                            navigation,
+                        );
+                    }
                     if let Some(style) = Self::style(&tag) {
                         styles.push(style);
                     }
@@ -197,6 +219,12 @@ impl ReviewDocument {
                     }
                 }
                 Event::End(end) => {
+                    if end == TagEnd::Link
+                        && let Some(link) = pending.take()
+                        && let Some((_, block)) = &active
+                    {
+                        link.finish(navigation, index, path, blocks.len(), block);
+                    }
                     if matches!(
                         end,
                         TagEnd::Strong | TagEnd::Emphasis | TagEnd::Strikethrough | TagEnd::Link
@@ -227,6 +255,7 @@ impl ReviewDocument {
             }
         }
         blocks.extend(active);
+        navigation.index_headings(&blocks, index);
         blocks
     }
 

@@ -1,6 +1,7 @@
 use super::checks::FilesChecksArgs;
 use super::definitions::FilesDefinitionsArgs;
 use super::diff::FilesDiffArgs;
+use super::links::FilesLinksArgs;
 use super::list::FilesListArgs;
 use super::search::FilesSearchArgs;
 use super::tree::FilesTreeArgs;
@@ -22,6 +23,8 @@ pub struct FilesArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum FilesCommand {
+    /// List Markdown headings, link labels and destinations on head.
+    Links(FilesLinksArgs),
     /// List changed folders and files with line counts and review progress.
     Tree(FilesTreeArgs),
     /// Search literal text across the source rows of filtered files.
@@ -41,6 +44,7 @@ impl FilesArgs {
     /// Returns an error if the command fails.
     pub async fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
+            FilesCommand::Links(args) => args.invoke(),
             FilesCommand::Tree(args) => args.invoke(),
             FilesCommand::Search(args) => args.invoke(),
             FilesCommand::Checks(args) => args.invoke().await,

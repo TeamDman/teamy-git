@@ -5868,6 +5868,7 @@ dependencies = [
  "getrandom 0.4.3",
  "gix",
  "gix-pack",
+ "percent-encoding",
  "pulldown-cmark",
  "regex",
  "teamy-cancellation",

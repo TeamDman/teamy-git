@@ -290,6 +290,17 @@ teamy-git window diff expand --window $windowId --line 24
 
 Omit `--context` for the full file, or use `--context 0` for changes alone. This command returns source text. Each row has one-based `base_line` and `head_line` numbers. Additions have no base number and removals have no head number. The `ending` field distinguishes `lf`, `crlf` and `missing`. Use `head_bytes` for a draft on nonempty head text. Its end is exclusive and excludes the line terminator.
 
+### Read Markdown links and headings
+
+```powershell
+teamy-git --output-format json files links --session docs-pr-4 --path src/SUMMARY.md
+teamy-git --output-format json files links --session docs-pr-4 --path src/cursor-hero-uia.md
+```
+
+The report contains text and destinations from the pinned head. Link and heading numbers and source lines start at one. Each link includes a half-open UTF-8 byte range for the source token, a zero-based block index and a half-open character range for the displayed label. Headings include their level and a generated fragment. Identical fragments receive numeric suffixes.
+
+A `Local` link identifies a file relative to the document or a heading in it. A `Github` link includes a full commit ID and a blob path. Web links without a pinned file are `External`. Other schemes, absolute paths and attempts to leave the tree are `Unsupported`. Listing links reads no destinations. Images, raw HTML and empty labels are omitted. Check `links_truncated` on documents with over 10,000 links or more than 4 MiB of expanded destinations.
+
 ### Find in the current file
 
 Use **Ctrl+F** or **Find**. A selection fills in the search text. **Aa** matches case and **Word** skips occurrences inside longer identifiers. Use Enter or F3 for the next match, Shift+Enter or Shift+F3 for the previous match and Esc to close. Navigation wraps.

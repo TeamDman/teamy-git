@@ -1,3 +1,6 @@
+#[path = "folder_review/links.rs"]
+mod links;
+use std::process::Output;
 #[path = "folder_review/compare.rs"]
 mod compare;
 #[path = "folder_review/split.rs"]
@@ -18,6 +21,28 @@ use teamy_git::operations::*;
 use teamy_git::paths::AppHome;
 use teamy_git::store::SessionStore;
 use tempfile::TempDir;
+
+fn run(root: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_teamy-git"))
+        .current_dir(root)
+        .env("TEAMY_GIT_HOME", root.join("home"))
+        .env("TEAMY_GIT_CACHE", root.join("cache"))
+        .args(["--output-format", "json"])
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+fn ok(root: &Path, args: &[&str]) -> Vec<u8> {
+    let output = run(root, args);
+    assert!(
+        output.status.success(),
+        "{:?}: {}",
+        args,
+        String::from_utf8_lossy(&output.stderr)
+    );
+    output.stdout
+}
 
 fn source(root: &Path, dir: &str, files: &[(&str, &[u8])]) {
     for (name, content) in files {

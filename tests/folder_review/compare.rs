@@ -1,34 +1,12 @@
+use super::ok;
+use super::run;
 use super::source;
 use std::path::Path;
-use std::process::Command;
-use std::process::Output;
 use teamy_git::domain::ChangeOverlap;
 use teamy_git::domain::ReviewStatus;
 use teamy_git::operations::FilesListReport;
 use teamy_git::operations::SessionCompareReport;
 use tempfile::TempDir;
-
-fn run(root: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_teamy-git"))
-        .current_dir(root)
-        .env("TEAMY_GIT_HOME", root.join("home"))
-        .env("TEAMY_GIT_CACHE", root.join("cache"))
-        .args(["--output-format", "json"])
-        .args(args)
-        .output()
-        .unwrap()
-}
-
-fn ok(root: &Path, args: &[&str]) -> Vec<u8> {
-    let output = run(root, args);
-    assert!(
-        output.status.success(),
-        "{:?}: {}",
-        args,
-        String::from_utf8_lossy(&output.stderr)
-    );
-    output.stdout
-}
 
 fn fixture(root: &Path) {
     for id in ["a", "b", "c"] {

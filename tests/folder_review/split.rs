@@ -1,19 +1,7 @@
 use super::*;
-use std::process::Output;
 use teamy_git::domain::DiffLayout;
 use teamy_git::domain::DiffRow;
 use teamy_git::domain::DiffSettings;
-
-fn run(root: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_teamy-git"))
-        .current_dir(root)
-        .env("TEAMY_GIT_HOME", root.join("home"))
-        .env("TEAMY_GIT_CACHE", root.join("cache"))
-        .args(["--output-format", "json"])
-        .args(args)
-        .output()
-        .unwrap()
-}
 
 #[test]
 fn unrelated_deletions_and_additions_stay_separate_at_zero_context() {

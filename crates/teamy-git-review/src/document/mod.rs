@@ -1,3 +1,13 @@
+mod document_heading;
+pub use document_heading::DocumentHeading;
+mod document_link;
+pub use document_link::DocumentLink;
+mod document_navigation;
+pub use document_navigation::DocumentNavigation;
+mod link_target;
+pub use link_target::LinkTarget;
+mod pending_link;
+use pending_link::PendingLink;
 mod edit_token;
 mod find_hit;
 mod inline_edits;

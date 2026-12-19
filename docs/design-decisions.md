@@ -18,6 +18,10 @@ The in-process reader supersedes the system Git entry below. [gix](https://crate
 
 The `teamy-git-fixtures` workspace crate creates disposable repositories with gix. Tests use an isolated configuration, fixed identities and timestamps, and write the index from a tree. The only checkout code in these fixtures comes from gix’s `worktree-mutation` feature for the linked-worktree tests. Its [gix-worktree-state](https://crates.io/crates/gix-worktree-state/0.38.0) dependency comes from the same Gitoxide project and uses the same dual license. The application has no dependency on the fixture crate.
 
+### Markdown destinations
+
+[percent-encoding 2.3.2](https://crates.io/crates/percent-encoding/2.3.2) was already in the lockfile. The [rust-url project](https://github.com/servo/rust-url) maintains this dual MIT/Apache-2.0 package. The registry records releases since 2017 and over a billion downloads at review time. The [issue tracker](https://github.com/servo/rust-url/issues) includes requests for strict escape handling. Validate the hexadecimal pairs first, decode once as UTF-8 and then validate the resulting Git path components. Never treat a document destination as a local filesystem path or a command.
+
 ### Original Gate 1 audit
 
 Gate 1 adds **zero new external crates** beyond the repository's existing `Cargo.lock`:
