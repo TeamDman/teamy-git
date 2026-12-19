@@ -15,54 +15,70 @@ impl FilesListOperation {
         files: Vec<ChangedFile>,
         process: impl Fn(&GitReviewReader, ChangedFile) -> Result<T, OperationError> + Sync,
     ) -> Result<Vec<T>, OperationError> {
-        let workers = (files.len() / 64)
-            .min(8)
-            .min(thread::available_parallelism().map_or(1, usize::from));
-        if workers < 2 {
-            return files.into_iter().map(|f| process(reader, f)).collect();
-        }
-
-        let count = files.len();
-        let queue = Mutex::new(files.into_iter().enumerate());
-        let error = |detail| {
-            OperationError::Git(GitReviewError::ReadFailed {
-                operation: "read changed files",
-                detail,
-            })
-        };
-        let mut output = thread::scope(|scope| {
-            let mut handles = Vec::with_capacity(workers);
-            for _ in 0..workers {
-                let (reader, queue, process) = (reader.clone(), &queue, &process);
-                let handle = thread::Builder::new()
-                    .name("review-files".into())
-                    .spawn_scoped(scope, move || {
-                        let mut results = Vec::new();
-                        loop {
-                            let next = queue.lock().unwrap_or_else(PoisonError::into_inner).next();
-                            let Some((i, file)) = next else {
-                                break;
-                            };
-                            results.push((i, process(&reader, file)));
-                        }
-                        results
-                    })
-                    .map_err(|e| error(e.to_string()))?;
-                handles.push(handle);
-            }
-            let mut results = Vec::with_capacity(count);
-            for handle in handles {
-                results.extend(
-                    handle
-                        .join()
-                        .map_err(|_panic| error("a review worker panicked".into()))?,
-                );
-            }
-            Ok::<_, OperationError>(results)
-        })?;
-        output.sort_unstable_by_key(|(i, _)| *i);
-        output.into_iter().map(|(_, result)| result).collect()
+        read_in_order(reader, files, 64, process)
     }
+}
+
+pub(super) const MAX_WORKERS: usize = 8;
+
+/// Clone one handle per worker, then restore input order before reporting
+/// results or the first failure. A job may read a file or a complete tree diff.
+pub(super) fn read_in_order<S: Clone + Send, I: Send, T: Send>(
+    source: &S,
+    inputs: Vec<I>,
+    minimum: usize,
+    process: impl Fn(&S, I) -> Result<T, OperationError> + Sync,
+) -> Result<Vec<T>, OperationError> {
+    let workers = (inputs.len() / minimum)
+        .min(MAX_WORKERS)
+        .min(thread::available_parallelism().map_or(1, usize::from));
+    if workers < 2 {
+        return inputs
+            .into_iter()
+            .map(|input| process(source, input))
+            .collect();
+    }
+
+    let count = inputs.len();
+    let queue = Mutex::new(inputs.into_iter().enumerate());
+    let error = |detail| {
+        OperationError::Git(GitReviewError::ReadFailed {
+            operation: "read changed files",
+            detail,
+        })
+    };
+    let mut output = thread::scope(|scope| {
+        let mut handles = Vec::with_capacity(workers);
+        for _ in 0..workers {
+            let (reader, queue, process) = (source.clone(), &queue, &process);
+            let handle = thread::Builder::new()
+                .name("review-files".into())
+                .spawn_scoped(scope, move || {
+                    let mut results = Vec::new();
+                    loop {
+                        let next = queue.lock().unwrap_or_else(PoisonError::into_inner).next();
+                        let Some((i, input)) = next else {
+                            break;
+                        };
+                        results.push((i, process(&reader, input)));
+                    }
+                    results
+                })
+                .map_err(|e| error(e.to_string()))?;
+            handles.push(handle);
+        }
+        let mut results = Vec::with_capacity(count);
+        for handle in handles {
+            results.extend(
+                handle
+                    .join()
+                    .map_err(|_panic| error("a review worker panicked".into()))?,
+            );
+        }
+        Ok::<_, OperationError>(results)
+    })?;
+    output.sort_unstable_by_key(|(i, _)| *i);
+    output.into_iter().map(|(_, result)| result).collect()
 }
 
 #[cfg(test)]

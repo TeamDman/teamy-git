@@ -4,12 +4,16 @@ use super::ComparedSession;
 use super::FilesListOperation;
 use super::OperationError;
 use super::SessionCompareReport;
+use super::parallel_files::MAX_WORKERS;
+use super::parallel_files::read_in_order;
 use crate::domain::ChangeOverlap;
+use crate::domain::ChangedFile;
 use crate::domain::CompareFilter;
 use crate::domain::RepoRelativePath;
 use crate::domain::SessionId;
 use crate::domain::StateProvenance;
 use crate::store::SessionStore;
+use crate::store::StoredSession;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 
@@ -45,6 +49,37 @@ impl SessionCompareOperation {
         Ok(report)
     }
 
+    fn group(
+        paths: &mut BTreeMap<RepoRelativePath, Vec<ChangeVariant>>,
+        session: StoredSession,
+        files: Vec<ChangedFile>,
+    ) -> ComparedSession {
+        let file_count = files.len();
+        let id = &session.session_id;
+        for file in files {
+            let reviewed = session.reviewed_files.binary_search(&file.path).is_ok();
+            let variants = paths.entry(file.path.clone()).or_default();
+            let index = variants
+                .iter()
+                .position(|v| v.matches(&file))
+                .unwrap_or_else(|| {
+                    variants.push(ChangeVariant::new(file));
+                    variants.len() - 1
+                });
+            let variant = &mut variants[index];
+            variant.sessions.push(id.clone());
+            if reviewed {
+                variant.reviewed_in.push(id.clone());
+            }
+        }
+        ComparedSession {
+            session_id: session.session_id,
+            session_revision: session.revision,
+            comparison: session.comparison,
+            file_count,
+        }
+    }
+
     pub(crate) fn load(
         store: &SessionStore,
         ids: &[SessionId],
@@ -56,28 +91,14 @@ impl SessionCompareOperation {
         }
         let mut sessions = Vec::with_capacity(ids.len());
         let mut paths: BTreeMap<RepoRelativePath, Vec<ChangeVariant>> = BTreeMap::new();
-        for id in ids {
-            let session = store.load_session(id)?;
-            let (_, files) = FilesListOperation::changes(&session)?;
-            sessions.push(ComparedSession {
-                session_id: session.session_id.clone(),
-                session_revision: session.revision,
-                comparison: session.comparison,
-                file_count: files.len(),
-            });
-            for file in files {
-                let reviewed = session.reviewed_files.binary_search(&file.path).is_ok();
-                let variants = paths.entry(file.path.clone()).or_default();
-                let variant = if let Some(index) = variants.iter().position(|v| v.matches(&file)) {
-                    &mut variants[index]
-                } else {
-                    variants.push(ChangeVariant::new(file));
-                    variants.last_mut().expect("just inserted")
-                };
-                variant.sessions.push(id.clone());
-                if reviewed {
-                    variant.reviewed_in.push(id.clone());
-                }
+        for batch in ids.chunks(MAX_WORKERS) {
+            let reviews = read_in_order(store, batch.to_vec(), 1, |store, id| {
+                let session = store.load_session(&id)?;
+                let (_, files) = FilesListOperation::changes(&session)?;
+                Ok((session, files))
+            })?;
+            for (session, files) in reviews {
+                sessions.push(Self::group(&mut paths, session, files));
             }
         }
         let mut report = SessionCompareReport {
