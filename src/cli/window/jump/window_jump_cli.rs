@@ -1,4 +1,5 @@
 use crate::cli::output::CliOutput;
+use crate::domain::DiffSide;
 use crate::domain::SourceTarget;
 use crate::domain::WindowId;
 use crate::paths::AppHome;
@@ -20,6 +21,9 @@ pub struct WindowJumpArgs {
     /// One-based base line number, including removed text.
     #[facet(args::named)]
     pub base_line: Option<usize>,
+    /// One-based Unicode scalar position within the requested line.
+    #[facet(args::named)]
+    pub column: Option<usize>,
     /// One-based change number, next or previous.
     #[facet(args::named)]
     pub change: Option<String>,
@@ -32,8 +36,11 @@ impl WindowJumpArgs {
         let client = WindowIpcClient::new(AppHome::resolve()?);
         let id = WindowId::parse(self.window)?;
         let target = match (self.line, self.base_line, self.change) {
-            (Some(n), None, None) => SourceTarget::Head(n),
-            (None, Some(n), None) => SourceTarget::Base(n),
+            (Some(n), None, None) => SourceTarget::line(DiffSide::Head, n, self.column),
+            (None, Some(n), None) => SourceTarget::line(DiffSide::Base, n, self.column),
+            (None, None, Some(_)) if self.column.is_some() => {
+                eyre::bail!("--column requires --line or --base-line");
+            }
             (None, None, Some(change)) => SourceTarget::change(&change)?,
             _ => {
                 eyre::bail!("specify exactly one of --line, --base-line or --change");

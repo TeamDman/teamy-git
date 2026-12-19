@@ -11,6 +11,10 @@ use figue as args;
 /// Look up an exact declaration, browse the current outline or jump to a result.
 #[derive(Arbitrary, Debug, Facet, PartialEq)]
 #[facet(rename_all = "kebab-case")]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "Independent CLI switches are validated into a single DefinitionAction"
+)]
 pub struct WindowDefinitionArgs {
     /// Live window ID from window list.
     #[facet(args::named)]
@@ -18,6 +22,9 @@ pub struct WindowDefinitionArgs {
     /// Exact identifier. Add --if-revision to follow a unique match.
     #[facet(args::named)]
     pub symbol: Option<String>,
+    /// Look up the head identifier at the current selection or line and column.
+    #[facet(args::named, default)]
+    pub at_cursor: bool,
     /// Ask local teamy-llm to compare open results with the current head line.
     #[facet(args::named, default)]
     pub rank: bool,
@@ -42,7 +49,19 @@ impl WindowDefinitionArgs {
         let client = WindowIpcClient::new(AppHome::resolve()?);
         let id = WindowId::parse(self.window)?;
         let revision = self.if_revision.map(Revision::new).transpose()?;
-        let action = if self.rank {
+        let action = if self.at_cursor {
+            eyre::ensure!(
+                self.symbol.is_none()
+                    && !self.outline
+                    && self.pick.is_none()
+                    && !self.dismiss
+                    && !self.rank,
+                "Use --at-cursor alone or with --if-revision to follow a unique match."
+            );
+            DefinitionAction::AtCursor {
+                jump_if_unique: revision,
+            }
+        } else if self.rank {
             eyre::ensure!(
                 self.symbol.is_none()
                     && !self.outline

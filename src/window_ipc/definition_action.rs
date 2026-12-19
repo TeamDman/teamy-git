@@ -6,6 +6,9 @@ use facet::Facet;
 #[repr(u8)]
 pub enum DefinitionAction {
     Prompt,
+    AtCursor {
+        jump_if_unique: Option<Revision>,
+    },
     Search {
         symbol: String,
         /// Follow the only match if a caller supplied its view revision.

@@ -21,6 +21,7 @@ use eframe::egui::TextFormat;
 use eframe::egui::Ui;
 use eframe::egui::UiBuilder;
 use eframe::egui::pos2;
+use eframe::egui::text::CCursor;
 use eframe::egui::text::LayoutJob;
 use eframe::egui::text_edit::TextEditOutput;
 use eframe::egui::vec2;
@@ -75,9 +76,22 @@ impl ReviewBody<'_> {
                     .is_some_and(|bytes| bytes.overlaps(&draft.byte_range))
             })
         {
-            *navigator = SourceNavigator::at(Some(i), None);
+            *navigator = SourceNavigator::at(Some(i), None, None);
         }
-        if let Some(offset) = navigator.scroll_offset(height, ui.available_height()) {
+        let left = ui.next_widget_position().x;
+        let available = vec2(
+            (ui.available_width() - gutter).max(1.),
+            ui.available_height(),
+        );
+        let jumping = navigator.revealing();
+        if let Some(offset) = navigator.scroll_offset(height, available, |row, column| {
+            let Some(line) = diff.lines.get(row) else {
+                return 0.;
+            };
+            let job = source_job(line, self.drafts.iter().map(|d| d.byte_range));
+            let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
+            galley.pos_from_cursor(CCursor::new(column - 1)).left()
+        }) {
             area = area.scroll_offset(offset);
         }
         ui.spacing_mut().item_spacing.y = 0.;
@@ -86,6 +100,9 @@ impl ReviewBody<'_> {
             for i in visible {
                 let line = &diff.lines[i];
                 let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+                // Rows move horizontally. Both sets of numbers stay fixed.
+                let text_rect = Rect::from_min_max(rect.min + vec2(gutter, 2.), rect.max);
+                let rect = Rect::from_min_max(pos2(left.max(rect.left()), rect.top()), rect.max);
                 Self::gutter(ui, line, rect, column);
                 if navigator.row == Some(i) {
                     ui.painter()
@@ -95,40 +112,64 @@ impl ReviewBody<'_> {
                         Stroke::new(4., theme::ACCENT),
                     );
                 }
-                let text_rect = Rect::from_min_max(rect.min + vec2(gutter, 2.), rect.max);
+                if text_rect.left() < rect.left() + gutter - 0.5 {
+                    let edge = rect.left() + gutter - 4.;
+                    ui.painter()
+                        .vline(edge, rect.y_range(), Stroke::new(1., theme::OUTLINE));
+                }
                 let mut cell = ui.new_child(UiBuilder::new().id_salt(i).max_rect(text_rect));
+                cell.shrink_clip_rect(Rect::from_min_max(rect.min + vec2(gutter, 0.), rect.max));
                 let output = self.source_text(&mut cell, line);
                 ui.expand_to_include_x(cell.min_rect().right());
-                if output.response.clicked() {
-                    navigator.row = Some(i);
+                if jumping && output.response.has_focus() {
+                    output.response.surrender_focus();
                 }
-                if line.head_line.is_some()
-                    && output.response.clicked()
-                    && ui.input(|input| input.modifiers.command)
-                    && let Some(pos) = output.response.interact_pointer_pos()
-                {
-                    let cursor = output.galley.cursor_from_pos(pos - output.galley_pos);
-                    navigator.definition_to_open = symbol_at(&line.text, cursor.index.0);
-                }
-                if output.response.has_focus()
-                    && let Some(range) = output.cursor_range
-                {
-                    navigator.caret = line
-                        .head_line
-                        .and_then(|_| symbol_at(&line.text, range.primary.index.0));
-                    self.selection = line.head_line.map(|n| {
-                        let chars = range.as_sorted_char_range();
-                        (n - 1, chars.start.0..chars.end.0)
-                    });
-                    if line.head_line.is_none() {
-                        // Removed lines are selectable for copying. They never
-                        // inherit an earlier selection's head anchor.
-                        self.selection = Some((0, 0..0));
-                    }
-                }
+                self.source_cursor(&cell, &output, navigator, i, line);
             }
         });
         navigator.offset = Some(rendered.state.offset);
+    }
+
+    fn source_cursor(
+        &mut self,
+        ui: &Ui,
+        output: &TextEditOutput,
+        navigator: &mut SourceNavigator,
+        row: usize,
+        line: &DiffLine,
+    ) {
+        let response = &output.response;
+        if response.clicked() {
+            navigator.row = Some(row);
+            if line.head_line.is_some()
+                && ui.input(|input| input.modifiers.command)
+                && let Some(pos) = response.interact_pointer_pos()
+            {
+                let cursor = output.galley.cursor_from_pos(pos - output.galley_pos);
+                navigator.definition_to_open = symbol_at(&line.text, cursor.index.0);
+            }
+        }
+        if response.has_focus()
+            && let Some(range) = output.cursor_range
+        {
+            let index = range.primary.index.0;
+            navigator.row = Some(row);
+            navigator.column = Some(index + 1);
+            // Removed text supports copying, but must clear any prior head anchor.
+            self.selection = Some(line.head_line.map_or((0, 0..0), |n| {
+                let chars = range.as_sorted_char_range();
+                (n - 1, chars.start.0..chars.end.0)
+            }));
+        } else if navigator.row == Some(row)
+            && let Some(column) = navigator.column
+        {
+            let cursor = output.galley.pos_from_cursor(CCursor::new(column - 1));
+            let at = cursor.translate(output.galley_pos.to_vec2());
+            ui.painter().line_segment(
+                [at.left_top(), at.left_bottom()],
+                Stroke::new(2., theme::WARNING),
+            );
+        }
     }
 
     fn gutter(ui: &Ui, line: &DiffLine, rect: Rect, column: f32) {

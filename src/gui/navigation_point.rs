@@ -9,5 +9,6 @@ pub(super) struct NavigationPoint {
     pub path: RepoRelativePath,
     pub mode: RenderMode,
     pub row: Option<usize>,
+    pub column: Option<usize>,
     pub offset: Option<Vec2>,
 }

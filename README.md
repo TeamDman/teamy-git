@@ -148,11 +148,11 @@ The reader shows old and new line numbers side by side. Red rows show removals a
 
 Arborium highlights Java, JavaScript, JSON, Markdown source, Rust, TOML and TypeScript. The reader parses the base and head separately, including multiline comments. Use `files diff --syntax` to include the same tokens. Each `syntax` entry gives a `kind` and a half-open UTF-8 byte range relative to that row’s text. Unstyled rows omit the field.
 
-Press F7 or Shift+F7 to move between runs of changes. Ctrl+G accepts a head line (`190`), a base line (`-337`) or a change number (`#8`). Numbers start at one. Navigation wraps within the current file and leaves the saved view revision unchanged. `window show` includes the last target in `source_position`.
+Press F7 or Shift+F7 to move between runs of changes. Ctrl+G accepts a head line (`190`), a base line (`-337`) or a change number (`#8`). Use `190:8` or `-337:12` for a particular column. Columns count Unicode scalar values from one, including the position just after the line’s last character. Both line numbers stay visible during horizontal scrolling. Navigation wraps within the current file and leaves the saved view revision unchanged. `window show` includes the last target in `source_position`.
 
 ```powershell
 teamy-git window jump --window $id --line 190
-teamy-git window jump --window $id --base-line 337
+teamy-git window jump --window $id --base-line 337 --column 12
 teamy-git window jump --window $id --change next
 ```
 
@@ -222,7 +222,7 @@ teamy-git window definition --window $id --outline
 teamy-git window definition --window $id --dismiss
 ```
 
-`window show` includes the open `definition_picker` and the selected result number. Numbers follow the order from `files definitions` and start at one. Supply `--if-revision` with `--symbol` to jump if there is exactly one match. Use `window definition --window $id` alone for the search prompt.
+`window show` includes the open `definition_picker` and the selected result number. Numbers follow the order from `files definitions` and start at one. Supply `--if-revision` with `--symbol` to jump if there is exactly one match. Use `window definition --window $id` alone for the search prompt. To look up the head identifier at a selection or after jumping to a column, use `window definition --window $id --at-cursor`. This also takes `--if-revision` to follow a unique result.
 
 ### Compare possible definitions locally
 

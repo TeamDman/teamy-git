@@ -4,6 +4,7 @@ use super::PendingScreen;
 use super::ReviewPicker;
 use super::ReviewWindowState;
 use super::Screen;
+use crate::domain::DiffSide;
 use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
 use crate::domain::SourceTarget;
@@ -14,6 +15,7 @@ use crate::window_ipc::DefinitionAction as Action;
 use eframe::egui::Context;
 use teamy_git_symbols::SourceLanguage;
 use teamy_git_symbols::identifier_part;
+use teamy_git_symbols::symbol_at;
 
 impl ReviewWindowState {
     pub(super) fn call_site(&self) -> Option<(&RepoRelativePath, usize)> {
@@ -32,14 +34,24 @@ impl ReviewWindowState {
             .is_some_and(SourceLanguage::has_declarations)
     }
 
-    pub(super) fn current_definition(&self) -> Action {
+    fn current_symbol(&self) -> Option<String> {
         self.active_selection
             .as_ref()
             .map(|a| a.raw_source_slice.trim())
             .filter(|name| !name.is_empty() && name.chars().all(identifier_part))
-            .or(self.navigator.caret.as_deref())
-            .map_or(Action::Prompt, |name| Action::Search {
-                symbol: name.to_owned(),
+            .map(str::to_owned)
+            .or_else(|| {
+                let diff = self.document.as_ref()?.source_diff.as_ref()?;
+                let line = diff.lines.get(self.navigator.row?)?;
+                line.head_line?;
+                symbol_at(&line.text, self.navigator.column?.checked_sub(1)?)
+            })
+    }
+
+    pub(super) fn current_definition(&self) -> Action {
+        self.current_symbol()
+            .map_or(Action::Prompt, |symbol| Action::Search {
+                symbol,
                 jump_if_unique: Some(self.view.view_revision),
             })
     }
@@ -107,6 +119,17 @@ impl AttachedReviewSession {
                 })?;
                 (None, Some(path), None)
             }
+            Action::AtCursor { jump_if_unique } => {
+                let symbol =
+                    self.state
+                        .current_symbol()
+                        .ok_or_else(|| OperationError::InvalidInput {
+                            detail:
+                                "Use window jump --line LINE --column COLUMN on a head identifier."
+                                    .into(),
+                        })?;
+                (Some(symbol), None, jump_if_unique)
+            }
             Action::Search {
                 symbol,
                 jump_if_unique,
@@ -173,7 +196,11 @@ impl AttachedReviewSession {
         }
         self.state.visit_source(
             hit.path.clone(),
-            SourceTarget::Head(hit.declaration.line),
+            SourceTarget::Column {
+                side: DiffSide::Head,
+                line: hit.declaration.line,
+                column: hit.declaration.column,
+            },
             revision,
         )?;
         self.picker = None;

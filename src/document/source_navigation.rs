@@ -19,6 +19,15 @@ impl SourceDiff {
                 .iter()
                 .position(|l| l.base_line == Some(n))
                 .ok_or_else(|| eyre::eyre!("base line {n} is unavailable in this file")),
+            SourceTarget::Column { side, line, column } => {
+                let row = self.resolve(SourceTarget::line(side, line, None), current)?;
+                let limit = self.lines[row].text.chars().count() + 1;
+                eyre::ensure!(
+                    (1..=limit).contains(&column),
+                    "column {column} is unavailable on line {line} (valid columns 1 to {limit})"
+                );
+                Ok(row)
+            }
             SourceTarget::Change(n) => n
                 .checked_sub(1)
                 .and_then(|i| starts.get(i))
@@ -61,8 +70,32 @@ impl SourceDiff {
         SourcePosition {
             head_line: line.and_then(|l| l.head_line),
             base_line: line.and_then(|l| l.base_line),
+            column: None,
             change: current.and_then(|i| self.change_at(i)),
             change_count: self.changes.len(),
         }
+    }
+}
+
+#[test]
+fn a_column_counts_characters_including_the_end_of_a_line() {
+    use crate::domain::DiffSide;
+    let diff = SourceDiff::head_only("π\t🦀x\n\n");
+    let resolve = |line, column| {
+        diff.resolve(
+            SourceTarget::Column {
+                side: DiffSide::Head,
+                line,
+                column,
+            },
+            None,
+        )
+    };
+    assert_eq!(resolve(1, 1).unwrap(), 0);
+    assert_eq!(resolve(1, 5).unwrap(), 0);
+    assert_eq!(resolve(2, 1).unwrap(), 1);
+    for (line, column) in [(2, 2), (1, 0), (1, 6), (1, usize::MAX)] {
+        let error = resolve(line, column).unwrap_err();
+        assert!(error.to_string().contains("valid columns"));
     }
 }

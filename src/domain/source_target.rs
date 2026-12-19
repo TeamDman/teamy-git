@@ -1,3 +1,4 @@
+use super::DiffSide;
 use facet::Facet;
 
 /// Target a line on either side, or a contiguous run of changes.
@@ -8,12 +9,38 @@ use facet::Facet;
 pub enum SourceTarget {
     Head(usize),
     Base(usize),
+    Column {
+        side: DiffSide,
+        line: usize,
+        column: usize,
+    },
     Change(usize),
     Next,
     Previous,
 }
 
 impl SourceTarget {
+    #[must_use]
+    pub const fn line(side: DiffSide, line: usize, column: Option<usize>) -> Self {
+        if let Some(column) = column {
+            Self::Column { side, line, column }
+        } else {
+            match side {
+                DiffSide::Head => Self::Head(line),
+                DiffSide::Base => Self::Base(line),
+            }
+        }
+    }
+
+    #[must_use]
+    pub const fn column(self) -> Option<usize> {
+        if let Self::Column { column, .. } = self {
+            Some(column)
+        } else {
+            None
+        }
+    }
+
     /// # Errors
     /// Requires a positive number or a direction for a change.
     pub fn change(input: &str) -> eyre::Result<Self> {

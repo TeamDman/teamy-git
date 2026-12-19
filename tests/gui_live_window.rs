@@ -572,6 +572,10 @@ fn check_source_navigation(root: &Path, win: &str) {
     let before = capture(root, win, "jumped.png");
     for extra in [
         &["--line", "0"][..],
+        &["--line", "3", "--column", "0"],
+        &["--line", "3", "--column", "999"],
+        &["--column", "5"],
+        &["--change", "next", "--column", "5"],
         &["--base-line", "1"],
         &["--change", "2"],
         &["--change", "next", "--line", "2"],
@@ -581,8 +585,15 @@ fn check_source_navigation(root: &Path, win: &str) {
     }
     let unchanged: LiveWindowSnapshot = json(root, &["window", "show", "--window", win]);
     assert_eq!(line, unchanged);
+    let column: LiveWindowSnapshot = json(
+        root,
+        &[&jump[..], &["--line", "3", "--column", "1"]].concat(),
+    );
+    assert_eq!(column.source_position.unwrap().column, Some(1));
+    assert_eq!(column.state, line.state);
     let next: LiveWindowSnapshot = json(root, &[&jump[..], &["--change", "next"]].concat());
     assert_eq!(next.source_position.unwrap().head_line, Some(1));
+    assert_eq!(next.source_position.unwrap().column, None);
     assert_eq!(line.state, next.state);
     assert_ne!(before.sha256, capture(root, win, "first.png").sha256);
 }
@@ -991,6 +1002,8 @@ fn definitions_inspect_and_navigate_the_same_pinned_review() {
     reject(&["--symbol", "act", "--outline"]);
     reject(&["--rank"]);
     reject(&["--rank", "--symbol", "act"]);
+    reject(&["--at-cursor"]);
+    reject(&["--at-cursor", "--symbol", "act"]);
     assert_eq!(lookup(&[]).definition_picker.unwrap().match_count, 0);
     assert!(lookup(&["--dismiss"]).definition_picker.is_none());
     let results = lookup(&["--symbol", "act", "--if-revision", "1"]);
@@ -1011,6 +1024,10 @@ fn definitions_inspect_and_navigate_the_same_pinned_review() {
     let b = &matches.definitions[1];
     assert_eq!(jump.selected_file.as_ref(), Some(&b.path));
     assert_eq!(
+        jump.source_position.unwrap().column,
+        Some(b.declaration.column)
+    );
+    assert_eq!(
         jump.source_position.unwrap().head_line,
         Some(b.declaration.line)
     );
@@ -1021,6 +1038,9 @@ fn definitions_inspect_and_navigate_the_same_pinned_review() {
         .view_revision
         .value()
         .to_string();
+    let at_name = lookup(&["--at-cursor"]).definition_picker.unwrap();
+    assert_eq!(at_name.symbol.as_deref(), Some("act"));
+    assert_eq!(at_name.match_count, 2);
     let outline = lookup(&["--outline"]).definition_picker.unwrap();
     assert_eq!(outline.path.as_ref(), Some(&b.path));
     assert_eq!(outline.files_searched, 1);
@@ -1068,6 +1088,7 @@ fn check_navigation_history(root: &Path, win: &str, initial: &LiveWindowSnapshot
     let back = navigate("back", initial);
     assert_eq!(back.selected_file.as_ref().unwrap().as_str(), "B.java");
     assert_eq!(back.source_position.unwrap().head_line, Some(3));
+    assert_eq!(back.source_position.unwrap().column, Some(8));
     assert_eq!((back.back_count, back.forward_count), (1, 1));
     let forward = navigate("forward", &back);
     assert_eq!(forward.selected_file, initial.selected_file);

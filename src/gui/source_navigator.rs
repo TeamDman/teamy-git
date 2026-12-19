@@ -1,5 +1,6 @@
 use super::ReviewWindowState;
 use super::theme;
+use crate::domain::DiffSide;
 use crate::domain::SourcePosition;
 use crate::domain::SourceTarget;
 use crate::operations::OperationError;
@@ -12,24 +13,29 @@ use std::mem;
 
 #[derive(Debug, Default)]
 pub(super) struct SourceNavigator {
-    pub caret: Option<String>,
     pub definition_to_open: Option<String>,
     pub row: Option<usize>,
+    pub column: Option<usize>,
     pub offset: Option<Vec2>,
-    last_height: f32,
+    last_size: Vec2,
     reveal: bool,
     input: Option<String>,
     focus: bool,
 }
 
 impl SourceNavigator {
-    pub fn at(row: Option<usize>, offset: Option<Vec2>) -> Self {
+    pub fn at(row: Option<usize>, column: Option<usize>, offset: Option<Vec2>) -> Self {
         Self {
             row,
+            column,
             offset,
             reveal: true,
             ..Self::default()
         }
+    }
+
+    pub fn revealing(&self) -> bool {
+        self.reveal
     }
 
     /// Keep a visible jump in view if the reading area shrinks. Leave a
@@ -38,21 +44,41 @@ impl SourceNavigator {
         clippy::cast_precision_loss,
         reason = "Row positions are measured in screen points"
     )]
-    pub fn scroll_offset(&mut self, row_height: f32, available: f32) -> Option<Vec2> {
-        let previous_height = mem::replace(&mut self.last_height, available);
-        let reveal = mem::take(&mut self.reveal);
-        let offset = self.offset.unwrap_or_default();
+    pub fn scroll_offset(
+        &mut self,
+        row_height: f32,
+        available: Vec2,
+        column_x: impl FnOnce(usize, usize) -> f32,
+    ) -> Option<Vec2> {
+        let previous = mem::replace(&mut self.last_size, available);
+        let mut adjust = mem::take(&mut self.reveal);
+        let fresh = adjust && self.offset.is_none();
+        let mut offset = self.offset.unwrap_or_default();
         if let Some(row) = self.row {
             let middle = (row as f32 + 0.5) * row_height;
             let relative = middle - offset.y;
-            let clipped = available < previous_height
-                && (0. ..previous_height).contains(&relative)
-                && relative + 0.5 * row_height > available;
-            if (reveal && self.offset.is_none()) || clipped {
-                return Some(Vec2::new(offset.x, (middle - available * 0.5).max(0.)));
+            let clipped = available.y < previous.y
+                && (0. ..previous.y).contains(&relative)
+                && relative + 0.5 * row_height > available.y;
+            if fresh || clipped {
+                offset.y = (middle - available.y * 0.5).max(0.);
+                adjust = true;
+            }
+            // Use the actual glyph position, including tabs and font fallback.
+            // Only perform the extra layout for a jump or a shrinking viewport.
+            if let Some(column) = self.column
+                && (fresh || available.x < previous.x)
+            {
+                let x = column_x(row, column);
+                let relative = x - offset.x;
+                if relative + 20. > available.x && (fresh || (0. ..previous.x).contains(&relative))
+                {
+                    offset.x = (x - available.x * 0.35).max(0.);
+                    adjust = true;
+                }
             }
         }
-        reveal.then_some(offset)
+        adjust.then_some(offset)
     }
 
     pub fn prompt(&mut self) {
@@ -66,10 +92,12 @@ impl SourceNavigator {
             .add(
                 TextEdit::singleline(input)
                     .desired_width(86.)
-                    .hint_text("Line")
-                    .char_limit(24),
+                    .hint_text("Line:col")
+                    .char_limit(42),
             )
-            .on_hover_text("Head line, -base line or #change   Enter to jump   Esc to cancel");
+            .on_hover_text(
+                "Head line 24:8, base line -24:8 or change #3   Enter to jump   Esc to cancel",
+            );
         if self.focus {
             self.focus = false;
             field.request_focus();
@@ -92,16 +120,26 @@ impl SourceNavigator {
         let (line, base) = input
             .strip_prefix('-')
             .map_or((input, false), |s| (s, true));
-        let n = line
-            .parse::<usize>()
-            .ok()
-            .filter(|n| *n > 0)
-            .ok_or_else(|| eyre::eyre!("Enter a head line, -base line or #change"))?;
-        Ok(if base {
-            SourceTarget::Base(n)
-        } else {
-            SourceTarget::Head(n)
-        })
+        let (number, column) = line
+            .split_once(':')
+            .map_or((line, None), |(n, c)| (n, Some(c)));
+        let positive = |value: &str| {
+            value
+                .parse::<usize>()
+                .ok()
+                .filter(|n| *n > 0)
+                .ok_or_else(|| {
+                    eyre::eyre!(
+                        "Enter a line, line:column, -base line or #change. Numbers start at one."
+                    )
+                })
+        };
+        let side = if base { DiffSide::Base } else { DiffSide::Head };
+        Ok(SourceTarget::line(
+            side,
+            positive(number)?,
+            column.map(positive).transpose()?,
+        ))
     }
 }
 
@@ -109,7 +147,9 @@ impl ReviewWindowState {
     #[must_use]
     pub fn source_position(&self) -> Option<SourcePosition> {
         let diff = self.document.as_ref()?.source_diff.as_ref()?;
-        Some(diff.position(self.navigator.row))
+        let mut position = diff.position(self.navigator.row);
+        position.column = self.navigator.column;
+        Some(position)
     }
 
     /// # Errors
@@ -135,10 +175,11 @@ impl ReviewWindowState {
                 .map_err(|e| OperationError::InvalidInput {
                     detail: e.to_string(),
                 })?;
-        if remember && self.navigator.row != Some(row) {
+        let column = target.column();
+        if remember && (self.navigator.row, self.navigator.column) != (Some(row), column) {
             self.history.remember(self.location());
         }
-        self.navigator = SourceNavigator::at(Some(row), None);
+        self.navigator = SourceNavigator::at(Some(row), column, None);
         self.jump_to_draft_id = None;
         self.active_selection = None;
         self.selection_error = None;
@@ -181,8 +222,23 @@ impl ReviewWindowState {
         if self.navigator.input.is_some() {
             target = target.or_else(|| self.navigator.field(ui, notice));
         } else if ui
-            .add(Button::new("Go to").frame_when_inactive(false))
-            .on_hover_text("Go to line or change   Ctrl+G")
+            .add(
+                Button::new(
+                    match (position.head_line.or(position.base_line), position.column) {
+                        (Some(line), Some(column)) => format!(
+                            "{}{line}:{column}",
+                            if position.head_line.is_none() {
+                                "-"
+                            } else {
+                                ""
+                            }
+                        ),
+                        _ => "Go to".to_owned(),
+                    },
+                )
+                .frame_when_inactive(false),
+            )
+            .on_hover_text("Go to line, column or change   Ctrl+G")
             .clicked()
         {
             self.navigator.prompt();
@@ -197,11 +253,64 @@ impl ReviewWindowState {
 
 #[test]
 fn resize_only_reveals_a_previously_visible_jump() {
-    let mut nav = SourceNavigator::at(Some(49), None);
-    nav.offset = nav.scroll_offset(20., 600.);
+    let mut nav = SourceNavigator::at(Some(49), None, None);
+    nav.offset = nav.scroll_offset(20., Vec2::new(500., 600.), |_, _| unreachable!());
     assert_eq!(nav.offset, Some(Vec2::new(0., 690.)));
-    assert_eq!(nav.scroll_offset(20., 600.), None);
-    assert_eq!(nav.scroll_offset(20., 220.), Some(Vec2::new(0., 880.)));
+    assert_eq!(
+        nav.scroll_offset(20., Vec2::new(500., 600.), |_, _| unreachable!()),
+        None
+    );
+    assert_eq!(
+        nav.scroll_offset(20., Vec2::new(500., 220.), |_, _| unreachable!()),
+        Some(Vec2::new(0., 880.))
+    );
     nav.offset = Some(Vec2::new(33., 50.));
-    assert_eq!(nav.scroll_offset(20., 160.), None);
+    assert_eq!(
+        nav.scroll_offset(20., Vec2::new(500., 160.), |_, _| unreachable!()),
+        None
+    );
+}
+
+#[test]
+fn line_prompts_accept_columns_on_both_sides() {
+    for (query, side) in [("42:3", DiffSide::Head), ("-42:3", DiffSide::Base)] {
+        assert_eq!(
+            SourceNavigator::parse(query).unwrap(),
+            SourceTarget::Column {
+                side,
+                line: 42,
+                column: 3
+            }
+        );
+    }
+    for query in [":1", "4:", "0:3", "-3:0", "3:2:1", "#1:2"] {
+        let error = SourceNavigator::parse(query).unwrap_err();
+        assert!(
+            error.to_string().contains("start at one")
+                || error.to_string().contains("change number")
+        );
+    }
+}
+
+#[test]
+fn columns_follow_real_glyphs_only_when_revealing_or_shrinking() {
+    let mut nav = SourceNavigator::at(Some(2), Some(40), None);
+    nav.offset = nav.scroll_offset(20., Vec2::new(405., 220.), |row, column| {
+        assert_eq!((row, column), (2, 40));
+        380.
+    });
+    assert_eq!(nav.offset, Some(Vec2::ZERO));
+    assert_eq!(
+        nav.scroll_offset(20., Vec2::new(405., 220.), |_, _| unreachable!()),
+        None
+    );
+    assert_eq!(
+        nav.scroll_offset(20., Vec2::new(200., 220.), |_, _| 380.),
+        Some(Vec2::new(310., 0.))
+    );
+    nav.offset = Some(Vec2::new(0., 40.));
+    assert_eq!(
+        nav.scroll_offset(20., Vec2::new(160., 220.), |_, _| 380.),
+        None
+    );
 }

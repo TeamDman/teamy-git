@@ -6,6 +6,9 @@ use facet::Facet;
 pub struct SourcePosition {
     pub head_line: Option<usize>,
     pub base_line: Option<usize>,
+    /// One-based Unicode scalar position, including the position after the last character.
+    #[facet(default)]
+    pub column: Option<usize>,
     pub change: Option<usize>,
     pub change_count: usize,
 }
