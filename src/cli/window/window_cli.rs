@@ -18,6 +18,7 @@ use super::links::WindowLinksArgs;
 use super::list::WindowListArgs;
 use super::mark::WindowMarkArgs;
 use super::navigate::WindowNavigateArgs;
+use super::preview::WindowPreviewArgs;
 use super::reload::WindowReloadArgs;
 use super::render_mode::WindowRenderModeArgs;
 use super::resize::WindowResizeArgs;
@@ -43,6 +44,8 @@ pub struct WindowArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum WindowCommand {
+    /// Preview a file at the review head and control the reference display.
+    Preview(WindowPreviewArgs),
     /// Search headings or follow rendered Markdown links.
     Links(WindowLinksArgs),
     /// Control live source layout and unchanged context.
@@ -101,6 +104,7 @@ impl WindowArgs {
     /// Returns validation and live window errors.
     pub async fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
+            WindowCommand::Preview(args) => args.invoke().await,
             WindowCommand::Links(args) => args.invoke().await,
             WindowCommand::Diff(args) => args.invoke().await,
             WindowCommand::Compare(args) => args.invoke().await,

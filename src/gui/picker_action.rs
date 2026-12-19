@@ -4,6 +4,7 @@ use crate::operations::OperationError;
 use crate::window_ipc::CheckAction;
 use crate::window_ipc::DefinitionAction;
 use crate::window_ipc::LinkAction;
+use crate::window_ipc::PreviewAction;
 use crate::window_ipc::SearchAction;
 use eframe::egui::Context;
 
@@ -13,6 +14,7 @@ pub(super) enum PickerAction {
     Checks(CheckAction),
     Search(SearchAction),
     Links(LinkAction),
+    Preview(PreviewAction),
 }
 
 impl AttachedReviewSession {
@@ -23,6 +25,7 @@ impl AttachedReviewSession {
     ) -> Result<Option<PendingScreen>, OperationError> {
         match action {
             PickerAction::Definition(action) => self.definition(ctx, action),
+            PickerAction::Preview(action) => self.preview(ctx, action),
             PickerAction::Links(action) => self.links(ctx, action),
             PickerAction::Search(action) => self.search(ctx, action),
             PickerAction::Checks(action) => self.checks(ctx, action),

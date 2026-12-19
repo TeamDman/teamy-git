@@ -317,6 +317,17 @@ The output includes the target commit and blob, the file’s full line count, an
 
 Previews are local reads. They never follow filesystem links, check out code or fetch missing objects. Only regular files up to 2 MiB and 100,000 lines are supported. Folder comparisons contain only changed paths, so a link to an unchanged file there can be unavailable.
 
+Use `window preview` to read a file without moving the selection, changing the open tabs or giving the reference draft anchors. Markdown opens rendered by default. A line range opens the source with those lines highlighted. **Show cited lines** returns to the focus. Press Esc to close the preview.
+
+```powershell
+teamy-git window preview --window $windowId --path src/screen-capture.md --if-revision 1
+teamy-git window preview --window $windowId --mode plain-source
+teamy-git window preview --window $windowId --mode rendered-markdown
+teamy-git window preview --window $windowId --path src/screen-capture.md --line 25 --end-line 28 --if-revision 1
+teamy-git window preview --window $windowId --reveal
+teamy-git window preview --window $windowId --dismiss
+```
+
 ### Follow links in the reader
 
 In rendered Markdown, press **Ctrl+K** for links or **Ctrl+Shift+O** for headings. Type part of the label, path or address and press Enter. **Ctrl+click** also follows a link. Dragging still selects the article text for a draft. Use **Alt+Left** and **Alt+Right** to return to a reading position.

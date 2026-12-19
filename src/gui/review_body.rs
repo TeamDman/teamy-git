@@ -37,6 +37,7 @@ pub(super) struct ReviewBody<'a> {
     pub(super) drafts: Vec<&'a DraftSummary>,
     reveal: Option<egui::Rect>,
     navigation: &'a DocumentNavigation,
+    reference: bool,
     heading: Option<usize>,
     follow: Option<usize>,
     pub(super) find: Option<&'a mut FindBar>,
@@ -64,6 +65,7 @@ impl ReviewBody<'_> {
             find: state.find_bar.as_mut(),
             reveal: None,
             navigation: &doc.navigation,
+            reference: false,
             heading: state
                 .markdown_position
                 .heading
@@ -103,6 +105,25 @@ impl ReviewBody<'_> {
             }
         }
         body.follow
+    }
+
+    pub(super) fn reference(ui: &mut Ui, doc: &ReviewDocument, position: &mut MarkdownPosition) {
+        let mut jump = None;
+        let mut body = ReviewBody {
+            drafts: vec![],
+            jump: &mut jump,
+            find: None,
+            reveal: None,
+            navigation: &doc.navigation,
+            reference: true,
+            heading: position
+                .heading
+                .and_then(|n| doc.navigation.headings.get(n.checked_sub(1)?))
+                .map(|h| h.block),
+            follow: None,
+            selection: None,
+        };
+        body.page(ui, doc, position);
     }
 
     fn page(&mut self, ui: &mut Ui, doc: &ReviewDocument, position: &mut MarkdownPosition) {
@@ -232,6 +253,11 @@ impl ReviewBody<'_> {
         let Some(link) = self.navigation.link_at(index, character) else {
             return;
         };
+        if self.reference {
+            let destination = link.destination.chars().take(280).collect::<String>();
+            response.response.clone().on_hover_text(destination);
+            return;
+        }
         let command = ui.input(|i| i.modifiers.command);
         if command {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);

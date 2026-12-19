@@ -58,7 +58,7 @@ impl ReviewPicker {
                 .show(ctx, revision, state.call_site())
                 .map(PickerAction::Definition),
             Self::Links(picker) => picker.show(ctx, state).map(PickerAction::Links),
-            Self::Preview(picker) => picker.show(ctx).map(PickerAction::Links),
+            Self::Preview(picker) => picker.show(ctx).map(PickerAction::Preview),
             Self::Search(picker) => picker
                 .show(ctx, revision, state.matching_files.len())
                 .map(PickerAction::Search),

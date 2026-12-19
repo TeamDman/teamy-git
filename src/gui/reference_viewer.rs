@@ -1,7 +1,13 @@
+use super::MarkdownPosition;
+use super::ReviewBody;
 use super::source_view::source_job;
 use super::theme;
+use crate::document::ReviewDocument;
+use crate::domain::LineEnding;
+use crate::domain::RenderMode;
 use crate::operations::FilesPreviewReport;
-use crate::window_ipc::LinkAction;
+use crate::operations::OperationError;
+use crate::window_ipc::PreviewAction;
 use crate::window_ipc::PreviewSnapshot;
 use eframe::egui::Align;
 use eframe::egui::Button;
@@ -19,18 +25,75 @@ use std::mem;
 
 #[derive(Debug)]
 pub(super) struct ReferenceViewer {
-    report: FilesPreviewReport,
+    pub report: FilesPreviewReport,
+    document: Option<ReviewDocument>,
+    position: MarkdownPosition,
+    mode: RenderMode,
     reveal: bool,
     pub error: Option<String>,
 }
 
 impl ReferenceViewer {
     pub fn new(report: FilesPreviewReport) -> Self {
+        let document = report.path.is_markdown().then(|| {
+            let mut text = String::new();
+            for row in &report.lines {
+                text.push_str(&row.text);
+                text.push_str(match row.ending {
+                    LineEnding::Lf => "\n",
+                    LineEnding::Crlf => "\r\n",
+                    LineEnding::Missing => "",
+                });
+            }
+            ReviewDocument::from_utf8(
+                report.path.clone(),
+                None,
+                report.blob_id.clone(),
+                text,
+                &[],
+                &[],
+                RenderMode::RenderedMarkdown,
+            )
+        });
+        let mode = if document.is_some() && (report.focus.is_none() || report.heading.is_some()) {
+            RenderMode::RenderedMarkdown
+        } else {
+            RenderMode::PlainSource
+        };
         Self {
+            document,
+            position: MarkdownPosition::jump(report.heading),
+            mode,
             report,
             reveal: true,
             error: None,
         }
+    }
+
+    pub fn set_mode(&mut self, mode: RenderMode) -> Result<(), OperationError> {
+        if mode == RenderMode::RenderedMarkdown && self.document.is_none() {
+            return Err(OperationError::InvalidInput {
+                detail: "Choose a Markdown reference to render.".into(),
+            });
+        }
+        self.mode = mode;
+        self.error = None;
+        Ok(())
+    }
+
+    pub fn reveal(&mut self) -> Result<(), OperationError> {
+        if self.report.focus.is_none() {
+            return Err(OperationError::InvalidInput {
+                detail: "The reference does not specify a line or heading.".into(),
+            });
+        }
+        if self.report.heading.is_none() {
+            self.mode = RenderMode::PlainSource;
+        }
+        self.reveal = true;
+        self.position = MarkdownPosition::jump(self.report.heading);
+        self.error = None;
+        Ok(())
     }
 
     pub fn snapshot(&self) -> PreviewSnapshot {
@@ -38,15 +101,17 @@ impl ReferenceViewer {
             link: self.report.link,
             commit: self.report.commit.clone(),
             path: self.report.path.clone(),
+            mode: self.mode,
             focus: self.report.focus,
             line_count: self.report.line_count,
         }
     }
 
-    pub fn show(&mut self, ctx: &Context) -> Option<LinkAction> {
+    pub fn show(&mut self, ctx: &Context) -> Option<PreviewAction> {
         let frame = Frame::window(&ctx.global_style())
             .inner_margin(18.)
             .fill(theme::CANVAS);
+        let mut action = None;
         let modal = theme::modal("pinned-reference")
             .frame(frame)
             .show(ctx, |ui| {
@@ -91,18 +156,46 @@ impl ReferenceViewer {
                     .corner_radius(6)
                     .inner_margin(Margin::symmetric(8, 6))
                     .show(ui, |ui| {
-                        self.code(ui);
+                        if self.mode == RenderMode::RenderedMarkdown
+                            && let Some(doc) = &self.document
+                        {
+                            let max_height = (ctx.viewport_rect().height() - 210.).max(100.);
+                            let size = vec2(ui.available_width(), max_height);
+                            ui.allocate_ui_with_layout(size, Layout::top_down(Align::Min), |ui| {
+                                ui.set_height(max_height);
+                                ReviewBody::reference(ui, doc, &mut self.position);
+                            });
+                        } else {
+                            self.code(ui);
+                        }
                     });
                 ui.add_space(4.);
                 ui.horizontal(|ui| {
                     let lines = self.report.line_count;
                     ui.label(theme::secondary(format!("{lines} lines   ·   Read only")));
+                    if self.document.is_some() {
+                        let (next, title) = match self.mode {
+                            RenderMode::RenderedMarkdown => {
+                                (RenderMode::PlainSource, "Show source")
+                            }
+                            RenderMode::PlainSource => {
+                                (RenderMode::RenderedMarkdown, "Show Markdown")
+                            }
+                        };
+                        if ui.button(title).clicked() {
+                            action = Some(PreviewAction::SetMode(next));
+                        }
+                    }
                     if self.report.focus.is_some() && ui.button("Show cited lines").clicked() {
-                        self.reveal = true;
+                        action = Some(PreviewAction::Reveal);
                     }
                 });
             });
-        modal.should_close().then_some(LinkAction::Dismiss)
+        if modal.should_close() {
+            Some(PreviewAction::Dismiss)
+        } else {
+            action
+        }
     }
 
     #[expect(

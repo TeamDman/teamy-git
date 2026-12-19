@@ -12,11 +12,11 @@ use crate::domain::RenderMode;
 use crate::domain::Revision;
 use crate::domain::SourceTarget;
 use crate::operations::FilesPreviewOperation;
-use crate::operations::FilesPreviewReport;
 use crate::operations::FilesPreviewRequest;
 use crate::operations::OperationError as Error;
 use crate::window_ipc::LinkAction as Action;
 use crate::window_ipc::MarkdownSnapshot;
+use crate::window_ipc::PreviewAction;
 use eframe::egui::Context;
 use std::path::PathBuf;
 
@@ -31,6 +31,27 @@ impl ReviewWindowState {
         let doc = self.document.as_ref()?;
         (doc.render_mode == RenderMode::RenderedMarkdown && self.can_preview_markdown())
             .then_some(&doc.navigation)
+    }
+
+    fn load_preview(
+        &self,
+        ctx: &Context,
+        request: FilesPreviewRequest,
+        revision: Revision,
+    ) -> PendingScreen {
+        let store = self.store.clone();
+        PendingScreen::start(
+            ctx.clone(),
+            "Reading pinned reference…",
+            None,
+            move || {
+                let report = FilesPreviewOperation::execute(&store, request)?;
+                Ok(Screen::Preview(
+                    Box::new(ReferenceViewer::new(report)),
+                    revision,
+                ))
+            },
+        )
     }
 
     fn require_view(&self, expected: Revision) -> Result<(), Error> {
@@ -130,7 +151,6 @@ impl AttachedReviewSession {
                     .selected_file
                     .clone()
                     .ok_or_else(|| invalid("Open a file first."))?;
-                let store = state.store.clone();
                 let request = FilesPreviewRequest {
                     session_id: state.session.session_id.clone(),
                     path,
@@ -141,14 +161,10 @@ impl AttachedReviewSession {
                     syntax: true,
                     if_revision: Some(state.session.session_revision),
                 };
-                return Ok(Some(PendingScreen::start(
-                    ctx.clone(),
-                    "Reading pinned reference…",
-                    None,
-                    move || {
-                        let preview = FilesPreviewOperation::execute(&store, request)?;
-                        Ok(Screen::Preview(Box::new(preview), expected_view_revision))
-                    },
+                return Ok(Some(state.load_preview(
+                    ctx,
+                    request,
+                    expected_view_revision,
                 )));
             }
             Action::Dismiss => unreachable!(),
@@ -156,15 +172,63 @@ impl AttachedReviewSession {
         Ok(None)
     }
 
+    pub(super) fn preview(
+        &mut self,
+        ctx: &Context,
+        action: PreviewAction,
+    ) -> Result<Option<PendingScreen>, Error> {
+        match action {
+            PreviewAction::Open {
+                path,
+                lines,
+                expected_view_revision,
+            } => {
+                self.state.require_view(expected_view_revision)?;
+                let request = FilesPreviewRequest {
+                    session_id: self.state.session.session_id.clone(),
+                    path,
+                    link: None,
+                    repo: None,
+                    lines,
+                    context: None,
+                    syntax: true,
+                    if_revision: Some(self.state.session.session_revision),
+                };
+                return Ok(Some(self.state.load_preview(
+                    ctx,
+                    request,
+                    expected_view_revision,
+                )));
+            }
+            PreviewAction::Dismiss => {
+                if matches!(self.picker, Some(ReviewPicker::Preview(_))) {
+                    self.picker = None;
+                }
+            }
+            PreviewAction::SetMode(mode) => self.viewer()?.set_mode(mode)?,
+            PreviewAction::Reveal => self.viewer()?.reveal()?,
+        }
+        Ok(None)
+    }
+
+    fn viewer(&mut self) -> Result<&mut ReferenceViewer, Error> {
+        if let Some(ReviewPicker::Preview(viewer)) = &mut self.picker {
+            Ok(viewer)
+        } else {
+            Err(invalid("Open a pinned reference first."))
+        }
+    }
+
     pub(super) fn finish_preview(
         &mut self,
-        report: FilesPreviewReport,
+        viewer: Box<ReferenceViewer>,
         revision: Revision,
     ) -> Result<(), Error> {
         let state = &mut self.state;
         state.require_view(revision)?;
+        let report = &viewer.report;
         if state.session.session_revision != report.session_revision
-            || state.view.selected_file.as_ref() != Some(&report.origin)
+            || (report.link.is_some() && state.view.selected_file.as_ref() != Some(&report.origin))
         {
             return Err(invalid("The review changed. Follow the reference again."));
         }
@@ -173,22 +237,24 @@ impl AttachedReviewSession {
             .and_then(|n| state.markdown()?.links.get(n.checked_sub(1)?))
             .is_some_and(|item| matches!(item.target, LinkTarget::Local { .. }));
         if !local || !state.files.iter().any(|file| file.path == report.path) {
-            self.picker = Some(ReviewPicker::Preview(Box::new(ReferenceViewer::new(
-                report,
-            ))));
+            self.picker = Some(ReviewPicker::Preview(viewer));
             return Ok(());
         }
         if let Some(range) = report.focus
             && report.heading.is_none()
         {
-            state.visit_source(report.path, SourceTarget::Head(range.start_line), revision)?;
+            state.visit_source(
+                report.path.clone(),
+                SourceTarget::Head(range.start_line),
+                revision,
+            )?;
         } else {
             let from = state.location();
             let mode = report
                 .path
                 .is_markdown()
                 .then_some(RenderMode::RenderedMarkdown);
-            let view = state.select_view(report.path, revision, mode)?;
+            let view = state.select_view(report.path.clone(), revision, mode)?;
             state.replace_view(view)?;
             state.history.remember(from);
             state.markdown_position = MarkdownPosition::jump(report.heading);

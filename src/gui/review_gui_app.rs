@@ -326,6 +326,28 @@ impl ReviewGuiApp {
         let _ = reply.send(response);
     }
 
+    /// Status remains available while changing screens. Capture can observe
+    /// loading and confirmation states but must wait for viewport changes.
+    fn blocked_request(&self, request: &Request) -> Option<&'static str> {
+        match request {
+            Request::Show => None,
+            _ if self.close.busy() => Some("Window is closing"),
+            _ if self.resize.is_some() => Some("Window is resizing"),
+            Request::Capture => None,
+            _ if self.pending.is_some() => Some("A window operation is already in progress"),
+            Request::Close(_) => None,
+            _ if matches!(self.close, CloseState::Confirm) => {
+                Some("Respond to the unsaved draft prompt before continuing")
+            }
+            Request::Compare(_) | Request::Resize { .. } => None,
+            _ if self.compare.picker.is_some() => {
+                Some("Close the comparison first with window compare --dismiss")
+            }
+            Request::Attach { .. } | Request::Launcher(_) if self.dirty() => Some(Self::DIRTY_HINT),
+            _ => None,
+        }
+    }
+
     fn dispatch(&mut self) {
         while let Ok(IncomingWindowRequest {
             request,
@@ -336,21 +358,17 @@ impl ReviewGuiApp {
             if !request.keeps_palette_open() {
                 self.commands = None;
             }
+            if let Some(reason) = self.blocked_request(&request) {
+                let _ = reply.send(Response::error(Kind::InvalidInput, reason));
+                continue;
+            }
             let response = match request {
                 Request::Show => Response::Snapshot(self.snapshot()),
-                _ if self.close.busy() => Response::error(Kind::InvalidInput, "Window is closing"),
-                _ if self.resize.is_some() => {
-                    Response::error(Kind::InvalidInput, "Window is resizing")
-                }
                 Request::Capture => {
                     LiveWindowCapture::request(&self.ctx, self.snapshot(), reply);
                     // Render this surface before applying further queued changes.
                     break;
                 }
-                _ if self.pending.is_some() => Response::error(
-                    Kind::InvalidInput,
-                    "A window operation is already in progress",
-                ),
                 Request::Close(action) => match self.close.handle(
                     action,
                     self.active.as_mut().map(|a| &mut a.state),
@@ -359,21 +377,9 @@ impl ReviewGuiApp {
                     Ok(()) => Response::Snapshot(self.snapshot()),
                     Err(error) => ReviewWindowState::rpc_error(&error),
                 },
-                _ if matches!(self.close, CloseState::Confirm) => Response::error(
-                    Kind::InvalidInput,
-                    "Respond to the unsaved draft prompt before continuing",
-                ),
                 Request::Compare(action) => {
                     self.compare_action(action, Some(reply));
                     continue;
-                }
-                _ if self.compare.picker.is_some()
-                    && !matches!(request, Request::Resize { .. }) =>
-                {
-                    Response::error(
-                        Kind::InvalidInput,
-                        "Close the comparison first with window compare --dismiss",
-                    )
                 }
                 Request::Commands { query } => self.configure_commands(query),
                 Request::Reload => {
@@ -392,9 +398,6 @@ impl ReviewGuiApp {
                     self.resize = PendingResize::begin(&self.ctx, width, height, reply);
                     continue;
                 }
-                Request::Attach { .. } | Request::Launcher(_) if self.dirty() => {
-                    Response::error(Kind::InvalidInput, Self::DIRTY_HINT)
-                }
                 Request::Attach {
                     session_id,
                     view_id,
@@ -408,6 +411,10 @@ impl ReviewGuiApp {
                 }
                 Request::Definition(action) => {
                     self.picker_action(PickerAction::Definition(action), Some(reply));
+                    continue;
+                }
+                Request::Preview(action) => {
+                    self.picker_action(PickerAction::Preview(action), Some(reply));
                     continue;
                 }
                 Request::Links(action) => {
@@ -755,7 +762,7 @@ impl ReviewGuiApp {
                 }),
             Ok(Screen::Preview(report, revision)) => self
                 .finish_picker(pending.reply.is_none(), |active| {
-                    active.finish_preview(*report, revision)
+                    active.finish_preview(report, revision)
                 }),
             Ok(Screen::Search(picker)) => self.finish_picker(pending.reply.is_none(), |active| {
                 active.finish_search(picker)

@@ -1,4 +1,5 @@
 use super::*;
+use teamy_git::domain::RenderMode;
 
 fn article(root: &Path) {
     let docs = root.join("docs");
@@ -115,6 +116,63 @@ fn links_preserve_review_identity_and_history_across_reference_previews() {
     assert_ne!(bottom.sha256, capture(root, &win, "top.png").sha256);
     let again = call(&["links", "--link", "4", "--if-revision", "4"]);
     assert_eq!(again.markdown.unwrap().heading, Some(2));
+    call(&["close"]);
+    await_exit(gui, root, &win);
+}
+
+#[test]
+fn direct_file_previews_render_and_reveal_in_place() {
+    let temp = TempDir::new().unwrap();
+    let root = temp.path();
+    article(root);
+    let (gui, win) = launch(root, "book");
+    let call = |command: &[&str]| {
+        json::<LiveWindowSnapshot>(
+            root,
+            &[&["window"][..], command, &["--window", &win]].concat(),
+        )
+    };
+    let initial = call(&["show"]);
+    let direct = call(&["preview", "--path", "b.md", "--if-revision", "1"]);
+    assert_eq!(direct.preview.unwrap().mode, RenderMode::RenderedMarkdown);
+    let rendered = capture(root, &win, "read.png");
+    let raw = call(&["preview", "--mode", "plain-source"]);
+    assert_eq!(raw.preview.unwrap().mode, RenderMode::PlainSource);
+    assert_ne!(rendered.sha256, capture(root, &win, "source.png").sha256);
+    let focus = call(&[
+        "preview",
+        "--path",
+        "b.md",
+        "--line",
+        "5",
+        "--end-line",
+        "9",
+        "--if-revision",
+        "1",
+    ]);
+    assert_eq!(focus.preview.as_ref().unwrap().focus.unwrap().end_line, 9);
+    let md = call(&["preview", "--mode", "rendered-markdown"]);
+    assert_eq!(md.preview.unwrap().mode, RenderMode::RenderedMarkdown);
+    assert_eq!(call(&["preview", "--reveal"]), focus);
+    assert_eq!(call(&["preview", "--dismiss"]), initial);
+    let code = call(&["preview", "--path", "lib.rs", "--if-revision", "1"]);
+    assert_eq!(code.preview.unwrap().mode, RenderMode::PlainSource);
+    for args in [
+        &["--mode", "rendered-markdown"][..],
+        &["--reveal"],
+        &["--path", "lib.rs", "--if-revision", "2"],
+        &["--line", "1"],
+    ] {
+        assert!(
+            !run(
+                root,
+                &[&["window", "preview", "--window", &win][..], args].concat()
+            )
+            .status
+            .success()
+        );
+    }
+    assert_eq!(call(&["preview", "--dismiss"]), initial);
     call(&["close"]);
     await_exit(gui, root, &win);
 }

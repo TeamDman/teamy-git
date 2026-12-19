@@ -1,3 +1,5 @@
+mod preview_action;
+pub use preview_action::PreviewAction;
 mod link_action;
 pub use link_action::LinkAction;
 mod link_picker_snapshot;

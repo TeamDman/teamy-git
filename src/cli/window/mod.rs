@@ -18,6 +18,7 @@ pub mod links;
 pub mod list;
 pub mod mark;
 pub mod navigate;
+pub mod preview;
 pub mod reload;
 pub mod render_mode;
 pub mod resize;

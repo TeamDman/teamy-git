@@ -4,6 +4,7 @@ use super::CompareAction;
 use super::DefinitionAction;
 use super::LauncherOptions;
 use super::LinkAction;
+use super::PreviewAction;
 use super::ReviewAction;
 use super::SearchAction;
 use crate::domain::SessionId;
@@ -25,6 +26,7 @@ pub enum WindowRpcRequest {
     Compare(CompareAction),
     Search(SearchAction),
     Links(LinkAction),
+    Preview(PreviewAction),
     Close(CloseAction),
     Capture,
     Submit,
@@ -56,6 +58,7 @@ impl WindowRpcRequest {
             Self::Definition(DefinitionAction::Rank)
             | Self::Checks(_)
             | Self::Compare(_)
+            | Self::Preview(_)
             | Self::Links(_)
             | Self::Search(_) => Duration::from_secs(55),
             _ => Duration::from_secs(30),

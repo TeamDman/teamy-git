@@ -1,0 +1,19 @@
+use crate::domain::LineRange;
+use crate::domain::RenderMode;
+use crate::domain::RepoRelativePath;
+use crate::domain::Revision;
+use facet::Facet;
+
+#[derive(Clone, Debug, Facet, PartialEq, Eq)]
+#[facet(rename_all = "kebab-case")]
+#[repr(u8)]
+pub enum PreviewAction {
+    Open {
+        path: RepoRelativePath,
+        lines: Option<LineRange>,
+        expected_view_revision: Revision,
+    },
+    SetMode(RenderMode),
+    Reveal,
+    Dismiss,
+}
