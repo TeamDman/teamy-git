@@ -14,6 +14,7 @@ use tracing::debug;
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::Registry;
 use tracing_subscriber::fmt;
+use tracing_subscriber::fmt::format::FmtSpan;
 use tracing_subscriber::fmt::writer::BoxMakeWriter;
 use tracing_subscriber::prelude::*;
 use tracing_subscriber::util::SubscriberInitExt;
@@ -113,7 +114,9 @@ pub fn init_logging(
         });
 
         let diagnostics = teamy_tracing::Diagnostics::default();
-        let json_layer = teamy_tracing::json_layer(json_writer, diagnostics.clone())
+        let mut layer = teamy_tracing::json_layer(json_writer, diagnostics.clone());
+        layer.set_span_events(FmtSpan::CLOSE);
+        let json_layer = layer
             .event_format(
                 teamy_tracing::FacetJson::default()
                     .with_diagnostics(diagnostics)

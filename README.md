@@ -616,3 +616,16 @@ Run the smallest suite that covers your change while iterating.
 The CLI library tests run without a graphics stack. Native window tests require an interactive desktop.
 
 Run `cargo build --bin teamy-git` for the local executable. On Windows, run `.\check-all.ps1` to check the workspace. The dev profile keeps file and line numbers for backtraces. For local variables and parameters in a debugger, use `cargo --config 'profile.dev.debug="full"' build --bin teamy-git`. Both builds use the regular Cargo target directory.
+
+### Time a review load
+
+Pass `--log-file` to the process doing the work. The file is created or truncated. In the GUI this records opening sessions and changing files. The CLI keeps the ordinary command result on stdout.
+
+```powershell
+teamy-git --log-file ./review-timing.ndjson review gui --session example
+Get-Content ./review-timing.ndjson | ForEach-Object { $_ | ConvertFrom-Json } |
+    Where-Object { $_.fields.message -eq 'close' } |
+    ForEach-Object { "$($_.span.name)  $($_.fields.'time.busy')" }
+```
+
+`load_review_window` includes `list_changes` and `open_selected_file`. Compare the child durations to see what contributes to the total. The first includes `compare_pinned_trees` and `summarize_changed_blobs`. The second includes `build_source_diff` and `map_document_text`. Timing spans omit arguments.

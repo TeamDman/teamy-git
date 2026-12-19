@@ -88,6 +88,7 @@ pub struct ReviewWindowState {
 impl ReviewWindowState {
     /// # Errors
     /// Returns session, view and pinned comparison read failures.
+    #[tracing::instrument(name = "load_review_window", level = "info", skip_all)]
     pub fn load(store: SessionStore, session_id: SessionId, view_id: ViewId) -> eyre::Result<Self> {
         let view = ViewShowOperation::execute(
             &store,
@@ -127,6 +128,7 @@ impl ReviewWindowState {
         Ok(state)
     }
 
+    #[tracing::instrument(name = "open_selected_file", level = "info", skip_all)]
     fn read_document(
         session: &SessionShowReport,
         view: &ViewShowReport,

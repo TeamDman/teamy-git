@@ -98,6 +98,7 @@ impl FilesDiffOperation {
 
     /// # Errors
     /// Returns failures reading the pinned objects or constructing the review document.
+    #[tracing::instrument(name = "load_pinned_document", level = "info", skip_all)]
     pub fn document(
         reader: &GitReviewReader,
         mut file: ChangedFile,
@@ -105,8 +106,9 @@ impl FilesDiffOperation {
         syntax: bool,
     ) -> Result<ReviewDocument, OperationError> {
         let content = reader.read_change(&mut file)?;
-        let source_diff = Self::source_diff(&file, &content, mode, syntax);
-        let mut doc = match content.head {
+        let source_diff = tracing::info_span!("build_source_diff")
+            .in_scope(|| Self::source_diff(&file, &content, mode, syntax));
+        let mut doc = tracing::info_span!("map_document_text").in_scope(|| match content.head {
             LoadedBlobContent::Utf8Text { blob_id, text } => ReviewDocument::from_utf8(
                 file.path,
                 file.old_path,
@@ -128,7 +130,7 @@ impl FilesDiffOperation {
                 byte_len,
                 mode,
             ),
-        };
+        });
         doc.source_diff = source_diff;
         Ok(doc)
     }

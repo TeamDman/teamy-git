@@ -460,6 +460,20 @@ fn headless_review_preserves_source_and_private_text() {
     assert_eq!(opened.view_revision.value(), 1);
     assert_eq!(opened.provenance, StateProvenance::Saved);
     let files: FilesListReport = json(root, &["files", "list", "--session", id], None);
+    let log = fs::read_to_string(root.join("events.ndjson")).unwrap();
+    for phase in [
+        "list_changes",
+        "compare_pinned_trees",
+        "summarize_changed_blobs",
+    ] {
+        let name = format!(r#""span":{{"name":"{phase}"}}"#);
+        assert!(
+            log.lines().any(|line| line.contains(&name)
+                && line.contains("time.busy")
+                && line.contains("time.idle")),
+            "no timing for {phase}"
+        );
+    }
     let flags: BTreeMap<_, _> = files
         .files
         .iter()
