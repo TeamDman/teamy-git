@@ -3,10 +3,10 @@ use super::MarkdownPosition;
 use super::ReviewWindowState;
 use super::SourceNavigator;
 use super::markdown_panes;
+use super::markdown_target::MarkdownTarget;
 use super::reader_selection::ReaderSelection;
 use super::source_rows::SourceRows;
 use super::theme;
-use crate::document::CharSpanMapping;
 use crate::document::DocumentBlock;
 use crate::document::DocumentBlockKind as Kind;
 use crate::document::DocumentContentState;
@@ -43,8 +43,8 @@ pub(super) struct ReviewBody<'a> {
     reveal: Option<egui::Rect>,
     navigation: &'a DocumentNavigation,
     reference: bool,
-    marked: Option<usize>,
-    seek_byte: Option<usize>,
+    target: Option<MarkdownTarget>,
+    seek_source: bool,
     source_match: Option<ByteRange>,
     follow: Option<usize>,
     pub(super) find: Option<&'a mut FindBar>,
@@ -73,8 +73,8 @@ impl ReviewBody<'_> {
             reveal: None,
             navigation: &doc.navigation,
             reference: false,
-            marked: None,
-            seek_byte: None,
+            target: None,
+            seek_source: false,
             source_match: None,
             follow: None,
             selection: None,
@@ -168,8 +168,8 @@ impl ReviewBody<'_> {
             reveal: None,
             navigation: &doc.navigation,
             reference: true,
-            marked: None,
-            seek_byte: None,
+            target: None,
+            seek_source: false,
             source_match: None,
             follow: None,
             selection: None,
@@ -186,19 +186,9 @@ impl ReviewBody<'_> {
                 ..
             } => (blocks, trailing_deletions),
         };
-        self.marked = position
-            .heading
-            .and_then(|n| doc.navigation.headings.get(n.checked_sub(1)?))
-            .map(|h| h.block);
-        if let Some(byte) = position.source {
-            self.marked = blocks
-                .partition_point(|block| block.source_start <= byte)
-                .checked_sub(1);
-            if position.reveal {
-                self.seek_byte = Some(byte);
-                position.reveal = false;
-            }
-        }
+        let seek = position.prepare(blocks, &doc.navigation, ui.available_size());
+        self.target = position.target;
+        self.seek_source = seek && position.source.is_some();
         let source = doc.render_mode == RenderMode::PlainSource;
         let mut scroll = ScrollArea::vertical()
             .animated(false)
@@ -219,14 +209,16 @@ impl ReviewBody<'_> {
                         } else {
                             Self::deletions(ui, &block.deletions_before);
                             let output = self.passage(ui, i, block);
-                            if position.reveal && self.marked == Some(i) {
+                            if seek
+                                && !self.seek_source
+                                && self.target.is_some_and(|t| t.block == i)
+                            {
                                 ui.scroll_to_rect(
                                     output.response.rect.expand(5.),
                                     Some(Align::Min),
                                 );
                                 ui.ctx()
                                     .request_discard("reveal the requested heading before capture");
-                                position.reveal = false;
                             }
                             self.observe(ui, i, block, &output);
                             1
@@ -248,6 +240,7 @@ impl ReviewBody<'_> {
             }
         });
         position.offset = output.state.offset.y;
+        position.target = self.target;
     }
 
     fn empty_state(ui: &mut Ui, state: &ReviewWindowState) {
@@ -272,20 +265,19 @@ impl ReviewBody<'_> {
         ui.label(theme::secondary(detail));
     }
     fn observe(&mut self, ui: &Ui, index: usize, block: &DocumentBlock, output: &TextEditOutput) {
-        if let Some(byte) = self.seek_byte
-            && self.marked == Some(index)
+        if let Some(target) = &mut self.target
+            && target.block == index
         {
-            let character = block
-                .char_mappings
-                .iter()
-                .position(
-                    |mapping| matches!(mapping, CharSpanMapping::Verified(span) if span.end > byte),
-                )
-                .unwrap_or(block.char_mappings.len());
-            let cursor = output.galley.pos_from_cursor(CCursor::new(character));
-            self.reveal = Some(cursor.translate(output.galley_pos.to_vec2()));
+            let cursor = output
+                .galley
+                .pos_from_cursor(CCursor::new(target.character));
+            let rect = cursor.translate(output.galley_pos.to_vec2());
+            target.visible = ui.clip_rect().intersects(rect.expand(0.5));
+            if self.seek_source {
+                self.reveal = Some(rect);
+            }
         }
-        if self.seek_byte.is_some() && output.response.has_focus() {
+        if self.seek_source && output.response.has_focus() {
             output.response.surrender_focus();
         }
         if let Some(bar) = self.find.as_deref_mut()
@@ -426,8 +418,16 @@ impl ReviewBody<'_> {
                         Self::deletions(ui, &cell.deletions_before);
                     }
                     let has_changes = row.iter().any(DocumentBlock::has_added_chars);
+                    let indices = start + r * columns..start + (r + 1) * columns;
+                    let selected = self.target.is_some_and(|t| indices.contains(&t.block));
                     let result = Frame::new()
-                        .fill(if r == 0 { theme::HOVER } else { theme::SURFACE })
+                        .fill(if selected {
+                            theme::SELECTED
+                        } else if r == 0 {
+                            theme::HOVER
+                        } else {
+                            theme::SURFACE
+                        })
                         .inner_margin(Margin::symmetric(14, 10))
                         .show(ui, |ui| {
                             ui.spacing_mut().item_spacing.x = gap;
@@ -463,7 +463,7 @@ impl ReviewBody<'_> {
         let source = matches!(block.kind, Kind::PlainLine { .. });
         let frame = Frame::new()
             .inner_margin(Margin::symmetric(12, if code { 10 } else { 0 }))
-            .fill(if self.marked == Some(row) {
+            .fill(if self.target.is_some_and(|t| t.block == row) {
                 theme::SELECTED
             } else if code {
                 theme::RAIL

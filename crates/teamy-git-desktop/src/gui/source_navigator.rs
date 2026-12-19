@@ -288,7 +288,8 @@ impl ReviewWindowState {
                     (Some(line), Some(column)) => {
                         format!("{}{line}:{column}", if base { "-" } else { "" })
                     }
-                    _ => "Go to".to_owned(),
+                    (Some(line), None) => format!("{}{line}", if base { "-" } else { "" }),
+                    (None, _) => "Go to".to_owned(),
                 })
                 .frame_when_inactive(false),
             )

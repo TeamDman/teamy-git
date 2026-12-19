@@ -3,7 +3,9 @@ use super::ReviewBody;
 use super::ReviewWindowState;
 use super::test_review::markdown_fixture;
 use super::theme;
+use crate::domain::DiffSide;
 use crate::domain::RenderMode;
+use crate::domain::SourceTarget;
 use crate::window_ipc::LinkAction;
 use eframe::egui::Context;
 use eframe::egui::Event;
@@ -14,6 +16,7 @@ use eframe::egui::Pos2;
 use eframe::egui::RawInput;
 use eframe::egui::Rect;
 use eframe::egui::Shape;
+use eframe::egui::Vec2;
 use eframe::egui::vec2;
 
 fn input(mut events: Vec<Event>, modifiers: Modifiers) -> RawInput {
@@ -234,4 +237,46 @@ fn both_panes_resolve_the_same_quote_and_keep_hidden_destinations_selectable() {
     assert_eq!(hidden.raw_source_slice, "b.md");
     drag_text(&ctx, &mut state, "café Read me after", "Read");
     assert_eq!(state.active_selection.as_ref(), Some(&raw_anchor));
+}
+
+#[test]
+fn a_visible_table_target_follows_reflow_but_manual_scrolling_wins() {
+    let long = "A paragraph with some text repeated to exercise wrapping at different widths.\n\n"
+        .repeat(24);
+    let source = format!("{long}| Left | Right |\n| --- | --- |\n| α | Pinpoint |\n\n{long}");
+    let (_tmp, mut state) = markdown_fixture(&source);
+    state
+        .set_render_mode(RenderMode::SplitMarkdown, None)
+        .unwrap();
+    state
+        .jump(SourceTarget::Column {
+            side: DiffSide::Head,
+            line: 51,
+            column: 7,
+        })
+        .unwrap();
+    let ctx = Context::default();
+    theme::configure(&ctx);
+    let visible = |state: &mut ReviewWindowState, size: Vec2| {
+        let mut raw = input(vec![], Modifiers::NONE);
+        raw.screen_rect = Some(Rect::from_min_size(Pos2::ZERO, size));
+        let mut output = ctx.run_ui(raw, |ui| {
+            ReviewBody::show(ui, state);
+        });
+        output.textures_delta.clear();
+        output.shapes.iter().any(|s| matches!(&s.shape, Shape::Text(t)
+            if t.galley.text() == "Pinpoint" && s.clip_rect.contains(t.pos + t.galley.rect.center().to_vec2())))
+    };
+    let wide = vec2(1140., 760.);
+    let compact = vec2(440., 260.);
+    assert!(visible(&mut state, wide), "wide jump");
+    assert!(visible(&mut state, compact), "after stacking");
+    assert!(visible(&mut state, wide), "after widening");
+    state.markdown_position.offset = 0.;
+    state.markdown_position.restore = true;
+    assert!(!visible(&mut state, wide), "manual scroll to top");
+    assert!(
+        !visible(&mut state, compact),
+        "keep the manually chosen position"
+    );
 }
