@@ -106,9 +106,8 @@ impl ReviewWindowState {
         else {
             return Ok(None);
         };
-        reader.populate_hunks(&mut file)?;
         let mode = view.render_mode;
-        Ok(Some(match reader.load_head_content(&file)? {
+        Ok(Some(match reader.read_change(&mut file)? {
             LoadedBlobContent::Utf8Text { blob_id, text } => ReviewDocument::from_utf8(
                 file.path,
                 file.old_path,

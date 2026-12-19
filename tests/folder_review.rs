@@ -57,7 +57,7 @@ fn folders_pin_only_changes_and_preserve_anchors_after_regeneration() {
         &[
             ("src/test.java", b"old\r\n"),
             ("same", b"ignored"),
-            ("removed", b"previous"),
+            ("removed", b"previous\nmore\n"),
             ("orig", b"moved\n"),
             (".git/config", b"old"),
         ],
@@ -109,6 +109,8 @@ fn folders_pin_only_changes_and_preserve_anchors_after_regeneration() {
         Some(NonAnchorableReason::BinaryContent)
     );
     assert_eq!(files[1].change_kind, FileChangeKind::Deleted);
+    assert_eq!(files[1].deletion_count, 1);
+    assert_eq!(files[1].deleted_line_count, 2);
     assert_eq!(files[2].old_path.as_ref().unwrap().as_str(), "orig");
     assert_eq!(files[3].added_line_count, 1);
     let draft = DraftCreateOperation::execute(

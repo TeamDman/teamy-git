@@ -32,8 +32,7 @@ impl FilesListOperation {
         let (reader, changes) = Self::changes(&session)?;
         let mut files = Vec::with_capacity(changes.len());
         for mut file in changes {
-            reader.populate_hunks(&mut file)?;
-            let non_anchorable_reason = match reader.load_head_content(&file)? {
+            let non_anchorable_reason = match reader.read_change(&mut file)? {
                 LoadedBlobContent::Utf8Text { .. } => None,
                 LoadedBlobContent::NonAnchorable { reason, .. } => Some(reason),
             };
@@ -46,6 +45,7 @@ impl FilesListOperation {
                 head_blob_id: file.head_blob_id,
                 added_line_count: file.added_lines.iter().map(LineRange::line_count).sum(),
                 deletion_count: file.deletions.len(),
+                deleted_line_count: file.deletions.iter().map(|d| d.deleted_line_count).sum(),
                 anchorable: non_anchorable_reason.is_none(),
                 non_anchorable_reason,
             });
