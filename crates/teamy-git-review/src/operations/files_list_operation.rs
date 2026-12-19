@@ -25,18 +25,35 @@ impl FilesListOperation {
         Ok((reader, files))
     }
 
+    pub(super) fn change(
+        session: &StoredSession,
+        path: &RepoRelativePath,
+    ) -> Result<(GitReviewReader, ChangedFile), OperationError> {
+        let reader = GitReviewReader::open(Path::new(&session.source.repo_path))?;
+        let file = reader
+            .changed_entry(&session.comparison, path)?
+            .ok_or_else(|| OperationError::missing("changed file", path))?;
+        Ok((reader, file))
+    }
+
+    pub(super) fn at_path(
+        session: &StoredSession,
+        path: Option<&RepoRelativePath>,
+    ) -> Result<(GitReviewReader, Vec<ChangedFile>), OperationError> {
+        if let Some(path) = path {
+            let (reader, file) = Self::change(session, path)?;
+            Ok((reader, vec![file]))
+        } else {
+            Self::changes(session)
+        }
+    }
+
     pub(super) fn matching_changes(
         session: &StoredSession,
         filter: &FileFilter,
         path: Option<&RepoRelativePath>,
     ) -> Result<(GitReviewReader, Vec<ChangedFile>), OperationError> {
-        let (reader, mut changes) = Self::changes(session)?;
-        if let Some(path) = path {
-            changes.retain(|file| &file.path == path);
-            if changes.is_empty() {
-                return Err(OperationError::missing("changed file", path));
-            }
-        }
+        let (reader, mut changes) = Self::at_path(session, path)?;
         let matches = filter.predicate();
         changes.retain(|file| {
             let status = ReviewStatus::for_path(&file.path, &session.reviewed_files);

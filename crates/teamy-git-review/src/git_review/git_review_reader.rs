@@ -25,6 +25,7 @@ use gix::discover::upwards::Options;
 use gix::index;
 use gix::objs::TreeRefIter;
 use gix::objs::tree::EntryKind;
+use gix::objs::tree::EntryMode;
 use gix::open;
 use gix::worktree::stack::state::attributes::Source;
 use std::ops::ControlFlow;
@@ -250,6 +251,84 @@ impl GitReviewReader {
             added_lines: Vec::new(),
             deletions: Vec::new(),
         })
+    }
+
+    /// Resolve Git path components byte-for-byte. Stop at a symlink or
+    /// gitlink instead of reading arbitrary blob data or a submodule commit
+    /// as the next tree.
+    fn path_entry(
+        &self,
+        commit: &GitObjectId,
+        path: &RepoRelativePath,
+    ) -> Result<Option<(EntryMode, ObjectId)>, Error> {
+        let mut tree = self.tree(commit)?;
+        let mut parts = path.as_str().split('/').peekable();
+        while let Some(part) = parts.next() {
+            let Some(entry) = tree.find_entry(part) else {
+                return Ok(None);
+            };
+            let mode = entry.mode();
+            let id = entry.object_id();
+            if parts.peek().is_none() {
+                return Ok(Some((mode, id)));
+            }
+            if !mode.is_tree() {
+                return Ok(None);
+            }
+            tree = self
+                .repo
+                .find_tree(id)
+                .map_err(Error::read("read path tree"))?;
+        }
+        Ok(None)
+    }
+
+    /// Rewrites are global. A change to an existing non-directory entry
+    /// stays a modification, but either missing side can be a rename.
+    pub(crate) fn changed_entry(
+        &self,
+        comparison: &ComparisonIdentity,
+        path: &RepoRelativePath,
+    ) -> Result<Option<ChangedFile>, Error> {
+        let base = self.path_entry(&comparison.merge_base, path)?;
+        let head = self.path_entry(&comparison.head, path)?;
+        if base == head {
+            return Ok(None);
+        }
+        if let (Some((previous_entry_mode, previous_id)), Some((entry_mode, id))) = (base, head)
+            && !previous_entry_mode.is_tree()
+            && !entry_mode.is_tree()
+        {
+            return Self::entry(&Change::Modification {
+                location: path.as_str().into(),
+                previous_entry_mode,
+                previous_id,
+                entry_mode,
+                id,
+            })
+            .map(Some);
+        }
+        self.changes(comparison)?
+            .iter()
+            .find(|change| change.location() == path.as_str())
+            .map(Self::entry)
+            .transpose()
+    }
+
+    /// Return the same metadata and line ranges as listing the full
+    /// comparison, or none for an unchanged or missing file.
+    /// # Errors
+    /// Fails when the pinned objects cannot be read.
+    pub fn changed_file(
+        &self,
+        comparison: &ComparisonIdentity,
+        path: &RepoRelativePath,
+    ) -> Result<Option<ChangedFile>, Error> {
+        let mut file = self.changed_entry(comparison, path)?;
+        if let Some(file) = &mut file {
+            self.populate_hunks(file)?;
+        }
+        Ok(file)
     }
 
     pub(crate) fn changed_entries(

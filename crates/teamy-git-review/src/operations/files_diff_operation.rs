@@ -58,11 +58,7 @@ impl FilesDiffOperation {
             inline,
         } = options;
         let session = store.load_session(&session_id)?;
-        let (reader, files) = FilesListOperation::changes(&session)?;
-        let file = files
-            .into_iter()
-            .find(|file| &file.path == path)
-            .ok_or_else(|| OperationError::missing("changed file", path))?;
+        let (reader, file) = FilesListOperation::change(&session, path)?;
         let base_blob_id = file.base_blob_id.clone();
         let change_kind = file.change_kind;
         let base_mode = file.base_mode;

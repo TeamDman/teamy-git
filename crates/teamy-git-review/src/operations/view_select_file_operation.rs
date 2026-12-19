@@ -18,10 +18,7 @@ impl ViewSelectFileOperation {
         request: ViewSelectFileRequest,
     ) -> Result<ViewShowReport, OperationError> {
         let session = store.load_session(&request.session_id)?;
-        let (_, files) = FilesListOperation::changes(&session)?;
-        if !files.iter().any(|file| file.path == request.path) {
-            return Err(OperationError::missing("changed file", request.path));
-        }
+        FilesListOperation::change(&session, &request.path)?;
         Self::save(store, request, session.revision, None)
     }
     /// A live review already owns the full change list for one immutable

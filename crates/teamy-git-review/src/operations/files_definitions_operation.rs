@@ -39,13 +39,7 @@ impl FilesDefinitionsOperation {
             ));
         }
         let session = store.load_session(&session_id)?;
-        let (reader, mut files) = FilesListOperation::changes(&session)?;
-        if let Some(name) = &path {
-            files.retain(|file| &file.path == name);
-            if files.is_empty() {
-                return Err(OperationError::missing("changed file", name));
-            }
-        }
+        let (reader, files) = FilesListOperation::at_path(&session, path.as_ref())?;
         let searched = FilesListOperation::map_files(&reader, files, |reader, file| {
             let Some(language) = file
                 .path

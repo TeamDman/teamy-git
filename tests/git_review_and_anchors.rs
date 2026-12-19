@@ -221,6 +221,50 @@ fn loaded(reader: &GitReviewReader, file: &ChangedFile) -> ReviewDocument {
     )
 }
 
+fn compare_point_lookups(
+    reader: &GitReviewReader,
+    pins: &ComparisonIdentity,
+    listed: &[ChangedFile],
+) {
+    for file in listed {
+        let one = reader.changed_file(pins, &file.path).unwrap();
+        assert_eq!(one.as_ref(), Some(file));
+    }
+}
+
+#[test]
+fn individual_paths_use_exact_git_names_and_the_merge_base() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    fixtures::init(root);
+    fs::create_dir(root.join("dir")).unwrap();
+    let name = "dir/é.md";
+    fs::write(root.join(name), "original\n").unwrap();
+    fs::write(root.join("same"), "stable\n").unwrap();
+    let merge = commit(root);
+    fs::write(root.join(name), "intermediate\n").unwrap();
+    let base = commit(root);
+    fs::write(root.join(name), "updated\n").unwrap();
+    let head = commit(root);
+    let reader = GitReviewReader::open(root).unwrap();
+    let pins = reader.resolve_comparison(base, Some(merge), head).unwrap();
+    let listed = reader.list_changed_files(&pins).unwrap();
+    assert_eq!(listed.len(), 1);
+    compare_point_lookups(&reader, &pins, &listed);
+    for missing in ["same", "dir", "dir/É.md", "missing", "same/file.md"] {
+        assert_eq!(
+            reader
+                .changed_file(&pins, &RepoRelativePath::parse(missing).unwrap())
+                .unwrap(),
+            None
+        );
+    }
+    let original = reader
+        .read_blob_bytes(listed[0].base_blob_id.as_ref().unwrap())
+        .unwrap();
+    assert_eq!(original, b"original\n");
+}
+
 #[test]
 fn committed_review_is_read_only() {
     let (dir, base, head) = fixture();
@@ -229,6 +273,7 @@ fn committed_review_is_read_only() {
     let identity = reader.resolve_comparison(base.clone(), None, head).unwrap();
     assert_eq!(identity.merge_base, base);
     let files = reader.list_changed_files(&identity).unwrap();
+    compare_point_lookups(&reader, &identity, &files);
     assert_eq!(files.len(), 6);
     assert!(files.windows(2).all(|w| w[0].path < w[1].path));
     let find = |name: &str| files.iter().find(|f| f.path.as_str() == name).unwrap();
@@ -321,6 +366,7 @@ fn pinned_objects_ignore_replacements_worktree_filters_and_broken_index() {
     let comparison = reader.resolve_comparison(base.clone(), None, head).unwrap();
     assert_eq!(comparison.merge_base, base);
     let files = reader.list_changed_files(&comparison).unwrap();
+    compare_point_lookups(&reader, &comparison, &files);
     assert_eq!(files.len(), 6);
     let file = files.iter().find(|f| f.path.as_str() == "edit.md").unwrap();
     assert_eq!(file.added_lines, [LineRange::new(3, 4).unwrap()]);
@@ -347,6 +393,7 @@ fn sha256_commit_and_linked_worktree_can_be_reviewed_from_a_child_directory() {
     );
     let comparison = reader.resolve_comparison(base, None, head).unwrap();
     let files = reader.list_changed_files(&comparison).unwrap();
+    compare_point_lookups(&reader, &comparison, &files);
     assert_eq!(files.len(), 1);
     assert_eq!(files[0].path.as_str(), "docs/test.txt");
     assert_eq!(files[0].added_lines, [LineRange::new(1, 1).unwrap()]);
@@ -431,6 +478,7 @@ fn mode_changes_and_gitlinks_preserve_both_tree_entries_without_opening_submodul
         )
         .unwrap();
     let files = reader.list_changed_files(&identity).unwrap();
+    compare_point_lookups(&reader, &identity, &files);
     assert_eq!(files.len(), 4);
     let find = |name: &str| files.iter().find(|f| f.path.as_str() == name).unwrap();
     let run = find("run");
@@ -447,6 +495,8 @@ fn mode_changes_and_gitlinks_preserve_both_tree_entries_without_opening_submodul
         before_link.to_string()
     );
     let updated = find("updated-module");
+    let child = RepoRelativePath::parse("updated-module/child").unwrap();
+    assert_eq!(reader.changed_file(&identity, &child).unwrap(), None);
     assert_eq!(updated.base_mode, Some(GitFileMode::Submodule));
     assert_eq!(updated.head_mode, Some(GitFileMode::Submodule));
     assert_eq!(updated.base_blob_id, deleted.base_blob_id);

@@ -40,11 +40,7 @@ impl DraftCreateOperation {
         }
         let snapshot = store.load_session(&request.session_id)?;
         OperationError::check_revision(&snapshot, request.expected_revision)?;
-        let (reader, files) = FilesListOperation::changes(&snapshot)?;
-        let file = files
-            .into_iter()
-            .find(|file| file.path == request.path)
-            .ok_or_else(|| OperationError::missing("changed file", &request.path))?;
+        let (reader, file) = FilesListOperation::change(&snapshot, &request.path)?;
         if file.head_blob_id.as_ref() != Some(&request.blob_id) {
             return Err(OperationError::invalid("missing or mismatched head blob"));
         }
