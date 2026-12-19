@@ -1,3 +1,5 @@
+mod close_action;
+pub use close_action::CloseAction;
 mod live_editor_snapshot;
 pub use live_editor_snapshot::LiveEditorSnapshot;
 mod editor_action;

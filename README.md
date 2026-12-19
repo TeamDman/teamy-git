@@ -206,6 +206,8 @@ teamy-git window launcher --window $windowId
 
 `window launcher` can fill fields and open a picker without creating a session. Pass absolute paths when the window has a different working directory. `window show` reports `launcher_mode` and `launcher_picker`. To start a review from the CLI, create it with `review open` or `review folders`, then use `window attach`.
 
+Use `window close --window $windowId` to close either screen. Unsaved edits open the same confirmation as the window’s close button. When `editor.confirming_close` is true, inspect the note and respond with `window close --window $windowId --decision cancel --if-edit $edit`, where `$edit` is the inspected `editor.revision`. Use `save` to save locally and close, or `discard` to close and lose the unsaved text. Esc keeps the editor open. A failed save leaves the window open.
+
 Capture saves the visible client area to a new PNG and can include private text in the editor. It fails if the file exists or the window has closed. Use the same build for the CLI and GUI. Live `window select-file`, `window explorer set` and `window render-mode set` save changes to the attached view and report `no review attached` on the launcher. Save or discard draft edits before switching. You can pass `--view` to attach a particular saved view.
 
 [Design discussion](https://github.com/TeamDman/teamy-git/discussions/1)

@@ -67,10 +67,7 @@ fn resolve(root: &Path, win: &str, edit: &str, action: &str) -> LiveWindowSnapsh
     )
 }
 
-#[test]
-fn edits_are_private_guarded_and_conflicts_keep_the_text() {
-    let tmp = TempDir::new().unwrap();
-    let root = tmp.path();
+fn fixture(root: &Path) -> (ReviewOpenReport, DraftDetail) {
     let repo = root.join("repo");
     fs::create_dir(&repo).unwrap();
     git(&repo, &["init", "-q", "-b", "main"]);
@@ -80,6 +77,14 @@ fn edits_are_private_guarded_and_conflicts_keep_the_text() {
     fs::write(repo.join("b.md"), "# Other\n\nSecond file.\n").unwrap();
     let head = commit(&repo);
     let (opened, original, _) = prepare(root, &repo, &base, &head);
+    (opened, original)
+}
+
+#[test]
+fn edits_are_private_guarded_and_conflicts_keep_the_text() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    let (opened, original) = fixture(root);
     let id = opened.session_id.as_str();
     let (gui, win) = launch(root, id);
     let edit = begin(root, &win, original.anchor.blob_id.as_str());
@@ -185,4 +190,113 @@ fn external_conflict(root: &Path, win: &str, id: &str, edit: &str, draft: &Draft
             .editor
             .is_none()
     );
+}
+
+fn close_decision(root: &Path, win: &str, decision: &str, edit: &str) -> LiveWindowSnapshot {
+    json(
+        root,
+        &[
+            "window",
+            "close",
+            "--window",
+            win,
+            "--decision",
+            decision,
+            "--if-edit",
+            edit,
+        ],
+    )
+}
+
+#[cfg(windows)]
+#[test]
+fn native_close_preserves_edits_and_waits_for_a_decision() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    let (opened, original) = fixture(root);
+    let id = opened.session_id.as_str();
+    let (gui, win) = launch(root, id);
+    let edit = begin(root, &win, original.anchor.blob_id.as_str());
+    request_native_close(&gui);
+    let timer = Instant::now();
+    loop {
+        let snapshot: LiveWindowSnapshot = json(root, &["window", "show", "--window", &win]);
+        assert!(snapshot.dirty_draft_editor);
+        if snapshot.editor.unwrap().confirming_close {
+            break;
+        }
+        assert!(timer.elapsed() < Duration::from_secs(5));
+        thread::sleep(Duration::from_millis(75));
+    }
+    capture(root, &win, "confirm.png");
+    assert!(
+        !run(
+            root,
+            &[
+                "window",
+                "close",
+                "--window",
+                &win,
+                "--decision",
+                "discard",
+                "--if-edit",
+                "0"
+            ]
+        )
+        .status
+        .success()
+    );
+    assert!(
+        !run(root, &["window", "launcher", "--window", &win])
+            .status
+            .success()
+    );
+    let keep = close_decision(root, &win, "cancel", &edit);
+    assert!(keep.dirty_draft_editor && !keep.editor.unwrap().confirming_close);
+    let check: LiveWindowSnapshot = json(root, &["window", "close", "--window", &win]);
+    assert!(check.editor.unwrap().confirming_close);
+    let saved = close_decision(root, &win, "save", &edit);
+    assert!(!saved.dirty_draft_editor);
+    let created = saved.editor.unwrap().draft_id.unwrap();
+    await_exit(gui, root, &win);
+    let detail: DraftDetail = json(
+        root,
+        &["draft", "get", "--session", id, "--draft", created.as_str()],
+    );
+    assert_eq!(detail.body, "Local note");
+    assert!(
+        !run(root, &["window", "show", "--window", &win])
+            .status
+            .success()
+    );
+}
+
+#[test]
+fn closing_with_discard_leaves_the_saved_session_unchanged() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    let (opened, original) = fixture(root);
+    let id = opened.session_id.as_str();
+    let (gui, win) = launch(root, id);
+    let edit = begin(root, &win, original.anchor.blob_id.as_str());
+    let check: LiveWindowSnapshot = json(root, &["window", "close", "--window", &win]);
+    assert!(check.editor.unwrap().confirming_close);
+    let exited = close_decision(root, &win, "discard", &edit);
+    assert!(!exited.dirty_draft_editor && exited.editor.is_none());
+    await_exit(gui, root, &win);
+    let report: SessionShowReport = json(root, &["session", "show", "--session", id]);
+    assert_eq!(report.session_revision, original.session_revision);
+    assert_eq!(report.drafts.len(), 1);
+}
+
+#[test]
+fn close_launcher_replies_before_unregistering() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    let (gui, win) = registered(root, Desktop(cli(root).spawn().unwrap()));
+    let closed: LiveWindowSnapshot = json(root, &["window", "close", "--window", &win]);
+    assert!(matches!(closed.state, WindowState::Launcher { .. }));
+    await_exit(gui, root, &win);
+    let list: WindowListReport = json(root, &["window", "list"]);
+    assert_eq!(list.windows, []);
 }

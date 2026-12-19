@@ -395,7 +395,13 @@ fn external_view_change(root: &Path, id: &str, win: &str) -> ViewShowReport {
 }
 
 #[cfg(windows)]
-fn close_window(mut gui: Desktop, root: &Path, win: &str) {
+fn close_window(gui: Desktop, root: &Path, win: &str) {
+    request_native_close(&gui);
+    await_exit(gui, root, win);
+}
+
+#[cfg(windows)]
+fn request_native_close(gui: &Desktop) {
     // Ask the native event loop to exit normally so both Drop handlers run.
     let status = Command::new("powershell.exe")
         .args([
@@ -408,6 +414,9 @@ fn close_window(mut gui: Desktop, root: &Path, win: &str) {
         .status()
         .unwrap();
     assert!(status.success());
+}
+
+fn await_exit(mut gui: Desktop, root: &Path, win: &str) {
     let start = Instant::now();
     loop {
         if let Some(exit) = gui.0.try_wait().unwrap() {

@@ -1,4 +1,5 @@
 use super::AttachedReviewSession;
+use super::CloseState;
 use super::LauncherAction;
 use super::LauncherScreen;
 use super::LiveWindowCapture;
@@ -41,6 +42,7 @@ pub struct ReviewGuiApp {
     previous: Option<(SessionId, ViewId)>,
     pending: Option<PendingScreen>,
     resize: Option<PendingResize>,
+    close: CloseState,
     notice: Option<String>,
 }
 
@@ -49,6 +51,7 @@ impl eframe::App for ReviewGuiApp {
         LiveWindowCapture::handle_events(&self.ctx);
         self.finish_switch();
         if self.pending.is_none()
+            && matches!(self.close, CloseState::Open)
             && let Some(active) = &mut self.active
         {
             active.poll(&self.ctx, &mut self.notice);
@@ -57,6 +60,9 @@ impl eframe::App for ReviewGuiApp {
             self.resize = resize.poll(&self.ctx, || self.snapshot());
         }
         self.dispatch();
+        if !matches!(self.close, CloseState::Open) {
+            ui.disable();
+        }
         if let Some(pending) = &self.pending {
             Panel::top("loading").show(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -69,22 +75,26 @@ impl eframe::App for ReviewGuiApp {
         if let Some(active) = &mut self.active {
             let to_launcher = active.show_reader(ui, &mut self.notice)
                 || ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::O));
-            if to_launcher && self.pending.is_none() {
+            if to_launcher && self.pending.is_none() && ui.is_enabled() {
                 if self.dirty() {
                     self.notice = Some(Self::DIRTY_HINT.into());
                 } else {
                     self.return_to_launcher(LauncherOptions::default(), None);
                 }
             }
-            return;
-        }
-        if let Some(action) = self
-            .launcher
-            .show(ui, &mut self.notice, self.previous.is_some())
+        } else if let Some(action) =
+            self.launcher
+                .show(ui, &mut self.notice, self.previous.is_some())
             && self.pending.is_none()
+            && ui.is_enabled()
         {
             self.launcher_action(action);
         }
+        self.close.show(
+            &self.ctx,
+            self.active.as_mut().map(|a| &mut a.state),
+            &mut self.notice,
+        );
     }
 }
 
@@ -118,6 +128,7 @@ impl ReviewGuiApp {
             previous: None,
             pending: None,
             resize: None,
+            close: CloseState::default(),
         }
     }
 
@@ -145,7 +156,11 @@ impl ReviewGuiApp {
             },
             launcher_mode: active.is_none().then_some(self.launcher.form.mode),
             workspace_root_count: self.launcher.form.workspace.roots.len(),
-            pending_operation: self.pending.as_ref().map(|task| task.label.to_owned()),
+            pending_operation: if self.close.busy() {
+                Some("Closing window…".into())
+            } else {
+                self.pending.as_ref().map(|task| task.label.to_owned())
+            },
             matching_pull_requests: if active.is_none() {
                 self.launcher.matching_pull_requests()
             } else {
@@ -184,6 +199,7 @@ impl ReviewGuiApp {
                     blob_id: anchor.blob_id.clone(),
                     byte_range: anchor.byte_range,
                     conflict: r.editor.is_conflict,
+                    confirming_close: matches!(self.close, CloseState::Confirm),
                 })
             }),
             viewport_width_px: size.x.round() as u32,
@@ -193,9 +209,15 @@ impl ReviewGuiApp {
     }
 
     fn dispatch(&mut self) {
-        while let Ok(IncomingWindowRequest { request, reply }) = self.ipc_rx.try_recv() {
+        while let Ok(IncomingWindowRequest {
+            request,
+            reply,
+            delivered,
+        }) = self.ipc_rx.try_recv()
+        {
             let response = match request {
                 Request::Show => Response::Snapshot(self.snapshot()),
+                _ if self.close.busy() => Response::error(Kind::InvalidInput, "Window is closing"),
                 _ if self.resize.is_some() => {
                     Response::error(Kind::InvalidInput, "Window is resizing")
                 }
@@ -207,6 +229,18 @@ impl ReviewGuiApp {
                 _ if self.pending.is_some() => Response::error(
                     Kind::InvalidInput,
                     "A window operation is already in progress",
+                ),
+                Request::Close(action) => match self.close.handle(
+                    action,
+                    self.active.as_mut().map(|a| &mut a.state),
+                    delivered,
+                ) {
+                    Ok(()) => Response::Snapshot(self.snapshot()),
+                    Err(error) => ReviewWindowState::rpc_error(&error),
+                },
+                _ if matches!(self.close, CloseState::Confirm) => Response::error(
+                    Kind::InvalidInput,
+                    "Respond to the unsaved draft prompt before continuing",
                 ),
                 Request::Submit if self.active.is_some() => Response::error(
                     Kind::InvalidInput,

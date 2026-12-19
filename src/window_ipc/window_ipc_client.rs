@@ -1,3 +1,4 @@
+use super::CloseAction;
 use super::CurrentUserSecurity;
 use super::EditorAction;
 use super::LauncherOptions;
@@ -177,6 +178,15 @@ impl WindowIpcClient {
             }),
         )
         .await
+    }
+    /// # Errors
+    /// Fails if the target is stale, communication fails or the window rejects the request.
+    pub async fn close(
+        &self,
+        window_id: &WindowId,
+        action: CloseAction,
+    ) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(window_id, Request::Close(action)).await
     }
     /// # Errors
     /// Fails if the target is stale, communication fails or the window rejects the request.

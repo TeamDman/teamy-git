@@ -13,4 +13,6 @@ pub struct LiveEditorSnapshot {
     pub blob_id: BlobId,
     pub byte_range: ByteRange,
     pub conflict: bool,
+    #[facet(default)]
+    pub confirming_close: bool,
 }

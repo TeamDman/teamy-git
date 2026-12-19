@@ -1,5 +1,6 @@
 use super::attach::WindowAttachArgs;
 use super::capture::WindowCaptureArgs;
+use super::close::WindowCloseArgs;
 use super::comment::WindowCommentArgs;
 use super::drafts::WindowDraftsArgs;
 use super::editor::WindowEditorArgs;
@@ -30,6 +31,8 @@ pub struct WindowArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum WindowCommand {
+    /// Close this window or respond to its unsaved draft prompt.
+    Close(WindowCloseArgs),
     /// Save, discard or reload the exact edit shown in a live review.
     Editor(WindowEditorArgs),
     /// Open a draft on the selected head bytes or an existing local comment.
@@ -62,6 +65,7 @@ impl WindowArgs {
     /// Returns validation and live window errors.
     pub async fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
+            WindowCommand::Close(args) => args.invoke().await,
             WindowCommand::Editor(args) => args.invoke().await,
             WindowCommand::Comment(args) => args.invoke().await,
             WindowCommand::Submit(args) => args.invoke().await,

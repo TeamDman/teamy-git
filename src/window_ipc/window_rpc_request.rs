@@ -1,3 +1,4 @@
+use super::CloseAction;
 use super::LauncherOptions;
 use super::ReviewAction;
 use crate::domain::SessionId;
@@ -10,6 +11,7 @@ use std::time::Duration;
 #[repr(u8)]
 pub enum WindowRpcRequest {
     Show,
+    Close(CloseAction),
     Capture,
     Submit,
     Resize {

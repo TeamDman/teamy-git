@@ -7,6 +7,7 @@ use super::WindowIpcServerHandle;
 use super::WindowRendezvous;
 use super::WindowRpcEnvelope;
 use super::WindowRpcErrorKind as Kind;
+use super::WindowRpcRequest;
 use super::WindowRpcResponse as Response;
 use crate::domain::WindowId;
 use crate::paths::AppHome;
@@ -223,6 +224,12 @@ impl WindowIpcServer {
         } else {
             None
         };
+        let (ack, delivered) = if matches!(envelope.request, WindowRpcRequest::Close(_)) {
+            let (ack, delivered) = oneshot::channel();
+            (Some(ack), Some(delivered))
+        } else {
+            (None, None)
+        };
         let response = if let Some((kind, message)) = rejection {
             Response::Error {
                 kind,
@@ -235,6 +242,7 @@ impl WindowIpcServer {
             timeout(envelope.request.timeout(), async {
                 tx.send(IncomingWindowRequest {
                     request: envelope.request,
+                    delivered,
                     reply,
                 })
                 .await
@@ -250,6 +258,11 @@ impl WindowIpcServer {
             Codec::write_response(&mut stream, &response),
         )
         .await
-        .map_err(Error::transport)?
+        .map_err(Error::transport)??;
+        if let Some(ack) = ack {
+            let _ = ack.send(());
+            wake();
+        }
+        Ok(())
     }
 }

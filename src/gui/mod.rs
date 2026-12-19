@@ -1,3 +1,5 @@
+mod close_state;
+use close_state::CloseState;
 mod attached_review_session;
 mod changed_files;
 mod live_editor;
