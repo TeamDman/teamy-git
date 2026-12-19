@@ -3,11 +3,6 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write;
 use std::path::Path;
-#[path = "support/git_fixture.rs"]
-mod git_fixture;
-use git_fixture::commit;
-use git_fixture::git;
-use git_fixture::snapshot;
 use std::process::Command;
 use std::process::Output;
 use std::process::Stdio;
@@ -15,6 +10,11 @@ use teamy_git::domain::DraftStaleness;
 use teamy_git::domain::RenderMode;
 use teamy_git::domain::StateProvenance;
 use teamy_git::operations::*;
+use teamy_git_fixtures::annotated_tag;
+use teamy_git_fixtures::commit;
+use teamy_git_fixtures::init;
+use teamy_git_fixtures::resolve;
+use teamy_git_fixtures::snapshot;
 use tempfile::TempDir;
 
 const QUOTE: &str = "private-source";
@@ -71,10 +71,10 @@ fn browse_history_and_pin_local_names_without_modifying_checkout() {
     let repo = root.join("repo");
     fs::create_dir(&repo).unwrap();
     fs::create_dir(root.join("other")).unwrap();
-    git(&repo, &["init", "-q", "-b", "main"]);
+    init(&repo);
     fs::write(repo.join("a"), "before\n").unwrap();
     let base = commit(&repo);
-    git(&repo, &["tag", "-a", "v1", "-m", "start"]);
+    annotated_tag(&repo, "v1");
     fs::write(repo.join("a"), "after\n").unwrap();
     let head = commit(&repo);
     let before = snapshot(&repo);
@@ -428,17 +428,17 @@ fn headless_review_preserves_source_and_private_text() {
     let root = temp.path();
     let repo = root.join("repo");
     fs::create_dir(&repo).unwrap();
-    git(&repo, &["init", "-q", "-b", "main"]);
+    init(&repo);
     fs::write(repo.join("a.md"), "base\n").unwrap();
     let base = commit(&repo);
     fs::write(repo.join("a.md"), "changed\n").unwrap();
     fs::write(repo.join(FILE), format!("{QUOTE} {CONTEXT}\n")).unwrap();
     fs::write(repo.join("binary"), [0, 1, 2]).unwrap();
     let head = commit(&repo);
-    let blob = git(&repo, &["rev-parse", "HEAD:review.md"]);
+    let blob = resolve(&repo, "HEAD:review.md");
     fs::write(repo.join("a.md"), "next\n").unwrap();
     let next = commit(&repo);
-    assert_eq!(blob, git(&repo, &["rev-parse", "HEAD:review.md"]));
+    assert_eq!(blob, resolve(&repo, "HEAD:review.md"));
     let before = snapshot(&repo);
     let opened: ReviewOpenReport = json(
         root,

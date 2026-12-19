@@ -1,0 +1,15 @@
+[package]
+name = "teamy-git-fixtures"
+version = "0.1.0"
+edition = "2024"
+authors = ["TeamDman"]
+description = "Deterministic throwaway repositories for Teamy Git tests"
+license = "MPL-2.0"
+repository = "https://github.com/TeamDman/teamy-git"
+publish = false
+
+[dependencies]
+gix = { workspace = true, features = ["worktree-mutation"] }
+
+[lints]
+workspace = true

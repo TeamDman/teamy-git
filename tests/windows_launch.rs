@@ -1,12 +1,6 @@
 #![cfg(windows)]
 
-#[path = "support/git_fixture.rs"]
-mod git_fixture;
-
 use facet::Facet;
-use git_fixture::commit;
-use git_fixture::git;
-use git_fixture::snapshot;
 use std::fs::File;
 use std::fs::{self};
 use std::io::Read;
@@ -26,6 +20,9 @@ use teamy_git::paths::AppHome;
 use teamy_git::store::SessionStore;
 use teamy_git::window_ipc::LiveWindowSnapshot;
 use teamy_git::window_ipc::WindowListReport;
+use teamy_git_fixtures::commit;
+use teamy_git_fixtures::init;
+use teamy_git_fixtures::snapshot;
 use tempfile::TempDir;
 
 const EXE: &str = env!("CARGO_BIN_EXE_teamy-git");
@@ -126,7 +123,7 @@ fn no_args_with_standalone_console_reopens_latest_saved_session() {
     let root = tmp.path();
     let repo = root.join("repo");
     fs::create_dir(&repo).unwrap();
-    git(&repo, &["init", "-q", "-b", "main"]);
+    init(&repo);
     fs::write(repo.join("file.md"), "Before\n").unwrap();
     let base = commit(&repo);
     fs::write(repo.join("file.md"), "After\n").unwrap();

@@ -1,11 +1,6 @@
-#[path = "support/git_fixture.rs"]
-mod git_fixture;
 #[path = "support/live_editor.rs"]
 mod live_editor;
 use facet::Facet;
-use git_fixture::commit;
-use git_fixture::git;
-use git_fixture::snapshot;
 use sha2::Digest;
 use sha2::Sha256;
 use std::fs;
@@ -26,6 +21,9 @@ use teamy_git::window_ipc::LiveWindowSnapshot;
 use teamy_git::window_ipc::WindowCaptureReport;
 use teamy_git::window_ipc::WindowListReport;
 use teamy_git::window_ipc::WindowState;
+use teamy_git_fixtures::commit;
+use teamy_git_fixtures::init;
+use teamy_git_fixtures::snapshot;
 use tempfile::TempDir;
 
 struct Desktop(Child);
@@ -301,7 +299,7 @@ fn empty_home_launcher_is_a_live_window() {
     rejected_in_launcher(root, &win);
     let repo = root.join("source");
     fs::create_dir(&repo).unwrap();
-    git(&repo, &["init", "-q", "-b", "main"]);
+    init(&repo);
     fs::write(repo.join("test.md"), "Original").unwrap();
     let base = commit(&repo);
     fs::write(repo.join("test.md"), "# Attached in place").unwrap();
@@ -443,7 +441,7 @@ fn live_desktop_review() {
     let root = tmp.path();
     let repo = root.join("repo");
     fs::create_dir(&repo).unwrap();
-    git(&repo, &["init", "-q", "-b", "main"]);
+    init(&repo);
     fs::write(repo.join("a.md"), "Old\n").unwrap();
     let base = commit(&repo);
     fs::write(repo.join("a.md"), "# Title\n\nA **passage**.\n").unwrap();

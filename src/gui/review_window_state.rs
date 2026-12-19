@@ -573,42 +573,18 @@ mod tests {
     use crate::operations::ReviewOpenRequest;
     use crate::paths::AppHome;
     use std::fs;
-    use std::process::Command;
+    use teamy_git_fixtures as fixtures;
     use tempfile::TempDir;
     fn fixture() -> (TempDir, ReviewWindowState) {
         let dir = TempDir::new().unwrap();
         let repo = dir.path().join("repo");
         fs::create_dir(&repo).unwrap();
-        let git = |args: &[&str]| {
-            let out = Command::new("git")
-                .current_dir(&repo)
-                .args([
-                    "-c",
-                    "user.name=Review",
-                    "-c",
-                    "user.email=test@example.invalid",
-                    "-c",
-                    "commit.gpgsign=false",
-                ])
-                .args(args)
-                .output()
-                .unwrap();
-            assert!(
-                out.status.success(),
-                "{}",
-                String::from_utf8_lossy(&out.stderr)
-            );
-            String::from_utf8(out.stdout).unwrap().trim().to_owned()
-        };
-        git(&["init", "-q"]);
-        git(&["commit", "--allow-empty", "-qm", "base"]);
-        let base = GitObjectId::parse(git(&["rev-parse", "HEAD"])).unwrap();
+        fixtures::init(&repo);
+        let base = GitObjectId::parse(fixtures::commit(&repo)).unwrap();
         for name in ["a.md", "b.md"] {
             fs::write(repo.join(name), "Passage\n").unwrap();
         }
-        git(&["add", "."]);
-        git(&["commit", "-qm", "head"]);
-        let head = GitObjectId::parse(git(&["rev-parse", "HEAD"])).unwrap();
+        let head = GitObjectId::parse(fixtures::commit(&repo)).unwrap();
         let store = SessionStore::new(AppHome(dir.path().join("home")));
         let opened = ReviewOpenOperation::execute(
             &store,

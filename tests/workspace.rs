@@ -1,9 +1,4 @@
-#[path = "support/git_fixture.rs"]
-mod git_fixture;
 use facet::Facet;
-use git_fixture::commit;
-use git_fixture::git;
-use git_fixture::snapshot;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -14,6 +9,9 @@ use teamy_git::operations::WorkspaceOperation;
 use teamy_git::paths::AppHome;
 use teamy_git::store::SessionStore;
 use teamy_git::store::StoredWorkspace;
+use teamy_git_fixtures::commit;
+use teamy_git_fixtures::init;
+use teamy_git_fixtures::snapshot;
 use teamy_git_projects::Catalogue;
 use teamy_git_projects::DiscoveredProject;
 use tempfile::TempDir;
@@ -57,9 +55,9 @@ fn scope_is_explicit_atomic_and_source_preserving() {
     let projects = root.join("projects");
     let repo = projects.join("sample-project");
     fs::create_dir_all(&repo).unwrap();
-    git(&repo, &["init", "-q", "-b", "main"]);
+    init(&repo);
     fs::write(repo.join("Cargo.toml"), "[package]\nname='other_crate'\n").unwrap();
-    commit(&repo);
+    let _ = commit(&repo);
     let original = snapshot(&projects);
     let add = ["workspace", "add", "--root", "projects", "--root", "other"];
     assert!(!run(root, &add).status.success());

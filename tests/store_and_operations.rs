@@ -1,6 +1,5 @@
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 use std::slice;
 use std::sync::Barrier;
 use std::thread;
@@ -10,6 +9,7 @@ use teamy_git::operations::*;
 use teamy_git::paths::AppHome;
 use teamy_git::store::*;
 use teamy_git::window_ipc::ReviewAction;
+use teamy_git_fixtures as fixtures;
 use tempfile::TempDir;
 
 const SECRET: &str = "private body 🦀";
@@ -18,46 +18,15 @@ const RAW: &str = "source-only";
 const FIRST: &str = "a/readme.md";
 const OTHER: &str = "b/deep/second.txt";
 
-fn git(root: &Path, args: &[&str]) -> String {
-    let output = Command::new("git")
-        .current_dir(root)
-        .env(
-            "GIT_CONFIG_GLOBAL",
-            if cfg!(windows) { "NUL" } else { "/dev/null" },
-        )
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_AUTHOR_DATE", "2020-01-01T00:00:00Z")
-        .env("GIT_COMMITTER_DATE", "2020-01-01T00:00:00Z")
-        .args([
-            "-c",
-            "core.autocrlf=false",
-            "-c",
-            "user.name=Fixture",
-            "-c",
-            "user.email=test@example.invalid",
-        ])
-        .args(args)
-        .output()
-        .unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    String::from_utf8(output.stdout).unwrap().trim().into()
-}
-
 fn commit(root: &Path) -> GitObjectId {
-    git(root, &["add", "-A"]);
-    git(root, &["commit", "-qm", "fixture"]);
-    GitObjectId::parse(git(root, &["rev-parse", "HEAD"])).unwrap()
+    GitObjectId::parse(fixtures::commit(root)).unwrap()
 }
 
 fn fixture() -> (TempDir, SessionStore, ReviewOpenReport) {
     let root = TempDir::new().unwrap();
     let repo = root.path().join("repo");
     fs::create_dir(&repo).unwrap();
-    git(&repo, &["init", "-q"]);
+    fixtures::init(&repo);
     fs::write(repo.join("deleted"), "gone\n").unwrap();
     let base = commit(&repo);
     fs::remove_file(repo.join("deleted")).unwrap();

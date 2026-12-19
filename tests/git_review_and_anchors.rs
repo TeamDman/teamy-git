@@ -1,11 +1,7 @@
-use sha2::Digest;
-use sha2::Sha256;
-use std::collections::BTreeMap;
+use gix::hash::Kind;
 use std::fs;
 use std::ops::Range;
 use std::path::Path;
-use std::path::PathBuf;
-use std::process::Command;
 use teamy_git::document::DocumentBlock;
 use teamy_git::document::DocumentBlockKind;
 use teamy_git::document::DocumentContentState;
@@ -26,6 +22,8 @@ use teamy_git::domain::ReviewSource;
 use teamy_git::git_review::GitReviewError;
 use teamy_git::git_review::GitReviewReader;
 use teamy_git::git_review::LoadedBlobContent;
+use teamy_git_fixtures as fixtures;
+use teamy_git_fixtures::snapshot;
 use tempfile::TempDir;
 
 fn meta() -> ReviewSource {
@@ -180,45 +178,14 @@ fn folded_code_falls_back_to_plain() {
     assert_eq!(anchor.raw_source_slice, "foo\nbar");
 }
 
-fn git(root: &Path, args: &[&str]) -> String {
-    let output = Command::new("git")
-        .current_dir(root)
-        .env(
-            "GIT_CONFIG_GLOBAL",
-            if cfg!(windows) { "NUL" } else { "/dev/null" },
-        )
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_AUTHOR_DATE", "2020-01-01T00:00:00Z")
-        .env("GIT_COMMITTER_DATE", "2020-01-01T00:00:00Z")
-        .args([
-            "-c",
-            "core.autocrlf=false",
-            "-c",
-            "user.name=Fixture",
-            "-c",
-            "user.email=test@example.invalid",
-        ])
-        .args(args)
-        .output()
-        .unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    String::from_utf8(output.stdout).unwrap().trim().into()
-}
-
 fn commit(root: &Path) -> GitObjectId {
-    git(root, &["add", "-A"]);
-    git(root, &["commit", "-qm", "fixture"]);
-    GitObjectId::parse(git(root, &["rev-parse", "HEAD"])).unwrap()
+    GitObjectId::parse(fixtures::commit(root)).unwrap()
 }
 
 fn fixture() -> (TempDir, GitObjectId, GitObjectId) {
     let dir = TempDir::new().unwrap();
     let root = dir.path();
-    git(root, &["init", "-q", "-b", "main"]);
+    fixtures::init(root);
     fs::write(
         root.join("edit.md"),
         "first\nremoved\nmiddle\nold\nlast\nend\n",
@@ -236,24 +203,6 @@ fn fixture() -> (TempDir, GitObjectId, GitObjectId) {
     let head = commit(root);
     fs::write(root.join("edit.md"), "uncommitted\n").unwrap();
     (dir, base, head)
-}
-
-fn snapshot(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
-    fn visit(path: &Path, out: &mut BTreeMap<PathBuf, Vec<u8>>) {
-        if path.is_dir() {
-            for entry in fs::read_dir(path).unwrap() {
-                visit(&entry.unwrap().path(), out);
-            }
-        } else {
-            out.insert(
-                path.to_owned(),
-                Sha256::digest(fs::read(path).unwrap()).to_vec(),
-            );
-        }
-    }
-    let mut result = BTreeMap::new();
-    visit(root, &mut result);
-    result
 }
 
 fn loaded(reader: &GitReviewReader, file: &ChangedFile) -> ReviewDocument {
@@ -360,11 +309,10 @@ fn pinned_objects_ignore_replacements_worktree_filters_and_broken_index() {
     let (dir, base, head) = fixture();
     let root = dir.path();
     // A different commit and a broken index must not affect a pinned comparison.
-    git(root, &["replace", head.as_str(), base.as_str()]);
-    git(root, &["config", "core.useReplaceRefs", "true"]);
-    git(
+    fixtures::reference(root, &format!("refs/replace/{head}"), base.as_str());
+    fixtures::append_config(
         root,
-        &["config", "diff.test.textconv", "touch ran-converter"],
+        "[core]\nuseReplaceRefs = true\n[diff \"test\"]\ntextconv = touch ran-converter",
     );
     fs::write(root.join(".gitattributes"), "*.md diff=test\n").unwrap();
     fs::write(root.join(".git/index"), b"not an index").unwrap();
@@ -383,17 +331,14 @@ fn pinned_objects_ignore_replacements_worktree_filters_and_broken_index() {
 fn sha256_commit_and_linked_worktree_can_be_reviewed_from_a_child_directory() {
     let tmp = TempDir::new().unwrap();
     let root = tmp.path();
-    git(
-        root,
-        &["init", "-q", "--object-format=sha256", "-b", "main"],
-    );
+    fixtures::init_with_hash(root, Kind::Sha256);
     fs::create_dir(root.join("docs")).unwrap();
     fs::write(root.join("docs/test.txt"), "old\n").unwrap();
     let base = commit(root);
     fs::write(root.join("docs/test.txt"), "new\n").unwrap();
     let head = commit(root);
     assert_eq!(head.as_str().len(), 64);
-    git(root, &["worktree", "add", "-q", "--detach", "other"]);
+    fixtures::detached_worktree(root, &root.join("other"));
     let before = snapshot(root);
     let reader = GitReviewReader::open(&root.join("other/docs")).unwrap();
     assert_eq!(

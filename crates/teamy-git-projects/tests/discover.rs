@@ -1,7 +1,6 @@
 use std::fs;
-use std::path::Path;
-use std::process::Command;
 use teamy_cancellation::CancellationToken;
+use teamy_git_fixtures as fixtures;
 use teamy_git_projects::CargoCacheKind;
 use teamy_git_projects::CatalogueEntry;
 use teamy_git_projects::MarkerKind;
@@ -9,52 +8,19 @@ use teamy_git_projects::ProjectQuery;
 use teamy_git_projects::SourceSelection;
 use tempfile::TempDir;
 
-// Use Git as an independent oracle and fixture producer only.
-fn git(root: &Path, args: &[&str]) {
-    let out = Command::new("git")
-        .current_dir(root)
-        .env(
-            "GIT_CONFIG_GLOBAL",
-            if cfg!(windows) { "NUL" } else { "/dev/null" },
-        )
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .args([
-            "-c",
-            "core.autocrlf=false",
-            "-c",
-            "user.name=Tester",
-            "-c",
-            "user.email=test@example.invalid",
-        ])
-        .args(args)
-        .output()
-        .unwrap();
-    assert!(
-        out.status.success(),
-        "{args:?} {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-}
-
 fn fixture() -> (TempDir, ProjectQuery) {
     let temp = TempDir::new().unwrap();
     let root = temp.path();
     let repo = root.join("project-a");
     fs::create_dir(&repo).unwrap();
-    git(&repo, &["init", "-q", "-b", "main"]);
+    fixtures::init(&repo);
     fs::write(repo.join(".gitignore"), "ignored\n").unwrap();
     fs::write(repo.join("Cargo.toml"),"[package]\nname='crate-one'\nrepository='https://example.org/org/repo'\nhomepage='https://example.org/home'\nauthors=['One','One']\n").unwrap();
     fs::write(repo.join("file"), "v1\n").unwrap();
-    git(&repo, &["add", "-A"]);
-    git(&repo, &["commit", "-qm", "first"]);
-    git(
+    let _ = fixtures::commit(&repo);
+    fixtures::append_config(
         &repo,
-        &[
-            "remote",
-            "add",
-            "origin",
-            "https://example.org/org/repo.git",
-        ],
+        "[remote \"origin\"]\nurl = https://example.org/org/repo.git\nfetch = +refs/heads/*:refs/remotes/origin/*",
     );
     let mut query =
         ProjectQuery::new(SourceSelection::resolve(Some(&root.join("cargo_home")), false).unwrap());
@@ -71,13 +37,9 @@ fn discover(query: &ProjectQuery) -> Vec<CatalogueEntry> {
 fn filters_track_git_state_without_writing_the_index_or_running_drivers() {
     let (temp, mut query) = fixture();
     let repo = temp.path().join("project-a");
-    git(
+    fixtures::append_config(
         &repo,
-        &[
-            "config",
-            "filter.probe.clean",
-            "echo ran > filter-triggered",
-        ],
+        "[filter \"probe\"]\nclean = echo ran > filter-triggered",
     );
     fs::write(repo.join(".git/info/attributes"), "file filter=probe\n").unwrap();
     fs::write(repo.join("ignored"), "ignored").unwrap();
@@ -94,7 +56,7 @@ fn filters_track_git_state_without_writing_the_index_or_running_drivers() {
     assert_eq!(entry.project.names, ["crate-one", "project-a"]);
     assert_eq!(
         entry.project.authors,
-        ["One", "Tester <test@example.invalid>"]
+        ["Fixture <test@example.invalid>", "One"]
     );
     assert_eq!(
         entry.repository_url_hints,
@@ -126,7 +88,7 @@ fn filters_track_git_state_without_writing_the_index_or_running_drivers() {
     assert_eq!(before, fs::read(repo.join(".git/index")).unwrap());
 
     fs::remove_file(repo.join(".git/info/attributes")).unwrap();
-    git(&repo, &["add", "file"]);
+    fixtures::stage(&repo, "file");
     assert!(
         discover(&query)[0]
             .project
@@ -135,11 +97,14 @@ fn filters_track_git_state_without_writing_the_index_or_running_drivers() {
             .unwrap()
             .contains("staged")
     );
-    git(&repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    fixtures::reference(&repo, "refs/remotes/origin/main", "HEAD");
     assert_eq!(discover(&query), []);
     query.ahead = false;
     assert_eq!(discover(&query)[0].project.is_ahead, Some(false));
-    git(&repo, &["branch", "-u", "origin/main"]);
+    fixtures::append_config(
+        &repo,
+        "[branch \"main\"]\nremote = origin\nmerge = refs/heads/main",
+    );
     assert_eq!(discover(&query), []);
     query.no_upstream = false;
     query.dirty = false;
@@ -152,7 +117,7 @@ fn mixed_metadata_filters_cache_selection_nested_packages_and_git_files() {
     let (temp, mut query) = fixture();
     let root = temp.path();
     let repo = root.join("project-a");
-    git(&repo, &["worktree", "add", "--detach", "../linked", "HEAD"]);
+    fixtures::detached_worktree(&repo, &root.join("linked"));
     let nested = repo.join("nested");
     let cached = root.join("cargo_home/registry/src/test-index/project-1.0");
     for dir in [&nested, &cached] {
@@ -187,7 +152,7 @@ fn mixed_metadata_filters_cache_selection_nested_packages_and_git_files() {
             .iter()
             .any(|e| e.cache_kind == Some(CargoCacheKind::RegistrySource))
     );
-    query.authors = vec!["TESTER".into()];
+    query.authors = vec!["FIXTURE".into()];
     assert_eq!(discover(&query).len(), 4);
     query.names.clear();
     query.authors.clear();

@@ -70,7 +70,7 @@ fn resolve(root: &Path, win: &str, edit: &str, action: &str) -> LiveWindowSnapsh
 pub(super) fn fixture(root: &Path) -> (ReviewOpenReport, DraftDetail) {
     let repo = root.join("repo");
     fs::create_dir(&repo).unwrap();
-    git(&repo, &["init", "-q", "-b", "main"]);
+    init(&repo);
     fs::write(repo.join("a.md"), "Old\n").unwrap();
     let base = commit(&repo);
     fs::write(repo.join("a.md"), "# Title\n\nA **passage**.\n").unwrap();

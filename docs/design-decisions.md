@@ -14,6 +14,12 @@ This record captures the concrete architecture, dependency audit, and transport 
 
 The in-process reader supersedes the system Git entry below. [gix](https://crates.io/crates/gix/0.91.0) provides SHA-1 and SHA-256 objects, merge bases, paths, rename detection and line diffs without a child process per blob. The package is dual MIT/Apache-2.0, maintained by Sebastian Thiel and GitoxideLabs. The registry showed 63.6 million downloads since February 2023 and three releases in October and November 2026. The [upstream issue list](https://github.com/GitoxideLabs/gitoxide/issues) flags compilation cost and ongoing pre-1.0 work. This review found no indication of a maintainer handoff or an abandoned package. Use the lockfile, disable default features and keep the review path independent of checkout, network and credentials. Compare fixtures against Git for Windows and verify that the source repository stays unchanged.
 
+### Git fixtures
+
+The `teamy-git-fixtures` workspace crate creates disposable repositories with gix. Tests use an isolated configuration, fixed identities and timestamps, and write the index from a tree. The only checkout code in these fixtures comes from gix’s `worktree-mutation` feature for the linked-worktree tests. Its [gix-worktree-state](https://crates.io/crates/gix-worktree-state/0.38.0) dependency comes from the same Gitoxide project and uses the same dual license. The application has no dependency on the fixture crate.
+
+### Original Gate 1 audit
+
 Gate 1 adds **zero new external crates** beyond the repository's existing `Cargo.lock`:
 
 | Capability | Choice | Justification & Audit |

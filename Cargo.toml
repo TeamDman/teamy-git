@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/teamy-git-projects", "crates/teamy-git-github", "crates/teamy-git-symbols"]
+members = ["crates/teamy-git-fixtures", "crates/teamy-git-projects", "crates/teamy-git-github", "crates/teamy-git-symbols"]
 resolver = "3"
 
 [workspace.dependencies]
@@ -116,6 +116,9 @@ required-features = ["windows-foundation"]
 name = "ui-child-fixture"
 path = "tests/support/ui_child_fixture.rs"
 required-features = ["ui-process-fixtures"]
+
+[dev-dependencies]
+teamy-git-fixtures = { path = "crates/teamy-git-fixtures" }
 
 [build-dependencies]
 gix = { workspace = true, features = ["status"] }
