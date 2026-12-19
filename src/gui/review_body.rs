@@ -82,29 +82,20 @@ impl ReviewBody<'_> {
                 let mut i = 0;
                 while i < blocks.len() {
                     let block = &blocks[i];
-                    let end = if let Kind::TableCell { columns, .. } = block.kind {
-                        i.saturating_add(columns.max(1)).min(blocks.len())
-                    } else {
-                        i + 1
-                    };
-                    for cell in &blocks[i..end] {
-                        Self::deletions(ui, &cell.deletions_before);
-                    }
-                    ui.push_id((&doc.blob_id, source, i), |ui| {
-                        if let Kind::TableCell { header, .. } = block.kind {
-                            body.table_row(ui, &blocks[i..end], header, i);
-                        } else {
-                            let output = body.passage(ui, block);
-                            body.observe(i, block, &output);
-                        }
-                    });
-                    i = end;
-                    if !source
-                        && !matches!(
-                            blocks.get(i).map(|b| b.kind),
-                            Some(Kind::TableCell { header: false, .. })
-                        )
-                    {
+                    let used = ui
+                        .push_id((&doc.blob_id, source, i), |ui| {
+                            if let Kind::TableCell { columns, .. } = block.kind {
+                                body.table(ui, &blocks[i..], i, columns)
+                            } else {
+                                Self::deletions(ui, &block.deletions_before);
+                                let output = body.passage(ui, block);
+                                body.observe(i, block, &output);
+                                1
+                            }
+                        })
+                        .inner;
+                    i += used;
+                    if !source {
                         ui.add_space(10.);
                     }
                 }
@@ -147,25 +138,75 @@ impl ReviewBody<'_> {
         }
     }
 
-    fn table_row(&mut self, ui: &mut Ui, row: &[DocumentBlock], header: bool, start: usize) {
-        let fill = if header { theme::HOVER } else { theme::SURFACE };
-        let has_additions = row.iter().any(DocumentBlock::has_added_chars);
-        let result = Frame::new()
-            .fill(fill)
-            .inner_margin(Margin::symmetric(14, 10))
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.spacing_mut().item_spacing.x = 22.;
-                ui.columns(row.len(), |cells| {
-                    for (column, (cell, block)) in cells.iter_mut().zip(row).enumerate() {
-                        let output = self.block(cell, block);
-                        self.observe(start + column, block, &output);
-                    }
-                });
-            });
-        if has_additions {
-            Self::addition_marker(ui, result.response.rect);
+    /// Keep columns aligned across the whole table. A short label column needs
+    /// less space than prose, while every column still needs room for a word.
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "Cell lengths determine only relative pixel widths"
+    )]
+    fn table(
+        &mut self,
+        ui: &mut Ui,
+        blocks: &[DocumentBlock],
+        start: usize,
+        columns: usize,
+    ) -> usize {
+        let columns = columns.max(1).min(blocks.len());
+        let mut weights = vec![1_f32; columns];
+        let mut count = 0;
+        for (r, row) in blocks.chunks(columns).enumerate() {
+            if row.len()!=columns || row.iter().any(|b|!matches!(b.kind, Kind::TableCell{columns:n,header} if n==columns && (r==0|| !header))){
+                break;
+            }
+            for (weight, cell) in weights.iter_mut().zip(row) {
+                *weight = weight.max((cell.char_mappings.len() as f32).sqrt());
+            }
+            count += columns;
         }
+        if count == 0 {
+            return 1;
+        }
+        let total = weights.iter().sum::<f32>();
+        let n = columns as f32;
+        let gap = 18.;
+        let inner = (ui.available_width() - 28. - gap * (n - 1.)).max(n * 100.);
+        let minimum = (inner / n * 0.4).max(85.);
+        let remaining = inner - minimum * n;
+        let widths: Vec<_> = weights
+            .iter()
+            .map(|w| minimum + remaining * w / total)
+            .collect();
+        ScrollArea::horizontal()
+            .id_salt(("table", start))
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 2.;
+                for (r, row) in blocks[..count].chunks(columns).enumerate() {
+                    for cell in row {
+                        Self::deletions(ui, &cell.deletions_before);
+                    }
+                    let has_changes = row.iter().any(DocumentBlock::has_added_chars);
+                    let result = Frame::new()
+                        .fill(if r == 0 { theme::HOVER } else { theme::SURFACE })
+                        .inner_margin(Margin::symmetric(14, 10))
+                        .show(ui, |ui| {
+                            ui.spacing_mut().item_spacing.x = gap;
+                            ui.horizontal_top(|ui| {
+                                for (c, (block, width)) in row.iter().zip(&widths).enumerate() {
+                                    ui.vertical(|ui| {
+                                        ui.set_width(*width);
+                                        let output = self.block(ui, block);
+                                        self.observe(start + r * columns + c, block, &output);
+                                    });
+                                }
+                            });
+                        });
+                    if has_changes {
+                        Self::addition_marker(ui, result.response.rect);
+                    }
+                }
+            });
+        count
     }
 
     fn addition_marker(ui: &Ui, rect: egui::Rect) {
