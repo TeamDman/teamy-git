@@ -15,5 +15,4 @@ pub(super) enum PaletteAction {
     Compare,
     Reader(UiAction),
     Comment,
-    Save,
 }

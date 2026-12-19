@@ -1,5 +1,10 @@
 mod compare_browser;
+mod diff_menu;
+mod diff_state;
+mod display_row;
 mod explorer_tree;
+mod source_grid;
+mod source_rows;
 mod tree_view;
 use compare_browser::CompareBrowser;
 mod compare_picker;

@@ -4,6 +4,7 @@ use super::PaletteAction as Action;
 use super::ReviewWindowState;
 use super::SessionLauncherState;
 use super::UiAction;
+use crate::domain::DiffLayout;
 use crate::domain::LauncherMode;
 use crate::domain::LauncherPicker;
 use crate::domain::RenderMode;
@@ -194,6 +195,7 @@ impl PaletteEntry {
                     state.supports_definitions(),
                     "Open a supported code file first",
                 ),
+            A::ToggleSplit | A::ToggleContext => Self::diff(state, binding),
             A::GoToLine => source("Go to line or change", "window jump --line"),
             A::NextChange => source("Next change", "window jump --change next"),
             A::PreviousChange => source("Previous change", "window jump --change previous"),
@@ -217,6 +219,7 @@ impl PaletteEntry {
             A::CloseAllTabs => file("Tabs", "Close all tabs", "window tab --action close-all"),
             A::NextTab => file("Tabs", "Next tab", "window tab --action next"),
             A::PreviousTab => file("Tabs", "Previous tab", "window tab --action previous"),
+            A::SaveDraft => Self::save(state, binding.label),
             A::ToggleReviewed => Self::mark(state, binding.label),
             A::ToggleTree if state.view.explorer_layout.is_list() => item(
                 "View",
@@ -252,6 +255,44 @@ impl PaletteEntry {
         }
     }
 
+    fn diff(state: &ReviewWindowState, binding: &Keybinding) -> Self {
+        let (title, cli) = if binding.action == UiAction::ToggleSplit {
+            match state.view.diff.layout {
+                DiffLayout::Unified => ("Show side-by-side diff", "window diff set --layout split"),
+                DiffLayout::Split => ("Show unified diff", "window diff set --layout unified"),
+            }
+        } else if state.view.diff.context.is_none() {
+            ("Fold unchanged lines", "window diff set --context 3")
+        } else {
+            ("Show all unchanged lines", "window diff set --full")
+        };
+        Self::new(
+            Action::Reader(binding.action),
+            "Source",
+            title,
+            binding.label,
+            cli,
+        )
+        .unless(
+            state.source_position().is_some(),
+            "Open a source diff first",
+        )
+    }
+
+    fn save(state: &ReviewWindowState, shortcut: &'static str) -> Self {
+        let entry = Self::new(
+            Action::Reader(UiAction::SaveDraft),
+            "Drafts",
+            "Save draft locally",
+            shortcut,
+            "window editor --action save",
+        );
+        if state.editor.is_conflict {
+            entry.unless(false, "Reload the latest draft first")
+        } else {
+            entry.unless(state.editor.dirty, "Edit a draft first")
+        }
+    }
     fn mark(state: &ReviewWindowState, shortcut: &'static str) -> Self {
         let (title, cli) = if state.review_progress().selected == Some(ReviewStatus::Reviewed) {
             ("Mark file as pending", "window mark --status pending")
@@ -321,19 +362,6 @@ impl PaletteEntry {
             .unless(
                 state.active_selection.is_some() && !state.editor.dirty,
                 "Select head text with no pending edits",
-            ),
-        );
-        entries.push(
-            Self::new(
-                Action::Save,
-                "Drafts",
-                "Save draft locally",
-                "Ctrl+S",
-                "window editor --action save",
-            )
-            .unless(
-                state.editor.dirty && !state.editor.is_conflict,
-                "Edit a draft first",
             ),
         );
         entries.sort_by_key(|item| {

@@ -17,6 +17,7 @@ use super::ReviewWindowState;
 use super::Screen;
 use super::SearchPicker;
 use super::SessionLauncherState;
+use super::source_rows::SourceRows;
 use crate::domain::LauncherMode;
 use crate::domain::SessionId;
 use crate::domain::StateProvenance;
@@ -202,6 +203,13 @@ impl ReviewGuiApp {
         let active = self.active.as_ref().map(|a| &a.state);
         let picker = self.active.as_ref().and_then(|a| a.picker.as_ref());
         let launcher = active.is_none().then_some(&self.launcher);
+        let rows = active
+            .filter(|r| {
+                r.document
+                    .as_ref()
+                    .is_some_and(|doc| doc.source_diff.is_some())
+            })
+            .map(|r| &r.source_rows);
         let scale = self.ctx.pixels_per_point();
         let size = self.ctx.viewport_rect().size() * scale;
         LiveWindowSnapshot {
@@ -237,6 +245,9 @@ impl ReviewGuiApp {
             launcher_picker: launcher
                 .and_then(|l| l.picker.as_ref())
                 .map(|(target, _)| *target),
+            diff: active.map(|r| r.view.diff),
+            displayed_source_rows: rows.map(SourceRows::len),
+            hidden_context_lines: rows.map(|r| r.hidden),
             explorer_layout: active.map(|r| r.view.explorer_layout),
             expanded_dirs: active.map_or_else(Vec::new, |r| r.view.expanded_dirs.clone()),
             visible_tree_rows: active
@@ -473,13 +484,6 @@ impl ReviewGuiApp {
             PaletteAction::Comment => {
                 if let Some(active) = &mut self.active {
                     active.start_comment(&mut self.notice);
-                }
-            }
-            PaletteAction::Save => {
-                if let Some(active) = &mut self.active
-                    && let Err(error) = active.state.save_draft()
-                {
-                    self.notice = Some(error.to_string());
                 }
             }
         }

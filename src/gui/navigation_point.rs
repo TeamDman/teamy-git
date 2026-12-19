@@ -1,3 +1,5 @@
+use crate::domain::DiffSettings;
+use crate::domain::DiffSide;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
 use eframe::egui::Vec2;
@@ -9,6 +11,8 @@ pub(super) struct NavigationPoint {
     pub path: RepoRelativePath,
     pub mode: RenderMode,
     pub row: Option<usize>,
+    pub side: Option<DiffSide>,
+    pub diff: DiffSettings,
     pub column: Option<usize>,
     pub offset: Option<Vec2>,
 }

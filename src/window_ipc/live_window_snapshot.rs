@@ -7,6 +7,7 @@ use super::LiveEditorSnapshot;
 use super::ReviewProgress;
 use super::SearchPickerSnapshot;
 use super::WindowState;
+use crate::domain::DiffSettings;
 use crate::domain::ExplorerLayout;
 use crate::domain::FileFilter;
 use crate::domain::LauncherMode;
@@ -71,6 +72,12 @@ pub struct LiveWindowSnapshot {
     pub render_mode: Option<RenderMode>,
     #[facet(default)]
     pub source_position: Option<SourcePosition>,
+    #[facet(default)]
+    pub diff: Option<DiffSettings>,
+    #[facet(default)]
+    pub displayed_source_rows: Option<usize>,
+    #[facet(default)]
+    pub hidden_context_lines: Option<usize>,
     #[facet(default)]
     pub find: Option<FindSnapshot>,
     pub viewport_width_px: u32,

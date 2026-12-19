@@ -80,6 +80,9 @@ fn launcher_snapshot_has_no_review_identity() {
         open_tabs: vec![],
         render_mode: None,
         source_position: None,
+        diff: None,
+        displayed_source_rows: None,
+        hidden_context_lines: None,
         find: None,
         viewport_width_px: 1180,
         viewport_height_px: 760,
@@ -193,6 +196,9 @@ fn host(dir: &TempDir) -> (WindowIpcServerHandle, Arc<AtomicUsize>) {
         open_tabs: vec![],
         render_mode: Some(RenderMode::default()),
         source_position: None,
+        diff: None,
+        displayed_source_rows: None,
+        hidden_context_lines: None,
         find: None,
         viewport_width_px: 2,
         viewport_height_px: 1,
@@ -235,6 +241,7 @@ fn respond(state: &mut LiveWindowSnapshot, request: Request) -> Response {
         ReviewAction::Mark { .. }
         | ReviewAction::Editor(_)
         | ReviewAction::Find(_)
+        | ReviewAction::ExpandDiff { .. }
         | ReviewAction::Jump(_) => {
             return Response::Snapshot(state.clone());
         }
@@ -255,6 +262,10 @@ fn respond(state: &mut LiveWindowSnapshot, request: Request) -> Response {
             ..
         }
         | ReviewAction::SelectFile {
+            expected_view_revision,
+            ..
+        }
+        | ReviewAction::SetDiff {
             expected_view_revision,
             ..
         }
@@ -284,12 +295,16 @@ fn respond(state: &mut LiveWindowSnapshot, request: Request) -> Response {
         };
     }
     match request {
-        ReviewAction::Tab { .. } | ReviewAction::Step { .. } | ReviewAction::Navigate { .. } => {}
+        ReviewAction::SetDiff { .. }
+        | ReviewAction::Tab { .. }
+        | ReviewAction::Step { .. }
+        | ReviewAction::Navigate { .. } => {}
         ReviewAction::SelectFile { path, .. } => state.selected_file = Some(path),
         ReviewAction::Filter(_)
         | ReviewAction::Mark { .. }
         | ReviewAction::Editor(_)
         | ReviewAction::Find(_)
+        | ReviewAction::ExpandDiff { .. }
         | ReviewAction::Jump(_) => unreachable!(),
         ReviewAction::Explorer { action, .. } => match action {
             ExplorerAction::Visibility(visible) => {

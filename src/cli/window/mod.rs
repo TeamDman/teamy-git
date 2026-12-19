@@ -6,6 +6,7 @@ pub mod commands;
 pub mod comment;
 pub mod compare;
 pub mod definition;
+pub mod diff;
 pub mod drafts;
 pub mod editor;
 pub mod explorer;

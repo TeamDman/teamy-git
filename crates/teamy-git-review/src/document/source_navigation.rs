@@ -1,4 +1,5 @@
 use super::SourceDiff;
+use crate::domain::DiffSide;
 use crate::domain::SourcePosition;
 use crate::domain::SourceTarget;
 
@@ -70,6 +71,13 @@ impl SourceDiff {
         SourcePosition {
             head_line: line.and_then(|l| l.head_line),
             base_line: line.and_then(|l| l.base_line),
+            side: line.map(|l| {
+                if l.head_line.is_some() {
+                    DiffSide::Head
+                } else {
+                    DiffSide::Base
+                }
+            }),
             column: None,
             change: current.and_then(|i| self.change_at(i)),
             change_count: self.changes.len(),
@@ -79,7 +87,6 @@ impl SourceDiff {
 
 #[test]
 fn a_column_counts_characters_including_the_end_of_a_line() {
-    use crate::domain::DiffSide;
     let diff = SourceDiff::head_only("π\t🦀x\n\n");
     let resolve = |line, column| {
         diff.resolve(

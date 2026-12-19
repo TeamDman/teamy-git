@@ -1,3 +1,4 @@
+use super::DiffSide;
 use facet::Facet;
 
 /// Last navigation target within this file. No source text is exposed.
@@ -6,6 +7,8 @@ use facet::Facet;
 pub struct SourcePosition {
     pub head_line: Option<usize>,
     pub base_line: Option<usize>,
+    #[facet(default)]
+    pub side: Option<DiffSide>,
     /// One-based Unicode scalar position, including the position after the last character.
     #[facet(default)]
     pub column: Option<usize>,

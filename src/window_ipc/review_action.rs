@@ -1,5 +1,6 @@
 use super::EditorAction;
 use super::FindAction;
+use crate::domain::DiffUpdate;
 use crate::domain::ExplorerAction;
 use crate::domain::FileFilter;
 use crate::domain::RenderMode;
@@ -30,6 +31,13 @@ pub enum ReviewAction {
         expected_view_revision: Revision,
     },
     Jump(SourceTarget),
+    SetDiff {
+        update: DiffUpdate,
+        expected_view_revision: Revision,
+    },
+    ExpandDiff {
+        head_line: usize,
+    },
     Filter(FileFilter),
     Find(FindAction),
     Step {

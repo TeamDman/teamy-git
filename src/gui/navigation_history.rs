@@ -43,6 +43,8 @@ impl ReviewWindowState {
             path: self.view.selected_file.clone()?,
             mode: self.view.render_mode,
             row: self.navigator.row,
+            side: self.navigator.side,
+            diff: self.view.diff,
             column: self.navigator.column,
             offset: self.navigator.offset,
         })
@@ -73,8 +75,17 @@ impl ReviewWindowState {
             NavigationHistory::push(self.history.stack(!forward), point);
         }
         if self.source_position().is_some() {
-            self.navigator =
-                SourceNavigator::at(destination.row, destination.column, destination.offset);
+            if let Some(row) = destination.row {
+                self.source_rows.reveal(row);
+            }
+            let offset = if self.view.diff == destination.diff && destination.diff.context.is_none()
+            {
+                destination.offset
+            } else {
+                None
+            };
+            self.navigator = SourceNavigator::at(destination.row, destination.column, offset);
+            self.navigator.side = destination.side;
         }
         self.jump_to_draft_id = None;
         self.active_selection = None;

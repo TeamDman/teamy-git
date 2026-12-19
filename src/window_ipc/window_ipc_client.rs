@@ -19,6 +19,7 @@ use super::WindowRpcEnvelope;
 use super::WindowRpcErrorKind as Kind;
 use super::WindowRpcRequest as Request;
 use super::WindowRpcResponse as Response;
+use crate::domain::DiffUpdate;
 use crate::domain::ExplorerAction;
 use crate::domain::FileFilter;
 use crate::domain::RenderMode;
@@ -198,6 +199,36 @@ impl WindowIpcClient {
                 path,
                 expected_view_revision,
             }),
+        )
+        .await
+    }
+    /// # Errors
+    /// Fails if the target is stale, communication fails or the window rejects the request.
+    pub async fn set_diff(
+        &self,
+        window_id: &WindowId,
+        update: DiffUpdate,
+        expected_view_revision: Revision,
+    ) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(
+            window_id,
+            Request::Review(ReviewAction::SetDiff {
+                update,
+                expected_view_revision,
+            }),
+        )
+        .await
+    }
+    /// # Errors
+    /// Fails if the window or requested context is unavailable.
+    pub async fn expand_diff(
+        &self,
+        window_id: &WindowId,
+        head_line: usize,
+    ) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(
+            window_id,
+            Request::Review(ReviewAction::ExpandDiff { head_line }),
         )
         .await
     }

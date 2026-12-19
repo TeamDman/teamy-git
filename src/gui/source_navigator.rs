@@ -1,4 +1,5 @@
 use super::ReviewWindowState;
+use super::source_rows::SourceRows;
 use super::theme;
 use crate::domain::DiffSide;
 use crate::domain::SourcePosition;
@@ -15,6 +16,7 @@ use std::mem;
 pub(super) struct SourceNavigator {
     pub definition_to_open: Option<String>,
     pub row: Option<usize>,
+    pub side: Option<DiffSide>,
     pub column: Option<usize>,
     pub offset: Option<Vec2>,
     last_size: Vec2,
@@ -34,6 +36,11 @@ impl SourceNavigator {
         }
     }
 
+    pub fn recenter(&mut self) {
+        self.offset = None;
+        self.reveal = true;
+    }
+
     pub fn revealing(&self) -> bool {
         self.reveal
     }
@@ -46,6 +53,7 @@ impl SourceNavigator {
     )]
     pub fn scroll_offset(
         &mut self,
+        rows: &SourceRows,
         row_height: f32,
         available: Vec2,
         column_x: impl FnOnce(usize, usize) -> (f32, f32),
@@ -55,7 +63,7 @@ impl SourceNavigator {
         let fresh = adjust && self.offset.is_none();
         let mut offset = self.offset.unwrap_or_default();
         if let Some(row) = self.row {
-            let middle = (row as f32 + 0.5) * row_height;
+            let middle = (rows.position(row) as f32 + 0.5) * row_height;
             let relative = middle - offset.y;
             let clipped = available.y < previous.y
                 && (0. ..previous.y).contains(&relative)
@@ -153,6 +161,7 @@ impl ReviewWindowState {
         let diff = self.document.as_ref()?.source_diff.as_ref()?;
         let mut position = diff.position(self.navigator.row);
         position.column = self.navigator.column;
+        position.side = self.navigator.side.or(position.side);
         Some(position)
     }
 
@@ -180,10 +189,24 @@ impl ReviewWindowState {
                     detail: e.to_string(),
                 })?;
         let column = target.column();
-        if remember && (self.navigator.row, self.navigator.column) != (Some(row), column) {
+        let side = match target {
+            SourceTarget::Base(_) => DiffSide::Base,
+            SourceTarget::Column { side, .. } => side,
+            _ if diff.lines[row].head_line.is_none() => DiffSide::Base,
+            _ => DiffSide::Head,
+        };
+        if remember
+            && (
+                self.navigator.row,
+                self.navigator.column,
+                self.navigator.side,
+            ) != (Some(row), column, Some(side))
+        {
             self.history.remember(self.location());
         }
         self.navigator = SourceNavigator::at(Some(row), column, None);
+        self.navigator.side = Some(side);
+        self.source_rows.reveal(row);
         self.jump_to_draft_id = None;
         self.active_selection = None;
         self.selection_error = None;
@@ -195,6 +218,13 @@ impl ReviewWindowState {
             return;
         };
         let mut target = None;
+        self.diff_menu(ui, notice);
+        let base = position.side == Some(DiffSide::Base);
+        let number = if base {
+            position.base_line
+        } else {
+            position.head_line
+        };
         if position.change_count > 0 {
             if ui
                 .add(Button::new("↓").frame_when_inactive(false))
@@ -227,19 +257,12 @@ impl ReviewWindowState {
             target = target.or_else(|| self.navigator.field(ui, notice));
         } else if ui
             .add(
-                Button::new(
-                    match (position.head_line.or(position.base_line), position.column) {
-                        (Some(line), Some(column)) => format!(
-                            "{}{line}:{column}",
-                            if position.head_line.is_none() {
-                                "-"
-                            } else {
-                                ""
-                            }
-                        ),
-                        _ => "Go to".to_owned(),
-                    },
-                )
+                Button::new(match (number, position.column) {
+                    (Some(line), Some(column)) => {
+                        format!("{}{line}:{column}", if base { "-" } else { "" })
+                    }
+                    _ => "Go to".to_owned(),
+                })
                 .frame_when_inactive(false),
             )
             .on_hover_text("Go to line, column or change   Ctrl+G")
@@ -258,19 +281,39 @@ impl ReviewWindowState {
 #[test]
 fn resize_only_reveals_a_previously_visible_jump() {
     let mut nav = SourceNavigator::at(Some(49), None, None);
-    nav.offset = nav.scroll_offset(20., Vec2::new(500., 600.), |_, _| unreachable!());
+    nav.offset = nav.scroll_offset(
+        &SourceRows::default(),
+        20.,
+        Vec2::new(500., 600.),
+        |_, _| unreachable!(),
+    );
     assert_eq!(nav.offset, Some(Vec2::new(0., 690.)));
     assert_eq!(
-        nav.scroll_offset(20., Vec2::new(500., 600.), |_, _| unreachable!()),
+        nav.scroll_offset(
+            &SourceRows::default(),
+            20.,
+            Vec2::new(500., 600.),
+            |_, _| unreachable!()
+        ),
         None
     );
     assert_eq!(
-        nav.scroll_offset(20., Vec2::new(500., 220.), |_, _| unreachable!()),
+        nav.scroll_offset(
+            &SourceRows::default(),
+            20.,
+            Vec2::new(500., 220.),
+            |_, _| unreachable!()
+        ),
         Some(Vec2::new(0., 880.))
     );
     nav.offset = Some(Vec2::new(33., 50.));
     assert_eq!(
-        nav.scroll_offset(20., Vec2::new(500., 160.), |_, _| unreachable!()),
+        nav.scroll_offset(
+            &SourceRows::default(),
+            20.,
+            Vec2::new(500., 160.),
+            |_, _| unreachable!()
+        ),
         None
     );
 }
@@ -299,22 +342,42 @@ fn line_prompts_accept_columns_on_both_sides() {
 #[test]
 fn columns_follow_real_glyphs_only_when_revealing_or_shrinking() {
     let mut nav = SourceNavigator::at(Some(2), Some(40), None);
-    nav.offset = nav.scroll_offset(20., Vec2::new(405., 220.), |row, column| {
-        assert_eq!((row, column), (2, 40));
-        (380., 380.)
-    });
+    nav.offset = nav.scroll_offset(
+        &SourceRows::default(),
+        20.,
+        Vec2::new(405., 220.),
+        |row, column| {
+            assert_eq!((row, column), (2, 40));
+            (380., 380.)
+        },
+    );
     assert_eq!(nav.offset, Some(Vec2::ZERO));
     assert_eq!(
-        nav.scroll_offset(20., Vec2::new(405., 220.), |_, _| unreachable!()),
+        nav.scroll_offset(
+            &SourceRows::default(),
+            20.,
+            Vec2::new(405., 220.),
+            |_, _| unreachable!()
+        ),
         None
     );
     assert_eq!(
-        nav.scroll_offset(20., Vec2::new(200., 220.), |_, _| (380., 380.)),
+        nav.scroll_offset(
+            &SourceRows::default(),
+            20.,
+            Vec2::new(200., 220.),
+            |_, _| (380., 380.)
+        ),
         Some(Vec2::new(310., 0.))
     );
     nav.offset = Some(Vec2::new(0., 40.));
     assert_eq!(
-        nav.scroll_offset(20., Vec2::new(160., 220.), |_, _| (380., 380.)),
+        nav.scroll_offset(
+            &SourceRows::default(),
+            20.,
+            Vec2::new(160., 220.),
+            |_, _| (380., 380.)
+        ),
         None
     );
 }
@@ -323,7 +386,12 @@ fn columns_follow_real_glyphs_only_when_revealing_or_shrinking() {
 fn reveal_the_whole_match_when_the_start_already_fits() {
     let mut nav = SourceNavigator::at(Some(1), Some(25), None);
     let offset = nav
-        .scroll_offset(20., Vec2::new(365., 215.), |_, _| (218., 448.))
+        .scroll_offset(
+            &SourceRows::default(),
+            20.,
+            Vec2::new(365., 215.),
+            |_, _| (218., 448.),
+        )
         .unwrap();
     assert!(offset.x > 0. && offset.x <= 218.);
     assert!(offset.x + 365. >= 448.);

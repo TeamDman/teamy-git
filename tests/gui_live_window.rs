@@ -1,5 +1,7 @@
 #[path = "support/live_compare.rs"]
 mod live_compare;
+#[path = "support/live_diff.rs"]
+mod live_diff;
 #[path = "support/live_editor.rs"]
 mod live_editor;
 #[path = "support/live_tree.rs"]

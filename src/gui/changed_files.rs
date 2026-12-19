@@ -41,23 +41,35 @@ pub(super) struct ChangedFiles {
 impl ChangedFiles {
     const HEIGHT: f32 = 49.;
 
-    pub(super) fn kind_filter(ui: &mut Ui, selection: &mut Option<FileChangeKind>) {
-        let kinds = [
-            (None, "All changes"),
-            (Some(FileChangeKind::Added), "Added"),
-            (Some(FileChangeKind::Modified), "Modified"),
-            (Some(FileChangeKind::Renamed), "Renamed"),
-            (Some(FileChangeKind::Deleted), "Deleted"),
-        ];
-        let current = kinds
+    const KINDS: [(Option<FileChangeKind>, &'static str); 5] = [
+        (None, "All changes"),
+        (Some(FileChangeKind::Added), "Added"),
+        (Some(FileChangeKind::Modified), "Modified"),
+        (Some(FileChangeKind::Renamed), "Renamed"),
+        (Some(FileChangeKind::Deleted), "Deleted"),
+    ];
+    const STATUSES: [(Option<ReviewStatus>, &'static str); 3] = [
+        (None, "All files"),
+        (Some(ReviewStatus::Pending), "Pending"),
+        (Some(ReviewStatus::Reviewed), "Reviewed"),
+    ];
+    fn label<T: PartialEq + Copy>(
+        choices: &[(Option<T>, &'static str)],
+        selection: Option<T>,
+    ) -> &'static str {
+        choices
             .iter()
-            .find(|(kind, _)| *kind == *selection)
-            .map_or("All changes", |(_, label)| *label);
+            .find(|(item, _)| *item == selection)
+            .map_or(choices[0].1, |(_, label)| *label)
+    }
+
+    pub(super) fn kind_filter(ui: &mut Ui, selection: &mut Option<FileChangeKind>) {
+        let current = Self::label(&Self::KINDS, *selection);
         ComboBox::from_id_salt("change-kind")
             .selected_text(current)
             .width(110.)
             .show_ui(ui, |ui| {
-                for (kind, label) in kinds {
+                for (kind, label) in Self::KINDS {
                     ui.selectable_value(selection, kind, label);
                 }
             });
@@ -206,32 +218,51 @@ impl ChangedFiles {
         if ui.is_enabled() && response.lost_focus() && ui.input(|i| i.key_pressed(Key::Escape)) {
             filter = FileFilter::default();
         }
-        ui.horizontal_wrapped(|ui| {
-            Self::kind_filter(ui, &mut filter.kind);
-            let label = match filter.status {
-                Some(ReviewStatus::Pending) => "Pending",
-                Some(ReviewStatus::Reviewed) => "Reviewed",
-                None => "All files",
-            };
-            ComboBox::from_id_salt("review-progress")
-                .selected_text(label)
-                .width(94.)
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut filter.status, None, "All files");
-                    ui.selectable_value(&mut filter.status, Some(ReviewStatus::Pending), "Pending");
-                    ui.selectable_value(
-                        &mut filter.status,
-                        Some(ReviewStatus::Reviewed),
-                        "Reviewed",
-                    );
-                });
-        });
+        Self::filter_choices(ui, &mut filter);
         if filter != state.file_filter {
             state.file_filter = filter;
             state.rebuild_matches();
         }
         Self::totals(ui, state);
         open_first
+    }
+
+    fn filter_choices(ui: &mut Ui, filter: &mut FileFilter) {
+        let status = Self::label(&Self::STATUSES, filter.status);
+        let progress = |ui: &mut Ui, selection: &mut Option<ReviewStatus>| {
+            for (value, label) in Self::STATUSES {
+                ui.selectable_value(selection, value, label);
+            }
+        };
+        if ui.available_width() < 220. {
+            let kind = Self::label(&Self::KINDS, filter.kind);
+            let label = match (filter.kind, filter.status) {
+                (Some(_), Some(_)) => format!("{kind} · {status}"),
+                (_, Some(_)) => status.to_owned(),
+                _ => kind.to_owned(),
+            };
+            ComboBox::from_id_salt("file-filters")
+                .selected_text(&label)
+                .width(ui.available_width())
+                .truncate()
+                .show_ui(ui, |ui| {
+                    for (value, name) in Self::KINDS {
+                        ui.selectable_value(&mut filter.kind, value, name);
+                    }
+                    ui.separator();
+                    progress(ui, &mut filter.status);
+                })
+                .response
+                .on_hover_text(format!("{kind} · {status}"));
+        } else {
+            ui.horizontal(|ui| {
+                Self::kind_filter(ui, &mut filter.kind);
+                ComboBox::from_id_salt("review-progress")
+                    .selected_text(status)
+                    .width(94.)
+                    .show_ui(ui, |ui| progress(ui, &mut filter.status));
+            });
+        }
     }
 
     fn totals(ui: &mut Ui, state: &mut ReviewWindowState) {

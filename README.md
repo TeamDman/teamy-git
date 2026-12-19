@@ -73,8 +73,8 @@ Use one option per `view explorer set` action. Use `--visibility show` or `--vis
 Use the same options with `window explorer set` to update a running reader. `window show` includes the saved layout and expanded directories. `visible_tree_rows` counts the rows you can scroll through while the tree is showing.
 
 ```powershell
-$live = teamy-git --output-format json window show --window $id | ConvertFrom-Json
-teamy-git window explorer set --window $id --if-revision $live.view_revision --reveal
+$live = teamy-git --output-format json window show --window $windowId | ConvertFrom-Json
+teamy-git window explorer set --window $windowId --if-revision $live.view_revision --reveal
 ```
 
 ## Review a public GitHub pull request
@@ -129,7 +129,7 @@ teamy-git workspace remove --root 'G:\Programming\Repos\teamy-docs'
 
 Workspace roots are folder references stored in `workspace.json` under the app home. Removing a root leaves its files untouched and works after the folder disappears. An empty `--workspace` fails without searching other drives.
 
-On the launcher, use **Add folder** or browse a saved root from the sidebar. Ctrl+P opens **Find repository**. Type a few path fragments, move with the arrow keys and press Enter to fill the repository field. **This PC** queries the published index. To preview those same results through the CLI, use `window launcher --window $id --picker workspace --query teamy` or `--picker projects` for the index. The live snapshot reports the workspace root count and number of matching repositories.
+On the launcher, use **Add folder** or browse a saved root from the sidebar. Ctrl+P opens **Find repository**. Type a few path fragments, move with the arrow keys and press Enter to fill the repository field. **This PC** queries the published index. To preview those same results through the CLI, use `window launcher --window $windowId --picker workspace --query teamy` or `--picker projects` for the index. The live snapshot reports the workspace root count and number of matching repositories.
 
 `repo list` returns checkout candidates from Git markers. Use it for quick path searches. `locate` also reads Cargo package and Git metadata. Both commands accept `--workspace`, repeated `--root` paths, or no scope for Teamy MFT. A path from a published index can be stale. Use `repo inspect` to check the current repository and its revisions.
 
@@ -255,9 +255,9 @@ Arborium highlights Java, JavaScript, JSON, Markdown source, Rust, TOML and Type
 Press F7 or Shift+F7 to move between runs of changes. Ctrl+G accepts a head line (`190`), a base line (`-337`) or a change number (`#8`). Use `190:8` or `-337:12` for a particular column. Columns count Unicode scalar values from one, including the position just after the line’s last character. Both line numbers stay visible during horizontal scrolling. Navigation wraps within the current file and leaves the saved view revision unchanged. `window show` includes the last target in `source_position`.
 
 ```powershell
-teamy-git window jump --window $id --line 190
-teamy-git window jump --window $id --base-line 337 --column 12
-teamy-git window jump --window $id --change next
+teamy-git window jump --window $windowId --line 190
+teamy-git window jump --window $windowId --base-line 337 --column 12
+teamy-git window jump --window $windowId --change next
 ```
 
 ```powershell
@@ -274,7 +274,19 @@ $view = teamy-git --output-format json view show --session projections | Convert
 teamy-git view diff set --session projections --layout split --context 3 --if-revision $view.view_revision
 ```
 
+In a source diff, choose **Unified** or **Split** next to Reviewed. Ctrl+Shift+S switches the layout. Split places base on the left and head on the right, with shared scrolling and fixed line numbers. Copy text from either side. Select head text to start a draft.
+
+Ctrl+Shift+H switches between the full file and three lines of surrounding context. The layout menu also offers changes only and ten lines of context. Click **Show unchanged lines** to expand a hidden run. Jump, Find, and draft navigation can reveal a target in hidden context. These temporary expansions stay in this reader. Changing the context resets expansions and keeps the current target visible.
+
 The saved `diff` settings belong to the view. Use `--layout unified` for one column, `--layout split` for two, and `--full` to restore all unchanged lines. The settings you omit stay in place. Read the current view revision before each update.
+
+To change the live reader in place, use `window diff set` with the current view revision. `window show` includes `diff`, `displayed_source_rows` (including gaps), `hidden_context_lines`, and the targeted `source_position.side`. Expand a gap using a head line that falls inside it. This leaves the saved revision unchanged.
+
+```powershell
+$live = teamy-git --output-format json window show --window $windowId | ConvertFrom-Json
+teamy-git window diff set --window $windowId --layout split --context 3 --if-revision $live.view_revision
+teamy-git window diff expand --window $windowId --line 24
+```
 
 Omit `--context` for the full file, or use `--context 0` for changes alone. This command returns source text. Each row has one-based `base_line` and `head_line` numbers. Additions have no base number and removals have no head number. The `ending` field distinguishes `lf`, `crlf` and `missing`. Use `head_bytes` for a draft on nonempty head text. Its end is exclusive and excludes the line terminator.
 
@@ -283,11 +295,11 @@ Omit `--context` for the full file, or use `--context 0` for changes alone. This
 Use **Ctrl+F** or **Find**. A selection fills in the search text. **Aa** matches case and **Word** skips occurrences inside longer identifiers. Use Enter or F3 for the next match, Shift+Enter or Shift+F3 for the previous match and Esc to close. Navigation wraps.
 
 ```powershell
-teamy-git window find --window $id --text "Program Manager"
-teamy-git window find --window $id --direction previous
-teamy-git window find --window $id --pick 1
-teamy-git window find --window $id --text "run" --case-sensitive --whole-word
-teamy-git window find --window $id --dismiss
+teamy-git window find --window $windowId --text "Program Manager"
+teamy-git window find --window $windowId --direction previous
+teamy-git window find --window $windowId --pick 1
+teamy-git window find --window $windowId --text "run" --case-sensitive --whole-word
+teamy-git window find --window $windowId --dismiss
 ```
 
 In a Markdown preview, the search follows displayed text within each paragraph, heading or table cell, including phrases that span different styles. In source mode it follows the visible diff, including removed lines. Search accepts one line of literal text up to 1,024 UTF-8 bytes. It shows up to 100,000 matches and reports `truncated` if there are more.
@@ -311,12 +323,12 @@ Results follow path and diff order. Each occurrence has a one-based number and c
 Press **Ctrl+Shift+F** or click the search icon beside **Changed files**. The window uses the file filters already in effect, even when the file panel is hidden. Press Enter to search, use ↑ and ↓ to select, then Enter to open the match. Press Esc to dismiss. Reopen the dialog to resume at the same result. Changing the comparison or file filters invalidates the results.
 
 ```powershell
-$results = teamy-git --output-format json window search --window $id --text onInputStatementExecution | ConvertFrom-Json
+$results = teamy-git --output-format json window search --window $windowId --text onInputStatementExecution | ConvertFrom-Json
 if ($results.search_picker.visible_count) {
-    teamy-git window search --window $id --pick $results.search_picker.selected_number --if-revision $results.view_revision
+    teamy-git window search --window $windowId --pick $results.search_picker.selected_number --if-revision $results.view_revision
 }
-teamy-git window search --window $id
-teamy-git window search --window $id --dismiss
+teamy-git window search --window $windowId
+teamy-git window search --window $windowId --dismiss
 ```
 
 Window pages contain up to 100 results. Use `--page next` or `--page previous` while results are open, or `--offset` with `--text`. Only numbers on the open page are available to `--pick`. Opening a result switches to source and positions the find bar at that occurrence when it is within the bar’s match limit. F3 then visits all matches in that file.
@@ -338,13 +350,13 @@ These are text patterns in changed UTF-8 lines. Conflict markers are checked in 
 In a review, press **F8** or choose **Checks**. The list uses the current file filters. Select **Current file only** to check just the file in the reader. Choose a topic to narrow the list, then press ↑ or ↓ and Enter to open a result. Esc closes the list. A removed line opens on the base side. Markdown opens in source mode for the jump. Alt+Left restores the earlier location and view mode.
 
 ```powershell
-$state = teamy-git --output-format json window checks --window $id --topic guard | ConvertFrom-Json
+$state = teamy-git --output-format json window checks --window $windowId --topic guard | ConvertFrom-Json
 if ($state.check_picker.visible_count) {
-    teamy-git window checks --window $id --pick $state.check_picker.selected_number --if-revision $state.view_revision
+    teamy-git window checks --window $windowId --pick $state.check_picker.selected_number --if-revision $state.view_revision
 }
-teamy-git window checks --window $id --current-file --include-new-throws
-teamy-git window checks --window $id --focus "performance of loops"
-teamy-git window checks --window $id --dismiss
+teamy-git window checks --window $windowId --current-file --include-new-throws
+teamy-git window checks --window $windowId --focus "performance of loops"
+teamy-git window checks --window $windowId --dismiss
 ```
 
 `window show` includes the selected check, topic counts and scope in `check_picker`. A local suggestion highlights the first matching check and keeps the full list available. Select the suggested topic to narrow the list. The model setup is described under [Compare possible definitions locally](#compare-possible-definitions-locally).
@@ -354,9 +366,9 @@ teamy-git window checks --window $id --dismiss
 Use Alt+Left and Alt+Right, the mouse Back and Forward buttons or the arrows beside the file tabs. Each window remembers up to 100 file and line visits for the attached comparison. A definition jump across files is a single visit. Following a new path after Back clears Forward. Changing the comparison clears both directions.
 
 ```powershell
-$view = teamy-git --output-format json window show --window $id | ConvertFrom-Json
-$prior = teamy-git --output-format json window navigate --window $id --direction back --if-revision $view.view_revision | ConvertFrom-Json
-teamy-git window navigate --window $id --direction forward --if-revision $prior.view_revision
+$view = teamy-git --output-format json window show --window $windowId | ConvertFrom-Json
+$prior = teamy-git --output-format json window navigate --window $windowId --direction back --if-revision $view.view_revision | ConvertFrom-Json
+teamy-git window navigate --window $windowId --direction forward --if-revision $prior.view_revision
 ```
 
 Use `back_count` and `forward_count` to check availability. Each visit through the history updates the saved view selection and revision. The history itself stays in memory.
@@ -375,13 +387,13 @@ Arborium parses Java, Rust, JavaScript and TypeScript. Lookup covers named decla
 In the reader, press Ctrl+T to search or Ctrl+Shift+O for the current file’s outline. Ctrl+click a name in head text, or put the caret on it and press F12. A single match opens immediately. For multiple matches, use ↑ and ↓ to choose, Enter to open and Esc to dismiss.
 
 ```powershell
-$hits = teamy-git --output-format json window definition --window $id --symbol onInputStatementExecution | ConvertFrom-Json
-teamy-git window definition --window $id --pick 1 --if-revision $hits.view_revision
-teamy-git window definition --window $id --outline
-teamy-git window definition --window $id --dismiss
+$hits = teamy-git --output-format json window definition --window $windowId --symbol onInputStatementExecution | ConvertFrom-Json
+teamy-git window definition --window $windowId --pick 1 --if-revision $hits.view_revision
+teamy-git window definition --window $windowId --outline
+teamy-git window definition --window $windowId --dismiss
 ```
 
-`window show` includes the open `definition_picker` and the selected result number. Numbers follow the order from `files definitions` and start at one. Supply `--if-revision` with `--symbol` to jump if there is exactly one match. Use `window definition --window $id` alone for the search prompt. To look up the head identifier at a selection or after jumping to a column, use `window definition --window $id --at-cursor`. This also takes `--if-revision` to follow a unique result.
+`window show` includes the open `definition_picker` and the selected result number. Numbers follow the order from `files definitions` and start at one. Supply `--if-revision` with `--symbol` to jump if there is exactly one match. Use `window definition --window $windowId` alone for the search prompt. To look up the head identifier at a selection or after jumping to a column, use `window definition --window $windowId --at-cursor`. This also takes `--if-revision` to follow a unique result.
 
 ### Compare possible definitions locally
 
@@ -394,9 +406,9 @@ $path = 'main/java/ca/teamdman/sfml/ast/InputStatement.java'
 teamy-git files definitions --session projections --symbol onInputStatementExecution --rank --from $path --line 81
 
 # In a window with that file selected
-teamy-git window jump --window $id --line 81
-teamy-git window definition --window $id --symbol onInputStatementExecution
-teamy-git window definition --window $id --rank
+teamy-git window jump --window $windowId --line 81
+teamy-git window definition --window $windowId --symbol onInputStatementExecution
+teamy-git window definition --window $windowId --rank
 ```
 
 Read `definition_picker.suggested_number` from the live reply or `recommendation.decision.suggested_number` from the headless result. The two score lists follow the original order. Their weights are relative to these options and do not measure correctness.

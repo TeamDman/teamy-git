@@ -145,6 +145,7 @@ impl ReviewWindowState {
             if bar.rendered {
                 bar.scroll_to = Some(hit.row);
             } else {
+                self.source_rows.reveal(hit.row);
                 self.navigator = SourceNavigator::at(Some(hit.row), Some(hit.column), None);
             }
         }

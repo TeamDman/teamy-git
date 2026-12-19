@@ -27,12 +27,14 @@ use eframe::egui::ScrollArea;
 use eframe::egui::TextEdit;
 use eframe::egui::Ui;
 use eframe::egui::{self};
+use std::mem;
 use std::sync::Arc;
 use tokio::sync::mpsc;
 
 #[derive(Debug)]
 pub struct AttachedReviewSession {
     pub(super) state: ReviewWindowState,
+    save_requested: bool,
     pub(super) explorer: ChangedFiles,
     pub(super) picker: Option<ReviewPicker>,
     pub(super) last_search: Option<Box<SearchPicker>>,
@@ -56,6 +58,7 @@ impl AttachedReviewSession {
         Self {
             state,
             explorer: ChangedFiles::default(),
+            save_requested: false,
             picker: None,
             picker_action: None,
             last_search: None,
@@ -72,6 +75,8 @@ impl AttachedReviewSession {
         commands: &mut bool,
         compare: &mut bool,
     ) -> bool {
+        const MIN_READER: f32 = 386.;
+        const MIN_DRAFTS: f32 = 200.;
         let mut sessions = false;
         Panel::top("toolbar")
             .frame(
@@ -90,9 +95,17 @@ impl AttachedReviewSession {
         self.state.show_find(ui, notice);
         let width = ui.available_width();
         if self.state.view.explorer_visible {
+            // Keep room for the source controls and both diff columns when
+            // the user opens a draft after resizing to a small window.
+            let other = if self.state.view.drafts_visible {
+                MIN_DRAFTS
+            } else {
+                0.
+            };
+            let limit = (width * 0.44).min(width - other - MIN_READER).max(162.);
             let search = Panel::left("explorer")
                 .default_size((width * 0.24).clamp(206., 304.))
-                .size_range(162. ..=(width * 0.44).max(162.))
+                .size_range(162. ..=limit)
                 .frame(
                     Frame::new()
                         .fill(theme::RAIL)
@@ -106,9 +119,13 @@ impl AttachedReviewSession {
             }
         }
         if self.state.view.drafts_visible {
+            let available = ui.available_width();
+            let limit = (available * 0.45)
+                .min(available - MIN_READER)
+                .max(MIN_DRAFTS);
             Panel::right("comments")
                 .default_size(304.)
-                .size_range(200. ..=(ui.available_width() * 0.45).max(200.))
+                .size_range(MIN_DRAFTS..=limit)
                 .frame(
                     Frame::new()
                         .fill(theme::RAIL)
@@ -121,15 +138,25 @@ impl AttachedReviewSession {
                         .show(ui, |ui| self.comments(ui, notice));
                 });
         }
+        // TextEdit must see any last keystrokes in the same input frame before saving.
+        if mem::take(&mut self.save_requested) && ui.is_enabled() {
+            self.action(UiAction::SaveDraft, notice);
+        }
+        let narrow = ui.available_width() < 470.;
         Panel::top("tabs")
             .frame(
                 Frame::new()
                     .fill(theme::CANVAS)
-                    .inner_margin(Margin::symmetric(18, 6)),
+                    .inner_margin(Margin::symmetric(if narrow { 10 } else { 18 }, 6)),
             )
             .show(ui, |ui| self.tabs(ui, notice));
         CentralPanel::default()
-            .frame(Frame::central_panel(ui.style()).inner_margin(Margin::symmetric(20, 14)))
+            .frame(
+                Frame::central_panel(ui.style()).inner_margin(Margin::symmetric(
+                    if narrow { 8 } else { 20 },
+                    if narrow { 8 } else { 14 },
+                )),
+            )
             .show(ui, |ui| ReviewBody::show(ui, &mut self.state));
 
         sessions
@@ -179,12 +206,26 @@ impl AttachedReviewSession {
                 .collect::<Vec<_>>()
         });
         for action in actions {
-            self.action(action, notice);
+            if action == UiAction::SaveDraft {
+                self.save_requested = true;
+            } else {
+                self.action(action, notice);
+            }
         }
     }
     pub(super) fn action(&mut self, action: UiAction, notice: &mut Option<String>) {
         let state = &mut self.state;
         let result = match action {
+            UiAction::SaveDraft => {
+                if state.editor.dirty
+                    && !state.editor.is_conflict
+                    && let Err(error) = state.save_draft()
+                    && state.editor.notice.is_none()
+                {
+                    *notice = Some(error.to_string());
+                }
+                return;
+            }
             UiAction::FindText => state.find(FindAction::Prompt),
             UiAction::NextMatch | UiAction::PreviousMatch => {
                 state.find(if state.find_bar.is_none() {
@@ -219,6 +260,9 @@ impl AttachedReviewSession {
             UiAction::CloseAllTabs => state.tab(TabAction::CloseAll, state.view.view_revision),
             UiAction::NextTab => state.tab(TabAction::Next, state.view.view_revision),
             UiAction::PreviousTab => state.tab(TabAction::Previous, state.view.view_revision),
+            UiAction::ToggleSplit | UiAction::ToggleContext => {
+                state.toggle_diff(action == UiAction::ToggleSplit)
+            }
             UiAction::GoToLine => {
                 if state.source_position().is_some() {
                     state.navigator.prompt();
@@ -384,15 +428,9 @@ impl AttachedReviewSession {
             let save = ui
                 .add_enabled(self.state.editor.dirty, egui::Button::new("Save draft"))
                 .on_hover_text("Save locally   Ctrl+S")
-                .clicked()
-                || (self.state.editor.dirty
-                    && ui.is_enabled()
-                    && ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::S)));
-            if save
-                && let Err(e) = self.state.save_draft()
-                && self.state.editor.notice.is_none()
-            {
-                *notice = Some(e.to_string());
+                .clicked();
+            if save {
+                self.action(UiAction::SaveDraft, notice);
             }
             if ui
                 .button(if self.state.editor.dirty {

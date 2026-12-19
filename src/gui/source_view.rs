@@ -1,9 +1,14 @@
 use super::ReviewBody;
 use super::SourceNavigator;
+use super::display_row::DisplayRow;
+use super::source_grid::SourceGrid;
+use super::source_rows::SourceRows;
 use super::theme;
 use crate::document::SourceDiff;
 use crate::domain::ByteRange;
+use crate::domain::DiffLayout;
 use crate::domain::DiffLine;
+use crate::domain::DiffSide;
 use crate::domain::LineEnding;
 use crate::domain::SyntaxKind;
 use eframe::egui::Align;
@@ -34,17 +39,14 @@ const ADDED_EDIT: Color32 = Color32::from_rgb(25, 91, 65);
 const REMOVED: Color32 = Color32::from_rgb(59, 33, 40);
 
 impl ReviewBody<'_> {
-    /// Allocate the scroll extent once, then lay out only the rows that can
-    /// actually be seen. Fixed row heights keep both number columns aligned.
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "Row indices and line widths map to screen coordinates only"
-    )]
+    /// Virtualize by display row and keep each text editor keyed to the
+    /// immutable source line, even when a gap changes the visible indices.
     pub(super) fn source(
         &mut self,
         ui: &mut Ui,
         diff: &SourceDiff,
         navigator: &mut SourceNavigator,
+        rows: &mut SourceRows,
     ) {
         if diff.base_text_unavailable {
             ui.colored_label(
@@ -56,22 +58,6 @@ impl ReviewBody<'_> {
             ui.label(theme::secondary("This file is empty."));
             return;
         }
-        let font = FontId::monospace(FONT_SIZE);
-        let (advance, height) = ui.fonts_mut(|fonts| {
-            (
-                fonts.glyph_width(&font, '0'),
-                fonts.row_height(&font).ceil() + 4.,
-            )
-        });
-        let digits = diff.lines.len().to_string().len().max(3);
-        let column = (digits as f32 + 1.) * advance;
-        let gutter = column * 2. + 32.;
-        let width = ui
-            .available_width()
-            .max(gutter + advance * (diff.max_columns as f32 + 3.));
-        let mut area = ScrollArea::both()
-            .auto_shrink([false, false])
-            .id_salt("source-rows");
         if let Some(id) = self.jump.take()
             && let Some(draft) = self.drafts.iter().find(|d| d.draft_id == id)
             && let Some(i) = diff.lines.iter().position(|line| {
@@ -80,52 +66,128 @@ impl ReviewBody<'_> {
             })
         {
             *navigator = SourceNavigator::at(Some(i), None, None);
+            rows.reveal(i);
         }
-        let left = ui.next_widget_position().x;
-        let available = vec2(
-            (ui.available_width() - gutter).max(1.),
-            ui.available_height(),
+        let layout = rows.settings.layout;
+        let grid = SourceGrid::new(
+            ui,
+            diff,
+            layout,
+            &FontId::monospace(FONT_SIZE),
+            navigator.revealing(),
         );
-        let jumping = navigator.revealing();
-        if let Some(offset) = navigator.scroll_offset(height, available, |row, column| {
-            self.word_position(ui, diff, row, column)
-        }) {
+        ui.spacing_mut().item_spacing.y = 0.;
+        if layout == DiffLayout::Split {
+            grid.header(ui, rows.line_counts);
+        }
+        let mut area = ScrollArea::both()
+            .auto_shrink([false, false])
+            .id_salt("source-rows")
+            .animated(false);
+        let available = vec2((grid.pane - grid.gutter).max(1.), ui.available_height());
+        if let Some(offset) =
+            navigator.scroll_offset(rows, grid.height, available, |row, column| {
+                self.word_position(ui, diff, row, column)
+            })
+        {
             area = area.scroll_offset(offset);
         }
-        ui.spacing_mut().item_spacing.y = 0.;
-        let rendered = area.show_rows(ui, height, diff.lines.len(), |ui, visible| {
-            ui.set_min_width(width);
-            for i in visible {
-                let line = &diff.lines[i];
-                let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
-                // Rows move horizontally. Both sets of numbers stay fixed.
-                let text_rect = Rect::from_min_max(rect.min + vec2(gutter, 2.), rect.max);
-                let rect = Rect::from_min_max(pos2(left.max(rect.left()), rect.top()), rect.max);
-                Self::gutter(ui, line, rect, column);
-                if navigator.row == Some(i) {
-                    ui.painter()
-                        .rect_filled(rect, 0., theme::ACCENT.gamma_multiply(0.12));
-                    ui.painter().line_segment(
-                        [rect.left_top(), rect.left_bottom()],
-                        Stroke::new(4., theme::ACCENT),
-                    );
+        let mut expand = None;
+        let rendered = area.show_rows(ui, grid.height, rows.len(), |ui, visible| {
+            ui.set_min_width(grid.width);
+            for pos in visible {
+                let (rect, _) =
+                    ui.allocate_exact_size(vec2(grid.width, grid.height), Sense::hover());
+                match rows.row(pos) {
+                    DisplayRow::Gap { start, end } => {
+                        if grid.gap(ui, rect, diff, start, end) {
+                            expand = Some(start);
+                        }
+                    }
+                    DisplayRow::Unified(i) => {
+                        self.draw_cell(ui, grid, rect, navigator, (i, &diff.lines[i]), None);
+                    }
+                    DisplayRow::Split(pair) => {
+                        for (side, index) in [
+                            (DiffSide::Base, pair.base_index),
+                            (DiffSide::Head, pair.head_index),
+                        ] {
+                            if let Some(i) = index {
+                                self.draw_cell(
+                                    ui,
+                                    grid,
+                                    rect,
+                                    navigator,
+                                    (i, &diff.lines[i]),
+                                    Some(side),
+                                );
+                            } else {
+                                let (clip, _) = grid.bounds(rect, Some(side));
+                                ui.painter().rect_filled(clip, 0., theme::RAIL);
+                            }
+                        }
+                        ui.painter().vline(
+                            grid.left + grid.pane,
+                            rect.y_range(),
+                            Stroke::new(1., theme::OUTLINE),
+                        );
+                    }
                 }
-                if text_rect.left() < rect.left() + gutter - 0.5 {
-                    let edge = rect.left() + gutter - 4.;
-                    ui.painter()
-                        .vline(edge, rect.y_range(), Stroke::new(1., theme::OUTLINE));
-                }
-                let mut cell = ui.new_child(UiBuilder::new().id_salt(i).max_rect(text_rect));
-                cell.shrink_clip_rect(Rect::from_min_max(rect.min + vec2(gutter, 0.), rect.max));
-                let output = self.source_text(&mut cell, i, line);
-                ui.expand_to_include_x(cell.min_rect().right());
-                if jumping && output.response.has_focus() {
-                    output.response.surrender_focus();
-                }
-                self.source_cursor(&cell, &output, navigator, i, line);
             }
         });
         navigator.offset = Some(rendered.state.offset);
+        if let Some(start) = expand {
+            rows.expand_at(start);
+            ui.ctx().request_discard("reveal unchanged context");
+        }
+    }
+
+    fn draw_cell(
+        &mut self,
+        ui: &mut Ui,
+        grid: SourceGrid,
+        slot: Rect,
+        navigator: &mut SourceNavigator,
+        (i, line): (usize, &DiffLine),
+        side: Option<DiffSide>,
+    ) {
+        let (rect, text_rect) = grid.bounds(slot, side);
+        Self::gutter(ui, line, rect, grid.column, side);
+        let current = navigator.row == Some(i)
+            && (side.is_none()
+                || line.is_change()
+                || side == Some(navigator.side.unwrap_or(DiffSide::Head)));
+        if current {
+            ui.painter()
+                .rect_filled(rect, 0., theme::ACCENT.gamma_multiply(0.12));
+            ui.painter().line_segment(
+                [rect.left_top(), rect.left_bottom()],
+                Stroke::new(4., theme::ACCENT),
+            );
+        }
+        if text_rect.left() < rect.left() + grid.gutter - 0.5 {
+            ui.painter().vline(
+                rect.left() + grid.gutter - 4.,
+                rect.y_range(),
+                Stroke::new(1., theme::OUTLINE),
+            );
+        }
+        let mut cell = ui.new_child(UiBuilder::new().id_salt((i, side)).max_rect(text_rect));
+        cell.shrink_clip_rect(Rect::from_min_max(
+            rect.min + vec2(grid.gutter, 0.),
+            rect.max - vec2(if side == Some(DiffSide::Base) { 6. } else { 0. }, 0.),
+        ));
+        let output = self.source_text(&mut cell, i, line, side);
+        let extra = if side == Some(DiffSide::Base) {
+            grid.pane
+        } else {
+            0.
+        };
+        ui.expand_to_include_x(cell.min_rect().right() + extra);
+        if grid.jumping && output.response.has_focus() {
+            output.response.surrender_focus();
+        }
+        self.source_cursor(&cell, &output, navigator, (i, line), side, current);
     }
 
     fn word_position(&self, ui: &Ui, diff: &SourceDiff, row: usize, column: usize) -> (f32, f32) {
@@ -160,13 +222,16 @@ impl ReviewBody<'_> {
         ui: &Ui,
         output: &TextEditOutput,
         navigator: &mut SourceNavigator,
-        row: usize,
-        line: &DiffLine,
+        (row, line): (usize, &DiffLine),
+        side: Option<DiffSide>,
+        current: bool,
     ) {
         let response = &output.response;
         if response.clicked() {
             navigator.row = Some(row);
-            if line.head_line.is_some()
+            navigator.side = side;
+            if side != Some(DiffSide::Base)
+                && line.head_line.is_some()
                 && ui.input(|input| input.modifiers.command)
                 && let Some(pos) = response.interact_pointer_pos()
             {
@@ -179,15 +244,18 @@ impl ReviewBody<'_> {
         {
             let index = range.primary.index.0;
             navigator.row = Some(row);
+            navigator.side = side;
             navigator.column = Some(index + 1);
             // Removed text supports copying, but must clear any prior head anchor.
-            self.selection = Some(line.head_line.map_or((0, 0..0), |n| {
-                let chars = range.as_sorted_char_range();
-                (n - 1, chars.start.0..chars.end.0)
-            }));
-        } else if navigator.row == Some(row)
-            && let Some(column) = navigator.column
-        {
+            self.selection = Some(
+                line.head_line
+                    .filter(|_| side != Some(DiffSide::Base))
+                    .map_or((0, 0..0), |n| {
+                        let chars = range.as_sorted_char_range();
+                        (n - 1, chars.start.0..chars.end.0)
+                    }),
+            );
+        } else if current && let Some(column) = navigator.column {
             let cursor = output.galley.pos_from_cursor(CCursor::new(column - 1));
             let at = cursor.translate(output.galley_pos.to_vec2());
             ui.painter().line_segment(
@@ -197,7 +265,7 @@ impl ReviewBody<'_> {
         }
     }
 
-    fn gutter(ui: &Ui, line: &DiffLine, rect: Rect, column: f32) {
+    fn gutter(ui: &Ui, line: &DiffLine, rect: Rect, column: f32, side: Option<DiffSide>) {
         let (sign, accent, fill) = match (line.base_line, line.head_line) {
             (_, None) => ("−", theme::ERROR, REMOVED),
             (None, _) => ("+", theme::ADDED, theme::ADDED_FILL),
@@ -222,6 +290,17 @@ impl ReviewBody<'_> {
                 color,
             )
         };
+        if let Some(side) = side {
+            let n = match side {
+                DiffSide::Base => line.base_line,
+                DiffSide::Head => line.head_line,
+            };
+            if let Some(n) = n {
+                label(x + column - 3., n.to_string(), theme::MUTED);
+            }
+            label(x + column + 13., sign.into(), accent);
+            return;
+        }
         if let Some(n) = line.base_line {
             label(x + column, n.to_string(), theme::MUTED);
         }
@@ -231,9 +310,21 @@ impl ReviewBody<'_> {
         label(x + 2. * column + 18., sign.into(), accent);
     }
 
-    fn source_text(&self, ui: &mut Ui, row: usize, line: &DiffLine) -> TextEditOutput {
+    fn source_text(
+        &self,
+        ui: &mut Ui,
+        row: usize,
+        line: &DiffLine,
+        side: Option<DiffSide>,
+    ) -> TextEditOutput {
         let mut layout = |ui: &Ui, _: &dyn TextBuffer, _width: f32| {
-            let mut job = source_job(line, self.drafts.iter().map(|d| d.byte_range));
+            let mut job = source_job(
+                line,
+                self.drafts
+                    .iter()
+                    .filter(|_| side != Some(DiffSide::Base))
+                    .map(|d| d.byte_range),
+            );
             if let Some(find) = self.find.as_ref() {
                 find.highlight(row, &mut job);
             }

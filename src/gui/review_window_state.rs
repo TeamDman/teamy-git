@@ -4,6 +4,7 @@ use super::DraftPreview;
 use super::FindBar;
 use super::NavigationHistory;
 use super::SourceNavigator;
+use super::source_rows::SourceRows;
 use crate::document::DocumentContentState;
 use crate::document::ReviewDocument;
 use crate::domain::DraftId;
@@ -69,6 +70,7 @@ pub struct ReviewWindowState {
     pub(super) file_filter: FileFilter,
     pub(super) matching_files: Vec<usize>,
     pub document: Option<ReviewDocument>,
+    pub(super) source_rows: SourceRows,
     pub(super) history: NavigationHistory,
     pub(super) navigator: SourceNavigator,
     pub(super) find_bar: Option<FindBar>,
@@ -97,6 +99,7 @@ impl ReviewWindowState {
         let document = Self::read_document(&session, &view, &files)?;
         let mut state = Self {
             tree: None,
+            source_rows: SourceRows::default(),
             tree_rows: Vec::new(),
             reveal_tree: true,
             store,
@@ -117,6 +120,7 @@ impl ReviewWindowState {
             edit_revision: None,
         };
         state.refresh_tree();
+        state.reset_source_rows();
         Ok(state)
     }
 
@@ -211,6 +215,7 @@ impl ReviewWindowState {
         self.document = doc;
         self.find_bar = None;
         self.navigator = SourceNavigator::default();
+        self.reset_source_rows();
         self.active_selection = None;
         self.selection_error = None;
         self.jump_to_draft_id = None;
@@ -252,7 +257,12 @@ impl ReviewWindowState {
         self.reveal_tree |= self.view.selected_file != view.selected_file
             || self.view.explorer_layout != view.explorer_layout
             || self.view.explorer_visible != view.explorer_visible;
+        let relayout = self.view.diff != view.diff;
         self.view = view;
+        if relayout {
+            self.reset_source_rows();
+            self.navigator.recenter();
+        }
         if rebuild {
             self.refresh_tree();
         }
@@ -574,6 +584,11 @@ impl ReviewWindowState {
                 expected_view_revision,
             } => self.navigate(forward, expected_view_revision),
             ReviewAction::Find(action) => self.find(action),
+            ReviewAction::SetDiff {
+                update,
+                expected_view_revision,
+            } => self.set_diff(update, expected_view_revision),
+            ReviewAction::ExpandDiff { head_line } => self.expand_diff(head_line),
             ReviewAction::Jump(target) => self.jump(target),
             ReviewAction::Filter(filter) => {
                 self.file_filter = filter;

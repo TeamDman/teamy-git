@@ -35,6 +35,23 @@ impl KeybindingTable {
                 "Ctrl+Shift+Tab",
             ),
             Keybinding::new(Action::NextTab, Global, Key::Tab, true, false, "Ctrl+Tab"),
+            Keybinding::new(Action::SaveDraft, Global, Key::S, true, false, "Ctrl+S"),
+            Keybinding::new(
+                Action::ToggleSplit,
+                Global,
+                Key::S,
+                true,
+                true,
+                "Ctrl+Shift+S",
+            ),
+            Keybinding::new(
+                Action::ToggleContext,
+                Global,
+                Key::H,
+                true,
+                true,
+                "Ctrl+Shift+H",
+            ),
             Keybinding::new(Action::GoToLine, Global, Key::G, true, false, "Ctrl+G"),
             Keybinding::new(Action::NextChange, Global, Key::F7, false, false, "F7"),
             Keybinding::new(
@@ -193,6 +210,17 @@ fn focus_scopes() {
                 UiAction::FileOutline,
             ),
             (Key::T, Modifiers::CTRL, UiAction::FindSymbol),
+            (Key::S, Modifiers::CTRL, UiAction::SaveDraft),
+            (
+                Key::S,
+                Modifiers::CTRL | Modifiers::SHIFT,
+                UiAction::ToggleSplit,
+            ),
+            (
+                Key::H,
+                Modifiers::CTRL | Modifiers::SHIFT,
+                UiAction::ToggleContext,
+            ),
         ] {
             assert_eq!(
                 KeybindingTable::resolve(key, modifiers, focused),

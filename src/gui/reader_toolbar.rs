@@ -387,7 +387,7 @@ impl AttachedReviewSession {
         let Some(current) = self.state.view.selected_file.clone() else {
             return;
         };
-        let narrow = ui.available_width() < 515. && self.state.source_position().is_some();
+        let narrow = ui.available_width() < 625. && self.state.source_position().is_some();
         ui.horizontal(|ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if let Some(status) = self.state.review_progress().selected {
