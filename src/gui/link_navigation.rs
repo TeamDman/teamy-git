@@ -54,7 +54,7 @@ impl ReviewWindowState {
         )
     }
 
-    fn require_view(&self, expected: Revision) -> Result<(), Error> {
+    pub(super) fn require_view(&self, expected: Revision) -> Result<(), Error> {
         if self.view.view_revision != expected {
             return Err(invalid(
                 "The view changed. Check the current document and view revision.",
@@ -237,6 +237,7 @@ impl AttachedReviewSession {
             .and_then(|n| state.markdown()?.links.get(n.checked_sub(1)?))
             .is_some_and(|item| matches!(item.target, LinkTarget::Local { .. }));
         if !local || !state.files.iter().any(|file| file.path == report.path) {
+            self.remember_browser();
             self.picker = Some(ReviewPicker::Preview(viewer));
             return Ok(());
         }

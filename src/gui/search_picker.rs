@@ -66,15 +66,7 @@ impl SearchPicker {
     }
 
     pub fn page(report: &FilesSearchReport, forward: bool) -> Option<usize> {
-        if forward {
-            let next = report.offset.checked_add(report.limit)?;
-            (next < report.match_count).then_some(next)
-        } else if report.offset > 0 {
-            let last = report.match_count.saturating_sub(1) / report.limit * report.limit;
-            Some(report.offset.saturating_sub(report.limit).min(last))
-        } else {
-            None
-        }
+        PickerList::page(report.offset, report.limit, report.match_count, forward)
     }
 
     pub fn show(

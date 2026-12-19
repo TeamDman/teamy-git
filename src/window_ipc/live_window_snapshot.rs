@@ -1,3 +1,4 @@
+use super::BrowseSnapshot;
 use super::CheckPickerSnapshot;
 use super::CommandPaletteSnapshot;
 use super::ComparePickerSnapshot;
@@ -69,6 +70,8 @@ pub struct LiveWindowSnapshot {
     pub markdown: Option<Box<MarkdownSnapshot>>,
     #[facet(default)]
     pub preview: Option<Box<PreviewSnapshot>>,
+    #[facet(default)]
+    pub browser: Option<Box<BrowseSnapshot>>,
     pub selected_file: Option<RepoRelativePath>,
     pub open_tabs: Vec<RepoRelativePath>,
     #[facet(default)]

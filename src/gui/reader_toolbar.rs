@@ -382,6 +382,15 @@ impl AttachedReviewSession {
     pub(super) fn tabs(&mut self, ui: &mut Ui, notice: &mut Option<String>) {
         ui.horizontal(|ui| {
             self.history_buttons(ui, notice);
+            if ReviewIcon::Folder
+                .button(
+                    ui,
+                    "Browse pinned files, including unchanged files   Ctrl+U",
+                )
+                .clicked()
+            {
+                self.action(UiAction::BrowseHead, notice);
+            }
             if let Some(current) = self.state.view.selected_file.clone() {
                 self.file_tabs(ui, notice, &current);
             } else {

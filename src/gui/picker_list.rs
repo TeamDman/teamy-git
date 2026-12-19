@@ -13,6 +13,18 @@ pub(super) struct PickerList {
 }
 
 impl PickerList {
+    pub fn page(offset: usize, limit: usize, count: usize, forward: bool) -> Option<usize> {
+        if forward {
+            let next = offset.checked_add(limit)?;
+            (next < count).then_some(next)
+        } else if offset > 0 {
+            let last = count.saturating_sub(1) / limit * limit;
+            Some(offset.saturating_sub(limit).min(last))
+        } else {
+            None
+        }
+    }
+
     const ROW_SPACE: f32 = 3.;
     pub const fn at(selected: usize) -> Self {
         Self {
@@ -21,15 +33,27 @@ impl PickerList {
         }
     }
 
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "Scroll distances are measured in points"
-    )]
     pub fn show(
         &mut self,
         ui: &mut Ui,
         len: usize,
         available_height: f32,
+        keyboard: bool,
+        row: impl FnMut(&mut Ui, usize, bool) -> bool,
+    ) -> Option<usize> {
+        self.show_with_height(ui, len, available_height, PickerRow::HEIGHT, keyboard, row)
+    }
+
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "Scroll distances are measured in points"
+    )]
+    pub fn show_with_height(
+        &mut self,
+        ui: &mut Ui,
+        len: usize,
+        available_height: f32,
+        row_height: f32,
         keyboard: bool,
         mut row: impl FnMut(&mut Ui, usize, bool) -> bool,
     ) -> Option<usize> {
@@ -49,8 +73,8 @@ impl PickerList {
                 chosen = Some(self.selected);
             }
         }
-        let step = PickerRow::HEIGHT + Self::ROW_SPACE;
-        let rows = (available_height / step).floor().clamp(1., 7.);
+        let step = row_height + Self::ROW_SPACE;
+        let rows = (available_height.min(456.) / step).floor().max(1.);
         let height = rows.min(len as f32) * step - Self::ROW_SPACE;
         // On the first frame after a prompt expands, the parent area still
         // has its previous size. Reserve exactly the rows that should fit.
@@ -71,7 +95,7 @@ impl PickerList {
             );
             self.reveal = false;
         }
-        scroll.show_rows(ui, PickerRow::HEIGHT, len, |ui, visible| {
+        scroll.show_rows(ui, row_height, len, |ui, visible| {
             for i in visible {
                 if row(ui, i, self.selected == i) {
                     chosen = Some(i);

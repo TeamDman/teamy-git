@@ -175,6 +175,7 @@ impl PaletteEntry {
             )
         };
         match binding.action {
+            A::BrowseHead => item("Files", "Browse pinned files", "window browse --resume"),
             A::FindFile => item("Files", "Find a changed file", "window filter --query"),
             A::SearchFiles => item("Search", "Search across changed files", "window search"),
             A::FindText => file("Search", "Find text in file", "window find"),

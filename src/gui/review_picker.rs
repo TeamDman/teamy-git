@@ -5,6 +5,8 @@ use super::PickerAction;
 use super::ReferenceViewer;
 use super::ReviewWindowState;
 use super::SearchPicker;
+use super::TreeBrowser;
+use crate::window_ipc::PreviewSnapshot;
 use eframe::egui::Context;
 
 #[derive(Debug)]
@@ -14,9 +16,18 @@ pub(super) enum ReviewPicker {
     Search(Box<SearchPicker>),
     Links(Box<LinkPicker>),
     Preview(Box<ReferenceViewer>),
+    Browse(Box<TreeBrowser>),
 }
 
 impl ReviewPicker {
+    pub fn preview_snapshot(&self) -> Option<PreviewSnapshot> {
+        if let Self::Preview(viewer) = self {
+            Some(viewer.snapshot())
+        } else {
+            None
+        }
+    }
+
     pub fn definitions(&self) -> Option<&DefinitionPicker> {
         if let Self::Definitions(picker) = self {
             Some(picker)
@@ -45,6 +56,7 @@ impl ReviewPicker {
         match self {
             Self::Definitions(picker) => picker.error = Some(message),
             Self::Links(picker) => picker.error = Some(message),
+            Self::Browse(picker) => picker.error = Some(message),
             Self::Preview(picker) => picker.error = Some(message),
             Self::Search(picker) => picker.error = Some(message),
             Self::Checks(picker) => picker.error = Some(message),
@@ -58,7 +70,8 @@ impl ReviewPicker {
                 .show(ctx, revision, state.call_site())
                 .map(PickerAction::Definition),
             Self::Links(picker) => picker.show(ctx, state).map(PickerAction::Links),
-            Self::Preview(picker) => picker.show(ctx).map(PickerAction::Preview),
+            Self::Preview(picker) => picker.show(ctx),
+            Self::Browse(picker) => picker.show(ctx, state).map(PickerAction::Browse),
             Self::Search(picker) => picker
                 .show(ctx, revision, state.matching_files.len())
                 .map(PickerAction::Search),

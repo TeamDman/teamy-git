@@ -4,6 +4,7 @@ use super::LauncherScreen;
 use super::ReferenceViewer;
 use super::ReviewWindowState;
 use super::SearchPicker;
+use super::TreeBrowser;
 use crate::domain::Revision;
 use crate::operations::FilesDefinitionsReport;
 
@@ -14,6 +15,7 @@ pub(super) enum Screen {
     Checks(Box<CheckPicker>),
     Search(Box<SearchPicker>),
     Preview(Box<ReferenceViewer>, Revision),
+    Browse(Box<TreeBrowser>),
     Compare(Box<ComparePicker>),
     Definitions(Box<FilesDefinitionsReport>, Option<Revision>),
 }

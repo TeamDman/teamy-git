@@ -1,3 +1,4 @@
+use super::BrowseAction;
 use super::CheckAction;
 use super::CloseAction;
 use super::CompareAction;
@@ -27,6 +28,7 @@ pub enum WindowRpcRequest {
     Search(SearchAction),
     Links(LinkAction),
     Preview(PreviewAction),
+    Browse(BrowseAction),
     Close(CloseAction),
     Capture,
     Submit,
@@ -58,6 +60,7 @@ impl WindowRpcRequest {
             Self::Definition(DefinitionAction::Rank)
             | Self::Checks(_)
             | Self::Compare(_)
+            | Self::Browse(_)
             | Self::Preview(_)
             | Self::Links(_)
             | Self::Search(_) => Duration::from_secs(55),

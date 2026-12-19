@@ -1,3 +1,6 @@
+mod tree_browser;
+use tree_browser::TreeBrowser;
+mod browse_navigation;
 mod link_navigation;
 mod link_picker;
 use link_picker::LinkPicker;

@@ -266,13 +266,12 @@ impl ReviewGuiApp {
                 .as_ref()
                 .and_then(AttachedReviewSession::markdown_snapshot)
                 .map(Box::new),
-            preview: picker.and_then(|p| {
-                if let ReviewPicker::Preview(v) = p {
-                    Some(Box::new(v.snapshot()))
-                } else {
-                    None
-                }
-            }),
+            browser: picker
+                .and_then(ReviewPicker::browser_snapshot)
+                .map(Box::new),
+            preview: picker
+                .and_then(ReviewPicker::preview_snapshot)
+                .map(Box::new),
             search_picker: picker
                 .and_then(ReviewPicker::search)
                 .map(SearchPicker::snapshot),
@@ -411,6 +410,10 @@ impl ReviewGuiApp {
                 }
                 Request::Definition(action) => {
                     self.picker_action(PickerAction::Definition(action), Some(reply));
+                    continue;
+                }
+                Request::Browse(action) => {
+                    self.picker_action(PickerAction::Browse(action), Some(reply));
                     continue;
                 }
                 Request::Preview(action) => {
@@ -760,6 +763,9 @@ impl ReviewGuiApp {
                 .finish_picker(pending.reply.is_none(), |active| {
                     active.finish_definitions(*report, revision)
                 }),
+            Ok(Screen::Browse(picker)) => self.finish_picker(pending.reply.is_none(), |active| {
+                active.finish_browser(picker)
+            }),
             Ok(Screen::Preview(report, revision)) => self
                 .finish_picker(pending.reply.is_none(), |active| {
                     active.finish_preview(report, revision)

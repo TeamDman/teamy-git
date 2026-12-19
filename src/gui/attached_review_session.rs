@@ -7,6 +7,7 @@ use super::ReviewPicker;
 use super::ReviewWindowState;
 use super::SearchPicker;
 use super::StoreChangeWatcher;
+use super::TreeBrowser;
 use super::UiAction;
 use super::theme;
 use crate::domain::ExplorerAction;
@@ -14,6 +15,7 @@ use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
 use crate::domain::SourceTarget;
 use crate::domain::TabAction;
+use crate::window_ipc::BrowseAction;
 use crate::window_ipc::CheckAction;
 use crate::window_ipc::DefinitionAction;
 use crate::window_ipc::FindAction;
@@ -38,6 +40,7 @@ pub struct AttachedReviewSession {
     save_requested: bool,
     pub(super) explorer: ChangedFiles,
     pub(super) picker: Option<ReviewPicker>,
+    pub(super) last_browser: Option<Box<TreeBrowser>>,
     pub(super) last_search: Option<Box<SearchPicker>>,
     pub(super) picker_action: Option<PickerAction>,
     pub(super) last_painted_tab: Option<(RepoRelativePath, f32)>,
@@ -63,6 +66,7 @@ impl AttachedReviewSession {
             picker: None,
             picker_action: None,
             last_search: None,
+            last_browser: None,
             last_painted_tab: None,
             watcher_rx,
             _watcher: watcher,
@@ -246,6 +250,7 @@ impl AttachedReviewSession {
                 })
             }
             UiAction::SearchFiles
+            | UiAction::BrowseHead
             | UiAction::ReviewChecks
             | UiAction::ShowLinks
             | UiAction::FileOutline
@@ -317,6 +322,7 @@ impl AttachedReviewSession {
     }
     fn open_picker(&self, action: UiAction) -> PickerAction {
         match action {
+            UiAction::BrowseHead => PickerAction::Browse(BrowseAction::Resume),
             UiAction::SearchFiles => PickerAction::Search(SearchAction::Prompt),
             UiAction::ReviewChecks => PickerAction::Checks(CheckAction::open()),
             UiAction::ShowLinks => PickerAction::Links(LinkAction::Show {

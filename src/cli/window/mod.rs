@@ -1,4 +1,5 @@
 pub mod attach;
+pub mod browse;
 pub mod capture;
 pub mod checks;
 pub mod close;

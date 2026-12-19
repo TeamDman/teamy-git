@@ -1,6 +1,7 @@
 use super::AttachedReviewSession;
 use super::PendingScreen;
 use crate::operations::OperationError;
+use crate::window_ipc::BrowseAction;
 use crate::window_ipc::CheckAction;
 use crate::window_ipc::DefinitionAction;
 use crate::window_ipc::LinkAction;
@@ -15,6 +16,7 @@ pub(super) enum PickerAction {
     Search(SearchAction),
     Links(LinkAction),
     Preview(PreviewAction),
+    Browse(BrowseAction),
 }
 
 impl AttachedReviewSession {
@@ -25,6 +27,7 @@ impl AttachedReviewSession {
     ) -> Result<Option<PendingScreen>, OperationError> {
         match action {
             PickerAction::Definition(action) => self.definition(ctx, action),
+            PickerAction::Browse(action) => self.browse(ctx, action),
             PickerAction::Preview(action) => self.preview(ctx, action),
             PickerAction::Links(action) => self.links(ctx, action),
             PickerAction::Search(action) => self.search(ctx, action),

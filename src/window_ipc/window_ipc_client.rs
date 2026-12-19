@@ -1,3 +1,4 @@
+use super::BrowseAction;
 use super::CheckAction;
 use super::CloseAction;
 use super::CompareAction;
@@ -322,6 +323,15 @@ impl WindowIpcClient {
     }
     /// # Errors
     /// Fails if the target is stale, communication fails or the window rejects the request.
+    pub async fn browse(
+        &self,
+        window_id: &WindowId,
+        action: BrowseAction,
+    ) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(window_id, Request::Browse(action)).await
+    }
+    /// # Errors
+    /// Fails on a stale window, a transport failure or a rejected preview request.
     pub async fn preview(
         &self,
         window_id: &WindowId,

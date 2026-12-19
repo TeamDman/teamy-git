@@ -1,3 +1,7 @@
+mod browse_action;
+pub use browse_action::BrowseAction;
+mod browse_snapshot;
+pub use browse_snapshot::BrowseSnapshot;
 mod preview_action;
 pub use preview_action::PreviewAction;
 mod link_action;

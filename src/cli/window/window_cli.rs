@@ -1,4 +1,5 @@
 use super::attach::WindowAttachArgs;
+use super::browse::WindowBrowseArgs;
 use super::capture::WindowCaptureArgs;
 use super::checks::WindowChecksArgs;
 use super::close::WindowCloseArgs;
@@ -44,6 +45,8 @@ pub struct WindowArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum WindowCommand {
+    /// Search the pinned tree and preview files without changing the review.
+    Browse(WindowBrowseArgs),
     /// Preview a file at the review head and control the reference display.
     Preview(WindowPreviewArgs),
     /// Search headings or follow rendered Markdown links.
@@ -104,6 +107,7 @@ impl WindowArgs {
     /// Returns validation and live window errors.
     pub async fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
+            WindowCommand::Browse(args) => args.invoke().await,
             WindowCommand::Preview(args) => args.invoke().await,
             WindowCommand::Links(args) => args.invoke().await,
             WindowCommand::Diff(args) => args.invoke().await,

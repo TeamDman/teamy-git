@@ -1,4 +1,5 @@
 use super::MarkdownPosition;
+use super::PickerAction;
 use super::ReviewBody;
 use super::source_view::source_job;
 use super::theme;
@@ -7,6 +8,7 @@ use crate::domain::LineEnding;
 use crate::domain::RenderMode;
 use crate::operations::FilesPreviewReport;
 use crate::operations::OperationError;
+use crate::window_ipc::BrowseAction;
 use crate::window_ipc::PreviewAction;
 use crate::window_ipc::PreviewSnapshot;
 use eframe::egui::Align;
@@ -107,11 +109,12 @@ impl ReferenceViewer {
         }
     }
 
-    pub fn show(&mut self, ctx: &Context) -> Option<PreviewAction> {
+    pub fn show(&mut self, ctx: &Context) -> Option<PickerAction> {
         let frame = Frame::window(&ctx.global_style())
             .inner_margin(18.)
             .fill(theme::CANVAS);
         let mut action = None;
+        let mut browse = false;
         let modal = theme::modal("pinned-reference")
             .frame(frame)
             .show(ctx, |ui| {
@@ -173,6 +176,9 @@ impl ReferenceViewer {
                 ui.horizontal(|ui| {
                     let lines = self.report.line_count;
                     ui.label(theme::secondary(format!("{lines} lines   ·   Read only")));
+                    if self.report.link.is_none() {
+                        browse = ui.button("Browse files").clicked();
+                    }
                     if self.document.is_some() {
                         let (next, title) = match self.mode {
                             RenderMode::RenderedMarkdown => {
@@ -192,9 +198,11 @@ impl ReferenceViewer {
                 });
             });
         if modal.should_close() {
-            Some(PreviewAction::Dismiss)
+            Some(PickerAction::Preview(PreviewAction::Dismiss))
+        } else if browse {
+            Some(PickerAction::Browse(BrowseAction::Resume))
         } else {
-            action
+            action.map(PickerAction::Preview)
         }
     }
 

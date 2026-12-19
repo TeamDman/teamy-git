@@ -17,6 +17,7 @@ pub enum UiAction {
     NextMatch,
     PreviousMatch,
     FindFile,
+    BrowseHead,
     ReviewChecks,
     FindSymbol,
     GoToDefinition,

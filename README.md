@@ -312,6 +312,21 @@ teamy-git files browse --session projections --directory main/java --recursive -
 
 A folder lists direct children with directories first. A nonempty search or `--recursive` lists regular files under it in Git traversal order. All words must match the path, ignoring case. Use `--limit` from 1 to 1,000 and `--offset` to page through the results. Entry numbers start at one and continue across pages. `skipped` counts unsupported entries such as symlinks, submodules and names that cannot be represented. No file contents or working tree are read.
 
+In a review, press **Ctrl+U** or choose the folder beside the history arrows. Open folders with Enter, or type part of a path and press Enter to search under the current folder. Use ↑ and ↓ to choose a file and Enter to preview it. **Browse files** returns to the same result. Esc returns to the review. The browser is independent of the changed-file filters.
+
+```powershell
+teamy-git window browse --window $windowId
+teamy-git window browse --window $windowId --directory src --query "screen capture"
+teamy-git window browse --window $windowId --pick 1 --if-revision 1
+teamy-git window browse --window $windowId --resume
+teamy-git window browse --window $windowId --parent
+teamy-git window browse --window $windowId --recursive
+teamy-git window browse --window $windowId --page next
+teamy-git window browse --window $windowId --dismiss
+```
+
+The live picker shows pages of 100. Use `window show` for the selected path and number and `files browse` with the same directory, search terms and offset for the complete page. `--pick` requires an entry on the current page and the current view revision.
+
 ### Preview pinned files
 
 Use `files preview` to read UTF-8 source from the head of a review, including unchanged files. Add `--link` to follow a numbered Markdown reference instead. For a GitHub code link, supply a local checkout with the exact commit or add that repository root to the workspace. Teamy Git checks the review repository and the saved roots without a recursive search.
