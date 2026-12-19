@@ -670,7 +670,7 @@ teamy-git window capture --window $windowId --out background.png
 teamy-git window close --window $windowId
 ```
 
-`display` identifies `headless` and `native` windows in list, show and capture results. The background process renders on the CPU when a PNG is requested. It has no desktop focus, GPU surface, pointer or system clipboard. Use `draft export --out` to save Markdown. A headless window still uses the real sessions and views in its app home. Set `TEAMY_GIT_HOME` and `TEAMY_GIT_CACHE` to test directories before launching it for an isolated run.
+`display` identifies `headless` and `native` windows in list, show and capture results. The background process renders on the CPU when a PNG is requested. It has no desktop focus, GPU surface, pointer or system clipboard. The virtual text caret stays steady for repeatable screenshots. Use `draft export --out` to save Markdown. A headless window still uses the real sessions and views in its app home. Set `TEAMY_GIT_HOME` and `TEAMY_GIT_CACHE` to test directories before launching it for an isolated run.
 
 Choose `gui --headless --scale-percent 200` to emulate a 200% display. The default is 100% and the supported range is 100–400%. Resize uses logical points, so 1180 × 760 at 200% produces a 2360 × 1520 PNG. Font availability and rasterization can affect individual pixels. The native path is still needed to test monitor changes, mouse focus, window chrome and platform behavior.
 

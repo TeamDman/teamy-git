@@ -3,7 +3,6 @@ use crate::window_ipc::LiveWindowCapturePayload;
 use crate::window_ipc::LiveWindowSnapshot;
 use crate::window_ipc::WindowRpcErrorKind;
 use crate::window_ipc::WindowRpcResponse;
-use eframe::egui::Color32;
 use eframe::egui::ColorImage;
 use eframe::egui::Context;
 use eframe::egui::Event;
@@ -16,6 +15,7 @@ use image::ImageEncoder;
 use image::codecs::png::PngEncoder;
 use std::sync::Arc;
 use std::sync::Mutex;
+use teamy_git_raster::convert_alpha;
 use tokio::sync::oneshot;
 use tokio::task::spawn_blocking;
 
@@ -111,21 +111,11 @@ impl LiveWindowCapture {
     ) -> eyre::Result<LiveWindowCapturePayload> {
         snapshot.viewport_width_px = image.size[0].try_into()?;
         snapshot.viewport_height_px = image.size[1].try_into()?;
-        // Native opaque surfaces already have the PNG channel order. Only convert
-        // if premultiplied alpha can actually change a channel.
-        let convert = tracing::info_span!("prepare_capture_rgba").entered();
-        let converted;
-        let rgba = if image.pixels.iter().all(|p| p.a() == 255) {
-            image.as_raw()
-        } else {
-            converted = image
-                .pixels
-                .iter()
-                .map(Color32::to_srgba_unmultiplied)
-                .collect::<Vec<_>>();
-            converted.as_flattened()
-        };
-        drop(convert);
+        let converted =
+            tracing::info_span!("prepare_capture_rgba").in_scope(|| convert_alpha(&image.pixels));
+        let rgba = converted
+            .as_deref()
+            .map_or_else(|| image.as_raw(), <[[u8; 4]]>::as_flattened);
         let mut png_bytes = Vec::new();
         PngEncoder::new(&mut png_bytes).write_image(
             rgba,

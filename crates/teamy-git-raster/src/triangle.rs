@@ -109,7 +109,9 @@ pub(super) fn draw(
                 *pixel = if source.a() == 255 {
                     source
                 } else {
-                    pixel.blend(source)
+                    // The inlinable Color32 operations give the same source-over
+                    // blend even when the rest of egui is a debug build.
+                    pixel.gamma_multiply_u8(255 - source.a()) + source
                 };
             }
             distances = array::from_fn(|i| distances[i] + dx[i]);

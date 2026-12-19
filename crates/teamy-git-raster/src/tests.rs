@@ -126,3 +126,13 @@ fn translucent_backdrops_include_the_application_clear_color() {
     let painter = SoftwarePainter::with_clear_color(clear.to_normalized_gamma_f32());
     assert_eq!(painter.paint([1, 1], &[]).unwrap().pixels, [clear]);
 }
+
+#[test]
+fn png_keeps_opaque_storage_and_unmultiplies_translucent_pixels() {
+    assert!(super::convert_alpha(&[Color32::RED, Color32::BLUE]).is_none());
+    let pixels: Vec<_> = (0..=255)
+        .map(|alpha| Color32::from_rgba_unmultiplied(37, 79, 206, alpha))
+        .collect();
+    let expected: Vec<_> = pixels.iter().map(Color32::to_srgba_unmultiplied).collect();
+    assert_eq!(super::convert_alpha(&pixels).unwrap(), expected);
+}

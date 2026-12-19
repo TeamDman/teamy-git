@@ -8,4 +8,15 @@ mod tests;
 mod texture;
 mod triangle;
 
+use epaint::Color32;
 pub use software_painter::SoftwarePainter;
+
+/// PNG expects straight alpha. Opaque frames can use the original bytes.
+/// Keep this loop with the optimized pixel operations for both renderers.
+#[must_use]
+pub fn convert_alpha(pixels: &[Color32]) -> Option<Vec<[u8; 4]>> {
+    if pixels.iter().all(|pixel| pixel.a() == 255) {
+        return None;
+    }
+    Some(pixels.iter().map(Color32::to_srgba_unmultiplied).collect())
+}
