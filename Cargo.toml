@@ -34,7 +34,7 @@ teamy-git-github = { path = "crates/teamy-git-github" }
 teamy-git-projects = { path = "crates/teamy-git-projects" }
 arborium.workspace = true
 teamy-git-symbols = { path = "crates/teamy-git-symbols" }
-gix.workspace = true
+gix = { workspace = true, features = ["parallel"] }
 gix-pack = { version = "0.78", default-features = false, features = ["generate", "streaming-input"] }
 eframe = { version = "0.36.2", default-features = false, features = ["default_fonts", "glow", "accesskit"] }
 pulldown-cmark = { version = "0.13", default-features = false }

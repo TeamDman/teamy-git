@@ -43,19 +43,19 @@ impl FilesListOperation {
         filter: &FileFilter,
     ) -> Result<FilesListReport, OperationError> {
         let session = store.load_session(&request.session_id)?;
-        let (reader, changes) = Self::changes(&session)?;
-        let mut files = Vec::with_capacity(changes.len());
+        let (reader, mut changes) = Self::changes(&session)?;
         let matches = filter.predicate();
-        for mut file in changes {
+        changes.retain(|file| {
             let status = ReviewStatus::for_path(&file.path, &session.reviewed_files);
-            if !matches(&file.path, file.old_path.as_ref(), file.change_kind, status) {
-                continue;
-            }
+            matches(&file.path, file.old_path.as_ref(), file.change_kind, status)
+        });
+        let files = Self::map_files(&reader, changes, |reader, mut file| {
+            let status = ReviewStatus::for_path(&file.path, &session.reviewed_files);
             let non_anchorable_reason = match reader.read_change(&mut file)?.head {
                 LoadedBlobContent::Utf8Text { .. } => None,
                 LoadedBlobContent::NonAnchorable { reason, .. } => Some(reason),
             };
-            files.push(ChangedFileReport {
+            Ok(ChangedFileReport {
                 path: file.path,
                 old_path: file.old_path,
                 change_kind: file.change_kind,
@@ -68,8 +68,8 @@ impl FilesListOperation {
                 deleted_line_count: file.deletions.iter().map(|d| d.deleted_line_count).sum(),
                 anchorable: non_anchorable_reason.is_none(),
                 non_anchorable_reason,
-            });
-        }
+            })
+        })?;
         Ok(FilesListReport {
             session_id: request.session_id,
             session_revision: session.revision,

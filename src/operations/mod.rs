@@ -1,4 +1,5 @@
 mod clone_location_proposal;
+mod parallel_files;
 mod workspace_operation;
 pub use clone_location_proposal::CloneLocationProposal;
 pub use workspace_operation::WorkspaceOperation;

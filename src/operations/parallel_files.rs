@@ -1,0 +1,116 @@
+use super::FilesListOperation;
+use super::OperationError;
+use crate::domain::ChangedFile;
+use crate::git_review::GitReviewError;
+use crate::git_review::GitReviewReader;
+use std::sync::Mutex;
+use std::sync::PoisonError;
+use std::thread;
+
+impl FilesListOperation {
+    /// Distribute blob reads across a bounded number of thread-local gix
+    /// handles. Keep both output order and the first error in Git path order.
+    pub(super) fn map_files<T: Send>(
+        reader: &GitReviewReader,
+        files: Vec<ChangedFile>,
+        process: impl Fn(&GitReviewReader, ChangedFile) -> Result<T, OperationError> + Sync,
+    ) -> Result<Vec<T>, OperationError> {
+        let workers = (files.len() / 64)
+            .min(8)
+            .min(thread::available_parallelism().map_or(1, usize::from));
+        if workers < 2 {
+            return files.into_iter().map(|f| process(reader, f)).collect();
+        }
+
+        let count = files.len();
+        let queue = Mutex::new(files.into_iter().enumerate());
+        let error = |detail| {
+            OperationError::Git(GitReviewError::ReadFailed {
+                operation: "read changed files",
+                detail,
+            })
+        };
+        let mut output = thread::scope(|scope| {
+            let mut handles = Vec::with_capacity(workers);
+            for _ in 0..workers {
+                let (reader, queue, process) = (reader.clone(), &queue, &process);
+                let handle = thread::Builder::new()
+                    .name("review-files".into())
+                    .spawn_scoped(scope, move || {
+                        let mut results = Vec::new();
+                        loop {
+                            let next = queue.lock().unwrap_or_else(PoisonError::into_inner).next();
+                            let Some((i, file)) = next else {
+                                break;
+                            };
+                            results.push((i, process(&reader, file)));
+                        }
+                        results
+                    })
+                    .map_err(|e| error(e.to_string()))?;
+                handles.push(handle);
+            }
+            let mut results = Vec::with_capacity(count);
+            for handle in handles {
+                results.extend(
+                    handle
+                        .join()
+                        .map_err(|_panic| error("a review worker panicked".into()))?,
+                );
+            }
+            Ok::<_, OperationError>(results)
+        })?;
+        output.sort_unstable_by_key(|(i, _)| *i);
+        output.into_iter().map(|(_, result)| result).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::FileChangeKind;
+    use crate::domain::RepoRelativePath;
+    use gix::ThreadSafeRepository;
+    use gix::create;
+    use gix::open;
+    use tempfile::TempDir;
+
+    #[test]
+    fn result_order_and_first_error_follow_the_input_paths() -> eyre::Result<()> {
+        let root = TempDir::new()?;
+        let _repository = ThreadSafeRepository::init_opts(
+            root.path(),
+            create::Kind::Bare,
+            create::Options::default(),
+            open::Options::isolated(),
+        )?;
+        let reader = GitReviewReader::open(root.path())?;
+        let files = (0..320)
+            .map(|i| ChangedFile {
+                path: RepoRelativePath::parse(format!("File{i:03}.java")).unwrap(),
+                old_path: None,
+                change_kind: FileChangeKind::Added,
+                head_mode: None,
+                base_blob_id: None,
+                head_blob_id: None,
+                added_lines: Vec::new(),
+                deletions: Vec::new(),
+            })
+            .collect::<Vec<_>>();
+        let paths = FilesListOperation::map_files(&reader, files.clone(), |_, file| {
+            thread::yield_now();
+            Ok(file.path)
+        })?;
+        assert_eq!(paths.len(), files.len());
+        assert!(paths.is_sorted());
+        let err = FilesListOperation::map_files(&reader, files, |_, file| {
+            if matches!(file.path.as_str(), "File001.java" | "File002.java") {
+                return Err(OperationError::invalid(file.path));
+            }
+            Ok(file.path)
+        })
+        .unwrap_err();
+        assert_eq!(err, OperationError::invalid("File001.java"));
+        Ok(())
+    }
+}

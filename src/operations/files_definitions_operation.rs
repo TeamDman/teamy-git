@@ -39,18 +39,14 @@ impl FilesDefinitionsOperation {
             ));
         }
         let session = store.load_session(&session_id)?;
-        let (reader, files) = FilesListOperation::changes(&session)?;
-        if let Some(name) = &path
-            && !files.iter().any(|file| &file.path == name)
-        {
-            return Err(OperationError::missing("changed file", name));
-        }
-        let mut definitions = Vec::new();
-        let mut files_searched = 0;
-        for file in files {
-            if path.as_ref().is_some_and(|needle| needle != &file.path) {
-                continue;
+        let (reader, mut files) = FilesListOperation::changes(&session)?;
+        if let Some(name) = &path {
+            files.retain(|file| &file.path == name);
+            if files.is_empty() {
+                return Err(OperationError::missing("changed file", name));
             }
+        }
+        let searched = FilesListOperation::map_files(&reader, files, |reader, file| {
             let Some(language) = file
                 .path
                 .extension()
@@ -62,7 +58,7 @@ impl FilesDefinitionsOperation {
                         "Choose a Java, Rust, JavaScript or TypeScript source file.",
                     ));
                 }
-                continue;
+                return Ok(None);
             };
             let LoadedBlobContent::Utf8Text { blob_id, text } = reader.load_head_content(&file)?
             else {
@@ -71,9 +67,9 @@ impl FilesDefinitionsOperation {
                         "The selected file has no readable UTF-8 head text.",
                     ));
                 }
-                continue;
+                return Ok(None);
             };
-            files_searched += 1;
+            let mut definitions = Vec::new();
             for declaration in language
                 .declarations(&text, symbol.as_deref())
                 .map_err(OperationError::invalid)?
@@ -84,7 +80,10 @@ impl FilesDefinitionsOperation {
                     declaration,
                 });
             }
-        }
+            Ok(Some(definitions))
+        })?;
+        let files_searched = searched.iter().flatten().count();
+        let definitions = searched.into_iter().flatten().flatten().collect();
         Ok(FilesDefinitionsReport {
             session_id,
             session_revision: session.revision,
