@@ -1,5 +1,6 @@
 use crate::domain::BlobId;
 use crate::domain::ByteRange;
+use crate::domain::DiffSide;
 use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
 use crate::domain::SessionId;
@@ -10,6 +11,8 @@ use facet::Facet;
 pub struct DraftCreateRequest {
     pub session_id: SessionId,
     pub path: RepoRelativePath,
+    #[facet(default)]
+    pub side: DiffSide,
     pub blob_id: BlobId,
     pub byte_range: ByteRange,
     pub rendered_quote: Option<String>,
@@ -22,6 +25,7 @@ impl fmt::Debug for DraftCreateRequest {
         f.debug_struct("DraftCreateRequest")
             .field("session_id", &self.session_id)
             .field("path", &self.path)
+            .field("side", &self.side)
             .field("blob_id", &self.blob_id)
             .field("byte_range", &self.byte_range)
             .field(

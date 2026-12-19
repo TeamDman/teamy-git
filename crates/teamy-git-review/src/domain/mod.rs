@@ -1,3 +1,5 @@
+mod anchor_text;
+pub(crate) use anchor_text::AnchorText;
 mod path_query;
 pub use path_query::PathQuery;
 mod pinned_entry;

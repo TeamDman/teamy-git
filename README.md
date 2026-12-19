@@ -560,6 +560,16 @@ teamy-git draft list --session example
 teamy-git draft get --session example --draft $draftId
 ```
 
+For a removed line or deleted file, choose **base** and use its `base_blob_id` and `base_bytes`. Base means the merge base shown by the diff, or the original folder in a folder review. For a rename, pass the review path in `path`. The saved anchor also includes `old_path`. Omitting `--side` selects head.
+
+```powershell
+$diff = teamy-git --output-format json files diff --session example --path README.md | ConvertFrom-Json
+$line = $diff.lines | Where-Object { $_.base_bytes -and !$_.head_line } | Select-Object -First 1
+if ($line) {
+    'Is this removal intentional?' | teamy-git draft create --session example --path $diff.path --side base --blob-id $diff.base_blob_id --byte-start $line.base_bytes.start --byte-end $line.base_bytes.end --if-revision $diff.session_revision --body-stdin
+}
+```
+
 Set `$draftId` to the ID from the list. Only `draft get` reveals the full body and anchor in draft reports. Use `draft update` with `--body-stdin` or `--body-file`, or `draft delete`, with the draft ID and current session revision.
 
 To open a local comment in the running review, select the file first. Use the same head blob and byte offsets as `draft create`. Omit the body to start typing in the window. Ctrl+S saves the draft locally.

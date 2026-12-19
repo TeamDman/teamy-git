@@ -542,6 +542,7 @@ impl ReviewWindowState {
             DraftCreateRequest {
                 session_id,
                 path: anchor.path.clone(),
+                side: anchor.side,
                 blob_id: anchor.blob_id.clone(),
                 byte_range: anchor.byte_range,
                 rendered_quote: Some(anchor.rendered_quote.clone()),

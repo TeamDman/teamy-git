@@ -8,6 +8,7 @@ use super::SourceDiff;
 use super::SourceLineIndex;
 use super::TextStyle;
 use crate::domain::AnchorResolutionError as Error;
+use crate::domain::AnchorText;
 use crate::domain::BaseDeletionIndicator;
 use crate::domain::BlobId;
 use crate::domain::ByteRange;
@@ -389,27 +390,15 @@ impl ReviewDocument {
                 return Err(Error::NonAnchorableDocument { reason: *reason });
             }
         };
-        let raw = byte_range
-            .slice_utf8(source)
-            .map_err(|e| Error::InvalidByteRange {
-                detail: e.to_string(),
-            })?;
-        let before = source.ceil_char_boundary(byte_range.start.saturating_sub(64));
-        let after = source.floor_char_boundary(byte_range.end.saturating_add(64).min(source.len()));
-        Ok(ReviewAnchor {
-            source: source_meta,
-            comparison,
-            path: self.path.clone(),
-            old_path: self.old_path.clone(),
+        AnchorText {
+            path: &self.path,
+            old_path: self.old_path.as_ref(),
             side: DiffSide::Head,
-            blob_id: self.blob_id.clone().ok_or(Error::NonAnchorableDocument {
+            blob_id: self.blob_id.as_ref().ok_or(Error::NonAnchorableDocument {
                 reason: NonAnchorableReason::DeletedOnHead,
             })?,
-            byte_range,
-            rendered_quote: raw.to_owned(),
-            raw_source_slice: raw.to_owned(),
-            context_before: source[before..byte_range.start].to_owned(),
-            context_after: source[byte_range.end..after].to_owned(),
-        })
+            text: source,
+        }
+        .resolve(source_meta, comparison, byte_range)
     }
 }

@@ -39,11 +39,13 @@ impl DraftStalenessEvaluator {
         let Some(file) = changed_files.iter().find(|f| f.path == anchor.path) else {
             return Ok(DraftStaleness::StaleFileMissing);
         };
-        if file.head_blob_id.as_ref() != Some(&anchor.blob_id) {
+        if file.blob_id(anchor.side) != Some(&anchor.blob_id) {
             return Ok(DraftStaleness::StaleBlobChanged);
         }
         if let Some(reader) = reader {
-            let LoadedBlobContent::Utf8Text { text, .. } = reader.load_head_content(file)? else {
+            let LoadedBlobContent::Utf8Text { text, .. } =
+                reader.load_content(file, anchor.side)?
+            else {
                 return Ok(DraftStaleness::StaleRangeInvalid);
             };
             if !anchor

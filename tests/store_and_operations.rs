@@ -77,6 +77,7 @@ fn create_request(store: &SessionStore, id: &SessionId) -> DraftCreateRequest {
     DraftCreateRequest {
         session_id: id.clone(),
         path: first.path,
+        side: DiffSide::Head,
         blob_id: first.head_blob_id.unwrap(),
         byte_range: ByteRange::new(0, RAW.len()).unwrap(),
         rendered_quote: Some(QUOTE.into()),

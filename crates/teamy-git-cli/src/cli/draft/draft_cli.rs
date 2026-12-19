@@ -23,7 +23,7 @@ pub struct DraftArgs {
 pub enum DraftCommand {
     /// List draft summaries without private text.
     List(DraftListArgs),
-    /// Anchor a draft to a head blob using exactly one body source.
+    /// Anchor a draft to a pinned blob using exactly one body source.
     Create(DraftCreateArgs),
     /// Replace a draft body using exactly one body source.
     Update(DraftUpdateArgs),

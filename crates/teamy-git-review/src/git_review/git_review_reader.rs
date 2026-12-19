@@ -6,6 +6,7 @@ use super::LoadedBlobContent;
 use crate::domain::BlobId;
 use crate::domain::ChangedFile;
 use crate::domain::ComparisonIdentity;
+use crate::domain::DiffSide;
 use crate::domain::FileChangeKind;
 use crate::domain::GitFileMode;
 use crate::domain::GitObjectId;
@@ -444,7 +445,7 @@ impl GitReviewReader {
         let pair = self.populate_hunks(file)?;
         Ok(ChangeContent {
             base: pair.base.unwrap_or_default(),
-            head: self.head_content(file, pair.head)?,
+            head: self.content(file, DiffSide::Head, pair.head)?,
         })
     }
 
@@ -474,22 +475,36 @@ impl GitReviewReader {
     /// # Errors
     /// Fails if a recorded head blob cannot be read.
     pub fn load_head_content(&self, file: &ChangedFile) -> Result<LoadedBlobContent, Error> {
-        self.head_content(file, None)
+        self.load_content(file, DiffSide::Head)
     }
 
-    fn head_content(
+    /// # Errors
+    /// Fails if the selected object is missing or unreadable.
+    pub fn load_content(
         &self,
         file: &ChangedFile,
+        side: DiffSide,
+    ) -> Result<LoadedBlobContent, Error> {
+        self.content(file, side, None)
+    }
+
+    fn content(
+        &self,
+        file: &ChangedFile,
+        side: DiffSide,
         cached: Option<Vec<u8>>,
     ) -> Result<LoadedBlobContent, Error> {
-        let Some(blob_id) = file.head_blob_id.clone() else {
+        let Some(blob_id) = file.blob_id(side).cloned() else {
+            if side == DiffSide::Base {
+                return Err(Error::invalid("no base blob for an added file"));
+            }
             return Ok(LoadedBlobContent::NonAnchorable {
                 blob_id: None,
                 reason: NonAnchorableReason::DeletedOnHead,
                 byte_len: 0,
             });
         };
-        if let Some(mode) = file.head_mode
+        if let Some(mode) = file.mode(side)
             && !mode.is_regular_file()
         {
             return Ok(LoadedBlobContent::NonAnchorable {

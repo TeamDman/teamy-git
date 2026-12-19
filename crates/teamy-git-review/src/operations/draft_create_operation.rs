@@ -3,8 +3,9 @@ use super::DraftCreateRequest;
 use super::DraftSummary;
 use super::FilesListOperation;
 use super::OperationError;
-use crate::document::ReviewDocument;
 use crate::domain::AnchorResolutionError;
+use crate::domain::AnchorText;
+use crate::domain::DiffSide;
 use crate::domain::DraftId;
 use crate::domain::DraftStaleness;
 use crate::domain::StateProvenance;
@@ -24,7 +25,7 @@ impl DraftCreateOperation {
     }
 
     /// # Errors
-    /// Rejects empty text, unverified head ranges, stale revisions and failed writes.
+    /// Rejects empty text, unverified blob ranges, stale revisions and failed writes.
     pub fn execute(
         store: &SessionStore,
         request: DraftCreateRequest,
@@ -40,22 +41,26 @@ impl DraftCreateOperation {
         let snapshot = store.load_session(&request.session_id)?;
         OperationError::check_revision(&snapshot, request.expected_revision)?;
         let (reader, file) = FilesListOperation::change(&snapshot, &request.path)?;
-        if file.head_blob_id.as_ref() != Some(&request.blob_id) {
-            return Err(OperationError::invalid("missing or mismatched head blob"));
+        if file.blob_id(request.side) != Some(&request.blob_id) {
+            return Err(OperationError::invalid(match request.side {
+                DiffSide::Head => "missing or mismatched head blob",
+                DiffSide::Base => "missing or mismatched base blob",
+            }));
         }
-        let text = match reader.load_head_content(&file)? {
+        let text = match reader.load_content(&file, request.side)? {
             LoadedBlobContent::Utf8Text { text, .. } => text,
             LoadedBlobContent::NonAnchorable { reason, .. } => {
                 return Err(AnchorResolutionError::NonAnchorableDocument { reason }.into());
             }
         };
-        let document =
-            ReviewDocument::raw_source(file.path, file.old_path, request.blob_id, text, &[]);
-        let mut anchor = document.build_anchor_from_byte_range(
-            snapshot.source,
-            snapshot.comparison,
-            request.byte_range,
-        )?;
+        let mut anchor = AnchorText {
+            path: &file.path,
+            old_path: file.old_path.as_ref(),
+            side: request.side,
+            blob_id: &request.blob_id,
+            text: &text,
+        }
+        .resolve(snapshot.source, snapshot.comparison, request.byte_range)?;
         if let Some(quote) = request.rendered_quote {
             anchor.rendered_quote = quote;
         }

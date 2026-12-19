@@ -13,6 +13,7 @@ use std::process::Command;
 use teamy_git::document::DocumentContentState;
 use teamy_git::domain::AnchorResolutionError;
 use teamy_git::domain::ByteRange;
+use teamy_git::domain::DiffSide;
 use teamy_git::domain::FileChangeKind;
 use teamy_git::domain::LineEnding;
 use teamy_git::domain::NonAnchorableReason;
@@ -155,6 +156,7 @@ fn folders_pin_only_changes_and_preserve_anchors_after_regeneration() {
         DraftCreateRequest {
             session_id: report.session_id.clone(),
             path: RepoRelativePath::parse("src/test.java").unwrap(),
+            side: DiffSide::Head,
             blob_id: files[3].head_blob_id.clone().unwrap(),
             byte_range: ByteRange::new(0, 3).unwrap(),
             rendered_quote: None,
@@ -172,6 +174,38 @@ fn folders_pin_only_changes_and_preserve_anchors_after_regeneration() {
     )
     .unwrap();
     assert_eq!(detail.anchor.raw_source_slice, "new");
+    check_base_drafts(&store, &detail, &files);
+}
+
+fn check_base_drafts(store: &SessionStore, detail: &DraftDetail, files: &[ChangedFileReport]) {
+    for (index, expected) in [(1, "previous"), (2, "moved"), (3, "old")] {
+        let file = &files[index];
+        let base = DraftCreateOperation::execute(
+            store,
+            DraftCreateRequest {
+                session_id: detail.session_id.clone(),
+                path: file.path.clone(),
+                side: DiffSide::Base,
+                blob_id: file.base_blob_id.clone().unwrap(),
+                byte_range: ByteRange::new(0, expected.len()).unwrap(),
+                rendered_quote: None,
+                body: "note on original".into(),
+                expected_revision: store.load_session(&detail.session_id).unwrap().revision,
+            },
+        )
+        .unwrap();
+        let base = DraftGetOperation::execute(
+            store,
+            DraftGetRequest {
+                session_id: detail.session_id.clone(),
+                draft_id: base.draft.draft_id,
+            },
+        )
+        .unwrap();
+        assert_eq!(base.anchor.side, DiffSide::Base);
+        assert_eq!(base.anchor.old_path, file.old_path);
+        assert_eq!(base.anchor.raw_source_slice, expected);
+    }
 }
 
 #[test]

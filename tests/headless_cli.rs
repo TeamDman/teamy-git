@@ -273,6 +273,122 @@ fn check_views(root: &Path, id: &str) {
     );
 }
 
+fn removed_files(root: &Path) -> ReviewOpenReport {
+    let repo = root.join("repo");
+    fs::create_dir(&repo).unwrap();
+    init(&repo);
+    fs::write(repo.join(FILE), format!("π {QUOTE}\r\n{CONTEXT}")).unwrap();
+    fs::write(repo.join("gone"), "old\n").unwrap();
+    fs::write(repo.join("image"), [0, 5]).unwrap();
+    let base = commit(&repo);
+    fs::write(repo.join(FILE), "new").unwrap();
+    fs::remove_file(repo.join("gone")).unwrap();
+    fs::remove_file(repo.join("image")).unwrap();
+    let head = commit(&repo);
+    json(
+        root,
+        &[
+            "review", "open", "--repo", "repo", "--base", &base, "--head", &head,
+        ],
+        None,
+    )
+}
+
+#[test]
+fn base_comments_validate_the_pinned_side_even_after_a_file_disappears() {
+    use teamy_git::domain::DiffSide;
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    let opened = removed_files(root);
+    let id = opened.session_id.as_str();
+    let listed: FilesListReport = json(root, &["files", "list", "--session", id], None);
+    let file = |path: &str| {
+        listed
+            .files
+            .iter()
+            .find(|f| f.path.as_str() == path)
+            .unwrap()
+    };
+    let base_blob = |path: &str| file(path).base_blob_id.as_ref().unwrap().as_str();
+    let create = |[path, side, blob, start, end, revision]: [&str; 6], reason: Option<&str>| {
+        let args = [
+            "draft",
+            "create",
+            "--session",
+            id,
+            "--path",
+            path,
+            "--side",
+            side,
+            "--blob-id",
+            blob,
+            "--byte-start",
+            start,
+            "--byte-end",
+            end,
+            "--if-revision",
+            revision,
+            "--body-stdin",
+        ];
+        if let Some(reason) = reason {
+            reject(root, &args, Some(BODY), reason);
+            return None;
+        }
+        let reply: DraftCreateReport = json(root, &args, Some(BODY));
+        assert_eq!(reply.draft.side, DiffSide::Base);
+        let detail: DraftDetail = json(
+            root,
+            &[
+                "draft",
+                "get",
+                "--session",
+                id,
+                "--draft",
+                reply.draft.draft_id.as_str(),
+            ],
+            None,
+        );
+        assert_eq!(detail.anchor.side, DiffSide::Base);
+        assert_eq!(detail.staleness, DraftStaleness::Fresh);
+        assert_eq!(detail.anchor.blob_id.as_str(), blob);
+        Some(detail.anchor)
+    };
+    let initial = snapshot(&root.join("home"));
+    let wrong = file(FILE).head_blob_id.as_ref().unwrap();
+    create(
+        [FILE, "base", wrong.as_str(), "0", "3", "1"],
+        Some("mismatched base blob"),
+    );
+    create(
+        [FILE, "base", base_blob(FILE), "1", "3", "1"],
+        Some("invalid byte range"),
+    );
+    create(
+        ["gone", "head", base_blob("gone"), "0", "3", "1"],
+        Some("mismatched head blob"),
+    );
+    create(
+        ["image", "base", base_blob("image"), "0", "1", "1"],
+        Some("BinaryContent"),
+    );
+    assert_eq!(snapshot(&root.join("home")), initial);
+    let end = (3 + QUOTE.len()).to_string();
+    let anchor = create([FILE, "base", base_blob(FILE), "3", &end, "1"], None).unwrap();
+    assert_eq!(anchor.rendered_quote, QUOTE);
+    assert_eq!(anchor.context_before, "π ");
+    assert_eq!(anchor.context_after, format!("\r\n{CONTEXT}"));
+    let gone = create(["gone", "base", base_blob("gone"), "0", "3", "2"], None).unwrap();
+    assert_eq!(gone.raw_source_slice, "old");
+    let drafts: DraftListReport = json(root, &["draft", "list", "--session", id], None);
+    assert_eq!(drafts.drafts.len(), 2);
+    assert!(
+        drafts
+            .drafts
+            .iter()
+            .all(|d| d.side == DiffSide::Base && d.staleness == DraftStaleness::Fresh)
+    );
+}
+
 fn check_drafts(root: &Path, id: &str, blob: &str) -> String {
     fs::write(root.join("body.txt"), FILE_BODY).unwrap();
     let end = QUOTE.len().to_string();

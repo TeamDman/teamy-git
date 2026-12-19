@@ -2,6 +2,7 @@ use crate::cli::draft_body_input::DraftBodyInput;
 use crate::cli::output::CliOutput;
 use crate::domain::BlobId;
 use crate::domain::ByteRange;
+use crate::domain::DiffSide;
 use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
 use crate::domain::SessionId;
@@ -13,7 +14,7 @@ use arbitrary::Arbitrary;
 use facet::Facet;
 use figue as args;
 
-/// Anchor a draft to a head blob using exactly one body source.
+/// Anchor a draft to a pinned blob using exactly one body source.
 #[derive(Arbitrary, Debug, Facet, PartialEq)]
 #[facet(rename_all = "kebab-case")]
 pub struct DraftCreateArgs {
@@ -23,7 +24,10 @@ pub struct DraftCreateArgs {
     /// Repository-relative file path.
     #[facet(args::named)]
     pub path: String,
-    /// Head blob object ID.
+    /// Side of the comparison (head by default, base for removed text).
+    #[facet(args::named)]
+    pub side: Option<DiffSide>,
+    /// Blob object ID for the selected side.
     #[facet(args::named)]
     pub blob_id: String,
     /// Inclusive starting byte offset.
@@ -56,6 +60,7 @@ impl DraftCreateArgs {
         Ok(DraftCreateRequest {
             session_id: SessionId::parse(self.session)?,
             path: RepoRelativePath::parse(self.path)?,
+            side: self.side.unwrap_or_default(),
             blob_id: BlobId::parse(self.blob_id)?,
             byte_range: ByteRange::new(self.byte_start, self.byte_end)?,
             rendered_quote: None,
