@@ -10,6 +10,8 @@ mod split;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
+use teamy_git::document::DocumentContentState;
+use teamy_git::domain::AnchorResolutionError;
 use teamy_git::domain::ByteRange;
 use teamy_git::domain::FileChangeKind;
 use teamy_git::domain::LineEnding;
@@ -378,13 +380,44 @@ fn check_jump(store: &SessionStore, report: &ReviewOpenReport) {
     state
         .select_file(RepoRelativePath::parse("file").unwrap(), None)
         .unwrap();
-    let diff = state
-        .document
-        .as_ref()
-        .unwrap()
-        .source_diff
-        .as_ref()
-        .unwrap();
+    let doc = state.document.as_ref().unwrap();
+    let DocumentContentState::Anchorable { blocks, .. } = &doc.state else {
+        panic!("plain source is anchorable")
+    };
+    assert!(
+        blocks.is_empty(),
+        "duplicate text mapping for a source diff"
+    );
+    let anchor = |block, chars| {
+        doc.build_anchor(
+            state.session.source.clone(),
+            state.session.comparison.clone(),
+            block,
+            chars,
+        )
+    };
+    let crab = anchor(1, 4..5).unwrap();
+    assert_eq!(crab.raw_source_slice, "🦀");
+    assert_eq!(crab.byte_range, ByteRange::new(11, 15).unwrap());
+    assert_eq!(
+        anchor(2, 0..0).unwrap_err(),
+        AnchorResolutionError::EmptySelection
+    );
+    assert!(matches!(
+        anchor(1, 4..6),
+        Err(AnchorResolutionError::OutOfBounds {
+            available_chars: 5,
+            ..
+        })
+    ));
+    assert!(matches!(
+        anchor(5, 0..1),
+        Err(AnchorResolutionError::OutOfBounds {
+            available_chars: 0,
+            ..
+        })
+    ));
+    let diff = doc.source_diff.as_ref().unwrap();
     assert_eq!(diff.changes, [1, 5]);
     assert_eq!(diff.resolve(SourceTarget::Base(2), None).unwrap(), 1);
     assert_eq!(diff.resolve(SourceTarget::Head(2), None).unwrap(), 2);

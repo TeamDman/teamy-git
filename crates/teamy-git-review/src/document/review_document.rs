@@ -38,6 +38,36 @@ pub struct ReviewDocument {
 }
 
 impl ReviewDocument {
+    /// Diff rows own the source presentation. Retain the pinned text for
+    /// byte anchors without a second copy and a mapping for every glyph.
+    pub(crate) fn raw_source(
+        path: RepoRelativePath,
+        old_path: Option<RepoRelativePath>,
+        blob_id: BlobId,
+        source: String,
+        added_lines: &[LineRange],
+    ) -> Self {
+        let added_byte_ranges = if added_lines.is_empty() {
+            vec![]
+        } else {
+            SourceLineIndex::new(&source).project_line_ranges(added_lines)
+        };
+        Self {
+            path,
+            old_path,
+            blob_id: Some(blob_id),
+            render_mode: RenderMode::PlainSource,
+            navigation: DocumentNavigation::default(),
+            source_diff: None,
+            state: State::Anchorable {
+                source,
+                added_byte_ranges,
+                blocks: vec![],
+                trailing_deletions: vec![],
+            },
+        }
+    }
+
     #[must_use]
     pub fn from_utf8(
         path: RepoRelativePath,
@@ -311,6 +341,28 @@ impl ReviewDocument {
                 return Err(Error::NonAnchorableDocument { reason: *reason });
             }
         };
+        if self.render_mode == RenderMode::PlainSource
+            && let Some(diff) = &self.source_diff
+        {
+            // Source block indices count head lines. A deletion can share a
+            // display row with a head line or precede it in unified layout.
+            let line = diff
+                .lines
+                .iter()
+                .filter(|line| line.head_line.is_some())
+                .nth(block_index);
+            if line.is_some() && char_range.is_empty() {
+                return Err(Error::EmptySelection);
+            }
+            let bytes = line
+                .and_then(|line| line.head_selection(char_range.clone()))
+                .ok_or_else(|| Error::OutOfBounds {
+                    requested_start: char_range.start,
+                    requested_end: char_range.end,
+                    available_chars: line.map_or(0, |l| l.text.chars().count()),
+                })?;
+            return self.build_anchor_from_byte_range(source_meta, comparison, bytes);
+        }
         let block = blocks.get(block_index).ok_or(Error::OutOfBounds {
             requested_start: char_range.start,
             requested_end: char_range.end,

@@ -7,7 +7,6 @@ use crate::document::ReviewDocument;
 use crate::domain::AnchorResolutionError;
 use crate::domain::DraftId;
 use crate::domain::DraftStaleness;
-use crate::domain::RenderMode;
 use crate::domain::StateProvenance;
 use crate::git_review::LoadedBlobContent;
 use crate::store::SessionStore;
@@ -50,15 +49,8 @@ impl DraftCreateOperation {
                 return Err(AnchorResolutionError::NonAnchorableDocument { reason }.into());
             }
         };
-        let document = ReviewDocument::from_utf8(
-            file.path,
-            file.old_path,
-            request.blob_id,
-            text,
-            &file.added_lines,
-            &file.deletions,
-            RenderMode::PlainSource,
-        );
+        let document =
+            ReviewDocument::raw_source(file.path, file.old_path, request.blob_id, text, &[]);
         let mut anchor = document.build_anchor_from_byte_range(
             snapshot.source,
             snapshot.comparison,

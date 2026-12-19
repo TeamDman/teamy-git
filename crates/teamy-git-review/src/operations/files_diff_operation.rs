@@ -109,6 +109,15 @@ impl FilesDiffOperation {
         let source_diff = tracing::info_span!("build_source_diff")
             .in_scope(|| Self::source_diff(&file, &content, mode, syntax));
         let mut doc = tracing::info_span!("map_document_text").in_scope(|| match content.head {
+            LoadedBlobContent::Utf8Text { blob_id, text } if mode == RenderMode::PlainSource => {
+                ReviewDocument::raw_source(
+                    file.path,
+                    file.old_path,
+                    blob_id,
+                    text,
+                    &file.added_lines,
+                )
+            }
             LoadedBlobContent::Utf8Text { blob_id, text } => ReviewDocument::from_utf8(
                 file.path,
                 file.old_path,
