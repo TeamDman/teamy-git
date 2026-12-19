@@ -69,6 +69,31 @@ impl GitReviewReader {
         self.repo.git_dir()
     }
 
+    pub(crate) const fn repository(&self) -> &Repository {
+        &self.repo
+    }
+
+    /// Resolve local commit expressions, including annotated tags, without
+    /// consulting a checkout path or changing a ref.
+    ///
+    /// # Errors
+    /// Fails on missing, ambiguous and non-commit revisions.
+    pub fn resolve_revision(&self, spec: &str) -> Result<GitObjectId, Error> {
+        let spec = spec.trim();
+        if spec.is_empty() || spec.contains([':', '\0', '\n', '\r']) {
+            return Err(Error::invalid("expected a branch, tag or commit"));
+        }
+        let commit = self
+            .repo
+            .rev_parse_single(spec)
+            .and_then(|id| id.object())
+            .and_then(gix::Object::peel_to_commit)
+            .map_err(|error| {
+                Error::invalid(format!("cannot resolve '{spec}' to a commit: {error}"))
+            })?;
+        GitObjectId::parse(commit.id.to_string()).map_err(|e| Error::invalid(e.to_string()))
+    }
+
     fn missing(&self, oid: &str) -> Error {
         Error::MissingGitObject {
             oid: oid.to_owned(),

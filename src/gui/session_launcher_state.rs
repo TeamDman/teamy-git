@@ -1,4 +1,3 @@
-use crate::domain::GitObjectId;
 use crate::domain::SessionId;
 use crate::domain::ViewId;
 use crate::operations::ReviewOpenOperation;
@@ -7,8 +6,8 @@ use crate::operations::SessionListEntry;
 use crate::operations::SessionListOperation;
 use crate::store::SessionStore;
 use chrono::DateTime;
-use eyre::WrapErr;
 use std::cmp::Reverse;
+use std::path::Path;
 
 #[derive(Debug, Default)]
 pub struct SessionLauncherState {
@@ -70,21 +69,10 @@ impl SessionLauncherState {
     fn request(&self) -> eyre::Result<ReviewOpenRequest> {
         let repo = self.repo_path.trim();
         eyre::ensure!(!repo.is_empty(), "Enter a repository path.");
-        let commit = |name: &str, value: &str| {
-            eyre::ensure!(!value.is_empty(), "Enter a {name} commit.");
-            GitObjectId::parse(value)
-                .wrap_err_with(|| format!("Enter a full Git object ID for the {name} commit."))
-        };
         let merge = self.merge_base.trim();
         let pr = self.pr_number.trim();
         let session = self.session_id.trim();
         Ok(ReviewOpenRequest {
-            repo_path: repo.into(),
-            base: commit("base", self.base.trim())?,
-            head: commit("head", self.head.trim())?,
-            merge_base: (!merge.is_empty())
-                .then(|| commit("merge base", merge))
-                .transpose()?,
             pr_number: if pr.is_empty() {
                 None
             } else {
@@ -98,8 +86,12 @@ impl SessionLauncherState {
             session_id: (!session.is_empty())
                 .then(|| SessionId::parse(session))
                 .transpose()?,
-            remote_url: None,
-            view_id: None,
+            ..ReviewOpenRequest::from_revisions(
+                Path::new(repo),
+                &self.base,
+                &self.head,
+                (!merge.is_empty()).then_some(merge),
+            )?
         })
     }
 
@@ -132,6 +124,7 @@ impl SessionLauncherState {
 mod tests {
     use super::*;
     use crate::domain::ComparisonIdentity;
+    use crate::domain::GitObjectId;
     use crate::domain::RenderMode;
     use crate::domain::ReviewSource;
     use crate::domain::Revision;

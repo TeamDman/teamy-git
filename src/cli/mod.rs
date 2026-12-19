@@ -8,6 +8,7 @@ pub mod gui;
 pub mod home;
 pub mod init;
 pub mod output;
+pub mod repo;
 pub mod review;
 pub mod session;
 pub mod view;
@@ -20,6 +21,7 @@ use crate::cli::gui::GuiArgs;
 use crate::cli::home::HomeArgs;
 use crate::cli::init::InitArgs;
 use crate::cli::output::CliOutput;
+use crate::cli::repo::RepoArgs;
 use crate::cli::review::ReviewArgs;
 use crate::cli::session::SessionArgs;
 use crate::cli::view::ViewArgs;
@@ -84,6 +86,8 @@ pub enum Command {
     Cache(CacheArgs),
     /// Start a pinned review or attach to a saved view.
     Review(ReviewArgs),
+    /// Browse directories and inspect repositories without changing them.
+    Repo(RepoArgs),
     /// Inspect saved sessions and update comparisons.
     Session(SessionArgs),
     /// Inspect changed files in a pinned comparison.
@@ -109,6 +113,7 @@ impl Command {
             Command::Gui(args) => args.invoke(),
             Command::Cache(args) => args.invoke(),
             Command::Review(args) => args.invoke(),
+            Command::Repo(args) => args.invoke(),
             Command::Session(args) => args.invoke(),
             Command::Files(args) => args.invoke(),
             Command::View(args) => args.invoke(),

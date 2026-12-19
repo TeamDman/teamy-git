@@ -1,5 +1,4 @@
 use crate::cli::output::CliOutput;
-use crate::domain::GitObjectId;
 use crate::domain::SessionId;
 use crate::domain::ViewId;
 use crate::operations::ReviewOpenOperation;
@@ -9,6 +8,7 @@ use crate::store::SessionStore;
 use arbitrary::Arbitrary;
 use facet::Facet;
 use figue as args;
+use std::path::Path;
 
 /// Create a saved session and view without opening a window.
 #[derive(Arbitrary, Debug, Facet, PartialEq)]
@@ -17,13 +17,13 @@ pub struct ReviewOpenArgs {
     /// Repository path.
     #[facet(args::named)]
     pub repo: String,
-    /// Base commit object ID.
+    /// Base revision, e.g. main, HEAD^, a tag or a commit ID.
     #[facet(args::named)]
     pub base: String,
-    /// Head commit object ID.
+    /// Head revision, e.g. HEAD, a branch or a commit ID.
     #[facet(args::named)]
     pub head: String,
-    /// Optional merge base object ID.
+    /// Optional explicit merge base revision.
     #[facet(args::named)]
     pub merge_base: Option<String>,
     /// Optional remote URL for provenance.
@@ -51,14 +51,16 @@ impl ReviewOpenArgs {
 
     fn into_request(self) -> eyre::Result<ReviewOpenRequest> {
         Ok(ReviewOpenRequest {
-            repo_path: self.repo.into(),
-            base: GitObjectId::parse(self.base)?,
-            head: GitObjectId::parse(self.head)?,
-            merge_base: self.merge_base.map(GitObjectId::parse).transpose()?,
             remote_url: self.remote_url,
             pr_number: self.pr,
             session_id: self.session.map(SessionId::parse).transpose()?,
             view_id: self.view.map(ViewId::parse).transpose()?,
+            ..ReviewOpenRequest::from_revisions(
+                Path::new(&self.repo),
+                &self.base,
+                &self.head,
+                self.merge_base.as_deref(),
+            )?
         })
     }
 }

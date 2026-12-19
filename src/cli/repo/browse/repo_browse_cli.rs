@@ -1,0 +1,25 @@
+use crate::cli::output::CliOutput;
+use crate::operations::RepoBrowseOperation;
+use arbitrary::Arbitrary;
+use facet::Facet;
+use figue as args;
+use std::path::Path;
+
+/// List folders and Git markers one level below a path.
+#[derive(Arbitrary, Debug, Facet, PartialEq)]
+#[facet(rename_all = "kebab-case")]
+pub struct RepoBrowseArgs {
+    /// Directory to browse (defaults to the current directory).
+    #[facet(args::named)]
+    pub path: Option<String>,
+}
+
+impl RepoBrowseArgs {
+    /// # Errors
+    /// Returns validation and operation errors.
+    pub fn invoke(self) -> eyre::Result<CliOutput> {
+        Ok(CliOutput::facet(RepoBrowseOperation::execute(Path::new(
+            self.path.as_deref().unwrap_or("."),
+        ))?))
+    }
+}

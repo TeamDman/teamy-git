@@ -1,4 +1,16 @@
 mod changed_file_report;
+mod repo_browse_operation;
+pub use repo_browse_operation::RepoBrowseOperation;
+mod repo_browse_report;
+pub use repo_browse_report::RepoBrowseReport;
+mod folder_entry;
+pub use folder_entry::FolderEntry;
+mod repo_inspect_operation;
+pub use repo_inspect_operation::RepoInspectOperation;
+mod repo_inspect_report;
+pub use repo_inspect_report::RepoInspectReport;
+mod commit_summary;
+pub use commit_summary::CommitSummary;
 mod review_folders_operation;
 mod review_folders_request;
 pub use review_folders_operation::ReviewFoldersOperation;

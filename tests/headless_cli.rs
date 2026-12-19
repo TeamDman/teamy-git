@@ -64,6 +64,74 @@ fn help_has_no_side_effects() {
     }
 }
 
+#[test]
+fn browse_history_and_pin_local_names_without_modifying_checkout() {
+    let temp = TempDir::new().unwrap();
+    let root = temp.path();
+    let repo = root.join("repo");
+    fs::create_dir(&repo).unwrap();
+    fs::create_dir(root.join("other")).unwrap();
+    git(&repo, &["init", "-q", "-b", "main"]);
+    fs::write(repo.join("a"), "before\n").unwrap();
+    let base = commit(&repo);
+    git(&repo, &["tag", "-a", "v1", "-m", "start"]);
+    fs::write(repo.join("a"), "after\n").unwrap();
+    let head = commit(&repo);
+    let before = snapshot(&repo);
+    let dirs: RepoBrowseReport = json(root, &["repo", "browse"], None);
+    assert_eq!(dirs.folders.len(), 2);
+    assert_eq!(dirs.folders[0].name, "other");
+    assert!(!dirs.folders[0].git_marker);
+    assert!(dirs.folders[1].git_marker);
+    let first: RepoInspectReport = json(
+        root,
+        &["repo", "inspect", "--repo", "repo", "--limit", "1"],
+        None,
+    );
+    assert_eq!(first.branch.as_deref(), Some("main"));
+    assert_eq!(first.references, ["refs/heads/main", "refs/tags/v1"]);
+    assert_eq!(first.commits.len(), 1);
+    assert_eq!(first.commits[0].id.as_str(), head);
+    assert_eq!(first.commits[0].author, "Fixture");
+    let next = first.next.unwrap();
+    assert_eq!(next.as_str(), base);
+    let second: RepoInspectReport = json(
+        root,
+        &["repo", "inspect", "--repo", "repo", "--from", next.as_str()],
+        None,
+    );
+    assert_eq!(second.commits.len(), 1);
+    assert_eq!(second.next, None);
+    for (a, b) in [
+        ("HEAD^", "HEAD"),
+        ("v1", "main"),
+        (&base[..10], &head[..10]),
+    ] {
+        let opened: ReviewOpenReport = json(
+            root,
+            &["review", "open", "--repo", "repo", "--base", a, "--head", b],
+            None,
+        );
+        assert_eq!(opened.comparison.base.as_str(), base);
+        assert_eq!(opened.comparison.head.as_str(), head);
+    }
+    reject(
+        root,
+        &[
+            "review", "open", "--repo", "repo", "--base", "missing", "--head", "HEAD",
+        ],
+        None,
+        "missing",
+    );
+    reject(
+        root,
+        &["repo", "inspect", "--repo", "repo", "--limit", "0"],
+        None,
+        "one commit",
+    );
+    assert!(before == snapshot(&repo), "browsing changed the checkout");
+}
+
 fn run(root: &Path, args: &[&str], input: Option<&str>) -> Output {
     let mut child = cli(root)
         .args(["--output-format", "json"])

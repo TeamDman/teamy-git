@@ -6,12 +6,12 @@ Double-click `teamy-git.exe` or run `teamy-git` or `teamy-git gui` to reopen the
 
 ## Open a review
 
-Run these PowerShell commands in a repository with at least two commits. Use full commit IDs for the base and head. The example creates a session named `example` and its first view, `default`.
+Run these PowerShell commands in a repository with at least two commits. Branches, tags, revision expressions and unambiguous short IDs resolve locally to pinned commits. The example creates a session named `example` and its first view, `default`.
 
 ```powershell
-$base = git rev-parse HEAD^
-$head = git rev-parse HEAD
-teamy-git review open --repo . --base $base --head $head --session example
+teamy-git repo browse --path ..
+teamy-git repo inspect --repo . --from HEAD --limit 25
+teamy-git review open --repo . --base HEAD^ --head HEAD --session example
 teamy-git session list
 teamy-git session show --session example
 teamy-git files list --session example
@@ -50,7 +50,8 @@ teamy-git review gui --session example --view second
 For a command-line draft, choose a changed UTF-8 file and its head blob ID from `files list`. The start byte is inclusive and the end byte is exclusive. This example uses the first five bytes of a changed README and assumes session revision 1.
 
 ```powershell
-$blob = git rev-parse "${head}:README.md"
+$files = teamy-git --output-format json files list --session example | ConvertFrom-Json
+$blob = ($files.files | Where-Object path -eq README.md).head_blob_id
 "Check this heading" | teamy-git draft create --session example --path README.md --blob-id $blob --byte-start 0 --byte-end 5 --body-stdin --if-revision 1
 teamy-git draft list --session example
 teamy-git draft get --session example --draft $draftId
