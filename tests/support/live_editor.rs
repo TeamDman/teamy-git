@@ -150,6 +150,77 @@ fn removed_markdown_opens_the_source_and_reports_the_correct_side_before_capture
 }
 
 #[test]
+fn a_guarded_jump_reveals_removed_markdown_without_mutating_a_rejected_view() {
+    use teamy_git::domain::DiffSide;
+    use teamy_git::domain::RenderMode;
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    let (opened, _) = fixture(root);
+    let id = opened.session_id.as_str();
+    let (gui, win) = launch(root, id);
+    let call = |args: &[&str]| {
+        json::<LiveWindowSnapshot>(root, &[&["window"][..], args, &["--window", &win]].concat())
+    };
+    let initial = call(&["show"]);
+    let starting = initial.state.review().unwrap().view_revision;
+    let revision = starting.to_string();
+    let before = capture(root, &win, "rendered.png");
+    for options in [
+        &["--base-line", "1"][..],
+        &["--base-line", "100", "--if-revision", &revision],
+        &[
+            "--base-line",
+            "1",
+            "--column",
+            "99",
+            "--if-revision",
+            &revision,
+        ],
+        &["--base-line", "1", "--if-revision", "999"],
+    ] {
+        let result = run(
+            root,
+            &[&["window", "jump", "--window", &win][..], options].concat(),
+        );
+        assert!(!result.status.success());
+        let rejected = call(&["reload"]);
+        assert_eq!(rejected.state, initial.state);
+        assert_eq!(rejected.render_mode, Some(RenderMode::RenderedMarkdown));
+        assert_eq!(rejected.back_count, 0);
+    }
+    let moved = call(&[
+        "jump",
+        "--base-line",
+        "1",
+        "--column",
+        "2",
+        "--if-revision",
+        &revision,
+    ]);
+    let next = moved.state.review().unwrap().view_revision;
+    assert_eq!(next, starting.next().unwrap());
+    assert_eq!(moved.back_count, 1);
+    assert_eq!(moved.render_mode, Some(RenderMode::SplitMarkdown));
+    let pos = moved.source_position.unwrap();
+    assert_eq!(pos.side, Some(DiffSide::Base));
+    assert_eq!(pos.base_line, Some(1));
+    assert_eq!(pos.column, Some(2));
+    assert_ne!(capture(root, &win, "source.png").sha256, before.sha256);
+    let back = call(&[
+        "navigate",
+        "--direction",
+        "back",
+        "--if-revision",
+        &next.to_string(),
+    ]);
+    assert_eq!(back.render_mode, initial.render_mode);
+    assert_eq!(back.source_position, initial.source_position);
+    assert_eq!(back.forward_count, 1);
+    call(&["close"]);
+    await_exit(gui, root, &win);
+}
+
+#[test]
 fn edits_are_private_guarded_and_conflicts_keep_the_text() {
     let tmp = TempDir::new().unwrap();
     let root = tmp.path();

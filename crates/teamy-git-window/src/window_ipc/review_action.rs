@@ -31,6 +31,10 @@ pub enum ReviewAction {
         expected_view_revision: Revision,
     },
     Jump(SourceTarget),
+    RevealSource {
+        target: SourceTarget,
+        expected_view_revision: Revision,
+    },
     SetDiff {
         update: DiffUpdate,
         expected_view_revision: Revision,

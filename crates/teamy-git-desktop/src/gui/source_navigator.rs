@@ -190,8 +190,7 @@ impl ReviewWindowState {
             && doc.render_mode == RenderMode::SplitMarkdown
             && let Some(diff) = &doc.source_diff
         {
-            self.markdown_position
-                .follow_source(self.navigator.head_byte(diff));
+            self.markdown_position.follow_cursor(&self.navigator, diff);
         }
     }
 
@@ -220,7 +219,7 @@ impl ReviewWindowState {
             .as_ref()
             .and_then(|d| d.source_diff.as_ref())
             .ok_or_else(|| OperationError::InvalidInput {
-                detail: "Open a text file in source view to jump to a line or change.".into(),
+                detail: "Open a text file in source view to jump to a line or change. For a Markdown preview, supply --if-revision to open Both.".into(),
             })?;
         let row =
             diff.resolve(target, self.navigator.row)

@@ -1,4 +1,5 @@
 use super::FindBar;
+use super::MarkdownClick;
 use super::MarkdownPosition;
 use super::ReviewWindowState;
 use super::SourceNavigator;
@@ -46,13 +47,15 @@ pub(super) struct ReviewBody<'a> {
     target: Option<MarkdownTarget>,
     seek_source: bool,
     source_match: Option<ByteRange>,
-    follow: Option<usize>,
+    deletion: Option<usize>,
+    deletion_visible: bool,
+    click: Option<MarkdownClick>,
     pub(super) find: Option<&'a mut FindBar>,
     pub(super) selection: Option<ReaderSelection>,
 }
 
 impl ReviewBody<'_> {
-    pub fn show(ui: &mut Ui, state: &mut ReviewWindowState) -> Option<usize> {
+    pub fn show(ui: &mut Ui, state: &mut ReviewWindowState) -> Option<MarkdownClick> {
         let Some(doc) = &state.document else {
             Self::empty_state(ui, state);
             return None;
@@ -74,7 +77,9 @@ impl ReviewBody<'_> {
             target: None,
             seek_source: false,
             source_match: None,
-            follow: None,
+            click: None,
+            deletion: None,
+            deletion_visible: false,
             selection: None,
         };
         if doc.render_mode == RenderMode::SplitMarkdown
@@ -120,7 +125,7 @@ impl ReviewBody<'_> {
                 Err(e) => state.selection_error = Some(e.to_string()),
             }
         }
-        body.follow
+        body.click
     }
 
     fn both(
@@ -154,7 +159,7 @@ impl ReviewBody<'_> {
                 })
             });
         if before != (navigator.row, navigator.column) {
-            position.follow_source(navigator.head_byte(diff));
+            position.follow_cursor(navigator, diff);
         }
         self.page(&mut preview, doc, position);
     }
@@ -169,7 +174,9 @@ impl ReviewBody<'_> {
             target: None,
             seek_source: false,
             source_match: None,
-            follow: None,
+            click: None,
+            deletion: None,
+            deletion_visible: false,
             selection: None,
         };
         body.page(ui, doc, position);
@@ -186,7 +193,8 @@ impl ReviewBody<'_> {
         };
         let seek = position.prepare(blocks, &doc.navigation, ui.available_size());
         self.target = position.target;
-        self.seek_source = seek && position.source.is_some();
+        self.deletion = position.deletion;
+        self.seek_source = seek && (position.source.is_some() || position.deletion.is_some());
         let source = doc.render_mode == RenderMode::PlainSource;
         let mut scroll = ScrollArea::vertical()
             .animated(false)
@@ -205,7 +213,7 @@ impl ReviewBody<'_> {
                         if let Kind::TableCell { columns, .. } = block.kind {
                             self.table(ui, &blocks[i..], i, columns)
                         } else {
-                            Self::deletions(ui, &block.deletions_before);
+                            self.deletions(ui, &block.deletions_before);
                             let output = self.passage(ui, i, block);
                             if seek
                                 && !self.seek_source
@@ -228,7 +236,7 @@ impl ReviewBody<'_> {
                     ui.add_space(10.);
                 }
             }
-            Self::deletions(ui, trailing);
+            self.deletions(ui, trailing);
             // A nested horizontal table consumes both scroll axes.
             // Submit the vertical target to the document once outside it.
             if let Some(rect) = self.reveal {
@@ -239,6 +247,7 @@ impl ReviewBody<'_> {
         });
         position.offset = output.state.offset.y;
         position.target = self.target;
+        position.deletion_visible = self.deletion_visible;
     }
 
     fn empty_state(ui: &mut Ui, state: &ReviewWindowState) {
@@ -327,7 +336,7 @@ impl ReviewBody<'_> {
         if command {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             if response.clicked() {
-                self.follow = Some(link.number);
+                self.click = Some(MarkdownClick::Link(link.number));
             }
         }
         let hint = match link.target {
@@ -405,7 +414,7 @@ impl ReviewBody<'_> {
                 ui.spacing_mut().item_spacing.y = 2.;
                 for (r, row) in blocks[..count].chunks(columns).enumerate() {
                     for cell in row {
-                        Self::deletions(ui, &cell.deletions_before);
+                        self.deletions(ui, &cell.deletions_before);
                     }
                     let has_changes = row.iter().any(DocumentBlock::has_added_chars);
                     let indices = start + r * columns..start + (r + 1) * columns;
@@ -480,18 +489,47 @@ impl ReviewBody<'_> {
         }
         output.inner
     }
-    fn deletions(ui: &mut Ui, items: &[BaseDeletionIndicator]) {
+    fn deletions(&mut self, ui: &mut Ui, items: &[BaseDeletionIndicator]) {
         for item in items {
             let lines = item.base_lines;
-            let count = item.deleted_line_count;
-            let noun = if count == 1 { "line" } else { "lines" };
-            ui.colored_label(
-                ui.visuals().error_fg_color,
+            let selected = self
+                .deletion
+                .is_some_and(|n| (lines.start_line..=lines.end_line).contains(&n));
+            let label = if item.deleted_line_count == 1 {
+                format!("− 1 line   ·   Base {}", lines.start_line)
+            } else {
                 format!(
-                    "− {count} deleted {noun} from base lines {}–{}",
-                    lines.start_line, lines.end_line
-                ),
-            );
+                    "− {} lines   ·   Base {}–{}",
+                    item.deleted_line_count, lines.start_line, lines.end_line
+                )
+            };
+            if self.reference {
+                ui.colored_label(theme::ERROR, label);
+                continue;
+            }
+            let suffix = if ui.available_width() < 286. {
+                "  →"
+            } else {
+                "    Show source →"
+            };
+            let mut button =
+                egui::Button::new(RichText::new(format!("{label}{suffix}")).color(theme::ERROR))
+                    .fill(Color32::from_rgb(53, 32, 41));
+            if selected {
+                button = button.stroke(Stroke::new(1., theme::ERROR));
+            }
+            let response = ui
+                .add(button)
+                .on_hover_text("Show the removed text in the source pane. Use Alt+Left to return.");
+            if selected {
+                self.deletion_visible = ui.clip_rect().intersects(response.rect);
+                if self.seek_source {
+                    self.reveal = Some(response.rect);
+                }
+            }
+            if response.clicked() {
+                self.click = Some(MarkdownClick::Deletion(lines.start_line));
+            }
         }
     }
     fn block(&self, ui: &mut Ui, row: usize, block: &DocumentBlock) -> TextEditOutput {

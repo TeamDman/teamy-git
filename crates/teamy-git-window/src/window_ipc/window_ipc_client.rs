@@ -424,6 +424,24 @@ impl WindowIpcClient {
         self.snapshot(window_id, Request::Review(ReviewAction::Jump(target)))
             .await
     }
+    /// Jump in source, or reveal the source beside a rendered document.
+    /// # Errors
+    /// Fails on a stale view, an invalid location or a transport failure.
+    pub async fn reveal_source(
+        &self,
+        window_id: &WindowId,
+        target: SourceTarget,
+        expected_view_revision: Revision,
+    ) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(
+            window_id,
+            Request::Review(ReviewAction::RevealSource {
+                target,
+                expected_view_revision,
+            }),
+        )
+        .await
+    }
     /// # Errors
     /// Fails if the target is stale, communication fails or the window rejects the request.
     pub async fn set_filter(

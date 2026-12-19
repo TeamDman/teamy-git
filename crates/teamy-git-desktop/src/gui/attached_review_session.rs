@@ -1,6 +1,7 @@
 use super::ChangedFiles;
 use super::DraftPreview;
 use super::KeybindingTable;
+use super::MarkdownClick;
 use super::PickerAction;
 use super::ReviewBody;
 use super::ReviewPicker;
@@ -158,7 +159,7 @@ impl AttachedReviewSession {
                     .inner_margin(Margin::symmetric(if narrow { 10 } else { 18 }, 6)),
             )
             .show(ui, |ui| self.tabs(ui, notice));
-        let follow = CentralPanel::default()
+        let click = CentralPanel::default()
             .frame(
                 Frame::central_panel(ui.style()).inner_margin(Margin::symmetric(
                     if narrow { 8 } else { 20 },
@@ -167,12 +168,23 @@ impl AttachedReviewSession {
             )
             .show(ui, |ui| ReviewBody::show(ui, &mut self.state))
             .inner;
-        if let Some(number) = follow {
-            self.picker_action = Some(PickerAction::Links(LinkAction::Follow {
-                number,
-                expected_view_revision: self.state.view.view_revision,
-                repo: None,
-            }));
+        match click {
+            Some(MarkdownClick::Link(number)) => {
+                self.picker_action = Some(PickerAction::Links(LinkAction::Follow {
+                    number,
+                    expected_view_revision: self.state.view.view_revision,
+                    repo: None,
+                }));
+            }
+            Some(MarkdownClick::Deletion(line)) => {
+                if let Err(error) = self
+                    .state
+                    .reveal_source(SourceTarget::Base(line), self.state.view.view_revision)
+                {
+                    *notice = Some(error.to_string());
+                }
+            }
+            None => {}
         }
 
         sessions

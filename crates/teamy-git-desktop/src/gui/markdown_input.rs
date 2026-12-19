@@ -1,4 +1,5 @@
 use super::LinkPicker;
+use super::MarkdownClick;
 use super::ReviewBody;
 use super::ReviewWindowState;
 use super::test_review::markdown_fixture;
@@ -112,7 +113,7 @@ fn click(
     state: &mut ReviewWindowState,
     pos: Pos2,
     modifiers: Modifiers,
-) -> Option<usize> {
+) -> Option<MarkdownClick> {
     let mut hit = None;
     for pressed in [true, false] {
         let events = vec![
@@ -159,8 +160,14 @@ fn ctrl_click_targets_only_the_rendered_link_glyphs() {
     let command = Modifiers::CTRL | Modifiers::COMMAND;
     assert_eq!(click(&ctx, &mut state, point(7), Modifiers::NONE), None);
     assert_eq!(click(&ctx, &mut state, point(3), command), None);
-    assert_eq!(click(&ctx, &mut state, point(11), command), Some(1));
-    assert_eq!(click(&ctx, &mut state, point(12), command), Some(2));
+    assert_eq!(
+        click(&ctx, &mut state, point(11), command),
+        Some(MarkdownClick::Link(1))
+    );
+    assert_eq!(
+        click(&ctx, &mut state, point(12), command),
+        Some(MarkdownClick::Link(2))
+    );
     assert_eq!(click(&ctx, &mut state, point(17), command), None);
 }
 
@@ -544,4 +551,75 @@ fn a_reference_line_field_handles_enter_and_escape_inside_the_modal() {
     assert_eq!(viewer.snapshot().focus, Some(range));
     viewer.reveal().unwrap();
     assert_eq!(viewer.snapshot().focus, Some(citation));
+}
+
+#[test]
+fn one_click_reveals_the_original_line_and_back_restores_the_preview() {
+    use super::test_review::markdown_change;
+
+    let (_tmp, mut state) = markdown_change(
+        Some("# Example\n\nFirst line.\nSecond line.\n\nUnchanged.\n"),
+        "# Example\n\nReplacement.\n\nUnchanged.\n",
+    );
+    let ctx = Context::default();
+    theme::configure(&ctx);
+    let mut frame = ctx.run_ui(input(vec![], Modifiers::NONE), |ui| {
+        ReviewBody::show(ui, &mut state);
+    });
+    frame.textures_delta.clear();
+    let pos = frame
+        .shapes
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            Shape::Text(text) if text.galley.text().contains("Base 3–4") => {
+                Some(text.pos + text.galley.rect.center().to_vec2())
+            }
+            _ => None,
+        })
+        .expect("deletion marker in the rendered document");
+    let action = click(&ctx, &mut state, pos, Modifiers::NONE);
+    assert_eq!(action, Some(MarkdownClick::Deletion(3)));
+    let initial = state.view.view_revision;
+    state.reveal_source(SourceTarget::Base(3), initial).unwrap();
+    assert_eq!(state.view.render_mode, RenderMode::SplitMarkdown);
+    assert_eq!(state.view.view_revision, initial.next().unwrap());
+    assert_eq!(state.source_position().unwrap().base_line, Some(3));
+    assert_eq!(state.markdown_position.deletion, Some(3));
+    state.navigate(false, state.view.view_revision).unwrap();
+    assert_eq!(state.view.render_mode, RenderMode::RenderedMarkdown);
+    assert!(state.source_position().is_none());
+    state.navigate(true, state.view.view_revision).unwrap();
+    assert_eq!(state.markdown_position.deletion, Some(3));
+}
+
+#[test]
+fn jumping_to_the_last_removed_line_reveals_a_trailing_marker_and_tracks_reflow() {
+    use super::test_review::markdown_change;
+    let current = "Unchanged paragraph.\n\n".repeat(90);
+    let old = format!("{current}Old end.\nAnother old line.\n");
+    let (_tmp, mut state) = markdown_change(Some(&old), &current);
+    let ctx = Context::default();
+    theme::configure(&ctx);
+    let frame = |state: &mut ReviewWindowState, width| {
+        let mut raw = input(vec![], Modifiers::NONE);
+        raw.screen_rect = Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 400.)));
+        ctx.run_ui(raw, |ui| {
+            ReviewBody::show(ui, state);
+        })
+        .textures_delta
+        .clear();
+    };
+    state
+        .reveal_source(SourceTarget::Base(182), state.view.view_revision)
+        .unwrap();
+    for width in [1200., 680., 950.] {
+        frame(&mut state, width);
+        assert_eq!(state.markdown_position.deletion, Some(182));
+        assert!(state.markdown_position.deletion_visible);
+        assert!(state.markdown_position.offset > 200.);
+    }
+    state.jump(SourceTarget::Head(1)).unwrap();
+    frame(&mut state, 950.);
+    assert_eq!(state.markdown_position.deletion, None);
+    assert!(state.markdown_position.offset < 20.);
 }

@@ -249,14 +249,25 @@ impl ReviewWindowState {
         Ok(())
     }
 
-    pub(super) fn replace_view(&mut self, mut view: ViewShowReport) -> Result<(), OperationError> {
+    pub(super) fn replace_view(&mut self, view: ViewShowReport) -> Result<(), OperationError> {
+        let doc = if view.selected_file != self.view.selected_file
+            || view.render_mode != self.view.render_mode
+        {
+            Self::read_document(&self.session, &view, &self.files)?
+        } else {
+            None
+        };
+        self.install_view(view, doc);
+        Ok(())
+    }
+
+    fn install_view(&mut self, mut view: ViewShowReport, doc: Option<ReviewDocument>) {
         // A view write can race a session save. Never claim a newer
         // session revision than the data actually loaded by this window.
         view.session_revision = self.session.session_revision;
         let switching = view.selected_file != self.view.selected_file;
         let mut destination = None;
         if switching || view.render_mode != self.view.render_mode {
-            let doc = Self::read_document(&self.session, &view, &self.files)?;
             if switching {
                 destination = self.history.switch_tab(self.location(), &self.view, &view);
             }
@@ -282,8 +293,43 @@ impl ReviewWindowState {
         if rebuild {
             self.refresh_tree();
         }
+    }
+
+    /// Opening Both and jumping to a removed line is one history entry.
+    /// Validate the target before writing the saved view and reuse its diff.
+    pub(super) fn reveal_source(
+        &mut self,
+        target: SourceTarget,
+        revision: Revision,
+    ) -> Result<(), OperationError> {
+        self.require_view(revision)?;
+        if self.view.render_mode != RenderMode::RenderedMarkdown || !self.can_preview_markdown() {
+            return self.jump(target);
+        }
+
+        let mut next = self.view.clone();
+        next.render_mode = RenderMode::SplitMarkdown;
+        let doc = Self::read_document(&self.session, &next, &self.files)?;
+        let Some((page, diff)) = doc
+            .as_ref()
+            .and_then(|d| Some((d, d.source_diff.as_ref()?)))
+        else {
+            return Err(OperationError::InvalidInput {
+                detail: "The document has no source diff.".into(),
+            });
+        };
+        diff.resolve(target, None)
+            .map_err(|error| OperationError::InvalidInput {
+                detail: error.to_string(),
+            })?;
+        let view = self.select_view(page.path.clone(), revision, Some(next.render_mode))?;
+        let from = self.location();
+        self.install_view(view, doc);
+        self.jump_with_history(target, false)?;
+        self.history.remember(from);
         Ok(())
     }
+
     #[must_use]
     pub fn identity(&self) -> ReviewIdentity {
         ReviewIdentity {
@@ -615,6 +661,10 @@ impl ReviewWindowState {
             } => self.set_diff(update, expected_view_revision),
             ReviewAction::ExpandDiff { head_line } => self.expand_diff(head_line),
             ReviewAction::Jump(target) => self.jump(target),
+            ReviewAction::RevealSource {
+                target,
+                expected_view_revision,
+            } => self.reveal_source(target, expected_view_revision),
             ReviewAction::Filter(filter) => {
                 self.file_filter = filter;
                 self.rebuild_matches();

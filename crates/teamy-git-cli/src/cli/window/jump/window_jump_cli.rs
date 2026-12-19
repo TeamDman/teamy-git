@@ -1,5 +1,6 @@
 use crate::cli::output::CliOutput;
 use crate::domain::DiffSide;
+use crate::domain::Revision;
 use crate::domain::SourceTarget;
 use crate::domain::WindowId;
 use crate::paths::AppHome;
@@ -27,6 +28,9 @@ pub struct WindowJumpArgs {
     /// One-based change number, next or previous.
     #[facet(args::named)]
     pub change: Option<String>,
+    /// Expected view revision. Supply this to open source beside a Markdown preview.
+    #[facet(args::named)]
+    pub if_revision: Option<u64>,
 }
 
 impl WindowJumpArgs {
@@ -46,6 +50,13 @@ impl WindowJumpArgs {
                 eyre::bail!("specify exactly one of --line, --base-line or --change");
             }
         };
-        Ok(CliOutput::facet(client.jump(&id, target).await?))
+        let state = if let Some(revision) = self.if_revision {
+            client
+                .reveal_source(&id, target, Revision::new(revision)?)
+                .await?
+        } else {
+            client.jump(&id, target).await?
+        };
+        Ok(CliOutput::facet(state))
     }
 }

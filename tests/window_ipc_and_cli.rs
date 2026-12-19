@@ -250,6 +250,7 @@ fn respond(state: &mut LiveWindowSnapshot, request: Request) -> Response {
         | ReviewAction::Editor(_)
         | ReviewAction::Find(_)
         | ReviewAction::ExpandDiff { .. }
+        | ReviewAction::RevealSource { .. }
         | ReviewAction::Jump(_) => {
             return Response::Snapshot(state.clone());
         }
@@ -313,6 +314,7 @@ fn respond(state: &mut LiveWindowSnapshot, request: Request) -> Response {
         | ReviewAction::Editor(_)
         | ReviewAction::Find(_)
         | ReviewAction::ExpandDiff { .. }
+        | ReviewAction::RevealSource { .. }
         | ReviewAction::Jump(_) => unreachable!(),
         ReviewAction::Explorer { action, .. } => match action {
             ExplorerAction::Visibility(visible) => {

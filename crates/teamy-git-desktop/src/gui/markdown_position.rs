@@ -1,6 +1,8 @@
+use super::SourceNavigator;
 use super::markdown_target::MarkdownTarget;
 use crate::document::DocumentBlock;
 use crate::document::DocumentNavigation;
+use crate::document::SourceDiff;
 use eframe::egui::Vec2;
 use std::mem;
 
@@ -11,6 +13,9 @@ pub(super) struct MarkdownPosition {
     pub heading: Option<usize>,
     /// Source byte to reveal within a block when navigating in both panes.
     pub source: Option<usize>,
+    /// Removed lines are absent from head text. Follow their marker instead.
+    pub deletion: Option<usize>,
+    pub deletion_visible: bool,
     pub offset: f32,
     pub restore: bool,
     pub target: Option<MarkdownTarget>,
@@ -19,7 +24,20 @@ pub(super) struct MarkdownPosition {
 }
 
 impl MarkdownPosition {
+    pub fn follow_cursor(&mut self, navigator: &SourceNavigator, diff: &SourceDiff) {
+        self.follow_source(navigator.head_byte(diff));
+        if self.source.is_none()
+            && let Some(line) = navigator.row.and_then(|row| diff.lines.get(row))
+            && line.head_line.is_none()
+        {
+            self.deletion = line.base_line;
+            self.reveal = self.deletion.is_some();
+        }
+    }
+
     pub fn follow_source(&mut self, byte: Option<usize>) {
+        self.deletion = None;
+        self.deletion_visible = false;
         self.source = byte;
         self.target = None;
         self.heading = None;
@@ -49,6 +67,9 @@ impl MarkdownPosition {
             .replace(size)
             .is_some_and(|previous| (previous - size).length_sq() > 1.);
         let requested = mem::take(&mut self.reveal);
+        if self.deletion.is_some() {
+            return requested || (changed && self.deletion_visible);
+        }
         self.target
             .is_some_and(|target| requested || (changed && target.visible))
     }

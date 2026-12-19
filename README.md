@@ -39,7 +39,7 @@ teamy-git review gui --session example
 
 New views open the first changed file. For mdBook reviews where the first file is `SUMMARY.md`, a changed Markdown chapter in that book opens first if available. The file list keeps its original order. Reopening a saved view restores your selection.
 
-Select text within one passage or table cell and choose **Comment** or press Ctrl+Enter. A green bar marks added passages. Inline shading marks additions within a passage. Deletion markers identify the original line numbers. Switch to **Source** or **Both** to select removed text and comment on it. For an ambiguous selection, choose **Source** and select the exact characters.
+Select text within one passage or table cell and choose **Comment** or press Ctrl+Enter. A green bar marks added passages. Inline shading marks additions within a passage. Click a red deletion marker to open **Both** at the original line. Select the removed text to comment on it. Alt+Left returns to your reading position. For an ambiguous selection, choose **Source** and select the exact characters.
 
 Ctrl+Tab and Ctrl+Shift+Tab cycle through open files. Each open tab in the live window remembers its source line, column, Markdown heading and reading position. Closing a tab or replacing the pinned comparison clears its saved position. Close a tab with its ×, a middle click, or Ctrl+W. Right-click a tab to keep only that file. Ctrl+Shift+W closes all file tabs. These commands leave local drafts untouched. Ctrl+P reopens a file after closing the last tab.
 
@@ -262,15 +262,18 @@ Repeat `--path` to mark several changed files together. A missing file or stale 
 
 `files list` and `files diff` include `base_mode` and `head_mode`. The reader calls out executable-bit changes and renames. For a submodule the object IDs refer to its commits, so Teamy Git can show a changed or deleted gitlink without opening the submodule.
 
-The reader shows old and new line numbers side by side. Red rows show removals and green rows show additions. You can copy removed text and comment on head text. Code files always use source view. Switching back to a Markdown file restores the view’s Markdown preference. `window show` reports the effective mode.
+The reader shows old and new line numbers side by side. Red rows show removals and green rows show additions. Select text on either side to copy it or leave a local draft. Code files always use source view. Switching back to a Markdown file restores the view’s Markdown preference. `window show` reports the effective mode.
 
 Arborium highlights Java, JavaScript, JSON, Markdown source, Rust, TOML and TypeScript. The reader parses the base and head separately, including multiline comments. Use `files diff --syntax` to include the same tokens. Each `syntax` entry gives a `kind` and a half-open UTF-8 byte range relative to that row’s text. Unstyled rows omit the field.
 
-Press F7 or Shift+F7 to move between runs of changes. Ctrl+G accepts a head line (`190`), a base line (`-337`) or a change number (`#8`). Use `190:8` or `-337:12` for a particular column. Columns count Unicode scalar values from one, including the position just after the line’s last character. Both line numbers stay visible during horizontal scrolling. Navigation wraps within the current file and leaves the saved view revision unchanged. `window show` includes the last target in `source_position`.
+Press F7 or Shift+F7 to move between runs of changes. Ctrl+G accepts a head line (`190`), a base line (`-337`) or a change number (`#8`). Use `190:8` or `-337:12` for a particular column. Columns count Unicode scalar values from one, including the position just after the line’s last character. Both line numbers stay visible during horizontal scrolling. Within a source diff, navigation wraps without changing the saved view revision. When starting in a rendered Markdown preview, pass `--if-revision` to open **Both** at the target. This saves one layout change. An invalid target leaves the preview as it was. `window show` includes the last target in `source_position`.
 
 ```powershell
 teamy-git window jump --window $windowId --line 190
 teamy-git window jump --window $windowId --base-line 337 --column 12
+# From a Markdown preview, reveal source alongside it with a revision check.
+$reader = teamy-git --output-format json window show --window $windowId | ConvertFrom-Json
+teamy-git window jump --window $windowId --base-line 3 --if-revision $reader.view_revision
 teamy-git window jump --window $windowId --change next
 ```
 

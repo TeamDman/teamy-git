@@ -1,3 +1,5 @@
+mod markdown_click;
+use markdown_click::MarkdownClick;
 mod export_preview;
 use export_preview::ExportPreview;
 mod review_export;
