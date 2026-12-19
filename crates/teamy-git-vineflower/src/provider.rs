@@ -1,4 +1,5 @@
 use crate::ClassInput;
+use crate::JavaFile;
 use crate::SourcePair;
 use crate::SourceRecord;
 use crate::VineflowerProvenance;
@@ -139,7 +140,7 @@ impl Provider {
         input: ClassInput<'_>,
         deadline: Instant,
         cancel: &CancellationScope,
-    ) -> Result<(String, SourceRecord)> {
+    ) -> Result<(JavaFile, SourceRecord)> {
         cancel.bail_if_cancelled()?;
         fs::write(dir.join("input.class"), input.bytes)?;
         let output = process::run(self.command(dir), deadline, cancel)?;
@@ -181,6 +182,7 @@ impl Provider {
             "provider.jar",
             "org.jetbrains.java.decompiler.main.decompiler.ConsoleDecompiler",
             "--thread-count=1",
+            "--dump-text-tokens=true",
             "--log-level=error",
             "-s",
             "input.class",

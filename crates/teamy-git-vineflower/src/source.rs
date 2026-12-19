@@ -1,3 +1,4 @@
+use crate::JavaFile;
 use crate::digest;
 use eyre::Result;
 use eyre::ensure;
@@ -27,7 +28,7 @@ impl ClassInput<'_> {
         Ok(())
     }
 
-    pub(super) fn decode(self, stdout: &[u8]) -> Result<(String, SourceRecord)> {
+    pub(super) fn decode(self, stdout: &[u8]) -> Result<(JavaFile, SourceRecord)> {
         let console = str::from_utf8(stdout)?;
         let (header, body) = console
             .split_once('\n')
@@ -48,19 +49,14 @@ impl ClassInput<'_> {
                         .starts_with("// $VF: Couldn't be decompiled")),
             "Vineflower returned incomplete Java. Inspect the original bytecode."
         );
-        ensure!(
-            body.lines().count() <= 32_768,
-            "Vineflower output exceeds the source line limit."
-        );
-        let mut text = body.trim_end_matches(['\r', '\n']).replace("\r\n", "\n");
-        text.push('\n');
+        let java = JavaFile::parse(body, self.name)?;
         let record = SourceRecord {
             class_name: self.name.to_owned(),
             class_sha256: digest(self.bytes),
-            java_sha256: digest(text.as_bytes()),
-            java_bytes: text.len(),
+            java_sha256: digest(java.text.as_bytes()),
+            java_bytes: java.text.len(),
         };
-        Ok((text, record))
+        Ok((java, record))
     }
 }
 
@@ -83,7 +79,7 @@ pub struct VineflowerProvenance {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SourcePair {
-    pub base: Option<String>,
-    pub head: Option<String>,
+    pub base: Option<JavaFile>,
+    pub head: Option<JavaFile>,
     pub provenance: VineflowerProvenance,
 }

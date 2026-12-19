@@ -18,7 +18,8 @@ use std::time::Duration;
 use std::time::Instant;
 use teamy_cancellation::CancellationScope;
 
-const OUTPUT_LIMIT: usize = 1024 * 1024;
+// Includes the token map. Java itself has a separate 1 MiB cap.
+const OUTPUT_LIMIT: usize = 2 * 1024 * 1024;
 const ERROR_LIMIT: usize = 64 * 1024;
 
 struct Worker(Child);

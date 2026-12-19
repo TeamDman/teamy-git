@@ -64,9 +64,9 @@ fn source_response_checks_identity_and_completeness() -> Result<()> {
     ] {
         let _ = input.decode(invalid.as_bytes()).unwrap_err();
     }
-    let (body, rec) = input.decode(b"==== Counter.java ====\r\nclass Counter {}\r\n\r\n")?;
-    assert_eq!(body, "class Counter {}\n");
-    assert_eq!(rec.java_bytes, body.len());
+    let (body, rec) = input.decode(b"==== Counter.java ====\r\nclass Counter {}\r\n\r\n/*\r\nTokens:\r\n(1:7, 1:14) class [declaration] demo/Counter\r\n*/\r\n")?;
+    assert_eq!(body.text, "class Counter {}\n");
+    assert_eq!(rec.java_bytes, body.text.len());
     assert_eq!(rec.class_sha256, digest(&bytes));
     let oversized = vec![0; 1024 * 1024 + 1];
     let _ = ClassInput {
@@ -99,8 +99,17 @@ fn configured_provider_processes_a_single_changed_class_on_each_side() -> Result
             &scope,
         )
     })?;
-    assert!(evidence.base.as_ref().unwrap().contains("+ 1;"));
-    assert!(evidence.head.as_ref().unwrap().contains("+ 2;"));
+    assert!(evidence.base.as_ref().unwrap().text.contains("+ 1;"));
+    assert!(evidence.head.as_ref().unwrap().text.contains("+ 2;"));
+    let methods = &evidence.head.as_ref().unwrap().methods;
+    assert_eq!(methods.len(), 2);
+    assert_eq!(methods[0].name, "value");
+    assert_eq!(methods[0].descriptor, "(I)I");
+    assert_eq!(
+        (methods[0].line, methods[0].column, methods[0].end_column),
+        (4, 22, 27)
+    );
+    assert_eq!(methods[1].descriptor, "()I");
     assert_eq!(evidence.provenance.base.unwrap().class_sha256, digest(&a));
     assert_eq!(evidence.provenance.head.unwrap().class_sha256, digest(&b));
     assert_eq!(fs::read_dir(dir.path())?.count(), 0);

@@ -17,7 +17,7 @@ use tempfile::TempDir;
 fn child() {
     match env::var("TEAMY_GIT_VF_TEST_CHILD").as_deref() {
         Ok("out") => {
-            let _ = io::stdout().write_all(&vec![b'o'; 2 * 1024 * 1024]);
+            let _ = io::stdout().write_all(&vec![b'o'; super::OUTPUT_LIMIT + 1]);
         }
         Ok("err") => {
             let _ = io::stderr().write_all(&vec![b'e'; 128 * 1024]);
