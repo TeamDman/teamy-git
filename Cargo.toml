@@ -73,6 +73,9 @@ opt-level = 2
 [profile.dev.package.zlib-rs]
 opt-level = 2
 
+[profile.dev.package.sha1dc]
+opt-level = 2
+
 [target.'cfg(windows)'.dependencies]
 raw-window-handle = "0.6"
 windows = { version = "0.62.2", features = [
