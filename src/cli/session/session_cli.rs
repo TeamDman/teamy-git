@@ -1,3 +1,4 @@
+use super::compare::SessionCompareArgs;
 use super::list::SessionListArgs;
 use super::mark::SessionMarkArgs;
 use super::show::SessionShowArgs;
@@ -20,6 +21,8 @@ pub struct SessionArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum SessionCommand {
+    /// Group identical changes across saved reviews and find paths with different versions.
+    Compare(SessionCompareArgs),
     /// Mark changed paths reviewed or pending in a pinned session.
     Mark(SessionMarkArgs),
     /// List saved sessions and draft counts.
@@ -35,6 +38,7 @@ impl SessionArgs {
     /// Returns an error if the command fails.
     pub fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
+            SessionCommand::Compare(args) => args.invoke(),
             SessionCommand::Mark(args) => args.invoke(),
             SessionCommand::List(args) => args.invoke(),
             SessionCommand::Show(args) => args.invoke(),

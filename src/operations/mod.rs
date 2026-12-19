@@ -1,3 +1,13 @@
+mod change_variant;
+pub use change_variant::ChangeVariant;
+mod compared_path;
+pub use compared_path::ComparedPath;
+mod compared_session;
+pub use compared_session::ComparedSession;
+mod session_compare_operation;
+pub use session_compare_operation::SessionCompareOperation;
+mod session_compare_report;
+pub use session_compare_report::SessionCompareReport;
 mod matched_folder;
 mod snapshot_path;
 mod snapshot_read;

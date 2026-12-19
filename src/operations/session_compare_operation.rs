@@ -1,0 +1,126 @@
+use super::ChangeVariant;
+use super::ComparedPath;
+use super::ComparedSession;
+use super::FilesListOperation;
+use super::OperationError;
+use super::SessionCompareReport;
+use crate::domain::ChangeOverlap;
+use crate::domain::CompareFilter;
+use crate::domain::RepoRelativePath;
+use crate::domain::SessionId;
+use crate::domain::StateProvenance;
+use crate::store::SessionStore;
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
+
+#[derive(Debug)]
+pub struct SessionCompareOperation;
+
+impl SessionCompareOperation {
+    /// Compare the paths in pinned gix tree diffs without decoding source
+    /// for line counts. Only explicit marks contribute to review coverage.
+    /// # Errors
+    /// Fails for unknown or duplicate sessions, invalid limits or unreadable comparisons.
+    pub fn page(
+        store: &SessionStore,
+        ids: &[SessionId],
+        filter: CompareFilter,
+        offset: usize,
+        limit: usize,
+    ) -> Result<SessionCompareReport, OperationError> {
+        if !(1..=1000).contains(&limit) {
+            return Err(OperationError::invalid("Choose a limit from 1 to 1000."));
+        }
+        let mut report = Self::load(store, ids)?;
+        let indices = report.matching(&filter);
+        report.matching_paths = indices.len();
+        report.filter = filter;
+        report.offset = offset;
+        report.paths = indices
+            .into_iter()
+            .skip(offset)
+            .take(limit)
+            .map(|i| report.paths[i].clone())
+            .collect();
+        Ok(report)
+    }
+
+    pub(crate) fn load(
+        store: &SessionStore,
+        ids: &[SessionId],
+    ) -> Result<SessionCompareReport, OperationError> {
+        if ids.len() < 2 || ids.iter().collect::<BTreeSet<_>>().len() != ids.len() {
+            return Err(OperationError::invalid(
+                "Choose at least two different sessions. Supply each --session once.",
+            ));
+        }
+        let mut sessions = Vec::with_capacity(ids.len());
+        let mut paths: BTreeMap<RepoRelativePath, Vec<ChangeVariant>> = BTreeMap::new();
+        for id in ids {
+            let session = store.load_session(id)?;
+            let (_, files) = FilesListOperation::changes(&session)?;
+            sessions.push(ComparedSession {
+                session_id: session.session_id.clone(),
+                session_revision: session.revision,
+                comparison: session.comparison,
+                file_count: files.len(),
+            });
+            for file in files {
+                let reviewed = session.reviewed_files.binary_search(&file.path).is_ok();
+                let variants = paths.entry(file.path.clone()).or_default();
+                let variant = if let Some(index) = variants.iter().position(|v| v.matches(&file)) {
+                    &mut variants[index]
+                } else {
+                    variants.push(ChangeVariant::new(file));
+                    variants.last_mut().expect("just inserted")
+                };
+                variant.sessions.push(id.clone());
+                if reviewed {
+                    variant.reviewed_in.push(id.clone());
+                }
+            }
+        }
+        let mut report = SessionCompareReport {
+            file_count: sessions.iter().map(|session| session.file_count).sum(),
+            sessions,
+            distinct_changes: 0,
+            reviewed_changes: 0,
+            total_paths: paths.len(),
+            common_paths: 0,
+            subset_paths: 0,
+            unique_paths: 0,
+            different_paths: 0,
+            filter: CompareFilter::default(),
+            matching_paths: paths.len(),
+            offset: 0,
+            paths: Vec::with_capacity(paths.len()),
+            provenance: StateProvenance::Saved,
+        };
+        for (path, variants) in paths {
+            report.distinct_changes += variants.len();
+            report.reviewed_changes += variants
+                .iter()
+                .filter(|v| !v.reviewed_in.is_empty())
+                .count();
+            let overlap = if variants.len() > 1 {
+                report.different_paths += 1;
+                ChangeOverlap::Different
+            } else if variants[0].sessions.len() == 1 {
+                report.unique_paths += 1;
+                ChangeOverlap::Unique
+            } else if variants[0].sessions.len() == ids.len() {
+                report.common_paths += 1;
+                ChangeOverlap::Common
+            } else {
+                report.subset_paths += 1;
+                ChangeOverlap::Subset
+            };
+            report.paths.push(ComparedPath {
+                path,
+                overlap,
+                variants,
+            });
+        }
+        Ok(report)
+    }
+}

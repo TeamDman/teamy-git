@@ -1,3 +1,7 @@
+mod change_overlap;
+pub use change_overlap::ChangeOverlap;
+mod compare_filter;
+pub use compare_filter::CompareFilter;
 mod search_options;
 pub use search_options::SearchOptions;
 mod find_options;

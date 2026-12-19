@@ -1,3 +1,4 @@
+pub mod compare;
 pub mod list;
 pub mod mark;
 mod session_cli;

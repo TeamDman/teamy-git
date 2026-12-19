@@ -151,6 +151,27 @@ Paths are relative to the selected folders. Choose the narrowest useful director
 
 Teamy Git keeps both sides of changed files in a private Git repository under `snapshots` in the application home. New snapshots store those objects in indexed packs, written in batches. Existing sessions with loose objects still open. Treat that directory as a copy of your source, including any secrets in the changes. Saved drafts and comparisons survive regeneration or removal of either input. Create a fresh session for the next run.
 
+### Compare versions across saved reviews
+
+Use `session compare` when the same code is generated for several targets. Pass each session once. It groups changes by destination path. Two changes match only when the prior path, change kind, Git modes and both object IDs match exactly. A difference in line endings counts. A missing path means that review has no change for it. The file may still exist in both revisions.
+
+```powershell
+teamy-git session compare --session mc-1-19-2 --session mc-1-21-1 --overlap different
+teamy-git session compare --session mc-1-19-2 --session mc-1-21-1 --query ASTBuilder.java
+teamy-git session compare --session mc-1-19-2 --session mc-1-21-1 --kind modified --unseen
+```
+
+| Overlap | Meaning |
+| --- | --- |
+| `common` | The same change appears in every review. |
+| `subset` | The same change appears in several reviews and is absent from others. |
+| `unique` | Only one review changes this path. |
+| `different` | There are at least two distinct changes to this path. |
+
+`--unseen` selects paths where at least one variant has no explicit review mark in any selected session. A mark on one version leaves other sessions untouched. Check the surrounding code in each target before deciding whether the same change is safe there.
+
+The totals describe the full set of selected sessions. `matching_paths` counts paths after filtering. A matching path includes all its variants so differences remain visible. Use `--offset` and `--limit` to page through the results, which default to 100 paths and allow up to 1,000 per page.
+
 ### Find changes
 
 Press Ctrl+P to search changed files. Every word must match the current or previous path, in any order. Search ignores case and accepts either slash. Use Enter for the first match, Esc to clear, or choose Added, Modified, Renamed or Deleted. Previous and Next follow the filtered list.
