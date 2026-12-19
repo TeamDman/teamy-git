@@ -11,28 +11,30 @@ use crate::domain::StateProvenance;
 use crate::git_review::GitReviewReader;
 use crate::store::SessionStore;
 use crate::store::StoredSession;
+use std::path::Path;
 
 #[derive(Debug)]
 pub struct DraftListOperation;
 impl DraftListOperation {
     #[tracing::instrument(name = "summarize_drafts", level = "info", skip_all)]
     pub(super) fn summaries(session: &StoredSession) -> Result<Vec<DraftSummary>, OperationError> {
-        if let [draft] = session.drafts.as_slice() {
-            let status = DraftStalenessEvaluator::for_draft(session, draft)?;
-            return Ok(vec![DraftSummary::new(draft, status)]);
-        }
-        let current = session
+        let mut paths = session
             .drafts
             .iter()
-            .any(|draft| draft.anchor.comparison == session.comparison)
-            .then(|| FilesListOperation::changes(session))
-            .transpose()?;
-        Self::summaries_from(
-            session,
-            current
-                .as_ref()
-                .map(|(reader, files)| (reader, files.as_slice())),
-        )
+            .filter(|draft| draft.anchor.comparison == session.comparison)
+            .map(|draft| &draft.anchor.path);
+        let Some(first) = paths.next() else {
+            return Self::summaries_from(session, None);
+        };
+        if paths.all(|path| path == first) {
+            // Multiple comments on one file need just one path lookup. Keep
+            // gix rename detection for an added or deleted path.
+            let reader = GitReviewReader::open(Path::new(&session.source.repo_path))?;
+            let entry = reader.changed_entry(&session.comparison, first)?;
+            return Self::summaries_from(session, Some((&reader, entry.as_slice())));
+        }
+        let (reader, files) = FilesListOperation::changes(session)?;
+        Self::summaries_from(session, Some((&reader, &files)))
     }
 
     #[tracing::instrument(name = "verify_draft_anchors", level = "info", skip_all)]
