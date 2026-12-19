@@ -8,6 +8,7 @@ pub enum UiAction {
     PreviousTab,
     ToggleExplorer,
     FindText,
+    SearchFiles,
     NextMatch,
     PreviousMatch,
     FindFile,

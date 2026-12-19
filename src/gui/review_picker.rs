@@ -2,17 +2,27 @@ use super::CheckPicker;
 use super::DefinitionPicker;
 use super::PickerAction;
 use super::ReviewWindowState;
+use super::SearchPicker;
 use eframe::egui::Context;
 
 #[derive(Debug)]
 pub(super) enum ReviewPicker {
     Definitions(DefinitionPicker),
     Checks(CheckPicker),
+    Search(Box<SearchPicker>),
 }
 
 impl ReviewPicker {
     pub fn definitions(&self) -> Option<&DefinitionPicker> {
         if let Self::Definitions(picker) = self {
+            Some(picker)
+        } else {
+            None
+        }
+    }
+
+    pub fn search(&self) -> Option<&SearchPicker> {
+        if let Self::Search(picker) = self {
             Some(picker)
         } else {
             None
@@ -30,6 +40,7 @@ impl ReviewPicker {
     pub fn set_error(&mut self, message: String) {
         match self {
             Self::Definitions(picker) => picker.error = Some(message),
+            Self::Search(picker) => picker.error = Some(message),
             Self::Checks(picker) => picker.error = Some(message),
         }
     }
@@ -40,6 +51,9 @@ impl ReviewPicker {
             Self::Definitions(picker) => picker
                 .show(ctx, revision, state.call_site())
                 .map(PickerAction::Definition),
+            Self::Search(picker) => picker
+                .show(ctx, revision, state.matching_files.len())
+                .map(PickerAction::Search),
             Self::Checks(picker) => picker.show(ctx, revision).map(PickerAction::Checks),
         }
     }

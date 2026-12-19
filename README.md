@@ -190,7 +190,20 @@ teamy-git files search --session projections --text "run" --query main/java --st
 
 The path filters match `files list`. Use `--path` for one changed file. By default, context lines are counted once, with both line numbers. Restrict results with `--side head`, `--side base`, or `--changes-only` for additions and removals. Unreadable text and binary files are excluded from `files_searched`.
 
-Results follow path and diff order. Each occurrence has a one-based number and column and a short source excerpt. `line_bytes` is relative to that row. `head_bytes` gives the half-open UTF-8 byte range for a head draft, and is absent on removed lines. `match_count` and `files_with_matches` cover the whole search. Pages return 100 matches by default. Use `--offset` to skip occurrences and `--limit` to request 1–1,000 matches.
+Results follow path and diff order. Each occurrence has a one-based number and column and a short source excerpt. `line_bytes` is relative to that row. `preview_bytes` marks the visible portion of the match in the excerpt. `head_bytes` gives the half-open UTF-8 byte range for a head draft, and is absent on removed lines. `match_count` and `files_with_matches` cover the whole search. Pages return 100 matches by default. Use `--offset` to skip occurrences and `--limit` to request 1–1,000 matches.
+
+Press **Ctrl+Shift+F** or click the search icon beside **Changed files**. The window uses the file filters already in effect, even when the file panel is hidden. Press Enter to search, use ↑ and ↓ to select, then Enter to open the match. Press Esc to dismiss. Reopen the dialog to resume at the same result. Changing the comparison or file filters invalidates the results.
+
+```powershell
+$results = teamy-git --output-format json window search --window $id --text onInputStatementExecution | ConvertFrom-Json
+if ($results.search_picker.visible_count) {
+    teamy-git window search --window $id --pick $results.search_picker.selected_number --if-revision $results.view_revision
+}
+teamy-git window search --window $id
+teamy-git window search --window $id --dismiss
+```
+
+Window pages contain up to 100 results. Use `--page next` or `--page previous` while results are open, or `--offset` with `--text`. Only numbers on the open page are available to `--pick`. Opening a result switches to source and positions the find bar at that occurrence when it is within the bar’s match limit. F3 then visits all matches in that file.
 
 ### Check a comparison
 

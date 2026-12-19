@@ -6,12 +6,15 @@ use crate::domain::FileFilter;
 use crate::domain::RepoRelativePath;
 use crate::domain::ReviewStatus;
 use crate::operations::ChangedFileReport;
+use eframe::egui::Align;
 use eframe::egui::Align2;
 use eframe::egui::Button;
 use eframe::egui::Color32;
 use eframe::egui::ComboBox;
 use eframe::egui::FontId;
 use eframe::egui::Key;
+use eframe::egui::Label;
+use eframe::egui::Layout;
 use eframe::egui::ProgressBar;
 use eframe::egui::Rect;
 use eframe::egui::RichText;
@@ -30,6 +33,8 @@ pub(super) struct ChangedFiles {
     pub focus: bool,
     revealed: Option<RepoRelativePath>,
     previous_filter: FileFilter,
+    viewport_height: f32,
+    scroll_y: f32,
 }
 
 impl ChangedFiles {
@@ -40,8 +45,21 @@ impl ChangedFiles {
         ui: &mut Ui,
         state: &mut ReviewWindowState,
         notice: &mut Option<String>,
-    ) {
-        ui.label(theme::title("Changed files", 18.));
+    ) -> bool {
+        let search = ui
+            .horizontal(|ui| {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let clicked = ReviewIcon::Search
+                        .button(ui, "Search across filtered files   Ctrl+Shift+F")
+                        .clicked();
+                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                        ui.add(Label::new(theme::title("Changed files", 18.)).truncate());
+                    });
+                    clicked
+                })
+                .inner
+            })
+            .inner;
         Self::progress(ui, state);
         ui.add_space(3.);
         let open_first = self.filter(ui, state);
@@ -56,20 +74,29 @@ impl ChangedFiles {
             } else {
                 "No files match this filter."
             }));
-            return;
+            return search;
         }
         ui.spacing_mut().item_spacing.y = 2.;
         let mut scroll = ScrollArea::vertical()
             .id_salt("changed-files")
             .auto_shrink([false, false]);
-        if self.previous_filter != state.file_filter || self.revealed != state.view.selected_file {
+        let height = ui.available_height();
+        let clipped = height < self.viewport_height
+            && state
+                .file_position()
+                .is_some_and(|i| self.clipped(ui, i, height));
+        self.viewport_height = height;
+        if clipped
+            || self.previous_filter != state.file_filter
+            || self.revealed != state.view.selected_file
+        {
             self.previous_filter.clone_from(&state.file_filter);
             self.revealed.clone_from(&state.view.selected_file);
             let offset = Self::offset(ui, state.file_position().unwrap_or(0));
             scroll = scroll.vertical_scroll_offset(offset);
         }
         let mut chosen = open_first.then_some(0);
-        scroll.show_rows(ui, Self::HEIGHT, state.matching_files.len(), |ui, rows| {
+        let shown = scroll.show_rows(ui, Self::HEIGHT, state.matching_files.len(), |ui, rows| {
             for i in rows {
                 let file = &state.files[state.matching_files[i]];
                 let selected = Some(&file.path) == state.view.selected_file.as_ref();
@@ -78,6 +105,7 @@ impl ChangedFiles {
                 }
             }
         });
+        self.scroll_y = shown.state.offset.y;
         if let Some(i) = chosen {
             let path = &state.files[state.matching_files[i]].path;
             if Some(path) != state.view.selected_file.as_ref()
@@ -86,6 +114,17 @@ impl ChangedFiles {
                 *notice = Some(error.to_string());
             }
         }
+        search
+    }
+
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "Only visible scroll coordinates are measured in points"
+    )]
+    fn clipped(&self, ui: &Ui, index: usize, height: f32) -> bool {
+        let top = index as f32 * (Self::HEIGHT + ui.spacing().item_spacing.y) - self.scroll_y;
+        let center = top + Self::HEIGHT * 0.5;
+        (0. ..self.viewport_height).contains(&center) && top + Self::HEIGHT > height
     }
 
     #[expect(

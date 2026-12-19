@@ -7,6 +7,7 @@ use super::FindAction;
 use super::LauncherOptions;
 use super::LiveWindowSnapshot;
 use super::ReviewAction;
+use super::SearchAction;
 use super::WINDOW_IPC_PROTOCOL_VERSION;
 use super::WindowCaptureReport;
 use super::WindowIpcCodec as Codec;
@@ -240,6 +241,15 @@ impl WindowIpcClient {
     }
     /// # Errors
     /// Fails if the target is stale, communication fails or the window rejects the request.
+    pub async fn search(
+        &self,
+        window_id: &WindowId,
+        action: SearchAction,
+    ) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(window_id, Request::Search(action)).await
+    }
+    /// # Errors
+    /// Fails if the target is stale, communication fails or the check request is invalid.
     pub async fn checks(
         &self,
         window_id: &WindowId,

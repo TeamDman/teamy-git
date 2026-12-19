@@ -23,7 +23,10 @@ pub(super) struct FindBar {
 impl FindBar {
     const MAX_HITS: usize = 100_000;
 
-    fn search(doc: &ReviewDocument, options: FindOptions) -> Result<Self, OperationError> {
+    pub(super) fn search(
+        doc: &ReviewDocument,
+        options: FindOptions,
+    ) -> Result<Self, OperationError> {
         let pattern = FindPattern::new(&options).map_err(|e| OperationError::InvalidInput {
             detail: e.to_string(),
         })?;

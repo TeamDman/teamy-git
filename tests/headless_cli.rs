@@ -683,6 +683,10 @@ fn search_counts_excerpts_and_anchors_follow_pinned_diff_order() {
     assert_eq!((bytes.start, bytes.end), (18, 24));
     assert_eq!(&head[bytes.start..bytes.end], "Needle");
     assert_eq!(hits[3].column, 20);
+    for hit in hits {
+        let range = hit.preview_bytes;
+        assert!(hit.preview[range.start..range.end].eq_ignore_ascii_case("needle"));
+    }
     assert!(hits[4].preview.ends_with('…'));
     assert!(hits[4].preview.chars().count() <= 131);
     assert_eq!(hits[6].head_line, None);

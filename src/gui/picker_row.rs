@@ -1,5 +1,6 @@
 use super::theme;
 use eframe::egui::Align;
+use eframe::egui::Color32;
 use eframe::egui::Frame;
 use eframe::egui::Label;
 use eframe::egui::Layout;
@@ -7,6 +8,7 @@ use eframe::egui::Margin;
 use eframe::egui::Sense;
 use eframe::egui::Ui;
 use eframe::egui::WidgetInfo;
+use eframe::egui::WidgetText;
 use eframe::egui::WidgetType;
 
 #[derive(Debug)]
@@ -23,13 +25,24 @@ impl PickerRow<'_> {
     pub const HEIGHT: f32 = 58.;
 
     pub fn show(self, ui: &mut Ui, selected: bool) -> bool {
+        let detail = theme::secondary(self.detail).size(13.);
+        self.styled(ui, selected, theme::ACCENT, detail.into())
+    }
+
+    pub fn styled(
+        self,
+        ui: &mut Ui,
+        selected: bool,
+        kind_color: Color32,
+        caption: WidgetText,
+    ) -> bool {
         let Self {
             number,
             kind,
             title,
-            detail,
             location,
             tip,
+            ..
         } = self;
         let mut card = Frame::new()
             .corner_radius(5)
@@ -42,7 +55,7 @@ impl PickerRow<'_> {
         inner.set_min_height(Self::HEIGHT - 12.);
         inner.horizontal(|ui| {
             ui.label(theme::secondary(format!("{number:>2}")).monospace());
-            ui.label(theme::secondary(kind).color(theme::ACCENT));
+            ui.label(theme::secondary(kind).color(kind_color));
             ui.add(Label::new(theme::title(title, 15.)).truncate());
         });
         inner.horizontal(|ui| {
@@ -50,7 +63,7 @@ impl PickerRow<'_> {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.label(theme::secondary(location).size(13.));
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    ui.add(Label::new(theme::secondary(detail).size(13.)).truncate());
+                    ui.add(Label::new(caption).truncate());
                 });
             });
         });

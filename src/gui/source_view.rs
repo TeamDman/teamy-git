@@ -25,6 +25,7 @@ use eframe::egui::text::CCursor;
 use eframe::egui::text::LayoutJob;
 use eframe::egui::text_edit::TextEditOutput;
 use eframe::egui::vec2;
+use teamy_git_symbols::identifier_part;
 use teamy_git_symbols::symbol_at;
 
 const FONT_SIZE: f32 = 15.;
@@ -85,12 +86,7 @@ impl ReviewBody<'_> {
         );
         let jumping = navigator.revealing();
         if let Some(offset) = navigator.scroll_offset(height, available, |row, column| {
-            let Some(line) = diff.lines.get(row) else {
-                return 0.;
-            };
-            let job = source_job(line, self.drafts.iter().map(|d| d.byte_range));
-            let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
-            galley.pos_from_cursor(CCursor::new(column - 1)).left()
+            self.word_position(ui, diff, row, column)
         }) {
             area = area.scroll_offset(offset);
         }
@@ -128,6 +124,33 @@ impl ReviewBody<'_> {
             }
         });
         navigator.offset = Some(rendered.state.offset);
+    }
+
+    fn word_position(&self, ui: &Ui, diff: &SourceDiff, row: usize, column: usize) -> (f32, f32) {
+        let Some(line) = diff.lines.get(row) else {
+            return (0., 0.);
+        };
+        let job = source_job(line, self.drafts.iter().map(|d| d.byte_range));
+        let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
+        let start = column - 1;
+        let count = self
+            .find
+            .as_ref()
+            .and_then(|bar| bar.hits.get(bar.current))
+            .filter(|h| h.row == row && h.column == column)
+            .and_then(|h| line.text.get(h.bytes.start..h.bytes.end))
+            .map_or_else(
+                || {
+                    line.text
+                        .chars()
+                        .skip(start)
+                        .take_while(|&c| identifier_part(c))
+                        .count()
+                },
+                |text| text.chars().count(),
+            );
+        let x = |pos: usize| galley.pos_from_cursor(CCursor::new(pos)).left();
+        (x(start), x(start + count))
     }
 
     fn source_cursor(

@@ -15,6 +15,7 @@ pub struct SearchMatch {
     pub line_bytes: ByteRange,
     pub head_bytes: Option<ByteRange>,
     pub preview: String,
+    pub preview_bytes: ByteRange,
 }
 
 impl fmt::Debug for SearchMatch {
@@ -40,6 +41,7 @@ impl SearchMatch {
             start: offset.start + hit.bytes.start,
             end: offset.start + hit.bytes.end,
         });
+        let (preview, preview_bytes) = Self::excerpt(&line.text, hit.bytes);
         Self {
             number,
             path: path.clone(),
@@ -48,11 +50,13 @@ impl SearchMatch {
             column: hit.column,
             line_bytes: hit.bytes,
             head_bytes,
-            preview: Self::excerpt(&line.text, hit.bytes.start),
+            preview,
+            preview_bytes,
         }
     }
 
-    fn excerpt(text: &str, start: usize) -> String {
+    fn excerpt(text: &str, bytes: ByteRange) -> (String, ByteRange) {
+        let start = bytes.start;
         let left = text[..start]
             .char_indices()
             .rev()
@@ -66,10 +70,14 @@ impl SearchMatch {
         if left > 0 {
             result.push('…');
         }
+        let preview_bytes = ByteRange {
+            start: result.len() + start - left,
+            end: result.len() + bytes.end.min(right) - left,
+        };
         result.push_str(&text[left..right]);
         if right < text.len() {
             result.push('…');
         }
-        result
+        (result, preview_bytes)
     }
 }

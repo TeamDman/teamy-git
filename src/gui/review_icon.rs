@@ -15,6 +15,7 @@ use eframe::egui::vec2;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum ReviewIcon {
+    Search,
     Branch,
     Pull,
     Folder,
@@ -35,6 +36,10 @@ impl ReviewIcon {
         };
         let node = |x, y| painter.circle_stroke(p(x, y), scale * 2.4, line);
         match self {
+            Self::Search => {
+                painter.circle_stroke(p(10., 10.), 6.7 * scale, line);
+                path(&[p(15., 15.), p(21., 21.)]);
+            }
             Self::Check => path(&[p(4., 12.), p(10., 18.), p(21., 6.)]),
             Self::Branch => {
                 path(&[p(6., 7.), p(6., 17.)]);
@@ -88,6 +93,22 @@ impl ReviewIcon {
                 path(&[p(12., 14.), p(12., 17.)]);
             }
         }
+    }
+
+    pub fn button(self, ui: &mut Ui, hint: &str) -> Response {
+        let icon = Id::new(hint);
+        let response = Button::new(Atom::custom(icon, [18., 18.]))
+            .frame_when_inactive(false)
+            .atom_ui(ui);
+        if let Some(rect) = response.rect(icon) {
+            let color = if response.response.hovered() {
+                theme::ACCENT
+            } else {
+                theme::MUTED
+            };
+            self.paint(ui.painter(), rect, color);
+        }
+        response.response.on_hover_text(hint)
     }
 
     pub fn inline(self, ui: &mut Ui, size: f32, color: Color32) {

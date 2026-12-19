@@ -722,6 +722,7 @@ fn rejected_in_launcher(root: &Path, win: &str) {
         "definition --outline",
         "checks",
         "find --text hello",
+        "search --text hello",
         "filter --query readme",
         "drafts set --visibility show --if-revision 1",
         "select-file --path test.md --if-revision 1",
@@ -1288,4 +1289,76 @@ fn find_crosses_styles_and_the_first_capture_shows_the_last_match() {
     assert_eq!(old.source_position.unwrap().head_line, None);
     assert_eq!(old.find.unwrap().block, None);
     assert!(find(&["--dismiss"]).find.is_none());
+}
+
+#[test]
+fn search_pages_follow_filters_and_reopen_at_the_same_occurrence() {
+    let temp = TempDir::new().unwrap();
+    let root = temp.path();
+    fs::create_dir(root.join("old")).unwrap();
+    fs::create_dir(root.join("new")).unwrap();
+    fs::write(root.join("old/A.java"), "keep\nπ call(x);\n").unwrap();
+    fs::write(root.join("new/A.java"), "keep\nπ call(y); call(z);\n").unwrap();
+    fs::write(root.join("new/B.java"), "call();\n".repeat(104)).unwrap();
+    let opened: ReviewOpenReport = json(
+        root,
+        &["review", "folders", "--base", "old", "--head", "new"],
+    );
+    let (_gui, win) = launch(root, opened.session_id.as_str());
+    let command = ["window", "search", "--window", &win];
+    let search = |args: &[&str]| json::<LiveWindowSnapshot>(root, &[&command[..], args].concat());
+    let reject =
+        |args: &[&str]| assert!(!run(root, &[&command[..], args].concat()).status.success());
+    reject(&["--page", "next"]);
+    reject(&["--pick", "1", "--if-revision", "1"]);
+    reject(&["--offset", "1"]);
+    reject(&["--side", "head"]);
+    assert_eq!(search(&[]).search_picker.unwrap().match_count, None);
+    let first = search(&["--text", "call"]).search_picker.unwrap();
+    assert_eq!(first.match_count, Some(107));
+    assert_eq!(first.visible_count, 100);
+    assert_eq!(first.base_line, Some(2));
+    assert_eq!(first.column, Some(3));
+    reject(&["--page", "previous"]);
+    reject(&["--pick", "0", "--if-revision", "1"]);
+    reject(&["--pick", "101", "--if-revision", "1"]);
+    let second = search(&["--page", "next"]).search_picker.unwrap();
+    assert_eq!(second.selected_number, Some(101));
+    assert_eq!(second.visible_count, 7);
+    reject(&["--page", "next"]);
+    assert_eq!(
+        search(&["--page", "previous"]).search_picker.unwrap(),
+        first
+    );
+    reject(&["--pick", "3", "--if-revision", "42"]);
+    let third = search(&["--pick", "3", "--if-revision", "1"]);
+    assert!(third.search_picker.is_none());
+    assert_eq!(third.find.unwrap().selected_number, Some(3));
+    assert_eq!(third.source_position.unwrap().head_line, Some(2));
+    assert_eq!(third.source_position.unwrap().column, Some(12));
+    assert_eq!(search(&[]).search_picker.unwrap().selected_number, Some(3));
+    let prior = search(&["--pick", "1", "--if-revision", "2"]);
+    assert_eq!(prior.find.unwrap().selected_number, Some(1));
+    assert_eq!(prior.source_position.unwrap().base_line, Some(2));
+    let _: LiveWindowSnapshot = json(
+        root,
+        &["window", "filter", "--window", &win, "--kind", "added"],
+    );
+    assert_eq!(search(&[]).search_picker.unwrap().match_count, None);
+    let filtered = search(&[
+        "--text",
+        "call",
+        "--side",
+        "head",
+        "--changes-only",
+        "--offset",
+        "100",
+    ]);
+    let info = filtered.search_picker.unwrap();
+    assert_eq!(info.match_count, Some(104));
+    assert_eq!(info.visible_count, 4);
+    assert_eq!(info.selected_path.unwrap().as_str(), "B.java");
+    let _: LiveWindowSnapshot = json(root, &["window", "filter", "--window", &win]);
+    reject(&["--pick", "101", "--if-revision", "3"]);
+    assert!(search(&["--dismiss"]).search_picker.is_none());
 }

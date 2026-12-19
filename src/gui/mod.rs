@@ -1,4 +1,7 @@
+mod search_picker;
+use search_picker::SearchPicker;
 mod find_bar;
+mod search_navigation;
 use find_bar::FindBar;
 mod find_controls;
 mod find_highlight;

@@ -51,10 +51,18 @@ impl PickerList {
         }
         let step = PickerRow::HEIGHT + Self::ROW_SPACE;
         let rows = (available_height / step).floor().clamp(1., 7.);
-        let height = rows * step - Self::ROW_SPACE;
+        let height = rows.min(len as f32) * step - Self::ROW_SPACE;
+        // On the first frame after a prompt expands, the parent area still
+        // has its previous size. Reserve exactly the rows that should fit.
+        if self.reveal && ui.available_height() < height {
+            ui.ctx()
+                .request_discard("center the expanded results before capture");
+        }
         ui.spacing_mut().item_spacing.y = Self::ROW_SPACE;
         let mut scroll = ScrollArea::vertical()
             .id_salt("matches")
+            .animated(false)
+            .min_scrolled_height(height)
             .max_height(height)
             .auto_shrink([false, true]);
         if self.reveal {

@@ -71,6 +71,14 @@ impl KeybindingTable {
                 true,
                 "Ctrl+Shift+O",
             ),
+            Keybinding::new(
+                Action::SearchFiles,
+                Global,
+                Key::F,
+                true,
+                true,
+                "Ctrl+Shift+F",
+            ),
             Keybinding::new(Action::FindText, Global, Key::F, true, false, "Ctrl+F"),
             Keybinding::new(Action::NextMatch, Global, Key::F3, false, false, "F3"),
             Keybinding::new(
@@ -154,6 +162,11 @@ fn focus_scopes() {
             (Key::ArrowLeft, Modifiers::ALT, UiAction::Back),
             (Key::ArrowRight, Modifiers::ALT, UiAction::Forward),
             (Key::F, Modifiers::CTRL, UiAction::FindText),
+            (
+                Key::F,
+                Modifiers::CTRL | Modifiers::SHIFT,
+                UiAction::SearchFiles,
+            ),
             (Key::F3, Modifiers::NONE, UiAction::NextMatch),
             (Key::F3, Modifiers::SHIFT, UiAction::PreviousMatch),
             (Key::F8, Modifiers::NONE, UiAction::ReviewChecks),

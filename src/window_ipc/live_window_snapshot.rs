@@ -3,6 +3,7 @@ use super::DefinitionPickerSnapshot;
 use super::FindSnapshot;
 use super::LiveEditorSnapshot;
 use super::ReviewProgress;
+use super::SearchPickerSnapshot;
 use super::WindowState;
 use crate::domain::FileFilter;
 use crate::domain::LauncherMode;
@@ -42,6 +43,8 @@ pub struct LiveWindowSnapshot {
     pub definition_picker: Option<DefinitionPickerSnapshot>,
     #[facet(default)]
     pub check_picker: Option<CheckPickerSnapshot>,
+    #[facet(default)]
+    pub search_picker: Option<SearchPickerSnapshot>,
     pub selected_file: Option<RepoRelativePath>,
     pub open_tabs: Vec<RepoRelativePath>,
     #[facet(default)]

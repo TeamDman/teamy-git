@@ -16,6 +16,7 @@ pub mod mark;
 pub mod navigate;
 pub mod render_mode;
 pub mod resize;
+pub mod search;
 pub mod select_file;
 pub mod show;
 pub mod step;

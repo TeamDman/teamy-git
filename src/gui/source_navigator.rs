@@ -48,7 +48,7 @@ impl SourceNavigator {
         &mut self,
         row_height: f32,
         available: Vec2,
-        column_x: impl FnOnce(usize, usize) -> f32,
+        column_x: impl FnOnce(usize, usize) -> (f32, f32),
     ) -> Option<Vec2> {
         let previous = mem::replace(&mut self.last_size, available);
         let mut adjust = mem::take(&mut self.reveal);
@@ -69,11 +69,15 @@ impl SourceNavigator {
             if let Some(column) = self.column
                 && (fresh || available.x < previous.x)
             {
-                let x = column_x(row, column);
+                let (x, end) = column_x(row, column);
                 let relative = x - offset.x;
-                if relative + 20. > available.x && (fresh || (0. ..previous.x).contains(&relative))
+                if end - offset.x + 20. > available.x
+                    && (fresh || (0. ..previous.x).contains(&relative))
                 {
-                    offset.x = (x - available.x * 0.35).max(0.);
+                    // Leave some context before the occurrence while fitting
+                    // as much of its full highlighted range as possible.
+                    let padding = (available.x - (end - x) - 20.).clamp(0., available.x * 0.35);
+                    offset.x = (x - padding).max(0.);
                     adjust = true;
                 }
             }
@@ -297,7 +301,7 @@ fn columns_follow_real_glyphs_only_when_revealing_or_shrinking() {
     let mut nav = SourceNavigator::at(Some(2), Some(40), None);
     nav.offset = nav.scroll_offset(20., Vec2::new(405., 220.), |row, column| {
         assert_eq!((row, column), (2, 40));
-        380.
+        (380., 380.)
     });
     assert_eq!(nav.offset, Some(Vec2::ZERO));
     assert_eq!(
@@ -305,12 +309,22 @@ fn columns_follow_real_glyphs_only_when_revealing_or_shrinking() {
         None
     );
     assert_eq!(
-        nav.scroll_offset(20., Vec2::new(200., 220.), |_, _| 380.),
+        nav.scroll_offset(20., Vec2::new(200., 220.), |_, _| (380., 380.)),
         Some(Vec2::new(310., 0.))
     );
     nav.offset = Some(Vec2::new(0., 40.));
     assert_eq!(
-        nav.scroll_offset(20., Vec2::new(160., 220.), |_, _| 380.),
+        nav.scroll_offset(20., Vec2::new(160., 220.), |_, _| (380., 380.)),
         None
     );
+}
+
+#[test]
+fn reveal_the_whole_match_when_the_start_already_fits() {
+    let mut nav = SourceNavigator::at(Some(1), Some(25), None);
+    let offset = nav
+        .scroll_offset(20., Vec2::new(365., 215.), |_, _| (218., 448.))
+        .unwrap();
+    assert!(offset.x > 0. && offset.x <= 218.);
+    assert!(offset.x + 365. >= 448.);
 }

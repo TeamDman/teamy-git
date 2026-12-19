@@ -12,6 +12,7 @@ use super::PickerAction;
 use super::ReviewPicker;
 use super::ReviewWindowState;
 use super::Screen;
+use super::SearchPicker;
 use super::SessionLauncherState;
 use crate::domain::LauncherMode;
 use crate::domain::SessionId;
@@ -201,6 +202,12 @@ impl ReviewGuiApp {
                 .and_then(|a| a.picker.as_ref())
                 .and_then(ReviewPicker::definitions)
                 .map(DefinitionPicker::snapshot),
+            search_picker: self
+                .active
+                .as_ref()
+                .and_then(|a| a.picker.as_ref())
+                .and_then(ReviewPicker::search)
+                .map(SearchPicker::snapshot),
             check_picker: self
                 .active
                 .as_ref()
@@ -305,6 +312,10 @@ impl ReviewGuiApp {
                 }
                 Request::Definition(action) => {
                     self.picker_action(PickerAction::Definition(action), Some(reply));
+                    continue;
+                }
+                Request::Search(action) => {
+                    self.picker_action(PickerAction::Search(action), Some(reply));
                     continue;
                 }
                 Request::Checks(action) => {
@@ -515,6 +526,9 @@ impl ReviewGuiApp {
                 .finish_picker(pending.reply.is_none(), |active| {
                     active.finish_definitions(*report, revision)
                 }),
+            Ok(Screen::Search(picker)) => self.finish_picker(pending.reply.is_none(), |active| {
+                active.finish_search(picker)
+            }),
             Ok(Screen::Checks(picker)) => self.finish_picker(pending.reply.is_none(), |active| {
                 active.finish_checks(*picker)
             }),

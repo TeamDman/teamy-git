@@ -5,6 +5,7 @@ use super::PickerAction;
 use super::ReviewBody;
 use super::ReviewPicker;
 use super::ReviewWindowState;
+use super::SearchPicker;
 use super::StoreChangeWatcher;
 use super::UiAction;
 use super::theme;
@@ -15,6 +16,7 @@ use crate::domain::TabAction;
 use crate::window_ipc::CheckAction;
 use crate::window_ipc::DefinitionAction;
 use crate::window_ipc::FindAction;
+use crate::window_ipc::SearchAction;
 use eframe::egui::CentralPanel;
 use eframe::egui::Context;
 use eframe::egui::Frame;
@@ -32,6 +34,7 @@ pub struct AttachedReviewSession {
     pub(super) state: ReviewWindowState,
     pub(super) explorer: ChangedFiles,
     pub(super) picker: Option<ReviewPicker>,
+    pub(super) last_search: Option<Box<SearchPicker>>,
     pub(super) picker_action: Option<PickerAction>,
     pub(super) last_painted_tab: Option<(RepoRelativePath, f32)>,
     pub(super) watcher_rx: mpsc::Receiver<()>,
@@ -54,6 +57,7 @@ impl AttachedReviewSession {
             explorer: ChangedFiles::default(),
             picker: None,
             picker_action: None,
+            last_search: None,
             last_painted_tab: None,
             watcher_rx,
             _watcher: watcher,
@@ -79,7 +83,7 @@ impl AttachedReviewSession {
         self.state.show_find(ui, notice);
         let width = ui.available_width();
         if self.state.view.explorer_visible {
-            Panel::left("explorer")
+            let search = Panel::left("explorer")
                 .default_size((width * 0.24).clamp(206., 304.))
                 .size_range(162. ..=(width * 0.44).max(162.))
                 .frame(
@@ -88,7 +92,11 @@ impl AttachedReviewSession {
                         .inner_margin(Margin::symmetric(12, 16)),
                 )
                 .resizable(true)
-                .show(ui, |ui| self.explorer.show(ui, &mut self.state, notice));
+                .show(ui, |ui| self.explorer.show(ui, &mut self.state, notice))
+                .inner;
+            if search {
+                self.action(UiAction::SearchFiles, notice);
+            }
         }
         if self.state.view.drafts_visible {
             Panel::right("comments")
@@ -174,6 +182,10 @@ impl AttachedReviewSession {
                 } else {
                     FindAction::Previous
                 })
+            }
+            UiAction::SearchFiles => {
+                self.picker_action = Some(PickerAction::Search(SearchAction::Prompt));
+                return;
             }
             UiAction::ReviewChecks => {
                 self.picker_action = Some(PickerAction::Checks(CheckAction::open()));

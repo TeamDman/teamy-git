@@ -16,6 +16,7 @@ use super::mark::WindowMarkArgs;
 use super::navigate::WindowNavigateArgs;
 use super::render_mode::WindowRenderModeArgs;
 use super::resize::WindowResizeArgs;
+use super::search::WindowSearchArgs;
 use super::select_file::WindowSelectFileArgs;
 use super::show::WindowShowArgs;
 use super::step::WindowStepArgs;
@@ -37,6 +38,8 @@ pub struct WindowArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum WindowCommand {
+    /// Search filtered files and open a source occurrence in this window.
+    Search(WindowSearchArgs),
     /// Find literal text in the current source diff or rendered Markdown.
     Find(WindowFindArgs),
     /// Inspect checks for the current file filters or jump to a numbered result.
@@ -83,6 +86,7 @@ impl WindowArgs {
     /// Returns validation and live window errors.
     pub async fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
+            WindowCommand::Search(args) => args.invoke().await,
             WindowCommand::Find(args) => args.invoke().await,
             WindowCommand::Checks(args) => args.invoke().await,
             WindowCommand::Navigate(args) => args.invoke().await,
