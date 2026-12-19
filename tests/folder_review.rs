@@ -1,0 +1,179 @@
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+use teamy_git::domain::ByteRange;
+use teamy_git::domain::FileChangeKind;
+use teamy_git::domain::NonAnchorableReason;
+use teamy_git::domain::RepoRelativePath;
+use teamy_git::domain::Revision;
+use teamy_git::operations::*;
+use teamy_git::paths::AppHome;
+use teamy_git::store::SessionStore;
+use tempfile::TempDir;
+
+fn source(root: &Path, dir: &str, files: &[(&str, &[u8])]) {
+    for (name, content) in files {
+        let path = root.join(dir).join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    }
+}
+
+fn open_pair(root: &Path, store: &SessionStore) -> ReviewOpenReport {
+    let out = Command::new(env!("CARGO_BIN_EXE_teamy-git"))
+        .current_dir(root)
+        .env("TEAMY_GIT_HOME", store.app_home().as_os_str())
+        .env("TEAMY_GIT_CACHE", root.join("cache"))
+        .args([
+            "--output-format",
+            "json",
+            "review",
+            "folders",
+            "--base",
+            "base",
+            "--head",
+            "head",
+            "--session",
+            "comparison",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    facet_json::from_slice::<ReviewOpenReport>(&out.stdout).unwrap()
+}
+
+#[test]
+fn folders_pin_only_changes_and_preserve_anchors_after_regeneration() {
+    let temp = TempDir::new().unwrap();
+    let root = temp.path();
+    let store = SessionStore::new(AppHome(root.join("home")));
+    source(
+        root,
+        "base",
+        &[
+            ("src/test.java", b"old\r\n"),
+            ("same", b"ignored"),
+            ("removed", b"previous"),
+            ("orig", b"moved\n"),
+            (".git/config", b"old"),
+        ],
+    );
+    source(
+        root,
+        "head",
+        &[
+            ("src/test.java", b"new\r\n"),
+            ("same", b"ignored"),
+            ("image", &[0, 42]),
+            ("renamed", b"moved\n"),
+            (".git/config", b"new"),
+        ],
+    );
+    let report = open_pair(root, &store);
+    assert_eq!(report.file_count, 4);
+    let pair = report.source.folders.unwrap();
+    assert_eq!(
+        Path::new(&pair.base),
+        root.join("base").canonicalize().unwrap()
+    );
+    assert_eq!(
+        Path::new(&pair.head),
+        root.join("head").canonicalize().unwrap()
+    );
+    assert!(
+        Path::new(&report.source.repo_path).starts_with(store.app_home().canonicalize().unwrap())
+    );
+    assert_eq!(fs::read(root.join("base/.git/config")).unwrap(), b"old");
+    assert_eq!(
+        fs::read(root.join("head/src/test.java")).unwrap(),
+        b"new\r\n"
+    );
+    assert!(!root.join("head/.git/index").exists());
+    fs::rename(root.join("base"), root.join("archived")).unwrap();
+    fs::write(root.join("head/src/test.java"), b"regenerated").unwrap();
+    let files = FilesListOperation::execute(
+        &store,
+        FilesListRequest {
+            session_id: report.session_id.clone(),
+        },
+    )
+    .unwrap()
+    .files;
+    assert_eq!(files.len(), 4);
+    assert_eq!(
+        files[0].non_anchorable_reason,
+        Some(NonAnchorableReason::BinaryContent)
+    );
+    assert_eq!(files[1].change_kind, FileChangeKind::Deleted);
+    assert_eq!(files[2].old_path.as_ref().unwrap().as_str(), "orig");
+    assert_eq!(files[3].added_line_count, 1);
+    let draft = DraftCreateOperation::execute(
+        &store,
+        DraftCreateRequest {
+            session_id: report.session_id.clone(),
+            path: RepoRelativePath::parse("src/test.java").unwrap(),
+            blob_id: files[3].head_blob_id.clone().unwrap(),
+            byte_range: ByteRange::new(0, 3).unwrap(),
+            rendered_quote: None,
+            body: "note".into(),
+            expected_revision: Revision::INITIAL,
+        },
+    )
+    .unwrap();
+    let detail = DraftGetOperation::execute(
+        &store,
+        DraftGetRequest {
+            session_id: report.session_id,
+            draft_id: draft.draft.draft_id,
+        },
+    )
+    .unwrap();
+    assert_eq!(detail.anchor.raw_source_slice, "new");
+}
+
+#[test]
+fn identical_inputs_and_failed_session_creation_leave_one_snapshot() {
+    let temp = TempDir::new().unwrap();
+    let root = temp.path();
+    let store = SessionStore::new(AppHome(root.join("home")));
+    source(root, "src", &[("unchanged", b"identical")]);
+    let request = ReviewFoldersRequest {
+        base: root.join("src"),
+        head: root.join("src"),
+        session_id: None,
+        view_id: None,
+    };
+    let first = ReviewFoldersOperation::execute(&store, request.clone()).unwrap();
+    assert_eq!(first.file_count, 0);
+    let duplicate = ReviewFoldersRequest {
+        session_id: Some(first.session_id),
+        ..request
+    };
+    let _ = ReviewFoldersOperation::execute(&store, duplicate).unwrap_err();
+    assert_eq!(
+        fs::read_dir(store.app_home().join("snapshots"))
+            .unwrap()
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn rejects_an_app_home_inside_the_compared_folder_before_creating_it() {
+    let temp = TempDir::new().unwrap();
+    let root = temp.path();
+    let store = SessionStore::new(AppHome(root.join("nested/home")));
+    let request = ReviewFoldersRequest {
+        base: root.into(),
+        head: root.into(),
+        session_id: None,
+        view_id: None,
+    };
+    let error = ReviewFoldersOperation::execute(&store, request).unwrap_err();
+    assert!(error.to_string().contains("application home"));
+    assert!(!root.join("nested").exists());
+}

@@ -23,6 +23,20 @@ Select text within one passage and choose **Comment on selection**. Green shadin
 
 Use Ctrl+Shift+E for Explorer and Ctrl+Shift+M for Markdown or source. Outside text input, backtick moves to the next file, Shift+backtick moves back and Ctrl+R reloads saved state.
 
+## Compare generated source folders
+
+Use two matching source roots to review generated code without making a commit in either project.
+
+```powershell
+teamy-git review folders --base .\sfm-4.35.0\mc-1.21.1\src --head .\sfm-dev\mc-1.21.1\src --session projections
+teamy-git files list --session projections
+teamy-git review gui --session projections
+```
+
+Paths are relative to the selected folders. Choose the narrowest useful directories. This reads ignored files too, skips `.git` metadata and compares links by target. Line endings count. Finish generating both trees first so files stay consistent during the scan.
+
+Teamy Git keeps both sides of changed files in a private Git repository under `snapshots` in the application home. Treat that directory as a copy of your source, including any secrets in the changes. Saved drafts and comparisons survive regeneration or removal of either input. Create a fresh session for the next run.
+
 ## Saved views and drafts
 
 Views share session drafts and keep separate layouts. A view change takes the current view revision. Draft changes and comparison updates take the session revision. Read the corresponding `show` report before writing.

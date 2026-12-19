@@ -154,6 +154,7 @@ mod tests {
             updated_at: updated_at.into(),
             source: ReviewSource {
                 repo_path: "repo".into(),
+                folders: None,
                 remote_url: None,
                 pr_number: None,
             },

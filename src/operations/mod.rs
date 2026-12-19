@@ -1,4 +1,8 @@
 mod changed_file_report;
+mod review_folders_operation;
+mod review_folders_request;
+pub use review_folders_operation::ReviewFoldersOperation;
+pub use review_folders_request::ReviewFoldersRequest;
 mod draft_create_operation;
 mod draft_create_report;
 mod draft_create_request;

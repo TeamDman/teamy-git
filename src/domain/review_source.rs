@@ -1,3 +1,4 @@
+use super::FolderPair;
 use facet::Facet;
 
 #[derive(Clone, Debug, Facet, PartialEq, Eq)]
@@ -5,6 +6,8 @@ pub struct ReviewSource {
     pub repo_path: String,
     pub remote_url: Option<String>,
     pub pr_number: Option<u64>,
+    #[facet(default)]
+    pub folders: Option<FolderPair>,
 }
 
 impl ReviewSource {
@@ -24,6 +27,18 @@ impl ReviewSource {
             "invalid remote URL"
         );
         eyre::ensure!(self.pr_number != Some(0), "invalid PR number");
+        if let Some(pair) = &self.folders {
+            eyre::ensure!(
+                self.pr_number.is_none() && self.remote_url.is_none(),
+                "a folder snapshot cannot be a pull request"
+            );
+            for path in [&pair.base, &pair.head] {
+                eyre::ensure!(
+                    !path.is_empty() && !path.contains(forbidden),
+                    "invalid snapshot source path"
+                );
+            }
+        }
         Ok(())
     }
 }

@@ -1,3 +1,4 @@
+pub mod folders;
 pub mod gui;
 pub mod open;
 mod review_cli;

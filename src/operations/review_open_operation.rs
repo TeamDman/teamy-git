@@ -2,6 +2,7 @@ use super::OperationError;
 use super::ReviewOpenReport;
 use super::ReviewOpenRequest;
 use super::ViewOpenOperation;
+use crate::domain::FolderPair;
 use crate::domain::ReviewSource;
 use crate::domain::Revision;
 use crate::domain::SessionId;
@@ -22,6 +23,13 @@ impl ReviewOpenOperation {
         store: &SessionStore,
         request: ReviewOpenRequest,
     ) -> Result<ReviewOpenReport, OperationError> {
+        Self::open(store, request, None)
+    }
+    pub(super) fn open(
+        store: &SessionStore,
+        request: ReviewOpenRequest,
+        folders: Option<FolderPair>,
+    ) -> Result<ReviewOpenReport, OperationError> {
         let reader = GitReviewReader::open(&request.repo_path)?;
         let source = ReviewSource {
             repo_path: reader
@@ -31,6 +39,7 @@ impl ReviewOpenOperation {
                 .into(),
             remote_url: request.remote_url,
             pr_number: request.pr_number,
+            folders,
         };
         source.validate().map_err(OperationError::invalid)?;
         let comparison =

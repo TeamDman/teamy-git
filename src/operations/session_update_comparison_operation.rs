@@ -18,6 +18,11 @@ impl SessionUpdateComparisonOperation {
     ) -> Result<SessionShowReport, OperationError> {
         let snapshot = store.load_session(&request.session_id)?;
         OperationError::check_revision(&snapshot, request.expected_revision)?;
+        if snapshot.source.folders.is_some() {
+            return Err(OperationError::invalid(
+                "This review is a folder snapshot. Use review folders again to compare current files.",
+            ));
+        }
         let reader = GitReviewReader::open(Path::new(&snapshot.source.repo_path))?;
         let comparison =
             reader.resolve_comparison(request.base, request.merge_base, request.head)?;
