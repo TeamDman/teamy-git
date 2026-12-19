@@ -76,6 +76,7 @@ impl AttachedReviewSession {
                     (None, self.state.file_filter.clone())
                 };
                 let store = self.state.store.clone();
+                let eol = self.state.view.diff.eol;
                 let session = self.state.session.session_id.clone();
                 let label = if focus.is_some() {
                     "Checking changes and matching your focus locally…"
@@ -88,12 +89,13 @@ impl AttachedReviewSession {
                     None,
                     async move {
                         let mut report = task::spawn_blocking(move || {
-                            FilesChecksOperation::execute(
+                            FilesChecksOperation::aligned(
                                 &store,
                                 session,
                                 filter,
                                 path,
                                 include_new_throws,
+                                eol,
                             )
                         })
                         .await??;
@@ -120,9 +122,17 @@ impl AttachedReviewSession {
     fn validate_checks(&self, report: &FilesChecksReport) -> Result<(), OperationError> {
         if report.session_id != self.state.session.session_id
             || report.comparison != self.state.session.comparison
+            || report.eol != self.state.view.diff.eol
+            || (report.path.is_none() && report.filter != self.state.file_filter)
+            || report
+                .path
+                .as_ref()
+                .is_some_and(|path| self.state.view.selected_file.as_ref() != Some(path))
+            || (report.filter.status.is_some()
+                && report.session_revision != self.state.session.session_revision)
         {
             return Err(OperationError::InvalidInput {
-                detail: "The comparison changed. Run checks again.".into(),
+                detail: "The comparison or filters changed. Run checks again.".into(),
             });
         }
         Ok(())

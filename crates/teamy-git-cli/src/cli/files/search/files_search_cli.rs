@@ -1,6 +1,7 @@
 use crate::cli::files::FileFilterArgs;
 use crate::cli::output::CliOutput;
 use crate::domain::DiffSide;
+use crate::domain::EolMode;
 use crate::domain::FindOptions;
 use crate::domain::RepoRelativePath;
 use crate::domain::SearchOptions;
@@ -25,6 +26,9 @@ pub struct FilesSearchArgs {
     pub path: Option<String>,
     #[facet(flatten, default)]
     pub filter: FileFilterArgs,
+    /// Compare exact endings (default) or align CRLF with LF (ignore-crlf).
+    #[facet(args::named)]
+    pub eol: Option<EolMode>,
     /// Text to find. Treated literally in each source row.
     #[facet(args::named)]
     pub text: String,
@@ -57,6 +61,7 @@ impl FilesSearchArgs {
             session_id: SessionId::parse(self.session)?,
             path: self.path.map(RepoRelativePath::parse).transpose()?,
             filter: self.filter.into(),
+            eol: self.eol.unwrap_or_default(),
             options: SearchOptions {
                 find: FindOptions {
                     text: self.text,

@@ -1,5 +1,6 @@
 use super::SearchMatch;
 use crate::domain::ComparisonIdentity;
+use crate::domain::EolMode;
 use crate::domain::FileFilter;
 use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
@@ -13,6 +14,8 @@ pub struct FilesSearchReport {
     pub session_revision: Revision,
     pub comparison: ComparisonIdentity,
     pub filter: FileFilter,
+    #[facet(default)]
+    pub eol: EolMode,
     pub path: Option<RepoRelativePath>,
     pub matching_files: usize,
     pub files_searched: usize,

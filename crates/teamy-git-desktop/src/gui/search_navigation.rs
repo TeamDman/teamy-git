@@ -5,7 +5,6 @@ use super::PickerList;
 use super::ReviewPicker;
 use super::Screen;
 use super::SearchPicker;
-use crate::domain::DiffSide;
 use crate::domain::Revision;
 use crate::domain::SourceTarget;
 use crate::operations::FilesSearchOperation;
@@ -72,6 +71,7 @@ impl AttachedReviewSession {
         let request = FilesSearchRequest {
             session_id: self.state.session.session_id.clone(),
             filter: self.state.file_filter.clone(),
+            eol: self.state.view.diff.eol,
             path: None,
             options: options.clone(),
             offset,
@@ -95,6 +95,7 @@ impl AttachedReviewSession {
         report.session_id == session.session_id
             && report.comparison == session.comparison
             && report.filter == self.state.file_filter
+            && report.eol == self.state.view.diff.eol
             && (report.filter.status.is_none()
                 || report.session_revision == session.session_revision)
     }
@@ -148,15 +149,11 @@ impl AttachedReviewSession {
                 detail: format!("Match {number} is outside the open results page."),
             })?;
         let options = picker.options.find.clone();
-        let (side, line) = if let Some(n) = hit.head_line {
-            (DiffSide::Head, n)
-        } else if let Some(n) = hit.base_line {
-            (DiffSide::Base, n)
-        } else {
-            return Err(OperationError::InvalidInput {
-                detail: "Match is missing a line number.".into(),
-            });
-        };
+        let (side, line) =
+            hit.location(picker.options.side)
+                .ok_or_else(|| OperationError::InvalidInput {
+                    detail: "Match is missing a line number on the selected side.".into(),
+                })?;
         let target = SourceTarget::Column {
             side,
             line,

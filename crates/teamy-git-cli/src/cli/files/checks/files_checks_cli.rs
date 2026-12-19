@@ -1,5 +1,6 @@
 use crate::cli::files::FileFilterArgs;
 use crate::cli::output::CliOutput;
+use crate::domain::EolMode;
 use crate::domain::RepoRelativePath;
 use crate::domain::SessionId;
 use crate::operations::CheckFocus;
@@ -23,6 +24,9 @@ pub struct FilesChecksArgs {
     pub path: Option<String>,
     #[facet(flatten, default)]
     pub filter: FileFilterArgs,
+    /// Compare exact endings (default) or align CRLF with LF (ignore-crlf).
+    #[facet(args::named)]
+    pub eol: Option<EolMode>,
     /// Also flag throw statements in entirely new files.
     #[facet(args::named, default)]
     pub include_new_throws: bool,
@@ -44,12 +48,13 @@ impl FilesChecksArgs {
         );
         let filter = self.filter.into();
         let store = SessionStore::new(AppHome::resolve()?);
-        let mut report = FilesChecksOperation::execute(
+        let mut report = FilesChecksOperation::aligned(
             &store,
             SessionId::parse(self.session)?,
             filter,
             self.path.map(RepoRelativePath::parse).transpose()?,
             self.include_new_throws,
+            self.eol.unwrap_or_default(),
         )?;
         if let Some(topic) = self.topic {
             report.checks.retain(|check| check.topic == topic);

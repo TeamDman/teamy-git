@@ -2,6 +2,7 @@ use super::FilesListOperation;
 use super::OperationError;
 use crate::domain::ChangedFile;
 use crate::domain::ContentFilter;
+use crate::domain::EolMode;
 use crate::git_review::ChangeContent;
 use crate::git_review::GitReviewError;
 use crate::git_review::GitReviewReader;
@@ -16,10 +17,11 @@ impl FilesListOperation {
         reader: &GitReviewReader,
         files: Vec<ChangedFile>,
         content_filter: Option<ContentFilter>,
+        eol: EolMode,
         process: impl Fn(ChangedFile, ChangeContent) -> T + Sync,
     ) -> Result<Vec<T>, OperationError> {
         let results = Self::map_files(reader, files, |reader, mut file| {
-            let content = reader.read_change(&mut file)?;
+            let content = reader.read_aligned(&mut file, eol)?;
             if content_filter.is_some_and(|want| !want.matches(content.equivalence(&file))) {
                 return Ok(None);
             }

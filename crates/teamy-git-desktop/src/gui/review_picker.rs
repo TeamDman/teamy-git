@@ -85,7 +85,12 @@ impl ReviewPicker {
             Self::Preview(picker) => picker.show(ctx),
             Self::Browse(picker) => picker.show(ctx, state).map(PickerAction::Browse),
             Self::Search(picker) => picker
-                .show(ctx, revision, state.matching_files.len())
+                .show(
+                    ctx,
+                    revision,
+                    state.matching_files.len(),
+                    state.view.diff.eol,
+                )
                 .map(PickerAction::Search),
             Self::Checks(picker) => picker.show(ctx, revision).map(PickerAction::Checks),
         }

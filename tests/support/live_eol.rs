@@ -142,3 +142,87 @@ fn crlf_alignment_in_two_versions_is_local_and_never_claims_byte_equality() {
     call(&["compare", "--dismiss"]);
     close_window(gui, root, &win);
 }
+
+#[test]
+fn crlf_alignment_applies_to_changed_line_search_and_numbered_checks() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    let file = "Test.java";
+    fs::create_dir(root.join("base")).unwrap();
+    fs::create_dir(root.join("head")).unwrap();
+    fs::write(
+        root.join("base").join(file),
+        "start\r\nbefore\r\nstable\r\nold\r\nend\r\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("head").join(file),
+        "start\n// TODO\nstable\n// FIXME\nend\n",
+    )
+    .unwrap();
+    let _: ReviewOpenReport = json(
+        root,
+        &[
+            "review",
+            "folders",
+            "--base",
+            "base",
+            "--head",
+            "head",
+            "--session",
+            "check",
+        ],
+    );
+    let (gui, win) = launch(root, "check");
+    let call = |cmd: &[&str]| {
+        json::<LiveWindowSnapshot>(root, &[&["window"][..], cmd, &["--window", &win]].concat())
+    };
+    let search = ["search", "--text", "stable", "--changes-only"];
+    let exact = call(&search);
+    assert_eq!(exact.search_picker.unwrap().match_count, Some(2));
+    call(&["search", "--dismiss"]);
+    call(&["diff", "set", "--eol", "ignore-crlf", "--if-revision", "1"]);
+    assert_eq!(call(&["search"]).search_picker.unwrap().match_count, None);
+    assert_eq!(call(&search).search_picker.unwrap().match_count, Some(0));
+    let matched = call(&["search", "--text", "stable", "--side", "base"])
+        .search_picker
+        .unwrap();
+    assert_eq!((matched.base_line, matched.head_line), (Some(3), Some(3)));
+    let opened = call(&["search", "--pick", "1", "--if-revision", "2"]);
+    assert_eq!(opened.source_position.unwrap().side, Some(DiffSide::Base));
+    let options = [
+        "--session",
+        "check",
+        "--eol",
+        "ignore-crlf",
+        "--content",
+        "other",
+    ];
+    let results: FilesSearchReport = json(
+        root,
+        &[&["files", "search", "--text", "stable"][..], &options].concat(),
+    );
+    assert_eq!(results.match_count, 1);
+    assert_eq!(results.eol, EolMode::IgnoreCrlf);
+    let hit = &results.matches[0];
+    assert_eq!(hit.base_bytes.unwrap().start, 15);
+    assert_eq!(hit.head_bytes.unwrap().start, 14);
+    let checks: FilesChecksReport = json(root, &[&["files", "checks"][..], &options].concat());
+    assert_eq!(checks.eol, EolMode::IgnoreCrlf);
+    assert_eq!(checks.checks.len(), 2);
+    assert_eq!(checks.checks[1].change, 2);
+    let list = call(&["checks"]);
+    assert_eq!(list.check_picker.unwrap().total_count, 2);
+    let revision = opened
+        .state
+        .review()
+        .unwrap()
+        .view_revision
+        .value()
+        .to_string();
+    let cursor = call(&["checks", "--pick", "2", "--if-revision", &revision])
+        .source_position
+        .unwrap();
+    assert_eq!((cursor.head_line, cursor.change), (Some(4), Some(2)));
+    close_window(gui, root, &win);
+}

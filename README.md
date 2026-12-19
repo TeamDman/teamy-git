@@ -594,7 +594,7 @@ teamy-git files search --session projections --text "return;" --changes-only --s
 teamy-git files search --session projections --text "run" --query main/java --status pending --limit 50 --offset 50
 ```
 
-The path filters match `files list`. Use `--path` for one changed file. By default, context lines are counted once, with both line numbers. Restrict results with `--side head`, `--side base`, or `--changes-only` for additions and removals. Unreadable text and binary files are excluded from `files_searched`.
+The path filters match `files list`. Both `files search` and `files checks` accept `--eol ignore-crlf` to use the same alignment as `files diff`. Window searches and checks follow that view’s current alignment. Changing alignment invalidates earlier search results. With `--side base`, selecting a shared match jumps to its original base line. Use `--path` for one changed file. By default, context lines are counted once, with both line numbers. Restrict results with `--side head`, `--side base`, or `--changes-only` for additions and removals. Unreadable text and binary files are excluded from `files_searched`.
 
 Results follow path and diff order. Each occurrence has a one-based number and column and a short source excerpt. `line_bytes` is relative to that row. `preview_bytes` marks the visible portion of the match in the excerpt. `base_bytes` and `head_bytes` give the half-open UTF-8 byte range of the match on each available side. `match_count` and `files_with_matches` cover the whole search. Pages return 100 matches by default. Use `--offset` to skip occurrences and `--limit` to request 1–1,000 matches.
 

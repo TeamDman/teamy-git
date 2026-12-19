@@ -2,6 +2,7 @@ use super::CheckFocus;
 use super::CheckSummary;
 use super::ReviewCheck;
 use crate::domain::ComparisonIdentity;
+use crate::domain::EolMode;
 use crate::domain::FileFilter;
 use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
@@ -15,6 +16,8 @@ pub struct FilesChecksReport {
     pub session_revision: Revision,
     pub comparison: ComparisonIdentity,
     pub filter: FileFilter,
+    #[facet(default)]
+    pub eol: EolMode,
     pub path: Option<RepoRelativePath>,
     pub matching_files: usize,
     pub include_new_throws: bool,

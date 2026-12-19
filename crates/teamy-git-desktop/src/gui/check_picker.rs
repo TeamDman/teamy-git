@@ -114,6 +114,10 @@ impl CheckPicker {
                         {
                             ui.close();
                         }
+                        if !self.report.eol.is_exact() {
+                            ui.label(theme::secondary("CRLF aligned"));
+                            ui.separator();
+                        }
                         let stats = format!(
                             "{} checks   ·   {} of {} files read",
                             self.report.checks.len(),

@@ -6,6 +6,7 @@ use super::OperationError;
 use super::ReviewCheck;
 use crate::document::SourceDiff;
 use crate::domain::DiffSide;
+use crate::domain::EolMode;
 use crate::domain::FileChangeKind;
 use crate::domain::FileFilter;
 use crate::domain::RenderMode;
@@ -34,11 +35,36 @@ impl FilesChecksOperation {
         path: Option<RepoRelativePath>,
         include_new_throws: bool,
     ) -> Result<FilesChecksReport, OperationError> {
+        Self::aligned(
+            store,
+            session_id,
+            filter,
+            path,
+            include_new_throws,
+            EolMode::Exact,
+        )
+    }
+
+    /// Use the same line comparison as the reader to identify changed code.
+    /// # Errors
+    /// Returns validation, store or committed object read errors.
+    pub fn aligned(
+        store: &SessionStore,
+        session_id: SessionId,
+        filter: FileFilter,
+        path: Option<RepoRelativePath>,
+        include_new_throws: bool,
+        eol: EolMode,
+    ) -> Result<FilesChecksReport, OperationError> {
         let session = store.load_session(&session_id)?;
         let (reader, files) =
             FilesListOperation::matching_changes(&session, &filter, path.as_ref())?;
-        let results =
-            FilesListOperation::map_contents(&reader, files, filter.content, |file, content| {
+        let results = FilesListOperation::map_contents(
+            &reader,
+            files,
+            filter.content,
+            eol,
+            |file, content| {
                 let diff = FilesDiffOperation::source_diff(
                     &file,
                     &content,
@@ -48,7 +74,8 @@ impl FilesChecksOperation {
                 let skip_new_throws =
                     !include_new_throws && file.change_kind == FileChangeKind::Added;
                 Some(Self::inspect(&file.path, &diff, skip_new_throws))
-            })?;
+            },
+        )?;
         let matching_files = results.len();
         let mut checks = Vec::new();
         let mut counts = BTreeMap::new();
@@ -78,6 +105,7 @@ impl FilesChecksOperation {
             session_revision: session.revision,
             comparison: session.comparison,
             filter,
+            eol,
             path,
             matching_files,
             include_new_throws,

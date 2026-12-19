@@ -1,6 +1,7 @@
 use crate::document::FindHit;
 use crate::domain::ByteRange;
 use crate::domain::DiffLine;
+use crate::domain::DiffSide;
 use crate::domain::RepoRelativePath;
 use facet::Facet;
 use std::fmt;
@@ -33,6 +34,20 @@ impl fmt::Debug for SearchMatch {
 }
 
 impl SearchMatch {
+    /// Use the side requested by the search for shared context.
+    /// Both-sides searches prefer the head, then fall back to the base.
+    #[must_use]
+    pub fn location(&self, side: Option<DiffSide>) -> Option<(DiffSide, usize)> {
+        match side {
+            Some(DiffSide::Base) => Some((DiffSide::Base, self.base_line?)),
+            Some(DiffSide::Head) => Some((DiffSide::Head, self.head_line?)),
+            None => self
+                .head_line
+                .map(|n| (DiffSide::Head, n))
+                .or_else(|| self.base_line.map(|n| (DiffSide::Base, n))),
+        }
+    }
+
     pub(super) fn new(
         number: usize,
         path: &RepoRelativePath,

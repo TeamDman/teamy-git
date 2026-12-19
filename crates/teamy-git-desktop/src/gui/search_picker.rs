@@ -2,6 +2,7 @@ use super::PickerList;
 use super::PickerRow;
 use super::theme;
 use crate::domain::DiffSide;
+use crate::domain::EolMode;
 use crate::domain::Revision;
 use crate::domain::SearchOptions;
 use crate::operations::FilesSearchReport;
@@ -74,6 +75,7 @@ impl SearchPicker {
         ctx: &Context,
         revision: Revision,
         matching_files: usize,
+        eol: EolMode,
     ) -> Option<Action> {
         let frame = Frame::window(&ctx.global_style())
             .inner_margin(20.)
@@ -86,6 +88,10 @@ impl SearchPicker {
                     let close = Button::new("Close   Esc").frame_when_inactive(false);
                     if ui.add(close).clicked() {
                         ui.close();
+                    }
+                    if !eol.is_exact() {
+                        ui.label(theme::secondary("CRLF aligned"));
+                        ui.separator();
                     }
                     let files = if matching_files == 1 { "file" } else { "files" };
                     ui.label(theme::secondary(format!(
@@ -134,7 +140,7 @@ impl SearchPicker {
             result.matches.len(),
             height,
             action.is_none(),
-            |ui, i, selected| Self::row(ui, &result.matches[i], selected),
+            |ui, i, selected| Self::row(ui, &result.matches[i], selected, self.options.side),
         );
         action.or_else(|| {
             pick.map(|i| Action::Pick {
@@ -249,12 +255,16 @@ impl SearchPicker {
         page
     }
 
-    fn row(ui: &mut Ui, hit: &SearchMatch, selected: bool) -> bool {
-        let (kind, tint, location) = match (hit.base_line, hit.head_line) {
-            (Some(n), None) => ("Removed", theme::ERROR, format!("Base {n}")),
-            (None, Some(n)) => ("Added", theme::ADDED, format!("Head {n}")),
-            (_, Some(n)) => ("Context", theme::MUTED, format!("Head {n}")),
-            _ => return false,
+    fn row(ui: &mut Ui, hit: &SearchMatch, selected: bool, side: Option<DiffSide>) -> bool {
+        let location = match hit.location(side) {
+            Some((DiffSide::Base, n)) => format!("Base {n}"),
+            Some((DiffSide::Head, n)) => format!("Head {n}"),
+            None => return false,
+        };
+        let (kind, tint) = match (hit.base_line, hit.head_line) {
+            (Some(_), None) => ("Removed", theme::ERROR),
+            (None, Some(_)) => ("Added", theme::ADDED),
+            _ => ("Context", theme::MUTED),
         };
         let mut caption = LayoutJob::default();
         let font = FontId::monospace(13.);

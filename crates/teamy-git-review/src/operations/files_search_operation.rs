@@ -8,6 +8,7 @@ use crate::document::FindHit;
 use crate::document::FindPattern;
 use crate::document::SourceDiff;
 use crate::domain::ChangedFile;
+use crate::domain::EolMode;
 use crate::domain::RenderMode;
 use crate::domain::SearchOptions;
 use crate::domain::StateProvenance;
@@ -33,6 +34,7 @@ impl FilesSearchOperation {
         let FilesSearchRequest {
             session_id,
             filter,
+            eol,
             path,
             options,
             offset,
@@ -51,6 +53,7 @@ impl FilesSearchOperation {
             &reader,
             files,
             filter.content,
+            eol,
             |mut file, content| {
                 let diff = FilesDiffOperation::source_diff(
                     &file,
@@ -70,6 +73,7 @@ impl FilesSearchOperation {
             session_revision: session.revision,
             comparison: session.comparison,
             filter,
+            eol,
             path,
             matching_files: counts.len(),
             files_searched: 0,
@@ -94,7 +98,7 @@ impl FilesSearchOperation {
             if report.match_count <= offset || report.matches.len() == limit {
                 continue;
             }
-            let diff = Self::load(&reader, &mut file)?
+            let diff = Self::load(&reader, &mut file, eol)?
                 .ok_or_else(|| OperationError::invalid("Search result is no longer readable."))?;
             let skip = offset.saturating_sub(before);
             let remaining = limit - report.matches.len();
@@ -116,8 +120,9 @@ impl FilesSearchOperation {
     fn load(
         reader: &GitReviewReader,
         file: &mut ChangedFile,
+        eol: EolMode,
     ) -> Result<Option<SourceDiff>, OperationError> {
-        let content = reader.read_change(file)?;
+        let content = reader.read_aligned(file, eol)?;
         Ok(FilesDiffOperation::source_diff(
             file,
             &content,
