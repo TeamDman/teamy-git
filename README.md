@@ -307,3 +307,7 @@ Use `window close --window $windowId` to close either screen. Unsaved edits open
 Capture saves the visible client area to a new PNG and can include private text in the editor. It fails if the file exists or the window has closed. Use the same build for the CLI and GUI. Live `window select-file`, `window explorer set` and `window render-mode set` save changes to the attached view and report `no review attached` on the launcher. Save or discard draft edits before switching. You can pass `--view` to attach a particular saved view.
 
 [Design discussion](https://github.com/TeamDman/teamy-git/discussions/1)
+
+## Build and test
+
+Run `cargo build --bin teamy-git` for the local executable. On Windows, run `.\check-all.ps1` to check the workspace. The dev profile keeps file and line numbers for backtraces. For local variables and parameters in a debugger, use `cargo --config 'profile.dev.debug="full"' build --bin teamy-git`. Both builds use the regular Cargo target directory.

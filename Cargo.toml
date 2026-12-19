@@ -9,6 +9,12 @@ members = [
 ]
 resolver = "3"
 
+# Keep file and line information for backtraces. Full PDBs roughly doubled
+# symbol size in local Windows builds. Use CARGO_PROFILE_DEV_DEBUG=full
+# when inspecting variables in a debugger.
+[profile.dev]
+debug = "line-tables-only"
+
 [workspace.dependencies]
 arbitrary = { version = "1.4.1", features = ["derive"] }
 tokio = "1.49.0"
