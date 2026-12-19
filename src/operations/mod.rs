@@ -134,3 +134,10 @@ mod session_mark_request;
 pub use session_mark_request::SessionMarkRequest;
 mod session_mark_report;
 pub use session_mark_report::SessionMarkReport;
+
+mod definition_match;
+pub use definition_match::DefinitionMatch;
+mod files_definitions_operation;
+pub use files_definitions_operation::FilesDefinitionsOperation;
+mod files_definitions_report;
+pub use files_definitions_report::FilesDefinitionsReport;

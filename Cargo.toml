@@ -1,8 +1,9 @@
 [workspace]
-members = ["crates/teamy-git-projects", "crates/teamy-git-github"]
+members = ["crates/teamy-git-projects", "crates/teamy-git-github", "crates/teamy-git-symbols"]
 resolver = "3"
 
 [workspace.dependencies]
+arborium = { version = "2.18.2", default-features = false, features = ["lang-java", "lang-javascript", "lang-json", "lang-markdown", "lang-rust", "lang-toml", "lang-typescript"] }
 facet-json = { package = "teamy-facet-json", version = "=0.50.0-rc.12" }
 gix = { version = "0.91", default-features = false, features = ["sha1", "sha256", "revision", "blob-diff", "pack-cache-lru-static", "auto-chain-error"] }
 chrono = "0.4"
@@ -31,7 +32,8 @@ documentation = "https://github.com/TeamDman/teamy-git" # "https://docs.rs/crate
 [dependencies]
 teamy-git-github = { path = "crates/teamy-git-github" }
 teamy-git-projects = { path = "crates/teamy-git-projects" }
-arborium = { version = "2.18.2", default-features = false, features = ["lang-java", "lang-javascript", "lang-json", "lang-markdown", "lang-rust", "lang-toml", "lang-typescript"] }
+arborium.workspace = true
+teamy-git-symbols = { path = "crates/teamy-git-symbols" }
 gix.workspace = true
 gix-pack = { version = "0.78", default-features = false, features = ["generate", "streaming-input"] }
 eframe = { version = "0.36.2", default-features = false, features = ["default_fonts", "glow", "accesskit"] }
@@ -74,6 +76,10 @@ opt-level = 2
 opt-level = 2
 
 [profile.dev.package.sha1dc]
+opt-level = 2
+
+# Shared by syntax highlighting and definition searches across a whole review.
+[profile.dev.package.arborium-tree-sitter]
 opt-level = 2
 
 [target.'cfg(windows)'.dependencies]

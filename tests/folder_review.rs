@@ -350,3 +350,85 @@ fn check_jump(store: &SessionStore, report: &ReviewOpenReport) {
     assert_eq!(diff.resolve(SourceTarget::Previous, Some(2)).unwrap(), 5);
     assert_eq!(diff.resolve(SourceTarget::Next, Some(6)).unwrap(), 1);
 }
+
+#[test]
+fn declarations_observe_only_pinned_head_source_and_skip_deleted_or_binary_files() {
+    let temp = TempDir::new().unwrap();
+    let root = temp.path();
+    let store = SessionStore::new(AppHome(root.join("home")));
+    source(
+        root,
+        "base",
+        &[
+            ("src/Gone.java", b"class Gone { void run() {} }"),
+            ("src/Changed.java", b"class Changed { void run() {} }"),
+            ("same.java", b"class Same { void run() {} }"),
+        ],
+    );
+    source(
+        root,
+        "head",
+        &[
+            (
+                "src/Changed.java",
+                b"class Changed { void other() { run(); } }",
+            ),
+            ("src/Runner.java", b"class Runner {\r\n void run() {}\r\n}"),
+            ("lib.rs", b"pub fn run() { }\n"),
+            ("same.java", b"class Same { void run() {} }"),
+            ("binary.java", b"\0class Binary { void run() {} }"),
+            ("info.md", b"void run() {}"),
+        ],
+    );
+    let opened = open_pair(root, &store);
+    fs::write(root.join("head/src/Runner.java"), "class Unrelated {}").unwrap();
+    let query = |name: Option<&str>, path: Option<&str>| {
+        FilesDefinitionsOperation::execute(
+            &store,
+            opened.session_id.clone(),
+            name.map(str::to_owned),
+            path.map(|s| RepoRelativePath::parse(s).unwrap()),
+        )
+    };
+    let report = query(Some("run"), None).unwrap();
+    assert_eq!(report.files_searched, 3);
+    assert_eq!(report.definitions.len(), 2);
+    assert_eq!(report.definitions[0].path.as_str(), "lib.rs");
+    let java = &report.definitions[1];
+    assert_eq!(java.path.as_str(), "src/Runner.java");
+    assert_eq!(java.declaration.qualified_name(), "Runner.run");
+    assert_eq!(java.declaration.line, 2);
+    let result = Command::new(env!("CARGO_BIN_EXE_teamy-git"))
+        .current_dir(root)
+        .env("TEAMY_GIT_HOME", store.app_home().as_os_str())
+        .env("TEAMY_GIT_CACHE", root.join("cache"))
+        .args([
+            "--output-format",
+            "json",
+            "files",
+            "definitions",
+            "--session",
+            "comparison",
+            "--symbol",
+            "run",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert_eq!(
+        facet_json::from_slice::<FilesDefinitionsReport>(&result.stdout).unwrap(),
+        report
+    );
+    let outline = query(None, Some("src/Runner.java")).unwrap();
+    assert_eq!(outline.definitions.len(), 2);
+    assert_eq!(&outline.definitions[1], java);
+    for invalid in ["info.md", "src/Gone.java", "same.java", "binary.java"] {
+        query(None, Some(invalid)).unwrap_err();
+    }
+    query(None, None).unwrap_err();
+    query(Some("run run"), None).unwrap_err();
+}

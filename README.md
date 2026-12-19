@@ -162,6 +162,17 @@ teamy-git --output-format json files diff --session projections --path main/java
 
 Omit `--context` for the full file, or use `--context 0` for changes alone. This command returns source text. Each row has one-based `base_line` and `head_line` numbers. Additions have no base number and removals have no head number. The `ending` field distinguishes `lf`, `crlf` and `missing`. Use `head_bytes` for a draft on nonempty head text. Its end is exclusive and excludes the line terminator.
 
+### Find declarations in a comparison
+
+```powershell
+teamy-git files definitions --session projections --symbol onInputStatementExecution
+teamy-git files definitions --session projections --path main/java/ca/teamdman/sfml/ast/InputStatement.java
+```
+
+The first command finds exact, case-sensitive declaration names. The second lists the selected file’s outline. Use both arguments to search inside a single changed file. Results are in path and source order. Each includes a pinned head blob, one-based line and column, and half-open UTF-8 byte offsets for the name. Columns count Unicode scalar values.
+
+Arborium parses Java, Rust, JavaScript and TypeScript. Lookup covers named declarations such as types, methods, fields and functions in changed UTF-8 head files. It skips deleted files, links and binaries. The `files_searched` count describes this scope. An empty result can mean a definition lives in an unchanged file or a dependency. Overloads and names in tests can yield several candidates.
+
 ## Saved views and drafts
 
 Views share session drafts and keep separate layouts. A view change takes the current view revision. Draft changes and comparison updates take the session revision. Read the corresponding `show` report before writing.

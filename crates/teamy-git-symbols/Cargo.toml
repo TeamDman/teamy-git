@@ -1,0 +1,17 @@
+[package]
+name = "teamy-git-symbols"
+version = "0.1.0"
+edition = "2024"
+authors = ["TeamDman"]
+description = "Source declaration lookup in pinned Teamy Git review files"
+license = "MPL-2.0"
+repository = "https://github.com/TeamDman/teamy-git"
+publish = false
+
+[dependencies]
+arborium.workspace = true
+eyre.workspace = true
+facet.workspace = true
+
+[lints]
+workspace = true

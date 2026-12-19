@@ -5705,6 +5705,7 @@ dependencies = [
  "teamy-figue",
  "teamy-git-github",
  "teamy-git-projects",
+ "teamy-git-symbols",
  "teamy-tracing",
  "tempfile",
  "tokio",
@@ -5741,6 +5742,15 @@ dependencies = [
  "tempfile",
  "toml_edit",
  "tracing",
+]
+
+[[package]]
+name = "teamy-git-symbols"
+version = "0.1.0"
+dependencies = [
+ "arborium",
+ "eyre",
+ "teamy-facet",
 ]
 
 [[package]]

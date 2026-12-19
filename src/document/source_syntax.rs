@@ -10,6 +10,7 @@ use std::cmp::Reverse;
 use std::mem;
 use std::sync::Arc;
 use std::sync::LazyLock;
+use teamy_git_symbols::SourceLanguage;
 
 static GRAMMARS: LazyLock<Arc<GrammarStore>> = LazyLock::new(|| Arc::new(GrammarStore::new()));
 
@@ -22,18 +23,10 @@ impl SourceDiff {
         base: Option<&str>,
         head: Option<&str>,
     ) {
-        let Some(ext) = path.extension() else { return };
-        let language = ext.to_ascii_lowercase();
-        let language = match language.as_str() {
-            "java" => "java",
-            "rs" => "rust",
-            "toml" => "toml",
-            "md" | "markdown" => "markdown",
-            "js" | "mjs" | "cjs" | "jsx" => "javascript",
-            "ts" | "mts" | "cts" => "typescript",
-            "json" | "mcmeta" => "json",
-            _ => return,
+        let Some(language) = path.extension().and_then(SourceLanguage::for_extension) else {
+            return;
         };
+        let language = language.grammar();
         let mut parser = Highlighter::with_store(Arc::clone(&GRAMMARS));
         let mut old = if self.lines.iter().any(|l| l.head_line.is_none()) {
             Self::tokens(&mut parser, language, base.unwrap_or_default())
