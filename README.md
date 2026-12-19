@@ -162,6 +162,22 @@ teamy-git --output-format json files diff --session projections --path main/java
 
 Omit `--context` for the full file, or use `--context 0` for changes alone. This command returns source text. Each row has one-based `base_line` and `head_line` numbers. Additions have no base number and removals have no head number. The `ending` field distinguishes `lf`, `crlf` and `missing`. Use `head_bytes` for a draft on nonempty head text. Its end is exclusive and excludes the line terminator.
 
+### Find in the current file
+
+Use **Ctrl+F** or **Find**. A selection fills in the search text. **Aa** matches case and **Word** skips occurrences inside longer identifiers. Use Enter or F3 for the next match, Shift+Enter or Shift+F3 for the previous match and Esc to close. Navigation wraps.
+
+```powershell
+teamy-git window find --window $id --text "Program Manager"
+teamy-git window find --window $id --direction previous
+teamy-git window find --window $id --pick 1
+teamy-git window find --window $id --text "run" --case-sensitive --whole-word
+teamy-git window find --window $id --dismiss
+```
+
+In a Markdown preview, the search follows displayed text within each paragraph, heading or table cell, including phrases that span different styles. In source mode it follows the visible diff, including removed lines. Search accepts one line of literal text up to 1,024 UTF-8 bytes. It shows up to 100,000 matches and reports `truncated` if there are more.
+
+`window show` includes `find` with the selected number and column. A Markdown `block` number counts the displayed blocks and individual table cells from one. In source view, `source_position` identifies the selected line. Search leaves the saved view revision unchanged. Changing documents or render modes closes the bar.
+
 ### Check a comparison
 
 ```powershell

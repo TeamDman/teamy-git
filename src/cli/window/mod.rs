@@ -8,6 +8,7 @@ pub mod drafts;
 pub mod editor;
 pub mod explorer;
 pub mod filter;
+pub mod find;
 pub mod jump;
 pub mod launcher;
 pub mod list;

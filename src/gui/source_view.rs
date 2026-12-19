@@ -119,7 +119,7 @@ impl ReviewBody<'_> {
                 }
                 let mut cell = ui.new_child(UiBuilder::new().id_salt(i).max_rect(text_rect));
                 cell.shrink_clip_rect(Rect::from_min_max(rect.min + vec2(gutter, 0.), rect.max));
-                let output = self.source_text(&mut cell, line);
+                let output = self.source_text(&mut cell, i, line);
                 ui.expand_to_include_x(cell.min_rect().right());
                 if jumping && output.response.has_focus() {
                     output.response.surrender_focus();
@@ -206,9 +206,12 @@ impl ReviewBody<'_> {
         label(x + 2. * column + 18., sign.into(), accent);
     }
 
-    fn source_text(&self, ui: &mut Ui, line: &DiffLine) -> TextEditOutput {
+    fn source_text(&self, ui: &mut Ui, row: usize, line: &DiffLine) -> TextEditOutput {
         let mut layout = |ui: &Ui, _: &dyn TextBuffer, _width: f32| {
-            let job = source_job(line, self.drafts.iter().map(|d| d.byte_range));
+            let mut job = source_job(line, self.drafts.iter().map(|d| d.byte_range));
+            if let Some(find) = self.find.as_ref() {
+                find.highlight(row, &mut job);
+            }
             ui.fonts_mut(|fonts| fonts.layout_job(job))
         };
         let mut text = line.text.as_str();

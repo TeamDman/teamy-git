@@ -1,3 +1,7 @@
+mod find_action;
+pub use find_action::FindAction;
+mod find_snapshot;
+pub use find_snapshot::FindSnapshot;
 mod check_action;
 pub use check_action::CheckAction;
 mod check_picker_snapshot;

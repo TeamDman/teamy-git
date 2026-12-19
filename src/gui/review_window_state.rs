@@ -1,6 +1,7 @@
 use super::DraftEditorState;
 use super::DraftGroups;
 use super::DraftPreview;
+use super::FindBar;
 use super::NavigationHistory;
 use super::SourceNavigator;
 use crate::document::DocumentContentState;
@@ -65,6 +66,7 @@ pub struct ReviewWindowState {
     pub document: Option<ReviewDocument>,
     pub(super) history: NavigationHistory,
     pub(super) navigator: SourceNavigator,
+    pub(super) find_bar: Option<FindBar>,
     pub active_selection: Option<ReviewAnchor>,
     pub selection_error: Option<String>,
     pub editor: DraftEditorState,
@@ -98,6 +100,7 @@ impl ReviewWindowState {
             document,
             history: NavigationHistory::default(),
             navigator: SourceNavigator::default(),
+            find_bar: None,
             active_selection: None,
             selection_error: None,
             editor: DraftEditorState::default(),
@@ -190,6 +193,7 @@ impl ReviewWindowState {
     }
     fn replace_document(&mut self, doc: Option<ReviewDocument>) {
         self.document = doc;
+        self.find_bar = None;
         self.navigator = SourceNavigator::default();
         self.active_selection = None;
         self.selection_error = None;
@@ -537,6 +541,7 @@ impl ReviewWindowState {
                 forward,
                 expected_view_revision,
             } => self.navigate(forward, expected_view_revision),
+            ReviewAction::Find(action) => self.find(action),
             ReviewAction::Jump(target) => self.jump(target),
             ReviewAction::Filter(filter) => {
                 self.file_filter = filter;

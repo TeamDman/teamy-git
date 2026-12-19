@@ -1,3 +1,5 @@
+mod find_options;
+pub use find_options::FindOptions;
 mod anchor_resolution_error;
 mod base_deletion_indicator;
 mod blob_id;

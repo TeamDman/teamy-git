@@ -1,4 +1,5 @@
 use super::EditorAction;
+use super::FindAction;
 use crate::domain::FileFilter;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
@@ -29,6 +30,7 @@ pub enum ReviewAction {
     },
     Jump(SourceTarget),
     Filter(FileFilter),
+    Find(FindAction),
     Step {
         forward: bool,
         expected_view_revision: Revision,

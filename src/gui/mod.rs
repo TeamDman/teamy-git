@@ -1,3 +1,7 @@
+mod find_bar;
+use find_bar::FindBar;
+mod find_controls;
+mod find_highlight;
 mod picker_list;
 mod picker_row;
 use picker_list::PickerList;

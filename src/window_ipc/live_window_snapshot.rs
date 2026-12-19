@@ -1,5 +1,6 @@
 use super::CheckPickerSnapshot;
 use super::DefinitionPickerSnapshot;
+use super::FindSnapshot;
 use super::LiveEditorSnapshot;
 use super::ReviewProgress;
 use super::WindowState;
@@ -50,6 +51,8 @@ pub struct LiveWindowSnapshot {
     pub render_mode: Option<RenderMode>,
     #[facet(default)]
     pub source_position: Option<SourcePosition>,
+    #[facet(default)]
+    pub find: Option<FindSnapshot>,
     pub viewport_width_px: u32,
     pub viewport_height_px: u32,
     pub pixels_per_point: f32,

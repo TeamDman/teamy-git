@@ -1,3 +1,4 @@
+use super::FindBar;
 use super::ReviewWindowState;
 use super::theme;
 use crate::document::DocumentBlock;
@@ -23,6 +24,7 @@ use eframe::egui::Stroke;
 use eframe::egui::TextEdit;
 use eframe::egui::TextFormat;
 use eframe::egui::Ui;
+use eframe::egui::text::CCursor;
 use eframe::egui::text::LayoutJob;
 use eframe::egui::text_edit::TextEditOutput;
 use eframe::egui::{self};
@@ -31,6 +33,8 @@ use std::ops::Range;
 #[derive(Debug)]
 pub(super) struct ReviewBody<'a> {
     pub(super) drafts: Vec<&'a DraftSummary>,
+    reveal: Option<egui::Rect>,
+    pub(super) find: Option<&'a mut FindBar>,
     pub(super) jump: &'a mut Option<DraftId>,
     pub(super) selection: Option<(usize, Range<usize>)>,
 }
@@ -49,6 +53,8 @@ impl ReviewBody<'_> {
                 .filter(|d| d.path == doc.path && d.staleness == DraftStaleness::Fresh)
                 .collect(),
             jump: &mut state.jump_to_draft_id,
+            find: state.find_bar.as_mut(),
+            reveal: None,
             selection: None,
         };
         if let Some(diff) = &doc.source_diff {
@@ -85,6 +91,7 @@ impl ReviewBody<'_> {
             };
             let source = doc.render_mode == RenderMode::PlainSource;
             ScrollArea::vertical()
+                .animated(false)
                 .auto_shrink([false, false])
                 .id_salt(("reader", &doc.blob_id, source))
                 .show(ui, |ui| {
@@ -97,8 +104,8 @@ impl ReviewBody<'_> {
                                     body.table(ui, &blocks[i..], i, columns)
                                 } else {
                                     Self::deletions(ui, &block.deletions_before);
-                                    let output = body.passage(ui, block);
-                                    body.observe(i, block, &output);
+                                    let output = body.passage(ui, i, block);
+                                    body.observe(ui, i, block, &output);
                                     1
                                 }
                             })
@@ -109,6 +116,13 @@ impl ReviewBody<'_> {
                         }
                     }
                     Self::deletions(ui, trailing);
+                    // A nested horizontal table consumes both scroll axes.
+                    // Submit the vertical target to the document once outside it.
+                    if let Some(rect) = body.reveal {
+                        ui.scroll_to_rect(rect, Some(Align::Center));
+                        ui.ctx()
+                            .request_discard("reveal the Markdown target before capture");
+                    }
                 });
         }
         if let Some((index, chars)) = body.selection {
@@ -152,14 +166,27 @@ impl ReviewBody<'_> {
         ui.label(theme::title(heading, 22.));
         ui.label(theme::secondary(detail));
     }
-    fn observe(&mut self, index: usize, block: &DocumentBlock, output: &TextEditOutput) {
+    fn observe(&mut self, ui: &Ui, index: usize, block: &DocumentBlock, output: &TextEditOutput) {
+        if let Some(bar) = self.find.as_deref_mut()
+            && bar.scroll_to == Some(index)
+            && let Some(hit) = bar.hits.get(bar.current).filter(|h| h.row == index)
+        {
+            let cursor = output.galley.pos_from_cursor(CCursor::new(hit.column - 1));
+            self.reveal = Some(cursor.translate(output.galley_pos.to_vec2()));
+            bar.scroll_to = None;
+        }
         if self.jump.is_some()
             && self.drafts.iter().any(|d| {
                 Some(&d.draft_id) == self.jump.as_ref() && block.overlaps_byte_range(&d.byte_range)
             })
         {
-            output.response.scroll_to_me(Some(Align::Center));
+            self.reveal = Some(output.response.rect);
             *self.jump = None;
+        }
+        if matches!(block.kind, Kind::TableCell { .. })
+            && let Some(rect) = self.reveal.filter(|r| output.response.rect.intersects(*r))
+        {
+            ui.scroll_to_rect(rect, Some(Align::Center));
         }
         if output.response.has_focus()
             && let Some(range) = output.cursor_range
@@ -208,6 +235,7 @@ impl ReviewBody<'_> {
             .map(|w| minimum + remaining * w / total)
             .collect();
         ScrollArea::horizontal()
+            .animated(false)
             .id_salt(("table", start))
             .auto_shrink([false, true])
             .show(ui, |ui| {
@@ -226,8 +254,9 @@ impl ReviewBody<'_> {
                                 for (c, (block, width)) in row.iter().zip(&widths).enumerate() {
                                     ui.vertical(|ui| {
                                         ui.set_width(*width);
-                                        let output = self.block(ui, block);
-                                        self.observe(start + r * columns + c, block, &output);
+                                        let index = start + r * columns + c;
+                                        let output = self.block(ui, index, block);
+                                        self.observe(ui, index, block, &output);
                                     });
                                 }
                             });
@@ -247,7 +276,7 @@ impl ReviewBody<'_> {
         );
     }
 
-    fn passage(&self, ui: &mut Ui, block: &DocumentBlock) -> TextEditOutput {
+    fn passage(&self, ui: &mut Ui, row: usize, block: &DocumentBlock) -> TextEditOutput {
         let added = block.has_added_chars();
         let code = matches!(block.kind, Kind::CodeBlock);
         let source = matches!(block.kind, Kind::PlainLine { .. });
@@ -265,11 +294,11 @@ impl ReviewBody<'_> {
             let marker = match block.kind {
                 Kind::ListItem => "•".into(),
                 Kind::PlainLine { line_number } => format!("{line_number:>4}"),
-                _ => return self.block(ui, block),
+                _ => return self.block(ui, row, block),
             };
             ui.horizontal_top(|ui| {
                 ui.label(RichText::new(marker).monospace().color(theme::MUTED));
-                self.block(ui, block)
+                self.block(ui, row, block)
             })
             .inner
         });
@@ -292,7 +321,7 @@ impl ReviewBody<'_> {
             );
         }
     }
-    fn block(&self, ui: &mut Ui, block: &DocumentBlock) -> TextEditOutput {
+    fn block(&self, ui: &mut Ui, row: usize, block: &DocumentBlock) -> TextEditOutput {
         let mut content = block.text.as_str();
         let mut layout = |ui: &Ui, _: &dyn egui::TextBuffer, width: f32| {
             let mut job = LayoutJob::default();
@@ -330,6 +359,9 @@ impl ReviewBody<'_> {
                     index += 1;
                 }
                 job.append(&run.text[start..], 0., format);
+            }
+            if let Some(find) = self.find.as_ref() {
+                find.highlight(row, &mut job);
             }
             ui.fonts_mut(|fonts| fonts.layout_job(job))
         };

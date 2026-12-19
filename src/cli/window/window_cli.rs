@@ -8,6 +8,7 @@ use super::drafts::WindowDraftsArgs;
 use super::editor::WindowEditorArgs;
 use super::explorer::WindowExplorerArgs;
 use super::filter::WindowFilterArgs;
+use super::find::WindowFindArgs;
 use super::jump::WindowJumpArgs;
 use super::launcher::WindowLauncherArgs;
 use super::list::WindowListArgs;
@@ -36,6 +37,8 @@ pub struct WindowArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum WindowCommand {
+    /// Find literal text in the current source diff or rendered Markdown.
+    Find(WindowFindArgs),
     /// Inspect checks for the current file filters or jump to a numbered result.
     Checks(WindowChecksArgs),
     /// Return to an earlier file or source line, or go forward again.
@@ -80,6 +83,7 @@ impl WindowArgs {
     /// Returns validation and live window errors.
     pub async fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
+            WindowCommand::Find(args) => args.invoke().await,
             WindowCommand::Checks(args) => args.invoke().await,
             WindowCommand::Navigate(args) => args.invoke().await,
             WindowCommand::Definition(args) => args.invoke().await,

@@ -14,6 +14,7 @@ use crate::domain::SourceTarget;
 use crate::domain::TabAction;
 use crate::window_ipc::CheckAction;
 use crate::window_ipc::DefinitionAction;
+use crate::window_ipc::FindAction;
 use eframe::egui::CentralPanel;
 use eframe::egui::Context;
 use eframe::egui::Frame;
@@ -75,6 +76,7 @@ impl AttachedReviewSession {
                     .inner_margin(Margin::symmetric(14, 2)),
             )
             .show(ui, |ui| self.status(ui, notice));
+        self.state.show_find(ui, notice);
         let width = ui.available_width();
         if self.state.view.explorer_visible {
             Panel::left("explorer")
@@ -163,6 +165,16 @@ impl AttachedReviewSession {
     pub(super) fn action(&mut self, action: UiAction, notice: &mut Option<String>) {
         let state = &mut self.state;
         let result = match action {
+            UiAction::FindText => state.find(FindAction::Prompt),
+            UiAction::NextMatch | UiAction::PreviousMatch => {
+                state.find(if state.find_bar.is_none() {
+                    FindAction::Prompt
+                } else if action == UiAction::NextMatch {
+                    FindAction::Next
+                } else {
+                    FindAction::Previous
+                })
+            }
             UiAction::ReviewChecks => {
                 self.picker_action = Some(PickerAction::Checks(CheckAction::open()));
                 return;

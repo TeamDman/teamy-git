@@ -5782,6 +5782,7 @@ dependencies = [
  "pulldown-cmark",
  "ratatui",
  "raw-window-handle",
+ "regex",
  "sha2 0.10.9",
  "teamy-cancellation",
  "teamy-embed-resource",

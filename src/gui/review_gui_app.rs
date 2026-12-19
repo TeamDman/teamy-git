@@ -2,6 +2,7 @@ use super::AttachedReviewSession;
 use super::CheckPicker;
 use super::CloseState;
 use super::DefinitionPicker;
+use super::FindBar;
 use super::LauncherAction;
 use super::LauncherScreen;
 use super::LiveWindowCapture;
@@ -207,6 +208,9 @@ impl ReviewGuiApp {
                 .and_then(ReviewPicker::checks)
                 .map(CheckPicker::snapshot),
             source_position: active.and_then(ReviewWindowState::source_position),
+            find: active
+                .and_then(|r| r.find_bar.as_ref())
+                .map(FindBar::snapshot),
             selected_file: active.and_then(|r| r.view.selected_file.clone()),
             back_count: active.map_or(0, |state| state.history.back.len()),
             forward_count: active.map_or(0, |state| state.history.forward.len()),

@@ -721,6 +721,7 @@ fn rejected_in_launcher(root: &Path, win: &str) {
         "navigate --direction back --if-revision 1",
         "definition --outline",
         "checks",
+        "find --text hello",
         "filter --query readme",
         "drafts set --visibility show --if-revision 1",
         "select-file --path test.md --if-revision 1",
@@ -1200,4 +1201,91 @@ fn live_checks_keep_numbers_and_jump_across_both_sides() {
     assert_eq!(preview.render_mode, all.render_mode);
     assert_eq!(preview.selected_file, all.selected_file);
     assert!(preview.source_position.is_none());
+}
+
+#[test]
+fn find_crosses_styles_and_the_first_capture_shows_the_last_match() {
+    use teamy_git::domain::RenderMode;
+    let temp = TempDir::new().unwrap();
+    let root = temp.path();
+    fs::create_dir(root.join("old")).unwrap();
+    fs::create_dir(root.join("new")).unwrap();
+    fs::write(root.join("old/Find.md"), "old_only\n").unwrap();
+    let text = format!(
+        "# Alpha\n\nalphabet\n\n{}| Label | Last |\n| --- | --- |\n| Content | **Final** alpha |\n",
+        "A paragraph to put the last match well below the fold.\n\n".repeat(70)
+    );
+    fs::write(root.join("new/Find.md"), text).unwrap();
+    let opened: ReviewOpenReport = json(
+        root,
+        &["review", "folders", "--base", "old", "--head", "new"],
+    );
+    let (_gui, win) = launch(root, opened.session_id.as_str());
+    let command = ["window", "find", "--window", &win];
+    let find = |args: &[&str]| json::<LiveWindowSnapshot>(root, &[&command[..], args].concat());
+    let reject =
+        |args: &[&str]| assert!(!run(root, &[&command[..], args].concat()).status.success());
+    reject(&["--pick", "1"]);
+    reject(&["--direction", "next"]);
+    reject(&["--text", "alpha", "--direction", "next"]);
+    reject(&["--whole-word"]);
+    assert_eq!(find(&[]).find.unwrap().match_count, 0);
+    assert_eq!(find(&["--text", "alpha"]).find.unwrap().match_count, 3);
+    let first = find(&["--text", "alpha", "--whole-word"]);
+    assert_eq!(first.render_mode, Some(RenderMode::RenderedMarkdown));
+    assert!(first.source_position.is_none());
+    let info = first.find.unwrap();
+    assert_eq!(info.match_count, 2);
+    assert_eq!(info.selected_number, Some(1));
+    let last = find(&["--direction", "previous"]).find.unwrap();
+    assert_eq!(last.selected_number, Some(2));
+    assert!(last.block > info.block);
+    assert_eq!(last.column, Some(7));
+    assert_eq!(find(&["--direction", "next"]).find.unwrap(), info);
+    assert_eq!(find(&["--pick", "2"]).find.unwrap(), last);
+    reject(&["--pick", "3"]);
+    assert_eq!(
+        find(&["--text", "alpha", "--case-sensitive", "--whole-word"])
+            .find
+            .unwrap()
+            .match_count,
+        1
+    );
+    assert_eq!(
+        find(&["--text", "final **alpha"]).find.unwrap().match_count,
+        0
+    );
+    let start = find(&["--text", "Alpha", "--case-sensitive"]);
+    assert_eq!(start.find.unwrap().block, info.block);
+    let end = find(&["--text", "Final alpha"]);
+    assert_eq!(end.find.unwrap().block, last.block);
+    assert_eq!(end.state, first.state);
+    capture(root, &win, "end.png");
+    let png = image::open(root.join("end.png")).unwrap().into_rgb8();
+    let gold = png.pixels().filter(|p| p.0 == [255, 198, 111]).count();
+    assert!(
+        gold > 80,
+        "Active match was outside the viewport ({gold} highlighted pixels)"
+    );
+    let source: LiveWindowSnapshot = json(
+        root,
+        &[
+            "window",
+            "render-mode",
+            "set",
+            "--window",
+            &win,
+            "--mode",
+            "plain-source",
+            "--if-revision",
+            "1",
+        ],
+    );
+    assert!(source.find.is_none());
+    let old = find(&["--text", "old_only"]);
+    assert_eq!(old.state, source.state);
+    assert_eq!(old.source_position.unwrap().base_line, Some(1));
+    assert_eq!(old.source_position.unwrap().head_line, None);
+    assert_eq!(old.find.unwrap().block, None);
+    assert!(find(&["--dismiss"]).find.is_none());
 }

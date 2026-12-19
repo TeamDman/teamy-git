@@ -87,6 +87,9 @@ impl AttachedReviewSession {
                 {
                     self.action(UiAction::ToggleExplorer, notice);
                 }
+                if ui.add_enabled(self.state.document.is_some(),Button::selectable(self.state.find_bar.is_some(),"Find")).on_hover_text("Find in this file   Ctrl+F").clicked(){
+                    self.action(UiAction::FindText,notice);
+                }
                 if ui.button("Checks")
                     .on_hover_text("Review questions for the filtered files   F8")
                     .clicked()

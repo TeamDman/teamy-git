@@ -3,6 +3,7 @@ use super::CloseAction;
 use super::CurrentUserSecurity;
 use super::DefinitionAction;
 use super::EditorAction;
+use super::FindAction;
 use super::LauncherOptions;
 use super::LiveWindowSnapshot;
 use super::ReviewAction;
@@ -274,6 +275,16 @@ impl WindowIpcClient {
     }
     /// # Errors
     /// Fails if the target is stale, communication fails or the window rejects the request.
+    pub async fn find(
+        &self,
+        window_id: &WindowId,
+        action: FindAction,
+    ) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(window_id, Request::Review(ReviewAction::Find(action)))
+            .await
+    }
+    /// # Errors
+    /// Fails if the target is stale, communication fails or the jump is invalid.
     pub async fn jump(
         &self,
         window_id: &WindowId,

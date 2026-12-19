@@ -74,6 +74,7 @@ fn launcher_snapshot_has_no_review_identity() {
         open_tabs: vec![],
         render_mode: None,
         source_position: None,
+        find: None,
         viewport_width_px: 1180,
         viewport_height_px: 760,
         pixels_per_point: 1.0,
@@ -178,6 +179,7 @@ fn host(dir: &TempDir) -> (WindowIpcServerHandle, Arc<AtomicUsize>) {
         open_tabs: vec![],
         render_mode: Some(RenderMode::default()),
         source_position: None,
+        find: None,
         viewport_width_px: 2,
         viewport_height_px: 1,
         pixels_per_point: 1.5,
@@ -213,7 +215,10 @@ fn respond(state: &mut LiveWindowSnapshot, request: Request) -> Response {
         panic!("fixture needs a review")
     };
     let expected = match &request {
-        ReviewAction::Mark { .. } | ReviewAction::Editor(_) | ReviewAction::Jump(_) => {
+        ReviewAction::Mark { .. }
+        | ReviewAction::Editor(_)
+        | ReviewAction::Find(_)
+        | ReviewAction::Jump(_) => {
             return Response::Snapshot(state.clone());
         }
         ReviewAction::Filter(filter) => {
@@ -263,6 +268,7 @@ fn respond(state: &mut LiveWindowSnapshot, request: Request) -> Response {
         ReviewAction::Filter(_)
         | ReviewAction::Mark { .. }
         | ReviewAction::Editor(_)
+        | ReviewAction::Find(_)
         | ReviewAction::Jump(_) => unreachable!(),
         ReviewAction::SetExplorerVisible { visible, .. } => state.explorer_visible = visible,
         ReviewAction::SetDraftsVisible { visible, .. } => state.drafts_visible = visible,
