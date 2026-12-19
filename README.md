@@ -204,6 +204,20 @@ Paths are relative to the selected folders. Choose the narrowest useful director
 
 Teamy Git keeps both sides of changed files in a private Git repository under `snapshots` in the application home. New snapshots store those objects in indexed packs, written in batches. Existing sessions with loose objects still open. Treat that directory as a copy of your source, including any secrets in the changes. Saved drafts and comparisons survive regeneration or removal of either input. Create a fresh session for the next run.
 
+### Compare a Git revision with a folder
+
+Use a previous release as the baseline for a generated directory. Set `--base` to the local repository root, `--base-commit` to a tag, branch or commit, and `--head` to the newer directory. Supply `--base-prefix` to compare just that directory in the commit. Paths in the review are relative to the selected subtree.
+
+```powershell
+$repo = 'D:\source\sfm'
+$target = Join-Path $repo 'platform\minecraft\projections\sfm-dev\mc-1.19.2\src'
+teamy-git review folders --base $repo --base-commit 4.34.0-1.19.2 --base-prefix platform/minecraft/src --head $target
+```
+
+Teamy Git resolves the revision once with gix. It reads the local Git objects directly. Uncommitted edits, checkout filters and replacement objects cannot change the baseline. The report and saved session store the requested revision, resolved commit ID and optional prefix in `source.folders.base_git`. The `comparison` IDs identify the private snapshot. Reopening the review only needs the snapshot.
+
+The comparison uses exact bytes, including generated banners and line endings. On Windows a regular file inherits the base executable bit because the directory supplies no executable mode. The Git subtree must contain only regular files, executables and directories with supported names. A missing subtree, unreadable object, symlink or submodule stops the comparison. Use `--pair` only when both inputs are folders.
+
 ### Review several generated versions together
 
 `review batch` creates a saved review per pair. Use `--all-sources` to include only the shared `src` directories from `review pairs`. For a subset, repeat `--pair` with two or more exact keys. A whole-folder key includes build outputs. These examples use the same parent folders as above.

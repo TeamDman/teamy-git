@@ -1,3 +1,4 @@
+use super::FolderRevision;
 use facet::Facet;
 
 /// Original locations for an immutable folder comparison. Only the snapshot
@@ -6,4 +7,7 @@ use facet::Facet;
 pub struct FolderPair {
     pub base: String,
     pub head: String,
+    /// If present, base identifies a repository and this pin replaces its working tree.
+    #[facet(default)]
+    pub base_git: Option<FolderRevision>,
 }

@@ -74,6 +74,7 @@ impl ReviewPairsReport {
                 .to_string()
         };
         Ok(FolderPair {
+            base_git: None,
             base: path(&self.roots.base),
             head: path(&self.roots.head),
         })

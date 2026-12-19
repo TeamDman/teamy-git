@@ -50,6 +50,9 @@ impl ReviewSource {
                 self.pr_number.is_none() && self.remote_url.is_none(),
                 "a folder snapshot cannot be a pull request"
             );
+            if let Some(pin) = &pair.base_git {
+                pin.validate()?;
+            }
             for path in [&pair.base, &pair.head] {
                 eyre::ensure!(
                     !path.is_empty() && !path.contains(forbidden),

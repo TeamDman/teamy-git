@@ -126,6 +126,7 @@ mod tests {
             remote_url: None,
             pr_number: None,
             folders: Some(FolderPair {
+                base_git: None,
                 base: "inputs/old/mc-1.20.1/src".to_owned(),
                 head: "inputs/dev/mc-1.20.1/src".to_owned(),
             }),

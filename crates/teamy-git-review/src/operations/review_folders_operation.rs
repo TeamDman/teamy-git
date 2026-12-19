@@ -2,12 +2,15 @@ use super::ReviewFoldersRequest;
 use super::ReviewOpenReport;
 use super::ReviewOpenRequest;
 use super::prepared_folder_review::PreparedFolderReview;
+use super::snapshot_base::Entries;
+use super::snapshot_base::SnapshotBase;
 use super::snapshot_pack::SnapshotPack;
-use super::snapshot_path::Input;
 use super::snapshot_path::SnapshotPath;
 use crate::domain::FolderPair;
+use crate::domain::FolderRevision;
 use crate::domain::GitObjectId;
 use crate::domain::RepoRelativePath;
+use crate::git_review::GitReviewReader;
 use crate::store::SessionStore;
 use eyre::WrapErr;
 use gix::ObjectId;
@@ -17,7 +20,6 @@ use gix::actor::SignatureRef;
 use gix::create;
 use gix::objs::tree::EntryKind;
 use gix::open;
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
@@ -29,8 +31,6 @@ use tempfile::Builder;
 
 #[derive(Debug)]
 pub struct ReviewFoldersOperation;
-
-type Entries = BTreeMap<RepoRelativePath, Input>;
 
 impl ReviewFoldersOperation {
     /// Pin the observed differences without adding anything to either source tree.
@@ -58,21 +58,65 @@ impl ReviewFoldersOperation {
         prepared.publish(store)
     }
 
-    #[tracing::instrument(name = "stage_folder_review", level = "info", skip_all)]
+    /// Snapshot a folder against a revision of a local repository. The Git
+    /// base is resolved exactly once before traversing the selected subtree.
+    /// # Errors
+    /// Fails if the repository, revision, subtree or any blob is unreadable.
+    pub fn execute_with_base(
+        store: &SessionStore,
+        request: ReviewFoldersRequest,
+        revision: Option<&str>,
+        prefix: Option<&str>,
+        cancel: &CancellationScope,
+    ) -> eyre::Result<ReviewOpenReport> {
+        let Some(revision) = revision else {
+            eyre::ensure!(prefix.is_none(), "--base-prefix requires --base-commit.");
+            return Self::execute_with_scope(store, request, cancel);
+        };
+        cancel.bail_if_cancelled()?;
+        eyre::ensure!(
+            !request.base.as_os_str().is_empty(),
+            "Choose the base repository."
+        );
+        let reader = GitReviewReader::open_root(&request.base)?;
+        let commit = reader.resolve_revision(revision)?;
+        let pin = FolderRevision {
+            revision: revision.trim().to_string(),
+            commit,
+            prefix: prefix
+                .map(|p| RepoRelativePath::parse(p.replace('\\', "/")))
+                .transpose()?,
+        };
+        pin.validate()?;
+        let prepared = Self::stage(store, request, Some((&reader, pin)), cancel)?;
+        cancel.bail_if_cancelled()?;
+        prepared.publish(store)
+    }
+
     pub(super) fn prepare(
         store: &SessionStore,
         request: ReviewFoldersRequest,
         cancel: &CancellationScope,
     ) -> eyre::Result<PreparedFolderReview> {
+        Self::stage(store, request, None, cancel)
+    }
+
+    #[tracing::instrument(name = "stage_folder_review", level = "info", skip_all)]
+    fn stage(
+        store: &SessionStore,
+        request: ReviewFoldersRequest,
+        git: Option<(&GitReviewReader, FolderRevision)>,
+        cancel: &CancellationScope,
+    ) -> eyre::Result<PreparedFolderReview> {
         cancel.bail_if_cancelled()?;
         let started = Instant::now();
-        let base = Self::directory(&request.base)?;
+        let base = if let Some((reader, _)) = &git {
+            reader.repo_path().to_owned()
+        } else {
+            Self::directory(&request.base)?
+        };
         let head = Self::directory(&request.head)?;
         let root = Self::snapshot_root(store, &base, &head)?;
-        let pair = FolderPair {
-            base: Self::name(&base)?.into(),
-            head: Self::name(&head)?.into(),
-        };
         fs::create_dir_all(&root)?;
         let snapshot = Builder::new().prefix("comparison-").tempdir_in(root)?;
         let repo: Repository = ThreadSafeRepository::init_opts(
@@ -85,7 +129,16 @@ impl ReviewFoldersOperation {
         let repo = repo.with_object_memory();
         let mut pack = SnapshotPack::new(&repo);
         let listing = Instant::now();
-        let base_entries = Self::entries(&base, cancel)?;
+        let (base_entries, base_git) = if let Some((reader, pin)) = git {
+            (SnapshotBase::pinned(reader, &pin, cancel)?, Some(pin))
+        } else {
+            (SnapshotBase::Folder(Self::entries(&base, cancel)?), None)
+        };
+        let pair = FolderPair {
+            base: Self::name(&base)?.into(),
+            head: Self::name(&head)?.into(),
+            base_git,
+        };
         let head_entries = Self::entries(&head, cancel)?;
         let entries = base_entries.len() + head_entries.len();
         let listing_ms = listing.elapsed().as_millis();
@@ -242,28 +295,33 @@ impl ReviewFoldersOperation {
     fn trees(
         repo: &Repository,
         blobs: &mut SnapshotPack<'_>,
-        base: Entries,
-        mut head: Entries,
+        mut base: SnapshotBase<'_>,
+        head: Entries,
         cancel: &CancellationScope,
     ) -> eyre::Result<(ObjectId, ObjectId)> {
         let mut old = repo.empty_tree().edit()?;
         let mut new = repo.empty_tree().edit()?;
-        let mut paths = Vec::with_capacity(base.len().max(head.len()));
-        for (relative, input) in base {
-            let after = head.remove(&relative);
-            paths.push(SnapshotPath {
-                relative,
-                base: Some(input),
-                head: after,
-            });
-        }
-        paths.extend(head.into_iter().map(|(relative, input)| SnapshotPath {
-            relative,
-            base: None,
-            head: Some(input),
-        }));
+        let paths = base.plan(head);
         SnapshotPath::visit(&paths, |relative, before, after| {
             cancel.bail_if_cancelled()?;
+            let before = base.read(relative, before)?;
+            #[cfg(windows)]
+            let after = if matches!(before, Some((EntryKind::BlobExecutable, _))) {
+                // Windows provides no executable bit. Inherit a tracked mode
+                // for a regular file, including a file with changed content.
+                after.map(|(kind, bytes)| {
+                    (
+                        if kind == EntryKind::Blob {
+                            EntryKind::BlobExecutable
+                        } else {
+                            kind
+                        },
+                        bytes,
+                    )
+                })
+            } else {
+                after
+            };
             if before == after {
                 return Ok(());
             }

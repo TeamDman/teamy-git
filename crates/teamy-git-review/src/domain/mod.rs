@@ -48,6 +48,8 @@ mod draft_staleness;
 mod file_change_kind;
 mod file_filter;
 pub use file_filter::FileFilter;
+mod folder_revision;
+pub use folder_revision::FolderRevision;
 mod folder_pair;
 pub use folder_pair::FolderPair;
 mod git_file_mode;

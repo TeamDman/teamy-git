@@ -93,6 +93,7 @@ pub use session_compare_operation::SessionCompareOperation;
 mod session_compare_report;
 pub use session_compare_report::SessionCompareReport;
 mod matched_folder;
+mod snapshot_base;
 mod snapshot_path;
 mod snapshot_read;
 pub use matched_folder::MatchedFolder;

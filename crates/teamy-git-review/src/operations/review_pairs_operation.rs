@@ -36,6 +36,7 @@ impl ReviewPairsOperation {
         }
         Ok(ReviewPairsReport {
             roots: FolderPair {
+                base_git: None,
                 base: base.display().to_string(),
                 head: head.display().to_string(),
             },
