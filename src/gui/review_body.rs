@@ -30,9 +30,9 @@ use std::ops::Range;
 
 #[derive(Debug)]
 pub(super) struct ReviewBody<'a> {
-    drafts: Vec<&'a DraftSummary>,
-    jump: &'a mut Option<DraftId>,
-    selection: Option<(usize, Range<usize>)>,
+    pub(super) drafts: Vec<&'a DraftSummary>,
+    pub(super) jump: &'a mut Option<DraftId>,
+    pub(super) selection: Option<(usize, Range<usize>)>,
 }
 
 impl ReviewBody<'_> {
@@ -41,28 +41,6 @@ impl ReviewBody<'_> {
             ui.label(theme::title("No changes to review", 22.));
             ui.label(theme::secondary("Choose another comparison from Reviews."));
             return;
-        };
-        let (blocks, trailing) = match &doc.state {
-            DocumentContentState::NonAnchorable { reason, byte_len } => {
-                let message = match reason {
-                    NonAnchorableReason::InvalidUtf8 => "Invalid UTF-8",
-                    NonAnchorableReason::BinaryContent => "Binary content",
-                    NonAnchorableReason::DeletedOnHead => "Deleted on head",
-                    NonAnchorableReason::UnsupportedFileType => "Unsupported file type",
-                };
-                let blob = doc.blob_id.as_ref().map_or("no head blob", BlobId::as_str);
-                ui.label(theme::title(message, 22.));
-                ui.label(theme::secondary(format!(
-                    "Comments unavailable · {byte_len} bytes"
-                )));
-                ui.monospace(blob);
-                return;
-            }
-            DocumentContentState::Anchorable {
-                blocks,
-                trailing_deletions,
-                ..
-            } => (blocks, trailing_deletions),
         };
         let mut body = ReviewBody {
             drafts: state
@@ -74,33 +52,66 @@ impl ReviewBody<'_> {
             jump: &mut state.jump_to_draft_id,
             selection: None,
         };
-        let source = doc.render_mode == RenderMode::PlainSource;
-        ScrollArea::vertical()
-            .auto_shrink([false, false])
-            .id_salt(("reader", &doc.blob_id, source))
-            .show(ui, |ui| {
-                let mut i = 0;
-                while i < blocks.len() {
-                    let block = &blocks[i];
-                    let used = ui
-                        .push_id((&doc.blob_id, source, i), |ui| {
-                            if let Kind::TableCell { columns, .. } = block.kind {
-                                body.table(ui, &blocks[i..], i, columns)
-                            } else {
-                                Self::deletions(ui, &block.deletions_before);
-                                let output = body.passage(ui, block);
-                                body.observe(i, block, &output);
-                                1
-                            }
-                        })
-                        .inner;
-                    i += used;
-                    if !source {
-                        ui.add_space(10.);
-                    }
-                }
-                Self::deletions(ui, trailing);
+        if let Some(diff) = &doc.source_diff {
+            if doc.blob_id.is_none() {
+                ui.label(theme::secondary(
+                    "Deleted on head. Removed text is available for copying only.",
+                ));
+            }
+            ui.push_id(("source", &doc.path, &doc.blob_id), |ui| {
+                body.source(ui, diff);
             });
+        } else {
+            let (blocks, trailing) = match &doc.state {
+                DocumentContentState::NonAnchorable { reason, byte_len } => {
+                    let message = match reason {
+                        NonAnchorableReason::InvalidUtf8 => "Invalid UTF-8",
+                        NonAnchorableReason::BinaryContent => "Binary content",
+                        NonAnchorableReason::DeletedOnHead => "Deleted on head",
+                        NonAnchorableReason::UnsupportedFileType => "Unsupported file type",
+                    };
+                    let blob = doc.blob_id.as_ref().map_or("no head blob", BlobId::as_str);
+                    ui.label(theme::title(message, 22.));
+                    ui.label(theme::secondary(format!(
+                        "Comments unavailable · {byte_len} bytes"
+                    )));
+                    ui.monospace(blob);
+                    return;
+                }
+                DocumentContentState::Anchorable {
+                    blocks,
+                    trailing_deletions,
+                    ..
+                } => (blocks, trailing_deletions),
+            };
+            let source = doc.render_mode == RenderMode::PlainSource;
+            ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .id_salt(("reader", &doc.blob_id, source))
+                .show(ui, |ui| {
+                    let mut i = 0;
+                    while i < blocks.len() {
+                        let block = &blocks[i];
+                        let used = ui
+                            .push_id((&doc.blob_id, source, i), |ui| {
+                                if let Kind::TableCell { columns, .. } = block.kind {
+                                    body.table(ui, &blocks[i..], i, columns)
+                                } else {
+                                    Self::deletions(ui, &block.deletions_before);
+                                    let output = body.passage(ui, block);
+                                    body.observe(i, block, &output);
+                                    1
+                                }
+                            })
+                            .inner;
+                        i += used;
+                        if !source {
+                            ui.add_space(10.);
+                        }
+                    }
+                    Self::deletions(ui, trailing);
+                });
+        }
         if let Some((index, chars)) = body.selection {
             state.active_selection = None;
             state.selection_error = None;

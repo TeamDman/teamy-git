@@ -1,5 +1,6 @@
 mod attached_review_session;
 mod changed_files;
+mod source_view;
 use changed_files::ChangedFiles;
 mod reader_toolbar;
 mod review_body;

@@ -148,7 +148,11 @@ impl ReviewGuiApp {
             matching_files: active.map_or(0, |r| r.matching_files.len()),
             selected_file: active.and_then(|r| r.view.selected_file.clone()),
             open_tabs: active.map_or_else(Vec::new, |r| r.view.open_tabs.clone()),
-            render_mode: active.map(|r| r.view.render_mode),
+            render_mode: active.map(|r| {
+                r.document
+                    .as_ref()
+                    .map_or(r.view.render_mode, |d| d.render_mode)
+            }),
             dirty_draft_editor: self.dirty(),
             viewport_width_px: size.x.round() as u32,
             viewport_height_px: size.y.round() as u32,

@@ -5,6 +5,7 @@ use std::slice;
 use std::sync::Barrier;
 use std::thread;
 use teamy_git::domain::*;
+use teamy_git::gui::ReviewWindowState;
 use teamy_git::operations::*;
 use teamy_git::paths::AppHome;
 use teamy_git::store::*;
@@ -687,4 +688,55 @@ fn check_blocked_replace(target: &Path) {
         AtomicFileWriter::replace_atomically(target, b"bad"),
         Err(StoreError::Io { .. })
     ));
+}
+
+#[test]
+fn a_markdown_view_uses_source_for_code_and_keeps_its_preview_preference() {
+    let (_root, store, opened) = fixture();
+    let mut state = ReviewWindowState::load(store, opened.session_id, opened.view_id).unwrap();
+    assert_eq!(state.view.render_mode, RenderMode::RenderedMarkdown);
+    state
+        .select_file(RepoRelativePath::parse(OTHER).unwrap(), None)
+        .unwrap();
+    let doc = state.document.as_ref().unwrap();
+    assert_eq!(doc.render_mode, RenderMode::PlainSource);
+    let line = &doc.source_diff.as_ref().unwrap().lines[0];
+    let anchor = doc
+        .build_anchor(
+            state.session.source.clone(),
+            state.session.comparison.clone(),
+            line.head_line.unwrap() - 1,
+            0..line.text.chars().count(),
+        )
+        .unwrap();
+    assert_eq!(Some(anchor.byte_range), line.head_bytes);
+    assert_eq!(anchor.raw_source_slice, "second");
+
+    state
+        .select_file(RepoRelativePath::parse("deleted").unwrap(), None)
+        .unwrap();
+    let deleted = state.document.as_ref().unwrap();
+    let removed = &deleted.source_diff.as_ref().unwrap().lines[0];
+    assert!(removed.head_line.is_none());
+    assert_eq!(removed.text, "gone");
+    assert!(matches!(
+        deleted
+            .build_anchor(
+                state.session.source.clone(),
+                state.session.comparison.clone(),
+                0,
+                0..4
+            )
+            .unwrap_err(),
+        AnchorResolutionError::NonAnchorableDocument {
+            reason: NonAnchorableReason::DeletedOnHead
+        }
+    ));
+
+    state
+        .select_file(RepoRelativePath::parse(FIRST).unwrap(), None)
+        .unwrap();
+    let markdown = state.document.as_ref().unwrap();
+    assert_eq!(markdown.render_mode, RenderMode::RenderedMarkdown);
+    assert!(markdown.source_diff.is_none());
 }

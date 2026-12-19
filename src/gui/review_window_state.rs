@@ -1,4 +1,5 @@
 use super::DraftEditorState;
+use crate::document::DocumentContentState;
 use crate::document::ReviewDocument;
 use crate::domain::DraftId;
 use crate::domain::DraftStaleness;
@@ -113,8 +114,18 @@ impl ReviewWindowState {
         Ok(Some(FilesDiffOperation::document(
             &reader,
             file.entry(),
-            view.render_mode,
+            if path.is_markdown() {
+                view.render_mode
+            } else {
+                RenderMode::PlainSource
+            },
         )?))
+    }
+
+    pub(super) fn can_preview_markdown(&self) -> bool {
+        self.document.as_ref().is_some_and(|doc| {
+            doc.path.is_markdown() && matches!(doc.state, DocumentContentState::Anchorable { .. })
+        })
     }
 
     /// # Errors

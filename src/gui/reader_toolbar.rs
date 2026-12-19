@@ -89,10 +89,11 @@ impl AttachedReviewSession {
                     RenderMode::RenderedMarkdown => "Show source",
                     RenderMode::PlainSource => "Show Markdown",
                 };
-                if ui
-                    .button(mode)
-                    .on_hover_text("Toggle source and preview   Ctrl+Shift+M")
-                    .clicked()
+                if self.state.can_preview_markdown()
+                    && ui
+                        .button(mode)
+                        .on_hover_text("Toggle source and preview   Ctrl+Shift+M")
+                        .clicked()
                 {
                     self.action(UiAction::ToggleRenderMode, notice);
                 }

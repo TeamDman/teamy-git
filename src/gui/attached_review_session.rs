@@ -149,6 +149,7 @@ impl AttachedReviewSession {
                 state.set_explorer_visible(!state.view.explorer_visible, None)
             }
             UiAction::ToggleDrafts => state.set_drafts_visible(!state.view.drafts_visible, None),
+            UiAction::ToggleRenderMode if !state.can_preview_markdown() => return,
             UiAction::ToggleRenderMode => state.set_render_mode(
                 match state.view.render_mode {
                     RenderMode::PlainSource => RenderMode::RenderedMarkdown,

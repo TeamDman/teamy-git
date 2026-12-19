@@ -53,6 +53,8 @@ The last command clears the live filter. Filtering leaves the saved view and cur
 
 ### Read a source diff
 
+The reader shows old and new line numbers side by side. Red rows show removals and green rows show additions. You can copy removed text and comment on head text. Code files always use source view. Switching back to a Markdown file restores the view’s Markdown preference. `window show` reports the effective mode.
+
 ```powershell
 teamy-git --output-format json files diff --session projections --path main/java/ca/teamdman/sfml/ast/InputStatement.java --context 3
 ```
