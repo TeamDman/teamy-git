@@ -2,6 +2,7 @@ use crate::domain::ByteRange;
 use crate::domain::ChangedFile;
 use crate::domain::DiffLine;
 use crate::domain::DiffRow;
+use crate::domain::GitFileMode;
 use crate::domain::LineEnding;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -24,6 +25,7 @@ impl SourceDiff {
             let (text, ending) = LineEnding::split(raw);
             result.push(DiffLine {
                 base_line: None,
+                base_bytes: None,
                 head_line: Some(i + 1),
                 head_bytes: (!text.is_empty()).then_some(ByteRange {
                     start: offset,
@@ -47,6 +49,10 @@ impl SourceDiff {
         let mut added = file.added_lines.iter().peekable();
         let mut offset = 0;
         let mut old_number = 1;
+        // Unchanged lines advance both byte cursors, including CRLF. Using
+        // their head text also covers exact renames with no second blob read.
+        let mut base_offset = 0;
+        let base_bytes = file.base_mode.is_some_and(GitFileMode::is_regular_file);
         let before: Vec<_> = base.split_inclusive('\n').collect();
         let mut after = head.split_inclusive('\n');
         for anchor in 0.. {
@@ -56,12 +62,17 @@ impl SourceDiff {
                     result.push(DiffLine {
                         base_line: Some(n),
                         head_line: None,
+                        base_bytes: (base_bytes && !text.is_empty()).then_some(ByteRange {
+                            start: base_offset,
+                            end: base_offset + text.len(),
+                        }),
                         head_bytes: None,
                         text: text.into(),
                         ending,
                         syntax: Vec::new(),
                         inline: None,
                     });
+                    base_offset += before[n - 1].len();
                     old_number += 1;
                 }
             }
@@ -72,6 +83,10 @@ impl SourceDiff {
             let (text, ending) = LineEnding::split(raw);
             result.push(DiffLine {
                 base_line: (!addition).then_some(old_number),
+                base_bytes: (base_bytes && !addition && !text.is_empty()).then_some(ByteRange {
+                    start: base_offset,
+                    end: base_offset + text.len(),
+                }),
                 head_line: Some(line),
                 head_bytes: (!text.is_empty()).then_some(ByteRange {
                     start: offset,
@@ -84,6 +99,7 @@ impl SourceDiff {
             });
             offset += raw.len();
             if !addition {
+                base_offset += raw.len();
                 old_number += 1;
             }
         }

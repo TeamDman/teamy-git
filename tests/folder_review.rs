@@ -278,7 +278,7 @@ fn syntax_comes_from_separate_whole_files_before_context_filtering() {
 }
 
 #[test]
-fn source_rows_reconstruct_both_sides_and_never_anchor_removed_lines() {
+fn source_rows_reconstruct_each_blob_with_independent_byte_ranges() {
     let temp = TempDir::new().unwrap();
     let root = temp.path();
     let store = SessionStore::new(AppHome(root.join("home")));
@@ -334,6 +334,13 @@ fn source_rows_reconstruct_both_sides_and_never_anchor_removed_lines() {
             new.push_str(&line.text);
             new.push_str(end);
         }
+        assert_eq!(
+            line.base_bytes.is_some(),
+            line.base_line.is_some() && !line.text.is_empty()
+        );
+        if let Some(bytes) = line.base_bytes {
+            assert_eq!(bytes.slice_utf8(before).unwrap(), line.text);
+        }
         if let Some(bytes) = line.head_bytes {
             assert_eq!(bytes.slice_utf8(after).unwrap(), line.text);
             assert!(line.head_line.is_some());
@@ -355,12 +362,9 @@ fn source_rows_reconstruct_both_sides_and_never_anchor_removed_lines() {
         Some(NonAnchorableReason::DeletedOnHead)
     );
     assert_eq!(deleted.lines.len(), 2);
-    assert!(
-        deleted
-            .lines
-            .iter()
-            .all(|row| row.head_bytes.is_none() && row.head_line.is_none())
-    );
+    assert!(deleted.lines.iter().all(|row| row.head_bytes.is_none()
+        && row.head_line.is_none()
+        && row.base_bytes.is_some()));
     let binary = diff("binary", None);
     assert_eq!(binary.lines, []);
     assert_eq!(

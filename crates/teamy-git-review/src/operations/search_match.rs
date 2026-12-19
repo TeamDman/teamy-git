@@ -13,6 +13,8 @@ pub struct SearchMatch {
     pub head_line: Option<usize>,
     pub column: usize,
     pub line_bytes: ByteRange,
+    #[facet(default, skip_serializing_if = Option::is_none)]
+    pub base_bytes: Option<ByteRange>,
     pub head_bytes: Option<ByteRange>,
     pub preview: String,
     pub preview_bytes: ByteRange,
@@ -37,10 +39,10 @@ impl SearchMatch {
         line: &DiffLine,
         hit: FindHit,
     ) -> Self {
-        let head_bytes = line.head_bytes.map(|offset| ByteRange {
+        let matched_bytes = |offset: ByteRange| ByteRange {
             start: offset.start + hit.bytes.start,
             end: offset.start + hit.bytes.end,
-        });
+        };
         let (preview, preview_bytes) = Self::excerpt(&line.text, hit.bytes);
         Self {
             number,
@@ -49,7 +51,8 @@ impl SearchMatch {
             head_line: line.head_line,
             column: hit.column,
             line_bytes: hit.bytes,
-            head_bytes,
+            base_bytes: line.base_bytes.map(matched_bytes),
+            head_bytes: line.head_bytes.map(matched_bytes),
             preview,
             preview_bytes,
         }

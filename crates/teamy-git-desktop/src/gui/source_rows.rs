@@ -170,6 +170,7 @@ mod tests {
             let mut line = DiffLine {
                 base_line: Some(n),
                 head_line: Some(n),
+                base_bytes: None,
                 head_bytes: None,
                 text: n.to_string(),
                 ending: LineEnding::Lf,

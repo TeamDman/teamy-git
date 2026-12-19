@@ -5,7 +5,7 @@ use crate::domain::LineEdits;
 
 impl SourceDiff {
     /// Annotate replacements without changing the unified rows used for
-    /// navigation, search, highlighting, and head-only comment anchors.
+    /// navigation, search, highlighting, and comment anchors.
     pub fn mark_inline_edits(&mut self) {
         // Bound the extra work for generated files and wholesale rewrites.
         // Whole-line changes remain available when the budget is exhausted.

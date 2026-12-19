@@ -304,7 +304,7 @@ teamy-git window diff set --window $windowId --layout split --context 3 --wrap o
 teamy-git window diff expand --window $windowId --line 24
 ```
 
-Omit `--context` for the full file, or use `--context 0` for changes alone. This command returns source text. Each row has one-based `base_line` and `head_line` numbers. Additions have no base number and removals have no head number. The `ending` field distinguishes `lf`, `crlf` and `missing`. Use `head_bytes` for a draft on nonempty head text. Its end is exclusive and excludes the line terminator.
+Omit `--context` for the full file, or use `--context 0` for changes alone. This command returns source text. Each row has one-based `base_line` and `head_line` numbers. Additions have no base number and removals have no head number. The `ending` field distinguishes `lf`, `crlf` and `missing`. Use `base_bytes` and `head_bytes` to locate nonempty text in each pinned blob. Their ends are exclusive and exclude the line terminator.
 
 ### Read Markdown links and headings
 
@@ -444,7 +444,7 @@ teamy-git files search --session projections --text "run" --query main/java --st
 
 The path filters match `files list`. Use `--path` for one changed file. By default, context lines are counted once, with both line numbers. Restrict results with `--side head`, `--side base`, or `--changes-only` for additions and removals. Unreadable text and binary files are excluded from `files_searched`.
 
-Results follow path and diff order. Each occurrence has a one-based number and column and a short source excerpt. `line_bytes` is relative to that row. `preview_bytes` marks the visible portion of the match in the excerpt. `head_bytes` gives the half-open UTF-8 byte range for a head draft, and is absent on removed lines. `match_count` and `files_with_matches` cover the whole search. Pages return 100 matches by default. Use `--offset` to skip occurrences and `--limit` to request 1–1,000 matches.
+Results follow path and diff order. Each occurrence has a one-based number and column and a short source excerpt. `line_bytes` is relative to that row. `preview_bytes` marks the visible portion of the match in the excerpt. `base_bytes` and `head_bytes` give the half-open UTF-8 byte range of the match on each available side. `match_count` and `files_with_matches` cover the whole search. Pages return 100 matches by default. Use `--offset` to skip occurrences and `--limit` to request 1–1,000 matches.
 
 Press **Ctrl+Shift+F** or click the search icon beside **Changed files**. The window uses the file filters already in effect, even when the file panel is hidden. Press Enter to search, use ↑ and ↓ to select, then Enter to open the match. Press Esc to dismiss. Reopen the dialog to resume at the same result. Changing the comparison or file filters invalidates the results.
 

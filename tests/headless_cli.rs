@@ -692,7 +692,12 @@ fn search_counts_excerpts_and_anchors_follow_pinned_diff_order() {
     assert_eq!(hits[0].head_line, Some(1));
     assert_eq!(hits[0].base_line, Some(1));
     assert_eq!(hits[1].base_line, Some(2));
+    assert_eq!(hits[0].base_bytes, hits[0].head_bytes);
     assert_eq!(hits[1].head_bytes, None);
+    let removed = hits[1].base_bytes.unwrap();
+    assert_eq!((removed.start, removed.end), (16, 22));
+    assert_eq!(hits[2].base_bytes, None);
+    assert_eq!(hits[6].base_bytes.unwrap().start, 5);
     assert_eq!(hits[2].head_line, Some(2));
     assert_eq!(hits[2].column, 3);
     let bytes = hits[2].head_bytes.unwrap();
