@@ -216,7 +216,7 @@ teamy-git review folders --base $repo --base-commit 4.34.0-1.19.2 --base-prefix 
 
 Teamy Git resolves the revision once with gix. It reads the local Git objects directly. Uncommitted edits, checkout filters and replacement objects cannot change the baseline. The report and saved session store the requested revision, resolved commit ID and optional prefix in `source.folders.base_git`. The `comparison` IDs identify the private snapshot. Reopening the review only needs the snapshot.
 
-The comparison uses exact bytes, including generated banners and line endings. On Windows a regular file inherits the base executable bit because the directory supplies no executable mode. The Git subtree must contain only regular files, executables and directories with supported names. A missing subtree, unreadable object, symlink or submodule stops the comparison. Use `--pair` only when both inputs are folders.
+The comparison uses exact bytes, including generated banners and line endings. On Windows a regular file inherits the base executable bit because the directory supplies no executable mode. The Git subtree must contain only regular files, executables and directories with supported names. A missing subtree, unreadable object, symlink or submodule stops the comparison. A single `--base-commit` takes a head directory directly. To select `--pair` with a Git base, match releases by tag prefix.
 
 In **Folders**, choose **Git revision**, browse to the repository and use **Choose** to find a branch, tag or commit. Enter the optional subdirectory within that revision. For the head, choose the generated folder. Switching to **Folder** clears the Git subdirectory. Choosing a Git revision clears any batch selection.
 
@@ -226,6 +226,37 @@ teamy-git window submit --window $windowId
 ```
 
 Use `--picker base-revision` on the form to browse history. The window reports `folder_base_commit` and `folder_base_prefix` while setting up the comparison. Use `window launcher --window $windowId --clear-base-commit` to compare two folders again.
+
+### Match release tags with generated folders
+
+A tag and a child folder can share a version without sharing a name. For example, SFM's tag `4.34.0-1.19.2` corresponds to `mc-1.19.2`. Preview the names and commit IDs before taking any snapshots.
+
+```powershell
+$repo = 'D:\source\sfm'
+$output = Join-Path $repo 'platform\minecraft\projections\sfm-4.34.0'
+$match = @(
+    '--base', $repo, '--head', $output,
+    '--tag-prefix', '4.34.0-', '--folder-prefix', 'mc-',
+    '--base-prefix', 'platform/minecraft/src'
+)
+$plan = teamy-git --output-format json review pairs @match | ConvertFrom-Json
+$plan.pairs | Select-Object source, @{n='Tag'; e={$_.base_git.revision}}, @{n='Commit'; e={$_.base_git.commit}}
+$plan.base_only
+$plan.head_only
+```
+
+Only local tags with a nonempty suffix after `--tag-prefix` are eligible. A suffix must be a single component, so `4.34.0-feature/experiment` cannot match a child. Matching is literal and case sensitive. Use `--folder-prefix` only when the child names have a prefix of their own. A query such as `--query "1.19 src"` filters the preview, including tag names and commit IDs.
+
+```powershell
+teamy-git review folders @match --pair mc-1.19.2/src
+$batch = teamy-git --output-format json review batch @match --all-sources | ConvertFrom-Json
+foreach ($review in $batch.reviews) {
+    $list = teamy-git --output-format json files list --session $review.session_id --content unclassified | ConvertFrom-Json
+    $list.content_counts | Select-Object @{n='Pair';e={$review.pair}}, total, banner, endings, java_spacing, unclassified
+}
+```
+
+The Git side always uses the exact `--base-prefix` subtree, or the entire commit when omitted. On the folder side, `--all-sources` selects only listed `src` directories. Pass an exact child name as `--pair` to include the whole child instead. The batch requires at least two keys. All commits are pinned before the first scan. A changed Git pin gets a separate review even if the changed bytes are the same. CLI previews and submissions are independent reads of the local tags.
 
 ### Separate banner and line ending changes
 

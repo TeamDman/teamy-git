@@ -1,8 +1,9 @@
 use super::ReviewBatchReport;
 use super::ReviewBatchRequest;
-use super::ReviewFoldersOperation;
 use super::ReviewFoldersRequest;
+use super::TagMatching;
 use super::batch_item::BatchItem;
+use super::pair_plan::PairPlan;
 use crate::store::SessionStore;
 use eyre::WrapErr;
 use teamy_cancellation::CancellationScope;
@@ -20,33 +21,46 @@ impl ReviewBatchOperation {
     /// Rejects missing, duplicate or unsafe targets. If a store error occurs
     /// during publication, the error gives the count of completed reviews.
     /// An unchanged retry reuses those reviews.
-    #[tracing::instrument(name = "stage_folder_batch", level = "info", skip_all)]
     pub fn execute(
         store: &SessionStore,
         request: &ReviewBatchRequest,
         cancel: &CancellationScope,
+        progress: impl FnMut(usize, usize, Option<&str>),
+    ) -> eyre::Result<ReviewBatchReport> {
+        Self::execute_with_tags(store, request, None, cancel, progress)
+    }
+
+    /// Pin all matching tags at the start of the batch. A moved branch or tag
+    /// cannot substitute a different commit while earlier pairs are staged.
+    ///
+    /// # Errors
+    /// Returns discovery and snapshot errors as for [`Self::execute`].
+    #[tracing::instrument(name = "stage_folder_batch", level = "info", skip_all)]
+    pub fn execute_with_tags(
+        store: &SessionStore,
+        request: &ReviewBatchRequest,
+        tags: Option<&TagMatching>,
+        cancel: &CancellationScope,
         mut progress: impl FnMut(usize, usize, Option<&str>),
     ) -> eyre::Result<ReviewBatchReport> {
         cancel.bail_if_cancelled()?;
-        let keys = request.keys()?;
-        let base = ReviewFoldersOperation::directory(&request.base)?;
-        let head = ReviewFoldersOperation::directory(&request.head)?;
-        ReviewFoldersOperation::snapshot_root(store, &base, &head)?;
+        let plan = PairPlan::load(store, &request.base, &request.head, tags)?;
+        let keys = plan
+            .choices
+            .batch_keys(&request.pairs, request.all_sources)?;
         let total = keys.len();
         let mut staged = Vec::with_capacity(total);
         for (index, key) in keys.into_iter().enumerate() {
             progress(index, total, Some(&key));
             cancel.bail_if_cancelled()?;
-            // A previous scan may have taken seconds. Recheck that the next
-            // name still exists on both sides and has not turned into a link.
             let pair = ReviewFoldersRequest {
-                base: base.clone(),
-                head: head.clone(),
+                base: request.base.clone(),
+                head: request.head.clone(),
                 session_id: None,
                 view_id: None,
-            }
-            .select_pair(Some(&key))?;
-            let item = ReviewFoldersOperation::prepare(store, pair, cancel)
+            };
+            let item = plan
+                .stage(store, &key, pair, cancel)
                 .and_then(|prepared| BatchItem::stage(store, &key, prepared))
                 .wrap_err_with(|| format!("Cannot prepare {key}"))?;
             staged.push((key, item));

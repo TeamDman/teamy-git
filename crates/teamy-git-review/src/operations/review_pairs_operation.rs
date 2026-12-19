@@ -1,18 +1,49 @@
 use super::MatchedFolder;
 use super::ReviewFoldersOperation;
 use super::ReviewPairsReport;
+use super::TagMatching;
 use crate::domain::FolderPair;
+use crate::git_review::GitReviewReader;
 use eyre::WrapErr;
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::ErrorKind;
+use std::path::Component;
 use std::path::Path;
+use std::path::PathBuf;
 use std::path::absolute;
 
 #[derive(Debug)]
 pub struct ReviewPairsOperation;
 
 impl ReviewPairsOperation {
+    /// # Errors
+    /// Reports missing roots, unreadable folders and invalid local tag targets.
+    pub fn inspect(
+        base: &Path,
+        head: &Path,
+        tags: Option<&TagMatching>,
+    ) -> eyre::Result<ReviewPairsReport> {
+        Self::plan(base, head, tags).map(|(report, _)| report)
+    }
+
+    pub(super) fn plan(
+        base: &Path,
+        head: &Path,
+        tags: Option<&TagMatching>,
+    ) -> eyre::Result<(ReviewPairsReport, Option<GitReviewReader>)> {
+        let Some(tags) = tags else {
+            return Ok((Self::execute(base, head)?, None));
+        };
+        eyre::ensure!(
+            !base.as_os_str().is_empty() && !head.as_os_str().is_empty(),
+            "Choose a base repository and a head folder first"
+        );
+        let reader = GitReviewReader::open_root(base)?;
+        let report = tags.discover(&reader, &absolute(head)?)?;
+        Ok((report, Some(reader)))
+    }
+
     /// Inspect only immediate children and the src directory at each common
     /// name. Do not load file contents or follow links inside either root.
     /// # Errors
@@ -31,6 +62,7 @@ impl ReviewPairsOperation {
             let has_source = Self::source(&base.join(name))? && Self::source(&head.join(name))?;
             pairs.push(MatchedFolder {
                 name: name.clone(),
+                base_git: None,
                 source: has_source.then(|| format!("{name}/src")),
             });
         }
@@ -46,7 +78,7 @@ impl ReviewPairsOperation {
         })
     }
 
-    fn names(root: &Path) -> eyre::Result<BTreeSet<String>> {
+    pub(super) fn names(root: &Path) -> eyre::Result<BTreeSet<String>> {
         let mut children = BTreeSet::new();
         for item in
             fs::read_dir(root).wrap_err_with(|| format!("Cannot list {}", root.display()))?
@@ -67,9 +99,34 @@ impl ReviewPairsOperation {
         Ok(children)
     }
 
-    fn source(root: &Path) -> eyre::Result<bool> {
-        let path = root.join("src");
-        let metadata = match fs::symlink_metadata(&path) {
+    pub(super) fn source(root: &Path) -> eyre::Result<bool> {
+        Self::directory(&root.join("src"))
+    }
+
+    /// Recheck an exact key from discovery immediately before staging it.
+    /// This avoids rescanning the other children for each pair in a batch.
+    pub(super) fn selected(root: &Path, key: &str) -> eyre::Result<PathBuf> {
+        let mut path = root.to_owned();
+        for part in key.split('/') {
+            eyre::ensure!(
+                matches!(
+                    Path::new(part).components().next(),
+                    Some(Component::Normal(_))
+                ) && !part.contains('\\')
+                    && !part.eq_ignore_ascii_case(".git"),
+                "Invalid folder key {key:?}"
+            );
+            path.push(part);
+            eyre::ensure!(
+                Self::directory(&path)?,
+                "Folder pair {key:?} disappeared or became a link. Match folders again."
+            );
+        }
+        Ok(path)
+    }
+
+    fn directory(path: &Path) -> eyre::Result<bool> {
+        let metadata = match fs::symlink_metadata(path) {
             Ok(meta) => meta,
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(false),
             Err(error) => {

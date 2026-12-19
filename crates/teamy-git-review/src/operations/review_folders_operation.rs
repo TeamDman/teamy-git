@@ -1,6 +1,8 @@
 use super::ReviewFoldersRequest;
 use super::ReviewOpenReport;
 use super::ReviewOpenRequest;
+use super::TagMatching;
+use super::pair_plan::PairPlan;
 use super::prepared_folder_review::PreparedFolderReview;
 use super::snapshot_base::Entries;
 use super::snapshot_base::SnapshotBase;
@@ -53,7 +55,7 @@ impl ReviewFoldersOperation {
         request: ReviewFoldersRequest,
         cancel: &CancellationScope,
     ) -> eyre::Result<ReviewOpenReport> {
-        let prepared = Self::prepare(store, request, cancel)?;
+        let prepared = Self::stage(store, request, None, cancel)?;
         cancel.bail_if_cancelled()?;
         prepared.publish(store)
     }
@@ -93,16 +95,26 @@ impl ReviewFoldersOperation {
         prepared.publish(store)
     }
 
-    pub(super) fn prepare(
+    /// Compare a single selected folder or src directory to its matching local tag.
+    ///
+    /// # Errors
+    /// Rejects missing tags and unlisted keys before creating a snapshot.
+    pub fn execute_tagged(
         store: &SessionStore,
         request: ReviewFoldersRequest,
+        tags: &TagMatching,
+        key: &str,
         cancel: &CancellationScope,
-    ) -> eyre::Result<PreparedFolderReview> {
-        Self::stage(store, request, None, cancel)
+    ) -> eyre::Result<ReviewOpenReport> {
+        cancel.bail_if_cancelled()?;
+        let plan = PairPlan::load(store, &request.base, &request.head, Some(tags))?;
+        let prepared = plan.stage(store, key, request, cancel)?;
+        cancel.bail_if_cancelled()?;
+        prepared.publish(store)
     }
 
     #[tracing::instrument(name = "stage_folder_review", level = "info", skip_all)]
-    fn stage(
+    pub(super) fn stage(
         store: &SessionStore,
         request: ReviewFoldersRequest,
         git: Option<(&GitReviewReader, FolderRevision)>,

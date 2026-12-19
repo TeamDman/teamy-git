@@ -10,6 +10,8 @@ mod eol;
 mod git_base;
 #[path = "folder_review/links.rs"]
 mod links;
+#[path = "folder_review/tag_matching.rs"]
+mod tag_matching;
 #[path = "folder_review/variants.rs"]
 mod variants;
 use std::process::Output;

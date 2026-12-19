@@ -336,6 +336,7 @@ fn enter_prefers_shared_source_even_after_scrolling_to_the_last_version() {
         },
         pairs: (1..=50)
             .map(|n| MatchedFolder {
+                base_git: None,
                 name: format!("version-{n}"),
                 source: Some(format!("version-{n}/src")),
             })
@@ -391,6 +392,7 @@ fn checking_with_the_keyboard_survives_a_version_filter() {
         pairs: ["java-8", "java-17", "java-21"]
             .into_iter()
             .map(|name| MatchedFolder {
+                base_git: None,
                 name: name.into(),
                 source: Some(format!("{name}/src")),
             })

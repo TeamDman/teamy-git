@@ -2,7 +2,6 @@ use super::MatchedFolder;
 use crate::domain::FolderPair;
 use facet::Facet;
 use std::collections::BTreeSet;
-use std::iter::once;
 use std::path::Path;
 
 #[derive(Clone, Debug, Facet, PartialEq, Eq)]
@@ -56,26 +55,28 @@ impl ReviewPairsReport {
     /// Rejects unlisted paths, including traversal and unmatched folders.
     pub fn resolve(&self, key: &str) -> eyre::Result<FolderPair> {
         let key = key.replace('\\', "/");
-        let Some(value) = self
+        let Some(pair) = self
             .pairs
             .iter()
-            .flat_map(|pair| once(&pair.name).chain(pair.source.iter()))
-            .find(|candidate| **candidate == key)
+            .find(|pair| pair.name == key || pair.source.as_ref() == Some(&key))
         else {
             eyre::bail!(
                 "No matching folder pair {key:?}. Choose a name or source path from review pairs."
             );
         };
         let path = |root: &str| {
-            value
-                .split('/')
+            key.split('/')
                 .fold(Path::new(root).to_owned(), |path, child| path.join(child))
                 .display()
                 .to_string()
         };
         Ok(FolderPair {
-            base_git: None,
-            base: path(&self.roots.base),
+            base_git: pair.base_git.clone(),
+            base: if pair.base_git.is_some() {
+                self.roots.base.clone()
+            } else {
+                path(&self.roots.base)
+            },
             head: path(&self.roots.head),
         })
     }

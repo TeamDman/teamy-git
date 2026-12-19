@@ -9,6 +9,7 @@ use crate::store::SessionStore;
 use gix::hash::Kind as HashKind;
 use gix::objs::Kind;
 use gix::objs::compute_hash;
+use std::fmt::Write;
 
 /// Repeating an unchanged batch should reopen the marked-up reviews.
 /// Give each pair a stable name scoped to its input locations and pins.
@@ -26,10 +27,17 @@ impl BatchItem {
         mut staged: PreparedFolderReview,
     ) -> eyre::Result<Self> {
         let request = &mut staged.request;
-        let identity = format!(
+        let mut identity = format!(
             "{}\0{}\0{}\0{}",
             staged.pair.base, staged.pair.head, request.base, request.head
         );
+        // The private trees only include changed paths. A different tag or
+        // different subtree can produce exactly the same snapshot commits.
+        // Keep plain folder batch IDs compatible with earlier versions.
+        if let Some(pin) = &staged.pair.base_git {
+            let prefix = pin.prefix.as_ref().map_or("", |p| p.as_str());
+            write!(identity, "\0{}\0{}\0{}", pin.revision, pin.commit, prefix)?;
+        }
         let digest = compute_hash(HashKind::Sha1, Kind::Blob, identity.as_bytes())?;
         let label = key
             .strip_suffix("/src")

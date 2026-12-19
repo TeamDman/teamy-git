@@ -5,6 +5,7 @@ pub mod gui;
 pub mod open;
 pub mod pairs;
 mod review_cli;
-
+mod tag_matching_args;
 pub use review_cli::ReviewArgs;
 pub use review_cli::ReviewCommand;
+pub use tag_matching_args::TagMatchingArgs;
