@@ -13,6 +13,10 @@ pub struct PreviewSnapshot {
     pub mode: RenderMode,
     #[facet(default)]
     pub wrap: WordWrap,
+    /// Source range currently highlighted in this reference.
     pub focus: Option<LineRange>,
+    /// Original destination of the link or direct file request.
+    #[facet(default)]
+    pub citation: Option<LineRange>,
     pub line_count: usize,
 }

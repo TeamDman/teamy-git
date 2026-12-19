@@ -22,7 +22,7 @@ pub struct WindowPreviewArgs {
     /// Repository-relative file to preview, including unchanged files.
     #[facet(args::named)]
     pub path: Option<String>,
-    /// First line to focus, starting at one.
+    /// First line to focus, starting at one. Omit --path to jump in the current reference.
     #[facet(args::named)]
     pub line: Option<usize>,
     /// Last line to focus, inclusive.
@@ -52,36 +52,35 @@ impl WindowPreviewArgs {
         let client = WindowIpcClient::new(AppHome::resolve()?);
         let id = WindowId::parse(self.window)?;
         eyre::ensure!(
-            self.path.is_some() || self.line.is_none(),
-            "--line requires --path"
-        );
-        eyre::ensure!(
             self.end_line.is_none() || self.line.is_some(),
             "--end-line requires --line"
         );
+        let lines = self
+            .line
+            .map(|first| LineRange::new(first, self.end_line.unwrap_or(first)))
+            .transpose()?;
         let action = match (
             self.path,
             self.if_revision,
+            lines,
             self.mode,
             self.wrap,
             self.reveal,
             self.dismiss,
         ) {
-            (Some(path), Some(rev), None, None, false, false) => Action::Open {
+            (Some(path), Some(rev), lines, None, None, false, false) => Action::Open {
                 path: RepoRelativePath::parse(path)?,
-                lines: self
-                    .line
-                    .map(|first| LineRange::new(first, self.end_line.unwrap_or(first)))
-                    .transpose()?,
+                lines,
                 expected_view_revision: Revision::new(rev)?,
             },
-            (None, None, Some(mode), None, false, false) => Action::SetMode(mode),
-            (None, None, None, Some(wrap), false, false) => Action::SetWrap(wrap),
-            (None, None, None, None, true, false) => Action::Reveal,
-            (None, None, None, None, false, true) => Action::Dismiss,
+            (None, None, Some(range), None, None, false, false) => Action::GoTo(range),
+            (None, None, None, Some(mode), None, false, false) => Action::SetMode(mode),
+            (None, None, None, None, Some(wrap), false, false) => Action::SetWrap(wrap),
+            (None, None, None, None, None, true, false) => Action::Reveal,
+            (None, None, None, None, None, false, true) => Action::Dismiss,
             _ => {
                 eyre::bail!(
-                    "choose --path with --if-revision, --mode, --wrap, --reveal or --dismiss"
+                    "choose --path with --if-revision, --line, --mode, --wrap, --reveal or --dismiss"
                 );
             }
         };

@@ -1,5 +1,9 @@
+use super::ReferenceViewer;
 use super::ReviewWindowState;
 use crate::domain::GitObjectId;
+use crate::domain::LineRange;
+use crate::operations::FilesPreviewOperation;
+use crate::operations::FilesPreviewRequest;
 use crate::operations::ReviewOpenOperation;
 use crate::operations::ReviewOpenRequest;
 use crate::paths::AppHome;
@@ -34,4 +38,23 @@ pub(super) fn markdown_fixture(source: &str) -> (TempDir, ReviewWindowState) {
     .unwrap();
     let state = ReviewWindowState::load(store, opened.session_id, opened.view_id).unwrap();
     (dir, state)
+}
+
+pub(super) fn reference_fixture(source: &str, citation: LineRange) -> ReferenceViewer {
+    let (_tmp, state) = markdown_fixture(source);
+    let report = FilesPreviewOperation::execute(
+        &state.store,
+        FilesPreviewRequest {
+            session_id: state.session.session_id,
+            path: state.view.selected_file.unwrap(),
+            link: None,
+            repo: None,
+            lines: Some(citation),
+            context: None,
+            syntax: true,
+            if_revision: None,
+        },
+    )
+    .unwrap();
+    ReferenceViewer::new(report)
 }

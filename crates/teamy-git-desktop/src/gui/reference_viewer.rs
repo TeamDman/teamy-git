@@ -3,10 +3,12 @@ use super::MarkdownPosition;
 use super::PickerAction;
 use super::ReviewBody;
 use super::markdown_panes;
+use super::reference_jump::ReferenceJump;
 use super::reference_source::ReferenceSource;
 use super::theme;
 use crate::document::ReviewDocument;
 use crate::domain::LineEnding;
+use crate::domain::LineRange;
 use crate::domain::RenderMode;
 use crate::domain::WordWrap;
 use crate::operations::FilesPreviewReport;
@@ -25,7 +27,6 @@ use eframe::egui::Label;
 use eframe::egui::Layout;
 use eframe::egui::Margin;
 use eframe::egui::Modifiers;
-use eframe::egui::RichText;
 use eframe::egui::Ui;
 use eframe::egui::Vec2;
 use eframe::egui::vec2;
@@ -38,6 +39,7 @@ pub(super) struct ReferenceViewer {
     position: MarkdownPosition,
     mode: RenderMode,
     source: ReferenceSource,
+    jump: ReferenceJump,
     viewport: Option<Vec2>,
     pub error: Option<String>,
 }
@@ -73,9 +75,10 @@ impl ReferenceViewer {
             document,
             position: MarkdownPosition::jump(report.heading),
             mode,
+            source: ReferenceSource::new(report.focus),
+            jump: ReferenceJump::default(),
             report,
             links: None,
-            source: ReferenceSource::default(),
             viewport: None,
             error: None,
         }
@@ -88,8 +91,8 @@ impl ReferenceViewer {
             });
         }
         self.mode = mode;
-        if mode == RenderMode::SplitMarkdown && self.report.focus.is_some() {
-            self.reveal()?;
+        if self.source.focus.is_some() {
+            self.center();
         }
         self.error = None;
         Ok(())
@@ -122,29 +125,67 @@ impl ReferenceViewer {
         (next != self.source.wrap).then_some(PreviewAction::SetWrap(next))
     }
 
-    pub fn reveal(&mut self) -> Result<(), OperationError> {
-        if self.report.focus.is_none() {
+    pub fn go_to(&mut self, lines: LineRange) -> Result<(), OperationError> {
+        if lines.start_line == 0
+            || lines.start_line > lines.end_line
+            || lines.end_line > self.report.line_count
+        {
             return Err(OperationError::InvalidInput {
-                detail: "The reference does not specify a line or heading.".into(),
+                detail: format!(
+                    "Choose a line in this reference (1–{}).",
+                    self.report.line_count
+                ),
             });
         }
-        self.source.reveal = true;
-        self.position = MarkdownPosition::jump(self.report.heading);
-        if self.report.heading.is_none() {
-            if self.mode == RenderMode::SplitMarkdown {
-                let byte = self
-                    .report
-                    .focus
-                    .and_then(|r| self.report.lines.get(r.start_line.checked_sub(1)?))
-                    .and_then(|line| line.head_bytes)
-                    .map(|r| r.start);
-                self.position.follow_source(byte);
-            } else {
-                self.mode = RenderMode::PlainSource;
+        self.source.focus = Some(lines);
+        if self.mode != RenderMode::SplitMarkdown {
+            self.mode = RenderMode::PlainSource;
+        }
+        self.center();
+        Ok(())
+    }
+
+    pub fn reveal(&mut self) -> Result<(), OperationError> {
+        let lines = self.report.focus.or(self.source.focus).ok_or_else(|| {
+            OperationError::InvalidInput {
+                detail: "The reference does not specify a line or heading.".into(),
             }
+        })?;
+        self.source.focus = Some(lines);
+        if self.report.heading.is_none() && self.mode == RenderMode::RenderedMarkdown {
+            self.mode = RenderMode::PlainSource;
+        }
+        self.center();
+        Ok(())
+    }
+
+    fn center(&mut self) {
+        self.source.reveal = true;
+        let heading = self
+            .report
+            .heading
+            .filter(|_| self.source.focus == self.report.focus);
+        self.position = MarkdownPosition::jump(heading);
+        if heading.is_none() && self.mode != RenderMode::PlainSource {
+            let byte = self
+                .source
+                .focus
+                .and_then(|r| {
+                    self.report
+                        .lines
+                        .get(r.start_line.checked_sub(1)?..r.end_line)
+                })
+                .and_then(|lines| {
+                    lines.iter().find_map(|line| {
+                        let content = line.text.trim_start();
+                        let start = line.head_bytes?.start;
+                        (!content.is_empty()).then_some(start + line.text.len() - content.len())
+                    })
+                });
+            self.position.follow_source(byte);
         }
         self.error = None;
-        Ok(())
+        self.jump = ReferenceJump::default();
     }
 
     pub fn snapshot(&self) -> PreviewSnapshot {
@@ -154,12 +195,13 @@ impl ReferenceViewer {
             path: self.report.path.clone(),
             mode: self.mode,
             wrap: self.source.wrap,
-            focus: self.report.focus,
+            focus: self.source.focus,
+            citation: self.report.focus,
             line_count: self.report.line_count,
         }
     }
 
-    fn header(&self, ui: &mut Ui) {
+    fn header(&mut self, ui: &mut Ui) -> Option<PreviewAction> {
         ui.horizontal(|ui| {
             ui.label(theme::title("Pinned reference", 20.));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -181,20 +223,12 @@ impl ReferenceViewer {
             });
         });
         ui.horizontal(|ui| {
-            if let Some(focus) = self.report.focus {
-                ui.label(
-                    RichText::new(if focus.start_line == focus.end_line {
-                        format!("L{}", focus.start_line)
-                    } else {
-                        format!("L{}–{}", focus.start_line, focus.end_line)
-                    })
-                    .color(theme::ACCENT)
-                    .monospace(),
-                );
-            }
+            let action = self.jump.show(ui, self.source.focus, &mut self.error);
             ui.add(Label::new(theme::title(self.report.path.as_str(), 16.)).truncate())
                 .on_hover_text(self.report.path.as_str());
-        });
+            action
+        })
+        .inner
     }
 
     pub fn show(&mut self, ctx: &Context) -> Option<PickerAction> {
@@ -215,7 +249,9 @@ impl ReferenceViewer {
             .frame(frame)
             .show(ctx, |ui| {
                 ui.set_width((ctx.viewport_rect().width() - 94.).min(1080.));
-                self.header(ui);
+                if let Some(jump) = self.header(ui) {
+                    action = Some(jump);
+                }
                 if let Some(error) = &self.error {
                     ui.colored_label(theme::WARNING, error);
                 }
@@ -251,7 +287,12 @@ impl ReferenceViewer {
                     if show_source && let Some(wrap) = self.wrap_menu(ui) {
                         action = Some(wrap);
                     }
-                    if self.report.focus.is_some() && ui.button("Show cited lines").clicked() {
+                    let reveal = if self.report.focus.is_some() {
+                        "Show cited lines"
+                    } else {
+                        "Show target"
+                    };
+                    if self.source.focus.is_some() && ui.button(reveal).clicked() {
                         action = Some(PreviewAction::Reveal);
                     }
                 });
@@ -282,4 +323,22 @@ impl ReferenceViewer {
             _ => self.source.show(ui, &self.report),
         }
     }
+}
+
+#[test]
+fn split_reference_follows_the_first_content_in_the_cited_range() {
+    use super::test_review::reference_fixture;
+    let raw = "First.\r\n\r\n    \r\n  Next.\r\n\r\nLast.";
+    let citation = LineRange::new(2, 4).unwrap();
+    let mut viewer = reference_fixture(raw, citation);
+    viewer.set_mode(RenderMode::SplitMarkdown).unwrap();
+    assert_eq!(viewer.position.source, raw.find("Next."));
+    viewer.go_to(LineRange::new(5, 6).unwrap()).unwrap();
+    assert_eq!(viewer.position.source, raw.find("Last."));
+    let before = viewer.snapshot();
+    assert!(viewer.go_to(LineRange::new(3, 7).unwrap()).is_err());
+    assert_eq!(viewer.snapshot(), before);
+    viewer.reveal().unwrap();
+    assert_eq!(viewer.position.source, raw.find("Next."));
+    assert_eq!(viewer.snapshot().focus, Some(citation));
 }

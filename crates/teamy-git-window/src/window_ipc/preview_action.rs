@@ -16,6 +16,7 @@ pub enum PreviewAction {
     },
     SetMode(RenderMode),
     SetWrap(WordWrap),
+    GoTo(LineRange),
     Reveal,
     Dismiss,
 }

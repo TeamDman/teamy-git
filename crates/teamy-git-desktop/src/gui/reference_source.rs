@@ -3,6 +3,7 @@ use super::source_view::source_job;
 use super::theme;
 use super::wrapped_rows::WrappedRows;
 use crate::domain::DiffLine;
+use crate::domain::LineRange;
 use crate::domain::WordWrap;
 use crate::operations::FilesPreviewReport;
 use eframe::egui::Align2;
@@ -25,6 +26,7 @@ use std::sync::Arc;
 #[derive(Debug, Default)]
 pub(super) struct ReferenceSource {
     pub wrap: WordWrap,
+    pub focus: Option<LineRange>,
     pub reveal: bool,
     heights: WrappedRows,
     last_size: Vec2,
@@ -40,6 +42,13 @@ fn layout(ui: &Ui, line: &DiffLine, width: f32) -> Arc<Galley> {
 }
 
 impl ReferenceSource {
+    pub fn new(focus: Option<LineRange>) -> Self {
+        Self {
+            focus,
+            ..Self::default()
+        }
+    }
+
     #[expect(
         clippy::cast_precision_loss,
         reason = "Gutter width uses screen coordinates"
@@ -66,10 +75,7 @@ impl ReferenceSource {
             f32::INFINITY
         };
         let count = report.lines.len();
-        let focus = report
-            .focus
-            .map(|f| f.start_line - 1)
-            .filter(|&i| i < count);
+        let focus = self.focus.map(|f| f.start_line - 1).filter(|&i| i < count);
         let previous = self.offset.map(|offset| self.heights.at(offset.y));
         let reflow = self
             .heights
@@ -110,7 +116,7 @@ impl ReferenceSource {
             ui.set_height(self.heights.total());
             ui.add_space(self.heights.top(first));
             ui.skip_ahead_auto_ids(first);
-            for i in first..end {
+            for (i, line) in report.lines.iter().enumerate().take(end).skip(first) {
                 let top = self.heights.top(i);
                 if top > viewport.bottom() {
                     break;
@@ -118,8 +124,8 @@ impl ReferenceSource {
                 if focus == Some(i) {
                     self.focus_visible = viewport.top() <= top + height && top < viewport.bottom();
                 }
-                let active = report.focus.is_some_and(|range| range.contains_line(i + 1));
-                let galley = layout(ui, &report.lines[i], width);
+                let active = self.focus.is_some_and(|range| range.contains_line(i + 1));
+                let galley = layout(ui, line, width);
                 if !wrap {
                     self.max_width = self.max_width.max(gutter + galley.size().x + 12.);
                 }

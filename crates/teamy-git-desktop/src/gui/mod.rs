@@ -8,6 +8,7 @@ mod markdown_panes;
 mod markdown_position;
 mod markdown_target;
 use markdown_position::MarkdownPosition;
+mod reference_jump;
 mod reference_source;
 mod reference_viewer;
 use reference_viewer::ReferenceViewer;

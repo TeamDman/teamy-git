@@ -2,6 +2,7 @@ use super::LinkPicker;
 use super::ReviewBody;
 use super::ReviewWindowState;
 use super::test_review::markdown_fixture;
+use super::test_review::reference_fixture;
 use super::theme;
 use crate::domain::DiffLayout;
 use crate::domain::DiffSide;
@@ -332,8 +333,6 @@ fn reference_wrap_preserves_a_citation_after_a_long_paragraph() {
     use super::ReferenceViewer;
     use crate::domain::LineRange;
     use crate::domain::WordWrap;
-    use crate::operations::FilesPreviewOperation;
-    use crate::operations::FilesPreviewRequest;
     use crate::window_ipc::PreviewAction;
 
     let pad = "short\r\n".repeat(200);
@@ -341,22 +340,7 @@ fn reference_wrap_preserves_a_citation_after_a_long_paragraph() {
         "{pad}{}\r\nPinpoint\r\n{pad}",
         "α very long line ".repeat(150)
     );
-    let (_tmp, state) = markdown_fixture(&source);
-    let report = FilesPreviewOperation::execute(
-        &state.store,
-        FilesPreviewRequest {
-            session_id: state.session.session_id.clone(),
-            path: state.view.selected_file.clone().unwrap(),
-            link: None,
-            repo: None,
-            lines: Some(LineRange::new(202, 202).unwrap()),
-            context: None,
-            syntax: true,
-            if_revision: None,
-        },
-    )
-    .unwrap();
-    let mut viewer = ReferenceViewer::new(report);
+    let mut viewer = reference_fixture(&source, LineRange::new(202, 202).unwrap());
     let ctx = Context::default();
     theme::configure(&ctx);
     let frame = |viewer: &mut ReferenceViewer, size: Vec2, toggle: bool| {
@@ -404,4 +388,60 @@ fn reference_wrap_preserves_a_citation_after_a_long_paragraph() {
     viewer.set_wrap(WordWrap::On);
     assert!(frame(&mut viewer, compact, false).0, "wrapped");
     assert!(frame(&mut viewer, wide, false).0, "wider source");
+}
+
+#[test]
+fn a_reference_line_field_handles_enter_and_escape_inside_the_modal() {
+    use super::PickerAction;
+    use super::ReferenceViewer;
+    use crate::domain::LineRange;
+    use crate::window_ipc::PreviewAction;
+    let citation = LineRange::new(2, 4).unwrap();
+    let mut viewer = reference_fixture(&"paragraph\n\n".repeat(20), citation);
+    let ctx = Context::default();
+    theme::configure(&ctx);
+    let frame = |viewer: &mut ReferenceViewer, events: Vec<Event>, modifiers: Modifiers| {
+        let mut action = None;
+        ctx.run_ui(input(events, modifiers), |_| {
+            if let Some(PickerAction::Preview(selected)) = viewer.show(&ctx) {
+                action = Some(selected);
+            }
+        })
+        .textures_delta
+        .clear();
+        action
+    };
+    let go = Event::Key {
+        key: Key::G,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::COMMAND,
+    };
+    frame(&mut viewer, vec![], Modifiers::NONE);
+    assert_eq!(
+        frame(&mut viewer, vec![go.clone()], Modifiers::COMMAND),
+        None
+    );
+    frame(
+        &mut viewer,
+        vec![Event::Text("#L16-L18".into())],
+        Modifiers::NONE,
+    );
+    let range = LineRange::new(16, 18).unwrap();
+    assert_eq!(
+        frame(&mut viewer, vec![key(Key::Enter)], Modifiers::NONE),
+        Some(PreviewAction::GoTo(range))
+    );
+    viewer.go_to(range).unwrap();
+    assert_eq!(viewer.snapshot().citation, Some(citation));
+    assert_eq!(viewer.snapshot().focus, Some(range));
+    frame(&mut viewer, vec![go], Modifiers::COMMAND);
+    assert_eq!(
+        frame(&mut viewer, vec![key(Key::Escape)], Modifiers::NONE),
+        None
+    );
+    assert_eq!(viewer.snapshot().focus, Some(range));
+    viewer.reveal().unwrap();
+    assert_eq!(viewer.snapshot().focus, Some(citation));
 }

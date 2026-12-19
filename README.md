@@ -376,7 +376,7 @@ The output includes the target commit and blob, the file’s full line count, an
 
 Previews are local reads. They never follow filesystem links, check out code or fetch missing objects. Only regular files up to 2 MiB and 100,000 lines are supported. Folder comparisons contain only changed paths, so a link to an unchanged file there can be unavailable.
 
-Use `window preview` to read a file without moving the selection, changing the open tabs or giving the reference draft anchors. Markdown opens rendered by default. A line range opens the source with those lines highlighted. **Show cited lines** returns to the focus. **Wrap** and Alt+Z change the reference’s source pane only. Auto wraps Markdown and leaves code unwrapped. Press Esc to close the preview.
+Use `window preview` to read a file without moving the selection, changing the open tabs or giving the reference draft anchors. Markdown opens rendered by default. A line range opens the source with those lines highlighted. Press Ctrl+G or click the line number to jump within a reference. Enter a line, a range like `12-15` or a fragment like `#L12-L15`. **Show cited lines** returns to the original destination. **Wrap** and Alt+Z change the reference’s source pane only. Auto wraps Markdown and leaves code unwrapped. Press Esc to close the preview.
 
 ```powershell
 teamy-git window preview --window $windowId --path src/screen-capture.md --if-revision 1
@@ -385,9 +385,12 @@ teamy-git window preview --window $windowId --mode plain-source
 teamy-git window preview --window $windowId --wrap on
 teamy-git window preview --window $windowId --mode rendered-markdown
 teamy-git window preview --window $windowId --path src/screen-capture.md --line 25 --end-line 28 --if-revision 1
+teamy-git window preview --window $windowId --line 36 --end-line 39
 teamy-git window preview --window $windowId --reveal
 teamy-git window preview --window $windowId --dismiss
 ```
+
+`window show` reports the highlighted lines in `preview.focus` and the original target in `preview.citation`. Jumping stays within the already loaded file. With no original citation, `--reveal` recenters your latest jump.
 
 ### Follow links in the reader
 

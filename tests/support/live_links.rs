@@ -382,6 +382,13 @@ fn direct_file_previews_render_and_reveal_in_place() {
     assert_eq!(call(&["preview", "--wrap", "auto"]), focus);
     let md = call(&["preview", "--mode", "rendered-markdown"]);
     assert_eq!(md.preview.unwrap().mode, RenderMode::RenderedMarkdown);
+    let jumped = call(&["preview", "--line", "121", "--end-line", "125"]);
+    let target = jumped.preview.as_ref().unwrap();
+    assert_eq!(target.mode, RenderMode::PlainSource);
+    assert_eq!(target.focus.unwrap().start_line, 121);
+    assert_eq!(target.focus.unwrap().end_line, 125);
+    assert_eq!(target.citation, reference.focus);
+    assert_eq!(jumped.state, initial.state);
     assert_eq!(call(&["preview", "--reveal"]), focus);
     assert_eq!(call(&["preview", "--dismiss"]), initial);
     let code = call(&["preview", "--path", "lib.rs", "--if-revision", "1"]);
@@ -393,7 +400,10 @@ fn direct_file_previews_render_and_reveal_in_place() {
         &["--mode", "rendered-markdown"][..],
         &["--reveal"],
         &["--path", "lib.rs", "--if-revision", "2"],
-        &["--line", "1"],
+        &["--line", "0"],
+        &["--line", "4"],
+        &["--line", "2", "--end-line", "1"],
+        &["--line", "1", "--mode", "plain-source"],
         &["--wrap", "on", "--dismiss"],
     ] {
         assert!(
@@ -405,6 +415,9 @@ fn direct_file_previews_render_and_reveal_in_place() {
             .success()
         );
     }
+    let target = call(&["preview", "--line", "2"]);
+    assert_eq!(target.preview.as_ref().unwrap().citation, None);
+    assert_eq!(call(&["preview", "--reveal"]), target);
     assert_eq!(call(&["preview", "--dismiss"]), initial);
     call(&["close"]);
     await_exit(gui, root, &win);
