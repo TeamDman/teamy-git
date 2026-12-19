@@ -318,7 +318,7 @@ impl ReviewGuiApp {
             self.return_to_launcher(LauncherOptions::default(), Some(reply));
             return;
         };
-        let response = match active.state.reload_from_store() {
+        let response = match active.update_state(ReviewWindowState::reload_from_store) {
             Ok(()) => Response::Snapshot(self.snapshot()),
             Err(error) => Response::error(Kind::Internal, error.to_string()),
         };
@@ -451,7 +451,7 @@ impl ReviewGuiApp {
     fn review_action(&mut self, action: ReviewAction) -> Response {
         match &mut self.active {
             None => Response::error(Kind::NoReviewAttached, "no review attached"),
-            Some(active) => match active.state.apply_action(action) {
+            Some(active) => match active.update_state(|state| state.apply_action(action)) {
                 Ok(()) => Response::Snapshot(self.snapshot()),
                 Err(error) => ReviewWindowState::rpc_error(&error),
             },

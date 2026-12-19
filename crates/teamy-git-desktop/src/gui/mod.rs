@@ -124,3 +124,8 @@ pub use review_gui_launcher::ReviewGuiLauncher;
 mod launcher_github;
 mod pull_picker;
 use pull_picker::PullPicker;
+
+#[cfg(test)]
+mod markdown_input;
+#[cfg(test)]
+mod test_review;

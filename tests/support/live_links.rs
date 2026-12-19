@@ -121,6 +121,79 @@ fn links_preserve_review_identity_and_history_across_reference_previews() {
 }
 
 #[test]
+fn changing_the_document_dismisses_its_link_list_and_preview() {
+    let temp = TempDir::new().unwrap();
+    let root = temp.path();
+    article(root);
+    let (gui, win) = launch(root, "book");
+    let call = |command: &[&str]| {
+        json::<LiveWindowSnapshot>(
+            root,
+            &[&["window"][..], command, &["--window", &win]].concat(),
+        )
+    };
+    assert_eq!(
+        call(&["links", "--query", "code"])
+            .markdown
+            .unwrap()
+            .picker
+            .unwrap()
+            .selected_number,
+        Some(2)
+    );
+    let replacement = call(&["select-file", "--path", "b.md", "--if-revision", "1"]);
+    let markdown = replacement.markdown.unwrap();
+    assert_eq!(markdown.link_count, 0);
+    assert!(
+        markdown.picker.is_none(),
+        "file switch retained results for the previous file"
+    );
+    assert!(
+        call(&["preview", "--path", "lib.rs", "--if-revision", "2"])
+            .preview
+            .is_some()
+    );
+    let _: ViewShowReport = json(
+        root,
+        &[
+            "view",
+            "select-file",
+            "--session",
+            "book",
+            "--path",
+            "a.md",
+            "--if-revision",
+            "2",
+        ],
+    );
+    let restored = call(&["reload"]);
+    assert_eq!(restored.selected_file.unwrap().as_str(), "a.md");
+    assert!(
+        restored.preview.is_none(),
+        "reload retained a preview over the new file"
+    );
+    let inspect = call(&["links", "--link", "3", "--if-revision", "3"]);
+    assert!(inspect.markdown.unwrap().picker.unwrap().inspecting_address);
+    let _: ViewShowReport = json(
+        root,
+        &[
+            "view",
+            "select-file",
+            "--session",
+            "book",
+            "--path",
+            "b.md",
+            "--if-revision",
+            "3",
+        ],
+    );
+    let changed = call(&["reload"]);
+    assert!(changed.markdown.unwrap().picker.is_none());
+    call(&["close"]);
+    await_exit(gui, root, &win);
+}
+
+#[test]
 fn direct_file_previews_render_and_reveal_in_place() {
     let temp = TempDir::new().unwrap();
     let root = temp.path();

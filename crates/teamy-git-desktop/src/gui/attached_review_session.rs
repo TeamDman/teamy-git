@@ -174,6 +174,33 @@ impl AttachedReviewSession {
 
         sessions
     }
+    /// An IPC action or a store reload can replace the document underneath
+    /// a modal. Link numbers index the old document and cannot be reused.
+    pub(super) fn update_state<T>(
+        &mut self,
+        update: impl FnOnce(&mut ReviewWindowState) -> T,
+    ) -> T {
+        if self.picker.is_none() {
+            return update(&mut self.state);
+        }
+        let comparison = self.state.session.comparison.clone();
+        let path = self.state.view.selected_file.clone();
+        let mode = self.state.view.render_mode;
+        let result = update(&mut self.state);
+        let changed_page =
+            path != self.state.view.selected_file || mode != self.state.view.render_mode;
+        if comparison != self.state.session.comparison
+            || (changed_page
+                && matches!(
+                    self.picker,
+                    Some(ReviewPicker::Links(_) | ReviewPicker::Preview(_))
+                ))
+        {
+            self.picker = None;
+        }
+        result
+    }
+
     pub(super) fn poll(
         &mut self,
         ctx: &Context,
@@ -310,7 +337,7 @@ impl AttachedReviewSession {
                 return state.step_changed_file(action == UiAction::NextChangedFile);
             }
             UiAction::ReloadFromStore => {
-                if let Err(e) = state.reload_from_store() {
+                if let Err(e) = self.update_state(ReviewWindowState::reload_from_store) {
                     *notice = Some(e.to_string());
                 }
                 return;
