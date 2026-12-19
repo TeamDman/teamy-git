@@ -1,6 +1,7 @@
 use super::MatchedFolder;
 use crate::domain::FolderPair;
 use facet::Facet;
+use std::collections::BTreeSet;
 use std::iter::once;
 use std::path::Path;
 
@@ -18,6 +19,36 @@ impl ReviewPairsReport {
         for items in [&mut self.base_only, &mut self.head_only] {
             items.retain(|name| MatchedFolder::matches_key(name, query));
         }
+    }
+
+    /// Return exact keys in request order. "All" deliberately selects only
+    /// shared src directories, never a larger folder as a fallback.
+    ///
+    /// # Errors
+    /// Returns an error for ambiguous, missing or duplicate selections.
+    pub fn batch_keys(&self, pairs: &[String], all_sources: bool) -> eyre::Result<Vec<String>> {
+        eyre::ensure!(
+            !all_sources || pairs.is_empty(),
+            "Choose --all-sources or repeated --pair values."
+        );
+        let keys: Vec<String> = if all_sources {
+            self.pairs
+                .iter()
+                .filter_map(|pair| pair.source.clone())
+                .collect()
+        } else {
+            pairs.iter().map(|key| key.replace('\\', "/")).collect()
+        };
+        eyre::ensure!(
+            keys.len() >= 2,
+            "Choose at least two pairs. Use review folders for a single pair."
+        );
+        let mut seen = BTreeSet::new();
+        for key in &keys {
+            eyre::ensure!(seen.insert(key), "Duplicate folder pair {key:?}.");
+            self.resolve(key)?;
+        }
+        Ok(keys)
     }
 
     /// Resolve only an exact key from the observed choices.

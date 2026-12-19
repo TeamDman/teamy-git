@@ -1,3 +1,4 @@
+use super::batch::ReviewBatchArgs;
 use super::folders::ReviewFoldersArgs;
 use super::github::ReviewGithubArgs;
 use super::gui::ReviewGuiArgs;
@@ -23,6 +24,8 @@ pub struct ReviewArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum ReviewCommand {
+    /// Pin matching folder pairs as separate reviews and reuse identical batch snapshots.
+    Batch(ReviewBatchArgs),
     /// List matching child directories and shared src folders without opening a review.
     Pairs(ReviewPairsArgs),
     /// Pin a public GitHub pull request in an app-owned snapshot.
@@ -44,6 +47,7 @@ impl ReviewArgs {
         host: &CliHost,
     ) -> eyre::Result<CliOutput> {
         match self.command {
+            ReviewCommand::Batch(args) => args.invoke(cancel),
             ReviewCommand::Pairs(args) => args.invoke(),
             ReviewCommand::Github(args) => args.invoke(cancel).await,
             ReviewCommand::Open(args) => args.invoke(),

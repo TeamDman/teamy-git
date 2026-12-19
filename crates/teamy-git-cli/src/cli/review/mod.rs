@@ -1,3 +1,4 @@
+pub mod batch;
 pub mod folders;
 pub mod github;
 pub mod gui;

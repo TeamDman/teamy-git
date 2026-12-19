@@ -204,6 +204,22 @@ Paths are relative to the selected folders. Choose the narrowest useful director
 
 Teamy Git keeps both sides of changed files in a private Git repository under `snapshots` in the application home. New snapshots store those objects in indexed packs, written in batches. Existing sessions with loose objects still open. Treat that directory as a copy of your source, including any secrets in the changes. Saved drafts and comparisons survive regeneration or removal of either input. Create a fresh session for the next run.
 
+### Review several generated versions together
+
+`review batch` creates a saved review per pair. Use `--all-sources` to include only the shared `src` directories from `review pairs`. For a subset, repeat `--pair` with two or more exact keys. A whole-folder key includes build outputs. These examples use the same parent folders as above.
+
+```powershell
+$batch = teamy-git --output-format json review batch --base $base --head $head --all-sources | ConvertFrom-Json
+$batch.reviews | Format-Table pair, file_count, reused, session_id
+$ids = foreach ($review in $batch.reviews) { '--session', $review.session_id }
+teamy-git session compare @ids --overlap different
+teamy-git review batch --base $base --head $head --pair mc-1.19.2/src --pair mc-1.21.1/src
+```
+
+Re-running a batch reads the inputs again. If a pair has the same locations and pinned changes as before, it reopens that batch review with its notes, progress and layout. New changes get a separate review. Earlier snapshots remain available.
+
+The batch checks every key before scanning. Cancelling a scan discards its temporary snapshots. Saving starts once all inputs are ready. If a write fails during saving, retry the same command to reuse completed reviews.
+
 ### Compare versions across saved reviews
 
 Press **F6** in the launcher or a review. Filter by project or session, check at least two reviews and press Ctrl+Enter. **Select all** adds the visible choices to the selection. Choose **Different** to focus on divergent versions. Use ↑ and ↓ to move between paths. Each group on the right shows the original and new object IDs. Click a session to open it, or press Ctrl+Enter to open the first matching unseen version. The current window switches to that file.
