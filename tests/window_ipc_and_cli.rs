@@ -78,6 +78,7 @@ fn launcher_snapshot_has_no_review_identity() {
         viewport_height_px: 760,
         pixels_per_point: 1.0,
         dirty_draft_editor: false,
+        progress: None,
         editor: None,
     };
     let snapshot = Response::Snapshot(state);
@@ -177,6 +178,7 @@ fn host(dir: &TempDir) -> (WindowIpcServerHandle, Arc<AtomicUsize>) {
         viewport_height_px: 1,
         pixels_per_point: 1.5,
         dirty_draft_editor: false,
+        progress: None,
         editor: None,
     };
     tokio::spawn(async move {
@@ -203,7 +205,7 @@ fn respond(state: &mut LiveWindowSnapshot, request: Request) -> Response {
         panic!("fixture needs a review")
     };
     let expected = match &request {
-        ReviewAction::Editor(_) | ReviewAction::Jump(_) => {
+        ReviewAction::Mark { .. } | ReviewAction::Editor(_) | ReviewAction::Jump(_) => {
             return Response::Snapshot(state.clone());
         }
         ReviewAction::Filter(filter) => {
@@ -211,6 +213,10 @@ fn respond(state: &mut LiveWindowSnapshot, request: Request) -> Response {
             return Response::Snapshot(state.clone());
         }
         ReviewAction::Tab {
+            expected_view_revision,
+            ..
+        }
+        | ReviewAction::Step {
             expected_view_revision,
             ..
         }
@@ -240,9 +246,12 @@ fn respond(state: &mut LiveWindowSnapshot, request: Request) -> Response {
         };
     }
     match request {
-        ReviewAction::Tab { .. } => {}
+        ReviewAction::Tab { .. } | ReviewAction::Step { .. } => {}
         ReviewAction::SelectFile { path, .. } => state.selected_file = Some(path),
-        ReviewAction::Filter(_) | ReviewAction::Editor(_) | ReviewAction::Jump(_) => unreachable!(),
+        ReviewAction::Filter(_)
+        | ReviewAction::Mark { .. }
+        | ReviewAction::Editor(_)
+        | ReviewAction::Jump(_) => unreachable!(),
         ReviewAction::SetExplorerVisible { visible, .. } => state.explorer_visible = visible,
         ReviewAction::SetDraftsVisible { visible, .. } => state.drafts_visible = visible,
         ReviewAction::SetRenderMode { render_mode, .. } => state.render_mode = Some(render_mode),

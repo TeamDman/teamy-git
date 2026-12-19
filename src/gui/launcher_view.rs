@@ -218,16 +218,21 @@ impl LauncherScreen {
                 1 => "   ·   1 draft".into(),
                 n => format!("   ·   {n} drafts"),
             };
+            let summary = if entry.reviewed_count > 0 {
+                format!("{} reviewed{drafts}", entry.reviewed_count)
+            } else {
+                format!(
+                    "{:.7}  →  {:.7}{drafts}",
+                    entry.comparison.merge_base.as_str(),
+                    entry.comparison.head.as_str()
+                )
+            };
             ui.add(
                 Label::new(
-                    RichText::new(format!(
-                        "{:.7}  →  {:.7}{drafts}",
-                        entry.comparison.merge_base.as_str(),
-                        entry.comparison.head.as_str()
-                    ))
-                    .monospace()
-                    .size(12.)
-                    .color(theme::MUTED),
+                    RichText::new(summary)
+                        .monospace()
+                        .size(12.)
+                        .color(theme::MUTED),
                 )
                 .truncate(),
             );

@@ -23,6 +23,9 @@ pub struct StoredSession {
     pub source: ReviewSource,
     pub comparison: ComparisonIdentity,
     pub drafts: Vec<StoredDraft>,
+    /// Sorted, unique paths belonging to this exact comparison.
+    #[facet(default, skip_serializing_if = Vec::is_empty)]
+    pub reviewed_files: Vec<RepoRelativePath>,
 }
 
 impl StoredSession {
@@ -39,6 +42,14 @@ impl StoredSession {
         SchemaHeader::validate(self.schema_version, self.revision, &self.session_id)?;
         self.source.validate().map_err(StoreError::invalid)?;
         Self::validate_comparison(&self.comparison)?;
+        if !self.reviewed_files.is_sorted_by(|a, b| a < b) {
+            return Err(StoreError::invalid(
+                "reviewed paths must be unique and sorted",
+            ));
+        }
+        for path in &self.reviewed_files {
+            RepoRelativePath::parse(path.as_str()).map_err(StoreError::invalid)?;
+        }
         let mut ids = HashSet::new();
         for draft in &self.drafts {
             DraftId::parse(draft.draft_id.as_str()).map_err(StoreError::invalid)?;

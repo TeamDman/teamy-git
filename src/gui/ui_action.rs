@@ -7,6 +7,7 @@ pub enum UiAction {
     ToggleExplorer,
     FindFile,
     ToggleDrafts,
+    ToggleReviewed,
     ToggleRenderMode,
     NextChange,
     PreviousChange,

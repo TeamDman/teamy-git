@@ -17,6 +17,7 @@ use super::WindowRpcResponse as Response;
 use crate::domain::FileFilter;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
+use crate::domain::ReviewStatus;
 use crate::domain::Revision;
 use crate::domain::SessionId;
 use crate::domain::SourceTarget;
@@ -147,6 +148,23 @@ impl WindowIpcClient {
     }
     /// # Errors
     /// Fails if the target is stale, communication fails or the window rejects the request.
+    pub async fn step(
+        &self,
+        window_id: &WindowId,
+        forward: bool,
+        expected_view_revision: Revision,
+    ) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(
+            window_id,
+            Request::Review(ReviewAction::Step {
+                forward,
+                expected_view_revision,
+            }),
+        )
+        .await
+    }
+    /// # Errors
+    /// Fails if the target is stale, communication fails or the window rejects the request.
     pub async fn select_file(
         &self,
         window_id: &WindowId,
@@ -197,6 +215,25 @@ impl WindowIpcClient {
     ) -> Result<LiveWindowSnapshot, Error> {
         self.snapshot(window_id, Request::Review(ReviewAction::Editor(action)))
             .await
+    }
+    /// # Errors
+    /// Fails if the target is stale, communication fails or the window rejects the request.
+    pub async fn mark(
+        &self,
+        window_id: &WindowId,
+        paths: Vec<RepoRelativePath>,
+        status: ReviewStatus,
+        expected_session_revision: Revision,
+    ) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(
+            window_id,
+            Request::Review(ReviewAction::Mark {
+                paths,
+                status,
+                expected_session_revision,
+            }),
+        )
+        .await
     }
     /// # Errors
     /// Fails if the target is stale, communication fails or the window rejects the request.

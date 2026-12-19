@@ -1,5 +1,6 @@
 use super::DraftSummary;
 use crate::domain::ComparisonIdentity;
+use crate::domain::RepoRelativePath;
 use crate::domain::ReviewSource;
 use crate::domain::Revision;
 use crate::domain::SessionId;
@@ -16,4 +17,6 @@ pub struct SessionShowReport {
     pub comparison: ComparisonIdentity,
     pub views: Vec<ViewId>,
     pub drafts: Vec<DraftSummary>,
+    #[facet(default)]
+    pub reviewed_files: Vec<RepoRelativePath>,
 }

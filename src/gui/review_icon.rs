@@ -20,10 +20,11 @@ pub(super) enum ReviewIcon {
     Folder,
     History,
     Lock,
+    Check,
 }
 
 impl ReviewIcon {
-    fn paint(self, painter: &Painter, rect: Rect, color: Color32) {
+    pub(super) fn paint(self, painter: &Painter, rect: Rect, color: Color32) {
         let scale = rect.width() / 24.;
         let p = |x, y| rect.min + vec2(x, y) * scale;
         let line = Stroke::new(scale * 1.9, color);
@@ -34,6 +35,7 @@ impl ReviewIcon {
         };
         let node = |x, y| painter.circle_stroke(p(x, y), scale * 2.4, line);
         match self {
+            Self::Check => path(&[p(4., 12.), p(10., 18.), p(21., 6.)]),
             Self::Branch => {
                 path(&[p(6., 7.), p(6., 17.)]);
                 path(&[p(6., 16.), p(9., 13.), p(15., 12.), p(18., 9.), p(18., 7.)]);

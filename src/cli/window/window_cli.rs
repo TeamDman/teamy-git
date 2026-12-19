@@ -9,10 +9,12 @@ use super::filter::WindowFilterArgs;
 use super::jump::WindowJumpArgs;
 use super::launcher::WindowLauncherArgs;
 use super::list::WindowListArgs;
+use super::mark::WindowMarkArgs;
 use super::render_mode::WindowRenderModeArgs;
 use super::resize::WindowResizeArgs;
 use super::select_file::WindowSelectFileArgs;
 use super::show::WindowShowArgs;
+use super::step::WindowStepArgs;
 use super::submit::WindowSubmitArgs;
 use super::tab::WindowTabArgs;
 use crate::cli::output::CliOutput;
@@ -31,6 +33,10 @@ pub struct WindowArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum WindowCommand {
+    /// Select the next or previous file matching this window’s filters.
+    Step(WindowStepArgs),
+    /// Mark changed paths reviewed or pending in a pinned session.
+    Mark(WindowMarkArgs),
     /// Close this window or respond to its unsaved draft prompt.
     Close(WindowCloseArgs),
     /// Save, discard or reload the exact edit shown in a live review.
@@ -65,6 +71,8 @@ impl WindowArgs {
     /// Returns validation and live window errors.
     pub async fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
+            WindowCommand::Step(args) => args.invoke().await,
+            WindowCommand::Mark(args) => args.invoke().await,
             WindowCommand::Close(args) => args.invoke().await,
             WindowCommand::Editor(args) => args.invoke().await,
             WindowCommand::Comment(args) => args.invoke().await,

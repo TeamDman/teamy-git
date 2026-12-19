@@ -1,4 +1,5 @@
 pub mod list;
+pub mod mark;
 mod session_cli;
 pub mod show;
 pub mod update_comparison;

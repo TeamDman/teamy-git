@@ -143,6 +143,7 @@ impl AttachedReviewSession {
     pub(super) fn action(&mut self, action: UiAction, notice: &mut Option<String>) {
         let state = &mut self.state;
         let result = match action {
+            UiAction::ToggleReviewed => state.toggle_reviewed(),
             UiAction::CloseTab => state.tab(TabAction::Close(None), state.view.view_revision),
             UiAction::CloseAllTabs => state.tab(TabAction::CloseAll, state.view.view_revision),
             UiAction::NextTab => state.tab(TabAction::Next, state.view.view_revision),

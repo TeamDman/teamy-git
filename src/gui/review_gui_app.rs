@@ -180,6 +180,7 @@ impl ReviewGuiApp {
             explorer_visible: active.is_some_and(|r| r.view.explorer_visible),
             drafts_visible: active.is_some_and(|r| r.view.drafts_visible),
             file_filter: active.map(|r| r.file_filter.clone()),
+            progress: active.map(ReviewWindowState::review_progress),
             matching_files: active.map_or(0, |r| r.matching_files.len()),
             source_position: active.and_then(ReviewWindowState::source_position),
             selected_file: active.and_then(|r| r.view.selected_file.clone()),

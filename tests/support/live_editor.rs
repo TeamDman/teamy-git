@@ -67,7 +67,7 @@ fn resolve(root: &Path, win: &str, edit: &str, action: &str) -> LiveWindowSnapsh
     )
 }
 
-fn fixture(root: &Path) -> (ReviewOpenReport, DraftDetail) {
+pub(super) fn fixture(root: &Path) -> (ReviewOpenReport, DraftDetail) {
     let repo = root.join("repo");
     fs::create_dir(&repo).unwrap();
     git(&repo, &["init", "-q", "-b", "main"]);

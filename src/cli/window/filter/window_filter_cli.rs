@@ -1,6 +1,7 @@
 use crate::cli::output::CliOutput;
 use crate::domain::FileChangeKind;
 use crate::domain::FileFilter;
+use crate::domain::ReviewStatus;
 use crate::domain::WindowId;
 use crate::paths::AppHome;
 use crate::window_ipc::WindowIpcClient;
@@ -8,7 +9,7 @@ use arbitrary::Arbitrary;
 use facet::Facet;
 use figue as args;
 
-/// Filter the live changed files list. Omit both options to clear the filter.
+/// Filter the live changed files list. Omit the options to clear the filter.
 #[derive(Arbitrary, Debug, Facet, PartialEq)]
 #[facet(rename_all = "kebab-case")]
 pub struct WindowFilterArgs {
@@ -21,6 +22,9 @@ pub struct WindowFilterArgs {
     /// Limit to added, modified, renamed or deleted files.
     #[facet(args::named)]
     pub kind: Option<FileChangeKind>,
+    /// Limit to pending or reviewed paths.
+    #[facet(args::named)]
+    pub status: Option<ReviewStatus>,
 }
 
 impl WindowFilterArgs {
@@ -37,6 +41,7 @@ impl WindowFilterArgs {
                     FileFilter {
                         query: self.query.unwrap_or_default(),
                         kind: self.kind,
+                        status: self.status,
                     },
                 )
                 .await?,

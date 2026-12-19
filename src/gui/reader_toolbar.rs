@@ -5,9 +5,11 @@ use super::UiAction;
 use super::theme;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
+use crate::domain::ReviewStatus;
 use crate::domain::TabAction;
 use eframe::egui::Align;
 use eframe::egui::Button;
+use eframe::egui::Checkbox;
 use eframe::egui::Frame;
 use eframe::egui::Key;
 use eframe::egui::Label;
@@ -163,19 +165,28 @@ impl AttachedReviewSession {
             ));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if ui
-                    .add(Button::new("Next  →").frame_when_inactive(false))
+                    .add_enabled(
+                        !self.state.matching_files.is_empty(),
+                        Button::new("Next  →").frame_when_inactive(false),
+                    )
                     .on_hover_text("Next changed file   Backtick")
                     .clicked()
                 {
                     self.action(UiAction::NextChangedFile, notice);
                 }
-                let position = self.state.file_position().map_or(0, |i| i + 1);
+                let position = self
+                    .state
+                    .file_position()
+                    .map_or_else(|| "–".into(), |i| (i + 1).to_string());
                 ui.label(
                     theme::secondary(format!("{position} of {}", self.state.matching_files.len()))
                         .size(13.),
                 );
                 if ui
-                    .add(Button::new("←  Previous").frame_when_inactive(false))
+                    .add_enabled(
+                        !self.state.matching_files.is_empty(),
+                        Button::new("←  Previous").frame_when_inactive(false),
+                    )
                     .on_hover_text("Previous changed file   Shift+Backtick")
                     .clicked()
                 {
@@ -288,12 +299,24 @@ impl AttachedReviewSession {
             return;
         };
         self.file_tabs(ui, notice, &current);
-        if self.state.view.selected_file.is_none() {
+        let Some(current) = self.state.view.selected_file.clone() else {
             return;
-        }
-        let narrow = ui.available_width() < 385. && self.state.source_position().is_some();
+        };
+        let narrow = ui.available_width() < 515. && self.state.source_position().is_some();
         ui.horizontal(|ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if let Some(status) = self.state.review_progress().selected {
+                    let mut reviewed = status == ReviewStatus::Reviewed;
+                    let dirty = self.state.editor.dirty;
+                    if ui
+                        .add_enabled(!dirty, Checkbox::new(&mut reviewed, "Reviewed"))
+                        .on_hover_text("Toggle reviewed for this file   V")
+                        .on_disabled_hover_text("Finish editing the draft before marking the file.")
+                        .changed()
+                    {
+                        self.action(UiAction::ToggleReviewed, notice);
+                    }
+                }
                 if !narrow {
                     self.state.source_controls(ui, notice);
                 }

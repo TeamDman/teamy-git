@@ -58,6 +58,7 @@ impl ReviewOpenOperation {
             source,
             comparison,
             drafts: Vec::new(),
+            reviewed_files: Vec::new(),
         };
         let view = ViewOpenOperation::initial(
             session.session_id.clone(),

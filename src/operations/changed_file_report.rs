@@ -4,6 +4,7 @@ use crate::domain::FileChangeKind;
 use crate::domain::GitFileMode;
 use crate::domain::NonAnchorableReason;
 use crate::domain::RepoRelativePath;
+use crate::domain::ReviewStatus;
 use facet::Facet;
 
 #[derive(Clone, Debug, Facet, PartialEq, Eq)]
@@ -11,6 +12,8 @@ pub struct ChangedFileReport {
     pub path: RepoRelativePath,
     pub old_path: Option<RepoRelativePath>,
     pub change_kind: FileChangeKind,
+    #[facet(default, skip_serializing_if = ReviewStatus::is_pending)]
+    pub status: ReviewStatus,
     pub head_mode: Option<GitFileMode>,
     pub base_blob_id: Option<BlobId>,
     pub head_blob_id: Option<BlobId>,

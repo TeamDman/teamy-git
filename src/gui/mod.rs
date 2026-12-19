@@ -1,4 +1,5 @@
 mod draft_preview;
+mod review_progress;
 use draft_preview::DraftGroups;
 use draft_preview::DraftPreview;
 mod close_state;

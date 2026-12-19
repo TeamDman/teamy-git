@@ -1,6 +1,7 @@
 use crate::cli::output::CliOutput;
 use crate::domain::FileChangeKind;
 use crate::domain::FileFilter;
+use crate::domain::ReviewStatus;
 use crate::domain::SessionId;
 use crate::operations::FilesListOperation;
 use crate::operations::FilesListRequest;
@@ -23,6 +24,9 @@ pub struct FilesListArgs {
     /// Limit to added, modified, renamed or deleted files.
     #[facet(args::named)]
     pub kind: Option<FileChangeKind>,
+    /// Limit to pending or reviewed paths.
+    #[facet(args::named)]
+    pub status: Option<ReviewStatus>,
 }
 
 impl FilesListArgs {
@@ -36,6 +40,7 @@ impl FilesListArgs {
         let filter = FileFilter {
             query: self.query.unwrap_or_default(),
             kind: self.kind,
+            status: self.status,
         };
         let report = FilesListOperation::filtered(&store, request, &filter)?;
         Ok(CliOutput::facet(report))

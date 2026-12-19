@@ -126,6 +126,22 @@ teamy-git window filter --window $windowId
 
 The last command clears the live filter. Filtering leaves the saved view and current selection unchanged. The changed-file report distinguishes the number of lines removed (`deleted_line_count`) from the number of deletion ranges (`deletion_count`).
 
+### Track review progress
+
+Check **Reviewed** in the file header or press V outside text input. The file list shows checkmarks, session progress and a filter for pending or reviewed files. Each view shares the session’s marks. Marking a file leaves it open even if the filter hides it. Backtick continues with the next matching path.
+
+```powershell
+$state = teamy-git --output-format json window show --window $windowId | ConvertFrom-Json
+teamy-git window mark --window $windowId --path $state.selected_file --status reviewed --if-revision $state.session_revision
+teamy-git window filter --window $windowId --status pending
+teamy-git window step --window $windowId --direction next --if-revision $state.view_revision
+teamy-git files list --session $state.session_id --status reviewed
+$session = teamy-git --output-format json session show --session $state.session_id | ConvertFrom-Json
+teamy-git session mark --session $state.session_id --path $state.selected_file --status pending --if-revision $session.session_revision
+```
+
+Repeat `--path` to mark several changed files together. A missing file or stale session revision rejects the entire batch. Repeating an existing mark leaves the revision unchanged. `session show` lists `reviewed_files`. In `files list`, unmarked files omit `status` and count as pending. Updating the comparison to different pins clears review marks and retains drafts. These marks stay local.
+
 ### Read a source diff
 
 The reader shows old and new line numbers side by side. Red rows show removals and green rows show additions. You can copy removed text and comment on head text. Code files always use source view. Switching back to a Markdown file restores the view’s Markdown preference. `window show` reports the effective mode.

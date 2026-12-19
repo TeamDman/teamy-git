@@ -2,6 +2,7 @@ use super::EditorAction;
 use crate::domain::FileFilter;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
+use crate::domain::ReviewStatus;
 use crate::domain::Revision;
 use crate::domain::SourceTarget;
 use crate::domain::TabAction;
@@ -13,12 +14,21 @@ use facet::Facet;
 #[repr(u8)]
 pub enum ReviewAction {
     Editor(EditorAction),
+    Mark {
+        paths: Vec<RepoRelativePath>,
+        status: ReviewStatus,
+        expected_session_revision: Revision,
+    },
     Tab {
         action: TabAction,
         expected_view_revision: Revision,
     },
     Jump(SourceTarget),
     Filter(FileFilter),
+    Step {
+        forward: bool,
+        expected_view_revision: Revision,
+    },
     SelectFile {
         path: RepoRelativePath,
         expected_view_revision: Revision,

@@ -1,3 +1,5 @@
+mod review_progress;
+pub use review_progress::ReviewProgress;
 mod close_action;
 pub use close_action::CloseAction;
 mod live_editor_snapshot;

@@ -19,6 +19,7 @@ impl SessionListOperation {
                 source: session.source,
                 comparison: session.comparison,
                 draft_count: session.drafts.len(),
+                reviewed_count: session.reviewed_files.len(),
                 updated_at: session.updated_at,
             });
         }

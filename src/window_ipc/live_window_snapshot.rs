@@ -1,4 +1,5 @@
 use super::LiveEditorSnapshot;
+use super::ReviewProgress;
 use super::WindowState;
 use crate::domain::FileFilter;
 use crate::domain::LauncherMode;
@@ -32,6 +33,8 @@ pub struct LiveWindowSnapshot {
     pub drafts_visible: bool,
     pub file_filter: Option<FileFilter>,
     pub matching_files: usize,
+    #[facet(default)]
+    pub progress: Option<ReviewProgress>,
     pub selected_file: Option<RepoRelativePath>,
     pub open_tabs: Vec<RepoRelativePath>,
     pub render_mode: Option<RenderMode>,

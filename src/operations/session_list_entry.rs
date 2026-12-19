@@ -11,5 +11,7 @@ pub struct SessionListEntry {
     pub source: ReviewSource,
     pub comparison: ComparisonIdentity,
     pub draft_count: usize,
+    #[facet(default)]
+    pub reviewed_count: usize,
     pub updated_at: String,
 }

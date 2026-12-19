@@ -10,6 +10,7 @@ use crate::domain::FileFilter;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
 use crate::domain::ReviewAnchor;
+use crate::domain::ReviewStatus;
 use crate::domain::Revision;
 use crate::domain::SessionId;
 use crate::domain::TabAction;
@@ -149,7 +150,7 @@ impl ReviewWindowState {
         Ok(())
     }
 
-    fn refresh_session(&mut self) -> Result<(), OperationError> {
+    pub(super) fn refresh_session(&mut self) -> Result<(), OperationError> {
         let session_id = self.session.session_id.clone();
         let (session, draft_groups) = DraftPreview::read(&self.store, session_id.clone())?;
         if session.comparison != self.session.comparison {
@@ -159,6 +160,11 @@ impl ReviewWindowState {
             self.files = files;
             self.rebuild_matches();
             self.replace_document(document);
+        } else if session.reviewed_files != self.session.reviewed_files {
+            for file in &mut self.files {
+                file.status = ReviewStatus::for_path(&file.path, &session.reviewed_files);
+            }
+            self.rebuild_matches();
         }
         if self.editor.dirty {
             self.edit_revision
@@ -297,7 +303,7 @@ impl ReviewWindowState {
         let matches = self.file_filter.predicate();
         self.matching_files
             .extend(self.files.iter().enumerate().filter_map(|(i, f)| {
-                matches(&f.path, f.old_path.as_ref(), f.change_kind).then_some(i)
+                matches(&f.path, f.old_path.as_ref(), f.change_kind, f.status).then_some(i)
             }));
     }
 
@@ -309,20 +315,31 @@ impl ReviewWindowState {
     }
 
     pub fn step_changed_file(&mut self, forward: bool) {
-        let len = self.matching_files.len();
-        if len == 0 {
-            return;
-        }
-        let current = self.file_position();
-        let next = if forward {
-            current.map_or(0, |i| (i + 1) % len)
-        } else {
-            current.unwrap_or(0).checked_sub(1).unwrap_or(len - 1)
-        };
-        let file = &self.files[self.matching_files[next]];
-        if let Err(e) = self.select_file(file.path.clone(), None) {
+        if let Err(e) = self.step_file(forward, self.view.view_revision) {
             self.selection_error = Some(e.to_string());
         }
+    }
+
+    fn step_file(&mut self, forward: bool, revision: Revision) -> Result<(), OperationError> {
+        let len = self.matching_files.len();
+        if len == 0 {
+            return Err(OperationError::InvalidInput {
+                detail: "No files match this filter.".into(),
+            });
+        }
+        let position = self.view.selected_file.as_ref().map_or(Err(0), |path| {
+            self.matching_files
+                .binary_search_by(|&i| self.files[i].path.cmp(path))
+        });
+        // A progress filter can hide the selected file immediately after it
+        // is marked. Continue from that place in the sorted file list.
+        let next = match (forward, position) {
+            (true, Ok(i)) => (i + 1) % len,
+            (true, Err(i)) => i % len,
+            (false, Ok(i) | Err(i)) => i.checked_sub(1).unwrap_or(len - 1),
+        };
+        let file = &self.files[self.matching_files[next]];
+        self.select_file(file.path.clone(), Some(revision))
     }
     fn detail(&self, draft_id: DraftId) -> Result<DraftDetail, OperationError> {
         DraftGetOperation::execute(
@@ -458,7 +475,16 @@ impl ReviewWindowState {
                 action,
                 expected_view_revision,
             } => self.tab(action, expected_view_revision),
+            ReviewAction::Mark {
+                paths,
+                status,
+                expected_session_revision,
+            } => self.mark(paths, status, expected_session_revision),
             ReviewAction::Editor(action) => self.apply_editor_action(action),
+            ReviewAction::Step {
+                forward,
+                expected_view_revision,
+            } => self.step_file(forward, expected_view_revision),
             ReviewAction::Jump(target) => self.jump(target),
             ReviewAction::Filter(filter) => {
                 self.file_filter = filter;

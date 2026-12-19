@@ -219,6 +219,7 @@ mod tests {
                 head: GitObjectId::parse("b".repeat(40)).unwrap(),
             },
             drafts: vec![],
+            reviewed_files: Vec::new(),
         };
         let view = StoredView {
             schema_version: CURRENT_SCHEMA_VERSION,

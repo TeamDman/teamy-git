@@ -702,83 +702,22 @@ fn check_github_form(root: &Path, win: &str) {
 }
 
 fn rejected_in_launcher(root: &Path, win: &str) {
-    for args in [
-        vec![
-            "window",
-            "comment",
-            "--window",
-            win,
-            "--draft",
-            "absent",
-            "--if-revision",
-            "1",
-        ],
-        vec![
-            "window",
-            "editor",
-            "--window",
-            win,
-            "--action",
-            "discard",
-            "--if-edit",
-            "1",
-        ],
-        vec![
-            "window",
-            "tab",
-            "--window",
-            win,
-            "--action",
-            "close",
-            "--if-revision",
-            "1",
-        ],
-        vec!["window", "jump", "--window", win, "--change", "next"],
-        vec!["window", "filter", "--window", win, "--query", "readme"],
-        vec![
-            "window",
-            "drafts",
-            "set",
-            "--window",
-            win,
-            "--visibility",
-            "show",
-            "--if-revision",
-            "1",
-        ],
-        vec![
-            "window",
-            "select-file",
-            "--window",
-            win,
-            "--path",
-            "test.md",
-            "--if-revision",
-            "1",
-        ],
-        vec![
-            "window",
-            "explorer",
-            "set",
-            "--window",
-            win,
-            "--visibility",
-            "hide",
-            "--if-revision",
-            "1",
-        ],
-        vec![
-            "window",
-            "render-mode",
-            "set",
-            "--window",
-            win,
-            "--mode",
-            "plain-source",
-            "--if-revision",
-            "1",
-        ],
+    for command in [
+        "comment --draft absent --if-revision 1",
+        "editor --action discard --if-edit 1",
+        "tab --action close --if-revision 1",
+        "mark --path a.md --status reviewed --if-revision 1",
+        "step --direction next --if-revision 1",
+        "jump --change next",
+        "filter --query readme",
+        "drafts set --visibility show --if-revision 1",
+        "select-file --path test.md --if-revision 1",
+        "explorer set --visibility hide --if-revision 1",
+        "render-mode set --mode plain-source --if-revision 1",
     ] {
+        let mut args = vec!["window"];
+        args.extend(command.split_ascii_whitespace());
+        args.extend(["--window", win]);
         let result = run(root, &args);
         assert!(!result.status.success());
         let error = String::from_utf8_lossy(&result.stderr);
@@ -938,4 +877,83 @@ fn check_drafts_panel(root: &Path, win: &str, id: &str, attached: &LiveWindowSna
         ],
     );
     assert!(!hidden.drafts_visible);
+}
+
+#[test]
+fn window_marks_and_steps_through_pending_files() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    let (opened, _) = live_editor::fixture(root);
+    let id = opened.session_id.as_str();
+    let (gui, win) = launch(root, id);
+    let mark = [
+        "window",
+        "mark",
+        "--window",
+        &win,
+        "--status",
+        "reviewed",
+        "--path",
+        "a.md",
+        "--if-revision",
+        "2",
+    ];
+    let marked: LiveWindowSnapshot = json(root, &mark);
+    let progress = marked.progress.unwrap();
+    assert_eq!((progress.reviewed_count, progress.file_count), (1, 2));
+    assert!(!run(root, &mark).status.success());
+    let visible: LiveWindowSnapshot = json(
+        root,
+        &["window", "filter", "--window", &win, "--status", "pending"],
+    );
+    assert_eq!(visible.matching_files, 1);
+    let remaining: FilesListReport = json(
+        root,
+        &["files", "list", "--session", id, "--status", "pending"],
+    );
+    assert_eq!(remaining.files.len(), 1);
+    let next: LiveWindowSnapshot = json(
+        root,
+        &[
+            "window",
+            "step",
+            "--window",
+            &win,
+            "--direction",
+            "next",
+            "--if-revision",
+            &visible.state.review().unwrap().view_revision.to_string(),
+        ],
+    );
+    assert_eq!(next.selected_file.as_ref(), Some(&remaining.files[0].path));
+    let batch: SessionMarkReport = json(
+        root,
+        &[
+            "session",
+            "mark",
+            "--session",
+            id,
+            "--status",
+            "reviewed",
+            "--path",
+            "a.md",
+            "--path",
+            "b.md",
+            "--if-revision",
+            "3",
+        ],
+    );
+    assert_eq!((batch.reviewed_count, batch.changed_count), (2, 1));
+    let timer = Instant::now();
+    loop {
+        let state: LiveWindowSnapshot = json(root, &["window", "show", "--window", &win]);
+        if state.matching_files == 0 {
+            assert_eq!(state.progress.unwrap().reviewed_count, 2);
+            break;
+        }
+        assert!(timer.elapsed() < Duration::from_secs(5));
+        thread::sleep(Duration::from_millis(75));
+    }
+    let _: LiveWindowSnapshot = json(root, &["window", "close", "--window", &win]);
+    await_exit(gui, root, &win);
 }

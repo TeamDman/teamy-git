@@ -127,3 +127,10 @@ mod review_github_request;
 pub use review_github_request::ReviewGithubRequest;
 
 mod snapshot_pack;
+
+mod session_mark_operation;
+pub use session_mark_operation::SessionMarkOperation;
+mod session_mark_request;
+pub use session_mark_request::SessionMarkRequest;
+mod session_mark_report;
+pub use session_mark_report::SessionMarkReport;

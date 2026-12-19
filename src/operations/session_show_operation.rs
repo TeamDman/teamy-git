@@ -28,6 +28,7 @@ impl SessionShowOperation {
             comparison: session.comparison,
             views,
             drafts,
+            reviewed_files: session.reviewed_files,
         }
     }
 

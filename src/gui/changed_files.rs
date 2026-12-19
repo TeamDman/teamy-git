@@ -1,8 +1,10 @@
+use super::ReviewIcon;
 use super::ReviewWindowState;
 use super::theme;
 use crate::domain::FileChangeKind;
 use crate::domain::FileFilter;
 use crate::domain::RepoRelativePath;
+use crate::domain::ReviewStatus;
 use crate::operations::ChangedFileReport;
 use eframe::egui::Align2;
 use eframe::egui::Button;
@@ -10,6 +12,8 @@ use eframe::egui::Color32;
 use eframe::egui::ComboBox;
 use eframe::egui::FontId;
 use eframe::egui::Key;
+use eframe::egui::ProgressBar;
+use eframe::egui::Rect;
 use eframe::egui::RichText;
 use eframe::egui::ScrollArea;
 use eframe::egui::Sense;
@@ -38,12 +42,17 @@ impl ChangedFiles {
         notice: &mut Option<String>,
     ) {
         ui.label(theme::title("Changed files", 18.));
+        Self::progress(ui, state);
         ui.add_space(3.);
         let open_first = self.filter(ui, state);
         ui.separator();
         if state.matching_files.is_empty() {
             ui.label(theme::secondary(if state.files.is_empty() {
                 "This comparison has no changes."
+            } else if state.file_filter.status == Some(ReviewStatus::Pending)
+                && state.session.reviewed_files.len() == state.files.len()
+            {
+                "All files reviewed."
             } else {
                 "No files match this filter."
             }));
@@ -88,6 +97,26 @@ impl ChangedFiles {
         ((index as f32 + 0.5) * stride - ui.available_height() / 2.).max(0.)
     }
 
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "Progress is only drawn at pixel precision"
+    )]
+    fn progress(ui: &mut Ui, state: &ReviewWindowState) {
+        let marked = state.session.reviewed_files.len();
+        let total = state.files.len();
+        if marked > 0 && total > 0 {
+            ui.label(theme::secondary(format!("{marked} of {total} reviewed")).size(13.));
+            ui.scope(|ui| {
+                ui.visuals_mut().extreme_bg_color = theme::LINE;
+                ui.add(
+                    ProgressBar::new(marked as f32 / total as f32)
+                        .desired_height(4.)
+                        .fill(theme::ACCENT),
+                );
+            });
+        }
+    }
+
     fn filter(&mut self, ui: &mut Ui, state: &mut ReviewWindowState) -> bool {
         let mut filter = state.file_filter.clone();
         let response = ui.add(
@@ -124,18 +153,33 @@ impl ChangedFiles {
                         ui.selectable_value(&mut filter.kind, kind, label);
                     }
                 });
-            if !filter.is_empty()
-                && ui
-                    .add(Button::new("Clear").frame_when_inactive(false))
-                    .clicked()
-            {
-                filter = FileFilter::default();
-            }
+            let label = match filter.status {
+                Some(ReviewStatus::Pending) => "Pending",
+                Some(ReviewStatus::Reviewed) => "Reviewed",
+                None => "All files",
+            };
+            ComboBox::from_id_salt("review-progress")
+                .selected_text(label)
+                .width(94.)
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut filter.status, None, "All files");
+                    ui.selectable_value(&mut filter.status, Some(ReviewStatus::Pending), "Pending");
+                    ui.selectable_value(
+                        &mut filter.status,
+                        Some(ReviewStatus::Reviewed),
+                        "Reviewed",
+                    );
+                });
         });
         if filter != state.file_filter {
             state.file_filter = filter;
             state.rebuild_matches();
         }
+        Self::totals(ui, state);
+        open_first
+    }
+
+    fn totals(ui: &mut Ui, state: &mut ReviewWindowState) {
         let mut plus = 0;
         let mut minus = 0;
         for &i in &state.matching_files {
@@ -160,8 +204,15 @@ impl ChangedFiles {
                     .color(theme::ERROR)
                     .size(13.),
             );
+            if !state.file_filter.is_empty()
+                && ui
+                    .add(Button::new("Clear").frame_when_inactive(false))
+                    .clicked()
+            {
+                state.file_filter = FileFilter::default();
+                state.rebuild_matches();
+            }
         });
-        open_first
     }
 
     fn row(ui: &mut Ui, file: &ChangedFileReport, selected: bool) -> bool {
@@ -201,6 +252,13 @@ impl ChangedFiles {
             FontId::monospace(14.),
             color,
         );
+        if file.status == ReviewStatus::Reviewed {
+            ReviewIcon::Check.paint(
+                painter,
+                Rect::from_min_size(top + vec2(5., 25.), vec2(16., 16.)),
+                theme::ACCENT,
+            );
+        }
         let draw = |pos, text: String, width: f32, font: FontId, tint: Color32| {
             let mut row = LayoutJob::simple_singleline(text, font, tint);
             row.wrap = TextWrapping::truncate_at_width(width.max(1.));
@@ -213,7 +271,13 @@ impl ChangedFiles {
             file.path.file_name().into(),
             width,
             FontId::new(14., theme::heading_family()),
-            if selected { theme::ACCENT } else { theme::TEXT },
+            if selected {
+                theme::ACCENT
+            } else if file.status == ReviewStatus::Reviewed {
+                theme::MUTED
+            } else {
+                theme::TEXT
+            },
         );
         let stats = format!("+{}  −{}", file.added_line_count, file.deleted_line_count);
         let stat_rect = painter.text(

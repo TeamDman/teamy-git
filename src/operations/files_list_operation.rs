@@ -5,6 +5,7 @@ use super::OperationError;
 use crate::domain::ChangedFile;
 use crate::domain::FileFilter;
 use crate::domain::LineRange;
+use crate::domain::ReviewStatus;
 use crate::domain::StateProvenance;
 use crate::git_review::GitReviewReader;
 use crate::git_review::LoadedBlobContent;
@@ -45,10 +46,11 @@ impl FilesListOperation {
         let (reader, changes) = Self::changes(&session)?;
         let mut files = Vec::with_capacity(changes.len());
         let matches = filter.predicate();
-        for mut file in changes
-            .into_iter()
-            .filter(|f| matches(&f.path, f.old_path.as_ref(), f.change_kind))
-        {
+        for mut file in changes {
+            let status = ReviewStatus::for_path(&file.path, &session.reviewed_files);
+            if !matches(&file.path, file.old_path.as_ref(), file.change_kind, status) {
+                continue;
+            }
             let non_anchorable_reason = match reader.read_change(&mut file)?.head {
                 LoadedBlobContent::Utf8Text { .. } => None,
                 LoadedBlobContent::NonAnchorable { reason, .. } => Some(reason),
@@ -57,6 +59,7 @@ impl FilesListOperation {
                 path: file.path,
                 old_path: file.old_path,
                 change_kind: file.change_kind,
+                status,
                 head_mode: file.head_mode,
                 base_blob_id: file.base_blob_id,
                 head_blob_id: file.head_blob_id,

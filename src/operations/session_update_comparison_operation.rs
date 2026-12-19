@@ -28,7 +28,10 @@ impl SessionUpdateComparisonOperation {
             reader.resolve_comparison(request.base, request.merge_base, request.head)?;
         let (session, ()) =
             store.mutate_session(&request.session_id, request.expected_revision, |session| {
-                session.comparison = comparison;
+                if session.comparison != comparison {
+                    session.reviewed_files.clear();
+                    session.comparison = comparison;
+                }
                 Ok(())
             })?;
         let views = store.list_view_ids(&request.session_id)?;

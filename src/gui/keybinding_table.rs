@@ -40,6 +40,14 @@ impl KeybindingTable {
                 true,
                 "Shift+F7",
             ),
+            Keybinding::new(
+                Action::ToggleReviewed,
+                NonTextInput,
+                Key::V,
+                false,
+                false,
+                "V",
+            ),
             Keybinding::new(Action::FindFile, Global, Key::P, true, false, "Ctrl+P"),
             Keybinding::new(
                 Action::ToggleExplorer,
@@ -110,6 +118,10 @@ impl KeybindingTable {
 #[test]
 fn focus_scopes() {
     for focused in [true, false] {
+        assert_eq!(
+            KeybindingTable::resolve(Key::V, Modifiers::NONE, focused),
+            (!focused).then_some(UiAction::ToggleReviewed)
+        );
         assert_eq!(
             KeybindingTable::resolve(Key::E, Modifiers::CTRL | Modifiers::SHIFT, focused),
             Some(UiAction::ToggleExplorer)

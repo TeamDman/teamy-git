@@ -9,6 +9,7 @@ use teamy_git::gui::ReviewWindowState;
 use teamy_git::operations::*;
 use teamy_git::paths::AppHome;
 use teamy_git::store::*;
+use teamy_git::window_ipc::ReviewAction;
 use tempfile::TempDir;
 
 const SECRET: &str = "private body 🦀";
@@ -739,4 +740,102 @@ fn a_markdown_view_uses_source_for_code_and_keeps_its_preview_preference() {
     let markdown = state.document.as_ref().unwrap();
     assert_eq!(markdown.render_mode, RenderMode::RenderedMarkdown);
     assert!(markdown.source_diff.is_none());
+}
+
+#[test]
+fn review_progress_is_atomic_idempotent_and_tied_to_the_exact_comparison() {
+    let (_root, store, opened) = fixture();
+    let id = &opened.session_id;
+    let original = store.load_session(id).unwrap();
+    let mark = |paths: &[&str], status, expected_revision| {
+        SessionMarkOperation::execute(
+            &store,
+            SessionMarkRequest {
+                session_id: id.clone(),
+                paths: paths.iter().map(|name| path(name)).collect(),
+                status,
+                expected_revision,
+            },
+        )
+    };
+    let initial = original.revision;
+    let reviewed = ReviewStatus::Reviewed;
+    mark(&[], reviewed, initial).unwrap_err();
+    mark(&[FIRST, "not-changed"], reviewed, initial).unwrap_err();
+    assert_eq!(store.load_session(id).unwrap(), original);
+    let batch = mark(&["deleted", FIRST, "deleted"], reviewed, initial).unwrap();
+    assert_eq!(
+        (batch.changed_count, batch.reviewed_count, batch.file_count),
+        (2, 2, 5)
+    );
+    let revision = batch.session_revision;
+    assert_eq!(revision, initial.next().unwrap());
+    mark(&[OTHER], reviewed, initial).unwrap_err();
+    let noop = mark(&["deleted"], reviewed, revision).unwrap();
+    assert_eq!(noop.changed_count, 0);
+    assert_eq!(noop.session_revision, revision);
+    let saved = store.load_session(id).unwrap();
+    assert_eq!(saved.reviewed_files, [path(FIRST), path("deleted")]);
+    let filtered = FilesListOperation::filtered(
+        &store,
+        FilesListRequest {
+            session_id: id.clone(),
+        },
+        &FileFilter {
+            status: Some(reviewed),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(filtered.files.len(), 2);
+    assert!(filtered.files.iter().all(|file| file.status == reviewed));
+    let pending = mark(&["deleted"], ReviewStatus::Pending, revision).unwrap();
+    assert_eq!(pending.reviewed_count, 1);
+    let update = |head: GitObjectId, expected_revision| {
+        SessionUpdateComparisonOperation::execute(
+            &store,
+            SessionUpdateComparisonRequest {
+                session_id: id.clone(),
+                expected_revision,
+                base: opened.comparison.base.clone(),
+                merge_base: None,
+                head,
+            },
+        )
+        .unwrap()
+    };
+    let same = update(opened.comparison.head.clone(), pending.session_revision);
+    assert_eq!(same.reviewed_files, [path(FIRST)]);
+    let changed = update(opened.comparison.base.clone(), same.session_revision);
+    assert_eq!(changed.reviewed_files, []);
+}
+
+#[test]
+fn pending_navigation_continues_from_a_newly_reviewed_path() {
+    let (_root, store, opened) = fixture();
+    let mut reader = ReviewWindowState::load(store, opened.session_id, opened.view_id).unwrap();
+    reader
+        .apply_action(ReviewAction::Filter(FileFilter {
+            status: Some(ReviewStatus::Pending),
+            ..Default::default()
+        }))
+        .unwrap();
+    let middle = reader.files[2].path.clone();
+    let next = reader.files[3].path.clone();
+    reader.select_file(middle.clone(), None).unwrap();
+    reader
+        .apply_action(ReviewAction::Mark {
+            paths: vec![middle.clone()],
+            status: ReviewStatus::Reviewed,
+            expected_session_revision: reader.session.session_revision,
+        })
+        .unwrap();
+    assert_eq!(reader.view.selected_file, Some(middle));
+    reader.step_changed_file(true);
+    assert_eq!(reader.view.selected_file, Some(next));
+    reader.step_changed_file(false);
+    assert_eq!(
+        reader.view.selected_file,
+        Some(reader.files[1].path.clone())
+    );
 }
