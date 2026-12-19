@@ -71,7 +71,15 @@ impl ReviewBody<'_> {
         );
         ui.spacing_mut().item_spacing.y = 0.;
         if layout == DiffLayout::Split {
-            grid.header(ui, rows.line_counts);
+            grid.header(
+                ui,
+                rows.line_counts,
+                if self.reference {
+                    ["Left", "Right"]
+                } else {
+                    ["Base", "Head"]
+                },
+            );
         }
         if grid.wrap {
             self.wrapped_source(ui, grid, diff, navigator, rows);
@@ -119,7 +127,14 @@ impl ReviewBody<'_> {
     ) -> Option<usize> {
         match row {
             DisplayRow::Gap { start, end } => {
-                if grid.gap(ui, rect, diff, start, end) {
+                if grid.gap(
+                    ui,
+                    rect,
+                    diff,
+                    start,
+                    end,
+                    if self.reference { "Right" } else { "Head" },
+                ) {
                     return Some(start);
                 }
             }
@@ -246,7 +261,8 @@ impl ReviewBody<'_> {
         if response.clicked() {
             navigator.row = Some(row);
             navigator.side = side;
-            if side != Some(DiffSide::Base)
+            if !self.reference
+                && side != Some(DiffSide::Base)
                 && line.head_line.is_some()
                 && ui.input(|input| input.modifiers.command)
                 && let Some(pos) = response.interact_pointer_pos()

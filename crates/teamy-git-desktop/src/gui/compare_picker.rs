@@ -45,6 +45,7 @@ impl ComparePicker {
                 let report = &results.report;
                 ComparePickerSnapshot {
                     sessions: results.ids(),
+                    variant_diff: results.viewer.as_ref().map(|v| Box::new(v.snapshot())),
                     filter: report.filter.clone(),
                     total_paths: Some(report.total_paths),
                     distinct_changes: report.distinct_changes,
@@ -62,6 +63,12 @@ impl ComparePicker {
     pub fn show(&mut self, ctx: &Context, error: Option<&str>) -> Option<CompareAction> {
         if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::R)) {
             return Some(CompareAction::Resume);
+        }
+        if let Self::Results(results) = self
+            && let Some(viewer) = results.viewer.as_deref_mut()
+            && let Some(&index) = results.matching.get(results.position)
+        {
+            return viewer.show(ctx, &results.report.paths[index], &results.titles, error);
         }
         let frame = Frame::window(&ctx.global_style())
             .inner_margin(if ctx.viewport_rect().height() < 560. {
@@ -99,6 +106,7 @@ fn comparison_keys_reach_the_dialog_over_a_disabled_launcher() {
     use crate::operations::ReviewFoldersRequest;
     use crate::paths::AppHome;
     use crate::store::SessionStore;
+    use crate::window_ipc::VariantAction;
     use eframe::egui::Event;
     use eframe::egui::RawInput;
     use std::fs;
@@ -176,19 +184,15 @@ fn comparison_keys_reach_the_dialog_over_a_disabled_launcher() {
         frame(&mut picker, Some(Key::Enter)),
         Some(CompareAction::Run { .. })
     ));
-    let mut picker = ComparePicker::Results(
-        CompareResults::load(
-            &store,
-            &sessions,
-            CompareFilter::default(),
-            None,
-            None,
-            false,
-        )
-        .unwrap(),
-    );
+    let filter = CompareFilter::default();
+    let results = CompareResults::load(&store, &sessions, filter, None, None, false).unwrap();
+    let mut picker = ComparePicker::Results(results);
     assert_eq!(frame(&mut picker, None), None);
     assert_eq!(frame(&mut picker, Some(Key::ArrowDown)), None);
+    assert_eq!(
+        frame(&mut picker, Some(Key::D)),
+        Some(CompareAction::Variants(VariantAction::default()))
+    );
     assert!(
         matches!(frame(&mut picker,Some(Key::Enter)),Some(CompareAction::Open {session,path,..}) if session==sessions[0] && path.as_str()=="b.txt")
     );

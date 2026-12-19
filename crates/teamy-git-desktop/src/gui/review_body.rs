@@ -15,6 +15,7 @@ use crate::document::DocumentContentState;
 use crate::document::DocumentNavigation;
 use crate::document::LinkTarget;
 use crate::document::ReviewDocument;
+use crate::document::SourceDiff;
 use crate::document::TextStyle;
 use crate::domain::AnchorResolutionError;
 use crate::domain::BaseDeletionIndicator;
@@ -45,7 +46,7 @@ pub(super) struct ReviewBody<'a> {
     pub(super) drafts: Vec<&'a DraftSummary>,
     reveal: Option<egui::Rect>,
     navigation: &'a DocumentNavigation,
-    reference: bool,
+    pub(super) reference: bool,
     target: Option<MarkdownTarget>,
     seek_source: bool,
     source_match: Option<ByteRange>,
@@ -176,11 +177,25 @@ impl ReviewBody<'_> {
     }
 
     pub(super) fn reference(ui: &mut Ui, doc: &ReviewDocument, position: &mut MarkdownPosition) {
-        let mut body = ReviewBody {
+        Self::read_only(&doc.navigation).page(ui, doc, position);
+    }
+
+    pub(super) fn variants(
+        ui: &mut Ui,
+        diff: &SourceDiff,
+        cursor: &mut SourceNavigator,
+        rows: &mut SourceRows,
+        markdown: bool,
+    ) {
+        Self::read_only(&DocumentNavigation::default()).source(ui, diff, cursor, rows, markdown);
+    }
+
+    fn read_only(navigation: &DocumentNavigation) -> ReviewBody<'_> {
+        ReviewBody {
             drafts: vec![],
             find: None,
             reveal: None,
-            navigation: &doc.navigation,
+            navigation,
             reference: true,
             target: None,
             seek_source: false,
@@ -189,8 +204,7 @@ impl ReviewBody<'_> {
             deletion: None,
             deletion_visible: false,
             selection: None,
-        };
-        body.page(ui, doc, position);
+        }
     }
 
     fn page(&mut self, ui: &mut Ui, doc: &ReviewDocument, position: &mut MarkdownPosition) {

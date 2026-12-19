@@ -126,6 +126,41 @@ impl SourceNavigator {
     }
 
     fn field(&mut self, ui: &mut Ui, notice: &mut Option<String>) -> Option<SourceTarget> {
+        self.line_input(
+            ui,
+            notice,
+            "Head line 24:8, base line -24:8 or change #3   Enter to jump   Esc to cancel",
+        )
+    }
+
+    pub(super) fn variant_target(
+        &mut self,
+        ui: &mut Ui,
+        notice: &mut Option<String>,
+    ) -> Option<SourceTarget> {
+        if self.input.is_some() {
+            return self.line_input(
+                ui,
+                notice,
+                "Right line 24:8, left line -24:8 or change #3   Enter to jump   Esc to cancel",
+            );
+        }
+        if ui
+            .button("Go to")
+            .on_hover_text("Go to line or change   Ctrl+G")
+            .clicked()
+        {
+            self.prompt();
+        }
+        None
+    }
+
+    fn line_input(
+        &mut self,
+        ui: &mut Ui,
+        notice: &mut Option<String>,
+        hint: &str,
+    ) -> Option<SourceTarget> {
         let input = self.input.as_mut()?;
         let field = ui
             .add(
@@ -134,9 +169,7 @@ impl SourceNavigator {
                     .hint_text("Line:col")
                     .char_limit(42),
             )
-            .on_hover_text(
-                "Head line 24:8, base line -24:8 or change #3   Enter to jump   Esc to cancel",
-            );
+            .on_hover_text(hint);
         if self.focus {
             self.focus = false;
             field.request_focus();

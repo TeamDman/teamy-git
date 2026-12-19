@@ -10,6 +10,7 @@ use crate::domain::SessionId;
 use crate::operations::ChangeVariant;
 use crate::operations::ComparedPath;
 use crate::window_ipc::CompareAction as Action;
+use crate::window_ipc::VariantAction;
 use eframe::egui::Align;
 use eframe::egui::Atom;
 use eframe::egui::Button;
@@ -25,6 +26,11 @@ use std::mem;
 
 impl CompareResults {
     pub fn show(&mut self, ui: &mut Ui, height: f32) -> Option<Action> {
+        if self.selected().is_some_and(|p| p.variants.len() > 1)
+            && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::D))
+        {
+            return Some(Action::Variants(VariantAction::default()));
+        }
         let mut action = None;
         let start = ui.cursor().top();
         ui.horizontal(|ui| {
@@ -242,8 +248,22 @@ impl CompareResults {
             .min_scrolled_height(height)
             .show(ui, |ui| {
                 let mut action = None;
-                ui.add(Label::new(theme::title(path.path.file_name(), 17.)).truncate())
-                    .on_hover_text(path.path.as_str());
+                ui.horizontal(|ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if path.variants.len() > 1
+                            && ui
+                                .button("Diff versions")
+                                .on_hover_text("Compare this file across two reviews   Ctrl+D")
+                                .clicked()
+                        {
+                            action = Some(Action::Variants(VariantAction::default()));
+                        }
+                        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                            ui.add(Label::new(theme::title(path.path.file_name(), 17.)).truncate())
+                                .on_hover_text(path.path.as_str());
+                        });
+                    });
+                });
                 for (i, version) in path.variants.iter().enumerate() {
                     Self::heading(ui, version, i + 1);
                     ui.horizontal_wrapped(|ui| {

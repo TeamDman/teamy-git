@@ -27,7 +27,8 @@ impl DiffUpdate {
         );
         Ok(())
     }
-    pub(crate) fn apply(self, settings: &mut DiffSettings) {
+    /// Apply a validated update. Check `validate` first for user-supplied settings.
+    pub fn apply(self, settings: &mut DiffSettings) {
         if let Some(layout) = self.layout {
             settings.layout = layout;
         }

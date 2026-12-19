@@ -85,11 +85,14 @@ impl SourceGrid {
         (self.pane - self.gutter - 10.).max(self.advance)
     }
 
-    pub fn header(self, ui: &mut Ui, counts: [usize; 2]) {
+    pub fn header(self, ui: &mut Ui, counts: [usize; 2], labels: [&str; 2]) {
         let (rect, _) = ui.allocate_exact_size(vec2(self.viewport, 26.), Sense::hover());
         let painter = ui.painter();
         painter.rect_filled(rect, 3., theme::SURFACE);
-        for (i, name, n) in [(0., "Base", counts[0]), (self.pane, "Head", counts[1])] {
+        for (i, name, n) in [
+            (0., labels[0], counts[0]),
+            (self.pane, labels[1], counts[1]),
+        ] {
             let area = Rect::from_min_size(rect.min + vec2(i, 0.), vec2(self.pane, rect.height()));
             let painter = painter.with_clip_rect(area.intersect(ui.clip_rect()));
             painter.text(
@@ -145,7 +148,15 @@ impl SourceGrid {
         (clip, text)
     }
 
-    pub fn gap(self, ui: &mut Ui, row: Rect, diff: &SourceDiff, start: usize, end: usize) -> bool {
+    pub fn gap(
+        self,
+        ui: &mut Ui,
+        row: Rect,
+        diff: &SourceDiff,
+        start: usize,
+        end: usize,
+        side: &str,
+    ) -> bool {
         let rect =
             Rect::from_min_size(pos2(self.left, row.top()), vec2(self.viewport, self.height));
         let response = ui.interact(
@@ -180,9 +191,9 @@ impl SourceGrid {
         let a = diff.lines[start].head_line.unwrap_or_default();
         let b = diff.lines[end - 1].head_line.unwrap_or_default();
         let hint = if a == b {
-            format!("Head line {a}")
+            format!("{side} line {a}")
         } else {
-            format!("Head lines {a}–{b}")
+            format!("{side} lines {a}–{b}")
         };
         if self.viewport > 510. {
             painter.text(

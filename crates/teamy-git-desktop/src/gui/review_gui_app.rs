@@ -874,6 +874,10 @@ impl ReviewGuiApp {
                 self.install_comparison(picker)
             }
             Ok(Screen::Compare(picker)) => self.install_comparison(picker),
+            Ok(Screen::Variants(viewer)) => match self.compare.install_variants(viewer) {
+                Ok(()) => Response::Snapshot(self.snapshot()),
+                Err(error) => Self::load_error(&error),
+            },
             Ok(Screen::Review(review)) => {
                 self.compare.dismiss();
                 self.active = Some(AttachedReviewSession::attach(*review, &self.ctx));

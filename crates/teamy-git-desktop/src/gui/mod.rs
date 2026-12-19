@@ -1,4 +1,8 @@
+mod variant_view;
+mod variant_viewer;
+use variant_viewer::VariantViewer;
 mod review_label;
+mod variant_comparison;
 use review_label::ReviewLabel;
 mod batch_task;
 use batch_task::BatchTask;

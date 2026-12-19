@@ -1,5 +1,6 @@
 use super::ReviewLabel;
 use super::SessionLauncherState;
+use super::VariantViewer;
 use crate::domain::CompareFilter;
 use crate::domain::ComparisonIdentity;
 use crate::domain::RepoRelativePath;
@@ -17,6 +18,7 @@ use std::collections::BTreeMap;
 
 #[derive(Debug)]
 pub(super) struct CompareResults {
+    pub viewer: Option<Box<VariantViewer>>,
     pub report: SessionCompareReport,
     pub targets: Vec<ReviewIdentity>,
     pub titles: BTreeMap<SessionId, ReviewLabel>,
@@ -63,6 +65,7 @@ impl CompareResults {
         );
         report.filter = filter;
         Ok(Self {
+            viewer: None,
             report,
             targets,
             titles,

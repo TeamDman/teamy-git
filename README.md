@@ -269,6 +269,23 @@ teamy-git files variants --left mc-1-19-2 --right mc-1-21-1 --path $path --side 
 
 The two entries identify the exact session revisions, pins, paths, modes and blob IDs. A missing side has no mode or blob. An empty file still has both. `change_count` counts runs of text changes. `same_entry` also checks the resolved paths and modes. The line and split-row fields follow `files diff` with the left session in the base column and the right session in the head column. Add `--inline` or `--syntax` to inspect edit ranges or tokens. Each side must be a regular UTF-8 text file of at most 2 MiB and 100,000 lines, or absent on that side.
 
+Choose **Diff versions** or press Ctrl+D on a path with multiple changes. The viewer picks one review from each of the first two groups. Use the two drop-downs to choose other reviews, **Swap** to reverse direction and **Heads** or **Bases** to inspect the result or the starting point. When two changes have identical heads, the viewer opens their bases first. The number before each review is the group in the results.
+
+Use F7 and Shift+F7 to move between changes, or Ctrl+G to enter a right line (`145:7`), left line (`-155:7`) or change (`#3`). Ctrl+Shift+S switches between split and unified, Ctrl+Shift+H toggles context and Alt+Z toggles wrapping. Esc returns to the same filtered results. Viewing the diff leaves both reviews and their marks untouched.
+
+```powershell
+teamy-git window compare --window $windowId --session mc-1-19-2 --session mc-1-21-1 --path $path
+teamy-git window variants --window $windowId --path $path
+teamy-git window variants --window $windowId --change next
+teamy-git window variants --window $windowId --right-line 145 --column 7
+teamy-git window variants --window $windowId --layout unified --context 5
+teamy-git window variants --window $windowId --side base
+teamy-git window variants --window $windowId --swap
+teamy-git window variants --window $windowId --dismiss
+```
+
+Pass both `--left` and `--right` to choose specific sessions. Use `--path` on opening to catch a stale selection. `--expand N` reveals the fold containing right line N. `window show` exposes the current pair, position, counts and settings in `compare_picker.variant_diff`. Its `position.base_line` refers to the left column and `position.head_line` to the right, even when comparing two bases. Use `window compare --dismiss` to leave the comparison entirely.
+
 | Overlap | Meaning |
 | --- | --- |
 | `common` | The same change appears in every review. |

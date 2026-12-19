@@ -250,3 +250,99 @@ fn reject_invalid_batch_actions(root: &Path, win: &str) {
         );
     }
 }
+
+#[test]
+fn version_diff_stays_on_the_selected_path_without_editing_a_review() {
+    use teamy_git::domain::DiffLayout;
+    use teamy_git::domain::DiffSide;
+    use teamy_git::domain::WordWrap;
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    let (gui, win) = registered(root, empty_window(root));
+    comparisons(root);
+    let args = ["window", "variants", "--window", &win];
+    let rejected = |extra: &[&str]| !run(root, &[&args[..], extra].concat()).status.success();
+    assert!(rejected(&[]));
+    let results = json::<LiveWindowSnapshot>(
+        root,
+        &[
+            "window",
+            "compare",
+            "--window",
+            &win,
+            "--session",
+            "v1",
+            "--session",
+            "v2",
+            "--session",
+            "v3",
+            "--query",
+            "java",
+            "--overlap",
+            "different",
+        ],
+    );
+    let compare = results.compare_picker.unwrap();
+    let report = capture(root, &win, "report.png");
+    let call = |extra: &[&str]| {
+        let state = json::<LiveWindowSnapshot>(root, &[&args[..], extra].concat());
+        assert_eq!(state.window_id.as_str(), win);
+        assert_eq!(state.state, results.state);
+        state.compare_picker.unwrap()
+    };
+    let diff = |extra: &[&str]| call(extra).variant_diff.unwrap();
+    let both = diff(&["--path", "File.java"]);
+    assert_eq!(both.summary.left.session_id.as_str(), "v1");
+    assert_eq!(both.summary.right.session_id.as_str(), "v3");
+    assert_eq!(both.summary.side, DiffSide::Head);
+    assert_eq!(both.position.change, Some(1));
+    assert_eq!(both.settings.layout, DiffLayout::Split);
+    assert!(!both.same_entry);
+    assert_ne!(report.sha256, capture(root, &win, "heads.png").sha256);
+    for invalid in [
+        &["--left", "v2"][..],
+        &["--right", "v1"],
+        &["--left", "v1", "--right", "v1"],
+        &["--left", "v1", "--right", "missing"],
+        &["--path", "Shared.md"],
+        &["--change", "3"],
+        &["--right-line", "1", "--column", "9"],
+        &["--swap", "--side", "base"],
+        &["--column", "2"],
+        &["--left-line", "1", "--right-line", "1"],
+        &["--expand", "1"],
+    ] {
+        assert!(rejected(invalid), "{invalid:?}");
+    }
+    assert_eq!(diff(&[]), both);
+    let jump = diff(&["--right-line", "1", "--column", "2"]);
+    assert_eq!(jump.position.column, Some(2));
+    assert_eq!(jump.position.side, Some(DiffSide::Head));
+    let left = diff(&["--left-line", "1"]);
+    assert_eq!(left.position.side, Some(DiffSide::Base));
+    assert_eq!(diff(&["--change", "next"]).position.change, Some(1));
+    let swaps = diff(&["--swap"]);
+    assert_eq!(swaps.summary.left, both.summary.right);
+    assert_eq!(swaps.summary.right, both.summary.left);
+    let layout = diff(&["--layout", "unified", "--full", "--wrap", "off"]);
+    assert_eq!(layout.settings.layout, DiffLayout::Unified);
+    assert_eq!(layout.settings.context, None);
+    assert_eq!(layout.settings.wrap, WordWrap::Off);
+    let bases = diff(&["--side", "base"]);
+    assert_eq!(bases.summary.side, DiffSide::Base);
+    assert!(bases.same_entry);
+    assert_eq!(bases.settings, layout.settings);
+    assert_eq!(bases.position.change_count, 0);
+    assert!(rejected(&["--change", "next"]));
+    let identical = diff(&["--left", "v1", "--right", "v2", "--side", "head"]);
+    assert!(identical.same_entry);
+    assert_eq!(call(&["--dismiss"]), compare);
+    assert!(rejected(&["--dismiss"]));
+    assert_eq!(
+        json::<LiveWindowSnapshot>(root, &["window", "compare", "--window", &win])
+            .compare_picker
+            .unwrap(),
+        compare
+    );
+    close_window(gui, root, &win);
+}

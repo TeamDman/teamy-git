@@ -64,6 +64,7 @@ impl CompareBrowser {
         self.error = None;
         Ok(Some(match action {
             Action::Resume => unreachable!("already resolved"),
+            Action::Variants(select) => return self.variants(ctx, store, select),
             Action::Dismiss => {
                 self.dismiss();
                 return Ok(None);

@@ -31,6 +31,7 @@ pub mod show;
 pub mod step;
 pub mod submit;
 pub mod tab;
+pub mod variants;
 mod window_cli;
 pub use window_cli::WindowArgs;
 pub use window_cli::WindowCommand;

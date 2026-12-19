@@ -31,6 +31,7 @@ use super::show::WindowShowArgs;
 use super::step::WindowStepArgs;
 use super::submit::WindowSubmitArgs;
 use super::tab::WindowTabArgs;
+use super::variants::WindowVariantsArgs;
 use crate::cli::output::CliOutput;
 use arbitrary::Arbitrary;
 use facet::Facet;
@@ -47,6 +48,8 @@ pub struct WindowArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum WindowCommand {
+    /// Inspect two versions in the active comparison.
+    Variants(WindowVariantsArgs),
     /// Size the Explorer, Drafts and Markdown panes.
     Layout(WindowLayoutArgs),
     /// Preview or copy saved review drafts as Markdown in this window.
@@ -113,6 +116,7 @@ impl WindowArgs {
     /// Returns validation and live window errors.
     pub async fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
+            WindowCommand::Variants(args) => args.invoke().await,
             WindowCommand::Layout(args) => args.invoke().await,
             WindowCommand::Export(args) => args.invoke().await,
             WindowCommand::Browse(args) => args.invoke().await,

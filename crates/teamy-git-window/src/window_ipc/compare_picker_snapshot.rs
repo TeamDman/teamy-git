@@ -1,4 +1,5 @@
 use super::ReviewIdentity;
+use super::VariantSnapshot;
 use crate::domain::CompareFilter;
 use crate::domain::SessionId;
 use crate::operations::ComparedPath;
@@ -17,4 +18,6 @@ pub struct ComparePickerSnapshot {
     pub selected: Option<ComparedPath>,
     pub next_unseen: Option<ReviewIdentity>,
     pub targets: Vec<ReviewIdentity>,
+    #[facet(default)]
+    pub variant_diff: Option<Box<VariantSnapshot>>,
 }

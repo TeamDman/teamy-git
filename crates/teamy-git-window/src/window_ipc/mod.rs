@@ -1,3 +1,7 @@
+mod variant_action;
+pub use variant_action::VariantAction;
+mod variant_snapshot;
+pub use variant_snapshot::VariantSnapshot;
 mod headless_options;
 pub use headless_options::HeadlessOptions;
 mod export_action;
