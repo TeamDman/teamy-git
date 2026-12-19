@@ -8,6 +8,7 @@ pub mod list;
 pub mod preview;
 pub mod search;
 pub mod tree;
+pub mod variants;
 
 pub use files_cli::FilesArgs;
 pub use files_cli::FilesCommand;

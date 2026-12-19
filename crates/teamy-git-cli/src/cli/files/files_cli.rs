@@ -7,6 +7,7 @@ use super::list::FilesListArgs;
 use super::preview::FilesPreviewArgs;
 use super::search::FilesSearchArgs;
 use super::tree::FilesTreeArgs;
+use super::variants::FilesVariantsArgs;
 use crate::cli::output::CliOutput;
 use arbitrary::Arbitrary;
 use facet::Facet;
@@ -25,6 +26,8 @@ pub struct FilesArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum FilesCommand {
+    /// Compare two pinned versions of one changed path.
+    Variants(FilesVariantsArgs),
     /// Browse folders and search files at the pinned head.
     Browse(FilesBrowseArgs),
     /// Read a file on head or preview a numbered Markdown reference.
@@ -50,6 +53,7 @@ impl FilesArgs {
     /// Returns an error if the command fails.
     pub async fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
+            FilesCommand::Variants(args) => args.invoke(),
             FilesCommand::Browse(args) => args.invoke(),
             FilesCommand::Preview(args) => args.invoke(),
             FilesCommand::Links(args) => args.invoke(),

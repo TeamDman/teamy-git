@@ -259,6 +259,16 @@ teamy-git session compare --session mc-1-19-2 --session mc-1-21-1 --query ASTBui
 teamy-git session compare --session mc-1-19-2 --session mc-1-21-1 --kind modified --unseen
 ```
 
+Compare a file **between** two reviews with `files variants`. The path must be changed in both. Select both heads (the default) to see how the resulting versions differ, or both merge bases to check what differed before the changes. The operation reads each pinned object locally, including the old name on the base of a rename.
+
+```powershell
+$path = 'main/java/ca/teamdman/sfml/ast/ASTBuilder.java'
+teamy-git files variants --left mc-1-19-2 --right mc-1-21-1 --path $path --split --context 3
+teamy-git files variants --left mc-1-19-2 --right mc-1-21-1 --path $path --side base --context 0
+```
+
+The two entries identify the exact session revisions, pins, paths, modes and blob IDs. A missing side has no mode or blob. An empty file still has both. `change_count` counts runs of text changes. `same_entry` also checks the resolved paths and modes. The line and split-row fields follow `files diff` with the left session in the base column and the right session in the head column. Add `--inline` or `--syntax` to inspect edit ranges or tokens. Each side must be a regular UTF-8 text file of at most 2 MiB and 100,000 lines, or absent on that side.
+
 | Overlap | Meaning |
 | --- | --- |
 | `common` | The same change appears in every review. |

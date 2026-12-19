@@ -1,3 +1,13 @@
+mod files_variants_request;
+pub use files_variants_request::FilesVariantsRequest;
+mod variant_source;
+pub use variant_source::VariantSource;
+mod variant_summary;
+pub use variant_summary::VariantSummary;
+mod files_variants_report;
+pub use files_variants_report::FilesVariantsReport;
+mod files_variants_operation;
+pub use files_variants_operation::FilesVariantsOperation;
 mod batch_item;
 mod review_batch_entry;
 pub use review_batch_entry::ReviewBatchEntry;

@@ -4,6 +4,8 @@ mod batch;
 mod browse;
 #[path = "folder_review/links.rs"]
 mod links;
+#[path = "folder_review/variants.rs"]
+mod variants;
 use std::process::Output;
 #[path = "folder_review/compare.rs"]
 mod compare;

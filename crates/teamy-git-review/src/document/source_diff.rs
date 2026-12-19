@@ -1,9 +1,11 @@
+use crate::domain::BaseDeletionIndicator;
 use crate::domain::ByteRange;
 use crate::domain::ChangedFile;
 use crate::domain::DiffLine;
 use crate::domain::DiffRow;
 use crate::domain::GitFileMode;
 use crate::domain::LineEnding;
+use crate::domain::LineRange;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SourceDiff {
@@ -44,15 +46,30 @@ impl SourceDiff {
     /// The old text is only needed to display deletions. Identical blobs
     /// (e.g. exact renames) never need a second read.
     pub(crate) fn build(file: &ChangedFile, base: &str, head: &str) -> Self {
+        Self::from_hunks(
+            base,
+            head,
+            &file.added_lines,
+            &file.deletions,
+            file.base_mode.is_some_and(GitFileMode::is_regular_file),
+        )
+    }
+
+    pub(crate) fn from_hunks(
+        base: &str,
+        head: &str,
+        additions: &[LineRange],
+        deletions: &[BaseDeletionIndicator],
+        base_bytes: bool,
+    ) -> Self {
         let mut result = Self::default();
-        let mut removed = file.deletions.iter().peekable();
-        let mut added = file.added_lines.iter().peekable();
+        let mut removed = deletions.iter().peekable();
+        let mut added = additions.iter().peekable();
         let mut offset = 0;
         let mut old_number = 1;
         // Unchanged lines advance both byte cursors, including CRLF. Using
         // their head text also covers exact renames with no second blob read.
         let mut base_offset = 0;
-        let base_bytes = file.base_mode.is_some_and(GitFileMode::is_regular_file);
         let before: Vec<_> = base.split_inclusive('\n').collect();
         let mut after = head.split_inclusive('\n');
         for anchor in 0.. {
