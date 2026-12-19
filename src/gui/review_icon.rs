@@ -97,7 +97,7 @@ impl ReviewIcon {
             Atom::custom(icon, [20., 20.]),
             theme::title(text, 15.).color(color),
         ))
-        .min_size(vec2(width, 50.))
+        .min_size(vec2(width, if theme::compact(ui) { 40. } else { 50. }))
         .selected(selected);
         if selected {
             button = button

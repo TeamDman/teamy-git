@@ -18,13 +18,20 @@ impl SessionLauncherState {
         if ui.is_enabled() {
             self.drop_folders(ui);
         }
-        ui.label(theme::title("New review", 32.));
-        ui.label(
-            RichText::new("Compare changes and leave private notes on the source.")
-                .size(16.)
-                .color(theme::MUTED),
-        );
-        ui.add_space(18.);
+        let compact = theme::compact(ui);
+        if compact {
+            ui.spacing_mut().item_spacing.y = 4.;
+            ui.label(theme::title("New review", 25.));
+            ui.add_space(5.);
+        } else {
+            ui.label(theme::title("New review", 32.));
+            ui.label(
+                RichText::new("Compare changes and leave private notes on the source.")
+                    .size(16.)
+                    .color(theme::MUTED),
+            );
+            ui.add_space(18.);
+        }
         let tab = (ui.available_width() - ui.spacing().item_spacing.x) / 2.;
         ui.horizontal(|ui| {
             if ReviewIcon::Branch
@@ -40,7 +47,7 @@ impl SessionLauncherState {
                 self.mode = LauncherMode::Folders;
             }
         });
-        ui.add_space(20.);
+        ui.add_space(if compact { 8. } else { 20. });
         let commits = self.mode == LauncherMode::Commits;
         let ready = if commits {
             self.commits(ui, action);
@@ -51,11 +58,12 @@ impl SessionLauncherState {
             self.folders(ui, action);
             !self.base_folder.trim().is_empty() && !self.head_folder.trim().is_empty()
         };
-        ui.add_space(8.);
+        ui.add_space(if compact { 3. } else { 8. });
         self.options(ui, commits);
-        ui.add_space(12.);
+        let gap = if compact { 4. } else { 12. };
+        ui.add_space(gap);
         ui.separator();
-        ui.add_space(12.);
+        ui.add_space(gap);
         let shortcut = ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Enter));
         ui.horizontal(|ui| {
             let tip = if commits {

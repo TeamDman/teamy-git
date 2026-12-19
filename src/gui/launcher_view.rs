@@ -30,6 +30,7 @@ impl LauncherScreen {
         previous: bool,
     ) -> Option<Action> {
         let mut action = None;
+        let compact = theme::compact(ui);
         let rail = (ui.available_width() * 0.25).clamp(212., 312.);
         Panel::left("recent-reviews")
             .exact_size(rail)
@@ -37,7 +38,10 @@ impl LauncherScreen {
             .frame(
                 Frame::new()
                     .fill(theme::RAIL)
-                    .inner_margin(Margin::symmetric(18, 24)),
+                    .inner_margin(Margin::symmetric(
+                        if compact { 12 } else { 18 },
+                        if compact { 12 } else { 24 },
+                    )),
             )
             .show(ui, |ui| self.rail(ui, previous, &mut action));
         CentralPanel::default()
@@ -45,13 +49,18 @@ impl LauncherScreen {
             .show(ui, |ui| {
                 let inset = ((ui.available_width() - 710.) / 2.).max(24.);
                 let height = ui.available_height();
-                let top = if self.picker.is_some() {
+                let top = if compact {
+                    12.
+                } else if self.picker.is_some() {
                     22.
                 } else {
                     ((height - 495.) * 0.42).clamp(20., 138.)
                 };
                 ScrollArea::vertical()
-                    .id_salt("review-setup")
+                    .id_salt((
+                        "review-setup",
+                        self.picker.as_ref().map(|(target, _)| *target),
+                    ))
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                         ui.add_space(top);
@@ -70,7 +79,7 @@ impl LauncherScreen {
                                     if dismissed {
                                         *notice = None;
                                     }
-                                    ui.add_space(12.);
+                                    ui.add_space(if compact { 4. } else { 12. });
                                 }
                                 if self.picker.is_some() {
                                     self.choices(ui, &mut action);
@@ -86,12 +95,16 @@ impl LauncherScreen {
     }
 
     fn rail(&mut self, ui: &mut Ui, previous: bool, action: &mut Option<Action>) {
+        let compact = theme::compact(ui);
+        if compact {
+            ui.spacing_mut().item_spacing.y = 4.;
+        }
         ui.horizontal(|ui| {
             ReviewIcon::brand(ui);
             ui.add_space(3.);
             ui.label(theme::title("Teamy Git", 22.));
         });
-        ui.add_space(18.);
+        ui.add_space(if compact { 8. } else { 18. });
         if previous {
             if ui
                 .add_sized([ui.available_width(), 36.], Button::new("Back to review"))
@@ -117,7 +130,7 @@ impl LauncherScreen {
             });
         });
         ui.add_space(5.);
-        let height = (ui.available_height() - 44.).max(96.);
+        let height = (ui.available_height() - 44.).max(48.);
         ScrollArea::vertical()
             .max_height(height)
             .auto_shrink([false, false])
@@ -126,12 +139,16 @@ impl LauncherScreen {
                 if let Some(error) = &self.form.load_error {
                     ui.colored_label(theme::WARNING, error);
                 } else if self.form.sessions.is_empty() {
-                    ui.add_space(32.);
+                    ui.add_space(if height < 135. { 0. } else { 32. });
                     ui.vertical_centered(|ui| {
-                        ReviewIcon::History.inline(ui, 28., theme::OUTLINE);
-                        ui.add_space(5.);
+                        if height > 105. {
+                            ReviewIcon::History.inline(ui, 28., theme::OUTLINE);
+                            ui.add_space(5.);
+                        }
                         ui.label(theme::secondary("No reviews yet"));
-                        ui.label(theme::secondary("Open a comparison to save it here."));
+                        if height > 80. {
+                            ui.label(theme::secondary("Open a comparison to save it here."));
+                        }
                     });
                 } else {
                     if self.form.sessions.len() > 1 || !self.search.is_empty() {

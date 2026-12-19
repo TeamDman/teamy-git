@@ -31,6 +31,11 @@ pub(super) const INK: Color32 = Color32::from_rgb(7, 37, 34);
 pub(super) const WARNING: Color32 = Color32::from_rgb(255, 198, 111);
 pub(super) const ERROR: Color32 = Color32::from_rgb(255, 148, 144);
 
+/// Make room for the primary action when the native window is short.
+pub(super) fn compact(ui: &Ui) -> bool {
+    ui.ctx().viewport_rect().height() < 560.
+}
+
 pub(super) fn configure(ctx: &Context) {
     ctx.set_theme(Theme::Dark);
     let mut fonts = FontDefinitions::default();

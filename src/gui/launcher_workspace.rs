@@ -24,6 +24,7 @@ impl LauncherScreen {
     }
 
     pub(super) fn workspace_rail(&self, ui: &mut Ui, action: &mut Option<Action>) {
+        let compact = theme::compact(ui);
         let roots = &self.form.workspace.roots;
         let search = Button::new((
             "Find repository",
@@ -44,7 +45,7 @@ impl LauncherScreen {
                 Picker::Workspace
             }));
         }
-        ui.add_space(15.);
+        ui.add_space(if compact { 5. } else { 15. });
         ui.horizontal(|ui| {
             ui.label(theme::title("Workspace", 15.));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -61,7 +62,11 @@ impl LauncherScreen {
         } else if roots.is_empty() {
             ui.label(theme::secondary("Add folders to search your projects together.").size(14.));
         } else {
-            let height = (ui.available_height() * 0.32).clamp(36., 160.);
+            let row = 30.;
+            let gap = ui.spacing().item_spacing.y;
+            let available = (ui.available_height() - 165.).min(180.);
+            let count = ((available + gap) / (row + gap)).floor().clamp(1., 5.);
+            let height = count * (row + gap) - gap;
             ScrollArea::vertical()
                 .id_salt("workspace-roots")
                 .max_height(height)
@@ -69,6 +74,7 @@ impl LauncherScreen {
                 .show(ui, |ui| {
                     for root in roots {
                         ui.horizontal(|ui| {
+                            ui.spacing_mut().button_padding.y = 4.;
                             ReviewIcon::Folder.inline(ui, 16., theme::MUTED);
                             let name = Path::new(root)
                                 .file_name()
@@ -79,7 +85,7 @@ impl LauncherScreen {
                                 .frame_when_inactive(false)
                                 .truncate();
                             if ui
-                                .add_sized([width, 27.], button)
+                                .add_sized([width, row], button)
                                 .on_hover_text(format!("Browse {root}"))
                                 .clicked()
                             {
@@ -96,8 +102,8 @@ impl LauncherScreen {
                     }
                 });
         }
-        ui.add_space(12.);
+        ui.add_space(if compact { 4. } else { 12. });
         ui.separator();
-        ui.add_space(10.);
+        ui.add_space(if compact { 4. } else { 10. });
     }
 }
