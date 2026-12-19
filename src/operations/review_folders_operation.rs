@@ -2,6 +2,7 @@ use super::ReviewFoldersRequest;
 use super::ReviewOpenOperation;
 use super::ReviewOpenReport;
 use super::ReviewOpenRequest;
+use super::snapshot_pack::SnapshotPack;
 use crate::domain::FolderPair;
 use crate::domain::GitObjectId;
 use crate::domain::RepoRelativePath;
@@ -64,8 +65,14 @@ impl ReviewFoldersOperation {
             open::Options::isolated(),
         )?
         .into();
-        let (base_tree, head_tree) =
-            Self::trees(&repo, Self::entries(&base)?, Self::entries(&head)?)?;
+        let repo = repo.with_object_memory();
+        let mut pack = SnapshotPack::new(&repo);
+        let (base_tree, head_tree) = Self::trees(
+            &repo,
+            &mut pack,
+            Self::entries(&base)?,
+            Self::entries(&head)?,
+        )?;
         // Deterministic identities describe source bytes, not the current user's
         // Git identity or clock. The session records when the review was opened.
         let actor = SignatureRef {
@@ -82,6 +89,7 @@ impl ReviewFoldersOperation {
             [] as [ObjectId; 0],
         )?;
         let head = repo.commit_as(actor, actor, "HEAD", "Folder head", head_tree, [base])?;
+        pack.flush()?;
         let request = ReviewOpenRequest {
             repo_path: snapshot.path().to_owned(),
             base: GitObjectId::parse(base.to_string())?,
@@ -183,6 +191,7 @@ impl ReviewFoldersOperation {
 
     fn trees(
         repo: &Repository,
+        blobs: &mut SnapshotPack<'_>,
         base: Entries,
         mut head: Entries,
     ) -> eyre::Result<(ObjectId, ObjectId)> {
@@ -195,15 +204,15 @@ impl ReviewFoldersOperation {
                 if kind == other_kind && before == after {
                     continue;
                 }
-                new.upsert(relative.as_str(), other_kind, repo.write_blob(after)?)?;
+                new.upsert(relative.as_str(), other_kind, blobs.add(&after)?)?;
             }
-            old.upsert(relative.as_str(), kind, repo.write_blob(before)?)?;
+            old.upsert(relative.as_str(), kind, blobs.add(&before)?)?;
         }
         for (relative, (path, kind)) in head {
             new.upsert(
                 relative.as_str(),
                 kind,
-                repo.write_blob(Self::read(&path, kind)?)?,
+                blobs.add(&Self::read(&path, kind)?)?,
             )?;
         }
         Ok((old.write()?.detach(), new.write()?.detach()))

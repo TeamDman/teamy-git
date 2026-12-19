@@ -33,6 +33,7 @@ teamy-git-github = { path = "crates/teamy-git-github" }
 teamy-git-projects = { path = "crates/teamy-git-projects" }
 arborium = { version = "2.18.2", default-features = false, features = ["lang-java", "lang-javascript", "lang-json", "lang-markdown", "lang-rust", "lang-toml", "lang-typescript"] }
 gix.workspace = true
+gix-pack = { version = "0.78", default-features = false, features = ["generate", "streaming-input"] }
 eframe = { version = "0.36.2", default-features = false, features = ["default_fonts", "glow", "accesskit"] }
 pulldown-cmark = { version = "0.13", default-features = false }
 sha2 = "0.10"
@@ -66,6 +67,10 @@ tempfile.workspace = true
 opt-level = 2
 
 [profile.dev.package.fdeflate]
+opt-level = 2
+
+# Git snapshots compress and read thousands of objects in large folder reviews.
+[profile.dev.package.zlib-rs]
 opt-level = 2
 
 [target.'cfg(windows)'.dependencies]
