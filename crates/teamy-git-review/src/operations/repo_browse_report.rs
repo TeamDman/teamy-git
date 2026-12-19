@@ -6,4 +6,7 @@ pub struct RepoBrowseReport {
     pub path: String,
     pub parent: Option<String>,
     pub folders: Vec<FolderEntry>,
+    /// Names in this directory, present only for JAR browsing.
+    #[facet(default,skip_serializing_if=Option::is_none)]
+    pub jars: Option<Vec<String>>,
 }

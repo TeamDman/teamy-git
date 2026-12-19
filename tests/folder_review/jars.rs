@@ -14,6 +14,7 @@ use teamy_git::operations::DraftCreateOperation;
 use teamy_git::operations::DraftCreateRequest;
 use teamy_git::operations::FilesListReport;
 use teamy_git::operations::OperationError;
+use teamy_git::operations::RepoBrowseReport;
 use teamy_git::operations::ReviewJarsOperation;
 use teamy_git::operations::ReviewJarsRequest;
 use teamy_git::operations::ReviewOpenReport;
@@ -350,5 +351,31 @@ fn filter_and_tree_preserve_the_primary_jar_category_in_both_readers() -> Result
     .unwrap();
     assert_eq!(search.matching_files, 1);
     assert_eq!(search.files_with_matches, 1);
+    Ok(())
+}
+
+#[test]
+fn jar_browser_lists_files_without_parsing_them_or_choosing_subdirectories() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let root = tmp.path();
+    for name in ["Zulu.jar", "demo.JAR", "not.jar.txt", "demo.zip"] {
+        fs::write(root.join(name), b"Not a ZIP")?;
+    }
+    fs::create_dir(root.join("also.jar"))?;
+    fs::create_dir(root.join(".git"))?;
+    let browse = |args: &[&str]| -> RepoBrowseReport {
+        facet_json::from_slice(&ok(root, &[&["repo", "browse"][..], args].concat())).unwrap()
+    };
+    let plain = browse(&[]);
+    assert!(plain.jars.is_none());
+    assert!(plain.folders.iter().any(|entry| entry.name == "also.jar"));
+    assert!(!plain.folders.iter().any(|entry| entry.name == ".git"));
+    let report = browse(&["--jars", "--path", "demo.JAR"]);
+    assert_eq!(report.folders, plain.folders);
+    assert_eq!(report.jars.unwrap(), ["demo.JAR", "Zulu.jar"]);
+    assert_eq!(
+        browse(&["--jars", "--path", "also.jar"]).jars,
+        Some(Vec::new())
+    );
     Ok(())
 }

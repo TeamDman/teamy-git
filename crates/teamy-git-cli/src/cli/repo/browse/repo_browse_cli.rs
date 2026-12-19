@@ -12,14 +12,18 @@ pub struct RepoBrowseArgs {
     /// Directory to browse (defaults to the current directory).
     #[facet(args::named)]
     pub path: Option<String>,
+    /// Also list local .jar files. A JAR path opens its parent directory.
+    #[facet(args::named, default)]
+    pub jars: bool,
 }
 
 impl RepoBrowseArgs {
     /// # Errors
     /// Returns validation and operation errors.
     pub fn invoke(self) -> eyre::Result<CliOutput> {
-        Ok(CliOutput::facet(RepoBrowseOperation::execute(Path::new(
-            self.path.as_deref().unwrap_or("."),
-        ))?))
+        Ok(CliOutput::facet(RepoBrowseOperation::browse(
+            Path::new(self.path.as_deref().unwrap_or(".")),
+            self.jars,
+        )?))
     }
 }
