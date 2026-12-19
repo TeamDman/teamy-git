@@ -8,6 +8,7 @@ use crate::store::SessionStore;
 use arbitrary::Arbitrary;
 use facet::Facet;
 use figue as args;
+use teamy_cancellation::CancellationScope;
 
 /// Snapshot changed files from two local directories, including ignored files. Excludes .git metadata.
 #[derive(Arbitrary, Debug, Facet, PartialEq)]
@@ -33,17 +34,20 @@ pub struct ReviewFoldersArgs {
 impl ReviewFoldersArgs {
     /// # Errors
     /// Returns validation and operation errors.
-    pub fn invoke(self) -> eyre::Result<CliOutput> {
+    pub fn invoke(self, cancel: &CancellationScope) -> eyre::Result<CliOutput> {
         let store = SessionStore::new(AppHome::resolve()?);
-        Ok(CliOutput::facet(ReviewFoldersOperation::execute(
-            &store,
-            ReviewFoldersRequest {
-                base: self.base.into(),
-                head: self.head.into(),
-                session_id: self.session.map(SessionId::parse).transpose()?,
-                view_id: self.view.map(ViewId::parse).transpose()?,
-            }
-            .select_pair(self.pair.as_deref())?,
-        )?))
+        Ok(CliOutput::facet(
+            ReviewFoldersOperation::execute_with_scope(
+                &store,
+                ReviewFoldersRequest {
+                    base: self.base.into(),
+                    head: self.head.into(),
+                    session_id: self.session.map(SessionId::parse).transpose()?,
+                    view_id: self.view.map(ViewId::parse).transpose()?,
+                }
+                .select_pair(self.pair.as_deref())?,
+                cancel,
+            )?,
+        ))
     }
 }

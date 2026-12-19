@@ -47,7 +47,7 @@ impl ReviewArgs {
             ReviewCommand::Pairs(args) => args.invoke(),
             ReviewCommand::Github(args) => args.invoke(cancel).await,
             ReviewCommand::Open(args) => args.invoke(),
-            ReviewCommand::Folders(args) => args.invoke(),
+            ReviewCommand::Folders(args) => args.invoke(cancel),
             ReviewCommand::Gui(args) => args.invoke(host),
         }
     }

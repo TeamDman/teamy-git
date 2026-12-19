@@ -1,7 +1,7 @@
 use super::ReviewFoldersRequest;
-use super::ReviewOpenOperation;
 use super::ReviewOpenReport;
 use super::ReviewOpenRequest;
+use super::prepared_folder_review::PreparedFolderReview;
 use super::snapshot_pack::SnapshotPack;
 use super::snapshot_path::Input;
 use super::snapshot_path::SnapshotPath;
@@ -23,6 +23,8 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::path::absolute;
 use std::time::Instant;
+use teamy_cancellation::CancellationScope;
+use teamy_cancellation::CancellationToken;
 use tempfile::Builder;
 
 #[derive(Debug)]
@@ -40,22 +42,33 @@ impl ReviewFoldersOperation {
         store: &SessionStore,
         request: ReviewFoldersRequest,
     ) -> eyre::Result<ReviewOpenReport> {
+        CancellationToken::new()
+            .with_scope(|scope| Self::execute_with_scope(store, request, &scope))
+    }
+
+    /// # Errors
+    /// Reports cancellation before publishing, or any snapshot and session errors.
+    pub fn execute_with_scope(
+        store: &SessionStore,
+        request: ReviewFoldersRequest,
+        cancel: &CancellationScope,
+    ) -> eyre::Result<ReviewOpenReport> {
+        let prepared = Self::prepare(store, request, cancel)?;
+        cancel.bail_if_cancelled()?;
+        prepared.publish(store)
+    }
+
+    #[tracing::instrument(name = "stage_folder_review", level = "info", skip_all)]
+    pub(super) fn prepare(
+        store: &SessionStore,
+        request: ReviewFoldersRequest,
+        cancel: &CancellationScope,
+    ) -> eyre::Result<PreparedFolderReview> {
+        cancel.bail_if_cancelled()?;
         let started = Instant::now();
         let base = Self::directory(&request.base)?;
         let head = Self::directory(&request.head)?;
-        // Resolve the nearest ancestor even on a first run. Creating the
-        // application home before this check could modify an input folder.
-        let root = absolute(store.app_home().join("snapshots"))?;
-        for ancestor in root.ancestors() {
-            if ancestor.try_exists()? {
-                let existing = ancestor.canonicalize()?;
-                eyre::ensure!(
-                    !existing.starts_with(&base) && !existing.starts_with(&head),
-                    "Choose source folders that do not contain the Teamy Git application home"
-                );
-                break;
-            }
-        }
+        let root = Self::snapshot_root(store, &base, &head)?;
         let pair = FolderPair {
             base: Self::name(&base)?.into(),
             head: Self::name(&head)?.into(),
@@ -72,12 +85,13 @@ impl ReviewFoldersOperation {
         let repo = repo.with_object_memory();
         let mut pack = SnapshotPack::new(&repo);
         let listing = Instant::now();
-        let base_entries = Self::entries(&base)?;
-        let head_entries = Self::entries(&head)?;
+        let base_entries = Self::entries(&base, cancel)?;
+        let head_entries = Self::entries(&head, cancel)?;
         let entries = base_entries.len() + head_entries.len();
         let listing_ms = listing.elapsed().as_millis();
         let comparing = Instant::now();
-        let (base_tree, head_tree) = Self::trees(&repo, &mut pack, base_entries, head_entries)?;
+        let (base_tree, head_tree) =
+            Self::trees(&repo, &mut pack, base_entries, head_entries, cancel)?;
         let comparing_ms = comparing.elapsed().as_millis();
         let packing = Instant::now();
         // Deterministic identities describe source bytes, not the current user's
@@ -98,7 +112,6 @@ impl ReviewFoldersOperation {
         let head = repo.commit_as(actor, actor, "HEAD", "Folder head", head_tree, [base])?;
         pack.flush()?;
         let packing_ms = packing.elapsed().as_millis();
-        let opening = Instant::now();
         let request = ReviewOpenRequest {
             repo_path: snapshot.path().to_owned(),
             base: GitObjectId::parse(base.to_string())?,
@@ -109,22 +122,46 @@ impl ReviewFoldersOperation {
             session_id: request.session_id,
             view_id: request.view_id,
         };
-        let result = ReviewOpenOperation::open(store, request, Some(pair))?;
-        let _saved_path = snapshot.keep();
         tracing::debug!(
             entries,
-            changed = result.file_count,
             listing_ms,
             comparing_ms,
             packing_ms,
-            opening_ms = opening.elapsed().as_millis(),
             total_ms = started.elapsed().as_millis(),
-            "Pinned folder comparison"
+            "Staged folder comparison"
         );
-        Ok(result)
+        Ok(PreparedFolderReview {
+            snapshot,
+            pair,
+            request,
+        })
     }
 
-    fn directory(root: &Path) -> eyre::Result<PathBuf> {
+    /// Check the nearest existing ancestors before creating any app data.
+    /// The sessions and snapshots directories may have separate link targets.
+    pub(super) fn snapshot_root(
+        store: &SessionStore,
+        base: &Path,
+        head: &Path,
+    ) -> eyre::Result<PathBuf> {
+        let snapshots = absolute(store.app_home().join("snapshots"))?;
+        let sessions = absolute(store.app_home().join("sessions"))?;
+        for destination in [&snapshots, &sessions] {
+            for ancestor in destination.ancestors() {
+                if ancestor.try_exists()? {
+                    let existing = ancestor.canonicalize()?;
+                    eyre::ensure!(
+                        !existing.starts_with(base) && !existing.starts_with(head),
+                        "Choose source folders that do not contain the Teamy Git application home"
+                    );
+                    break;
+                }
+            }
+        }
+        Ok(snapshots)
+    }
+
+    pub(super) fn directory(root: &Path) -> eyre::Result<PathBuf> {
         eyre::ensure!(
             !root.as_os_str().is_empty(),
             "Choose both folders to compare"
@@ -141,13 +178,14 @@ impl ReviewFoldersOperation {
             .ok_or_else(|| eyre::eyre!("Path is not UTF-8: {}", path.display()))
     }
 
-    fn entries(root: &Path) -> eyre::Result<Entries> {
+    fn entries(root: &Path, cancel: &CancellationScope) -> eyre::Result<Entries> {
         let mut result = Entries::new();
         let mut pending = vec![root.to_path_buf()];
         while let Some(dir) = pending.pop() {
             for entry in
                 fs::read_dir(&dir).wrap_err_with(|| format!("Cannot list {}", dir.display()))?
             {
+                cancel.bail_if_cancelled()?;
                 let entry = entry?;
                 let path = entry.path();
                 if entry.file_name().eq_ignore_ascii_case(".git") {
@@ -206,6 +244,7 @@ impl ReviewFoldersOperation {
         blobs: &mut SnapshotPack<'_>,
         base: Entries,
         mut head: Entries,
+        cancel: &CancellationScope,
     ) -> eyre::Result<(ObjectId, ObjectId)> {
         let mut old = repo.empty_tree().edit()?;
         let mut new = repo.empty_tree().edit()?;
@@ -224,6 +263,7 @@ impl ReviewFoldersOperation {
             head: Some(input),
         }));
         SnapshotPath::visit(&paths, |relative, before, after| {
+            cancel.bail_if_cancelled()?;
             if before == after {
                 return Ok(());
             }
