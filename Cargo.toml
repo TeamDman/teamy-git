@@ -1,8 +1,16 @@
 [workspace]
-members = ["crates/teamy-git-decisions", "crates/teamy-git-fixtures", "crates/teamy-git-projects", "crates/teamy-git-github", "crates/teamy-git-symbols"]
+members = [
+    "crates/teamy-git-checks",
+    "crates/teamy-git-decisions",
+    "crates/teamy-git-fixtures",
+    "crates/teamy-git-github",
+    "crates/teamy-git-projects",
+    "crates/teamy-git-symbols",
+]
 resolver = "3"
 
 [workspace.dependencies]
+arbitrary = { version = "1.4.1", features = ["derive"] }
 tokio = "1.49.0"
 arborium = { version = "2.18.2", default-features = false, features = ["lang-java", "lang-javascript", "lang-json", "lang-markdown", "lang-rust", "lang-toml", "lang-typescript"] }
 facet-json = { package = "teamy-facet-json", version = "=0.50.0-rc.12" }
@@ -31,6 +39,7 @@ categories = ["command-line-utilities"]
 documentation = "https://github.com/TeamDman/teamy-git" # "https://docs.rs/crate/abc"
 
 [dependencies]
+teamy-git-checks = { path = "crates/teamy-git-checks" }
 teamy-git-decisions = { path = "crates/teamy-git-decisions" }
 teamy-git-github = { path = "crates/teamy-git-github" }
 teamy-git-projects = { path = "crates/teamy-git-projects" }
@@ -42,7 +51,7 @@ eframe = { version = "0.36.2", default-features = false, features = ["default_fo
 pulldown-cmark = { version = "0.13", default-features = false }
 sha2 = "0.10"
 image = { version = "0.25", default-features = false, features = ["png"] }
-arbitrary = { version = "1.4.1", features = ["derive"] }
+arbitrary.workspace = true
 chrono.workspace = true
 color-eyre = "0.6.5"
 eyre.workspace = true

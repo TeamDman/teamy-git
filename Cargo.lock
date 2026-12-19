@@ -5790,6 +5790,7 @@ dependencies = [
  "teamy-facet-json",
  "teamy-facet-pretty",
  "teamy-figue",
+ "teamy-git-checks",
  "teamy-git-decisions",
  "teamy-git-fixtures",
  "teamy-git-github",
@@ -5803,6 +5804,14 @@ dependencies = [
  "tracing-tracy",
  "unicode-width",
  "windows",
+]
+
+[[package]]
+name = "teamy-git-checks"
+version = "0.1.0"
+dependencies = [
+ "arbitrary",
+ "teamy-facet",
 ]
 
 [[package]]

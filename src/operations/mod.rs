@@ -1,3 +1,13 @@
+mod review_check;
+pub use review_check::ReviewCheck;
+mod check_summary;
+pub use check_summary::CheckSummary;
+mod check_focus;
+pub use check_focus::CheckFocus;
+mod files_checks_report;
+pub use files_checks_report::FilesChecksReport;
+mod files_checks_operation;
+pub use files_checks_operation::FilesChecksOperation;
 mod definition_recommendation;
 mod files_definition_rank;
 pub use definition_recommendation::DefinitionRecommendation;

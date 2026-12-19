@@ -162,6 +162,20 @@ teamy-git --output-format json files diff --session projections --path main/java
 
 Omit `--context` for the full file, or use `--context 0` for changes alone. This command returns source text. Each row has one-based `base_line` and `head_line` numbers. Additions have no base number and removals have no head number. The `ending` field distinguishes `lf`, `crlf` and `missing`. Use `head_bytes` for a draft on nonempty head text. Its end is exclusive and excludes the line terminator.
 
+### Check a comparison
+
+```powershell
+teamy-git files checks --session projections --kind modified
+teamy-git files checks --session projections --query main/java --topic guard
+teamy-git files checks --session projections --focus "performance of loops"
+```
+
+A check points to a line on the base or head side and a numbered change. The `topics` section gives the review question and count for each category. Use `--topic` to narrow the list while retaining the original numbers. Use `--path` for a single file or the same `--query`, `--kind` and `--status` as `files list`.
+
+These are text patterns in changed UTF-8 lines. Conflict markers are checked in all text files. Code checks cover Java, Kotlin, Rust, JavaScript, TypeScript, Go, C, C++ and C#. They look for changed guards, comparisons, sensitive logging, work near loops, unfinished work, explicit failures, console output, removed assertions or disabled tests, and empty catches. They can miss problems and flag intentional changes. Ordinary throw statements in entirely new files are counted in `skipped_throws`. Use `--include-new-throws` to see those too.
+
+`--focus` asks the local Julia model to match a topic to your text using two candidate orders. The model receives only your focus and the ten topic labels. Look for `focus.suggested_topic`. Disagreement leaves this empty. All checks remain available. Checking a comparison leaves review progress and drafts unchanged.
+
 ### Return to a call site
 
 Use Alt+Left and Alt+Right, the mouse Back and Forward buttons or the arrows beside the file tabs. Each window remembers up to 100 file and line visits for the attached comparison. A definition jump across files is a single visit. Following a new path after Back clears Forward. Changing the comparison clears both directions.

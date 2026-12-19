@@ -10,6 +10,7 @@ use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
 use crate::domain::SessionId;
 use crate::domain::StateProvenance;
+use crate::git_review::ChangeContent;
 use crate::git_review::GitReviewReader;
 use crate::git_review::LoadedBlobContent;
 use crate::store::SessionStore;
@@ -68,35 +69,7 @@ impl FilesDiffOperation {
         syntax: bool,
     ) -> Result<ReviewDocument, OperationError> {
         let content = reader.read_change(&mut file)?;
-        let before = str::from_utf8(&content.base)
-            .ok()
-            .filter(|text| !text.contains('\0'));
-        let mut source_diff = match (&content.head, mode) {
-            (LoadedBlobContent::Utf8Text { text, .. }, RenderMode::PlainSource) => {
-                if let Some(base) = before {
-                    Some(SourceDiff::build(&file, base, text))
-                } else {
-                    Some(SourceDiff::head_only(text))
-                }
-            }
-            (
-                LoadedBlobContent::NonAnchorable {
-                    reason: NonAnchorableReason::DeletedOnHead,
-                    ..
-                },
-                _,
-            ) => before
-                .filter(|_| file.base_blob_id.is_some())
-                .map(|base| SourceDiff::build(&file, base, "")),
-            _ => None,
-        };
-        if syntax && let Some(diff) = &mut source_diff {
-            let head = match &content.head {
-                LoadedBlobContent::Utf8Text { text, .. } => Some(text.as_str()),
-                LoadedBlobContent::NonAnchorable { .. } => None,
-            };
-            diff.highlight(&file.path, before, head);
-        }
+        let source_diff = Self::source_diff(&file, &content, mode, syntax);
         let mut doc = match content.head {
             LoadedBlobContent::Utf8Text { blob_id, text } => ReviewDocument::from_utf8(
                 file.path,
@@ -122,5 +95,43 @@ impl FilesDiffOperation {
         };
         doc.source_diff = source_diff;
         Ok(doc)
+    }
+
+    pub(super) fn source_diff(
+        file: &ChangedFile,
+        content: &ChangeContent,
+        mode: RenderMode,
+        syntax: bool,
+    ) -> Option<SourceDiff> {
+        let before = str::from_utf8(&content.base)
+            .ok()
+            .filter(|text| !text.contains('\0'));
+        let mut source_diff = match (&content.head, mode) {
+            (LoadedBlobContent::Utf8Text { text, .. }, RenderMode::PlainSource) => {
+                if let Some(base) = before {
+                    Some(SourceDiff::build(file, base, text))
+                } else {
+                    Some(SourceDiff::head_only(text))
+                }
+            }
+            (
+                LoadedBlobContent::NonAnchorable {
+                    reason: NonAnchorableReason::DeletedOnHead,
+                    ..
+                },
+                _,
+            ) => before
+                .filter(|_| file.base_blob_id.is_some())
+                .map(|base| SourceDiff::build(file, base, "")),
+            _ => None,
+        };
+        if syntax && let Some(diff) = &mut source_diff {
+            let head = match &content.head {
+                LoadedBlobContent::Utf8Text { text, .. } => Some(text.as_str()),
+                LoadedBlobContent::NonAnchorable { .. } => None,
+            };
+            diff.highlight(&file.path, before, head);
+        }
+        source_diff
     }
 }

@@ -551,3 +551,80 @@ fn local_ranking_requires_opt_in_and_does_not_log_source_on_errors() {
         "TEAMY_GIT_LLM_EXE",
     );
 }
+
+#[test]
+fn checks_report_removed_and_added_evidence_in_the_original_order() {
+    use teamy_git::domain::DiffSide;
+    use teamy_git_checks::ReviewTopic;
+    let temp = TempDir::new().unwrap();
+    let root = temp.path();
+    fs::create_dir(root.join("old")).unwrap();
+    fs::create_dir(root.join("new")).unwrap();
+    fs::write(
+        root.join("old/One.java"),
+        "class One {\n if (n == 0) return;\n run();\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("new/One.java"),
+        format!("class One {{\n run();\n log.info(\"{CONTEXT}\" + password);\n}}\n"),
+    )
+    .unwrap();
+    fs::write(
+        root.join("new/Two.java"),
+        "// TODO fix\nthrow new Error();\n",
+    )
+    .unwrap();
+    fs::write(root.join("new/skip.java"), [0, 255, 0]).unwrap();
+    let opened: ReviewOpenReport = json(
+        root,
+        &["review", "folders", "--base", "old", "--head", "new"],
+        None,
+    );
+    fs::write(root.join("new/Two.java"), "changed after pinning").unwrap();
+    let before = snapshot(&root.join("home"));
+    let command = ["files", "checks", "--session", opened.session_id.as_str()];
+    let checks =
+        |extra: &[&str]| json::<FilesChecksReport>(root, &[&command[..], extra].concat(), None);
+    let all = checks(&[]);
+    assert_eq!(all.matching_files, 3);
+    assert_eq!(all.files_checked, 2);
+    assert_eq!(all.files_with_checks, 2);
+    assert_eq!(all.checks.len(), 3);
+    assert_eq!(all.skipped_throws, 1);
+    assert_eq!(checks(&["--include-new-throws"]).checks.len(), 4);
+    assert!(all.focus.is_none());
+    let items = all
+        .checks
+        .iter()
+        .map(|c| (c.number, c.side, c.line, c.change, c.topic))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        items,
+        [
+            (1, DiffSide::Base, 2, 1, ReviewTopic::Guard),
+            (2, DiffSide::Head, 3, 2, ReviewTopic::SensitiveLog),
+            (3, DiffSide::Head, 1, 1, ReviewTopic::Unfinished),
+        ]
+    );
+    let filtered = checks(&["--topic", "unfinished"]);
+    assert_eq!(filtered.checks, all.checks[2..]);
+    assert_eq!(
+        checks(&["--query", "one", "--kind", "modified"]).checks,
+        all.checks[..2]
+    );
+    assert_eq!(
+        checks(&["--path", "Two.java"]).checks[0].topic,
+        ReviewTopic::Unfinished
+    );
+    reject(
+        root,
+        &[&command[..], &["--topic", "unfinished", "--focus", "TODO"]].concat(),
+        None,
+        "either",
+    );
+    assert!(
+        before == snapshot(&root.join("home")),
+        "Review checks changed the saved session."
+    );
+}

@@ -1,0 +1,16 @@
+[package]
+name = "teamy-git-checks"
+version = "0.1.0"
+edition = "2024"
+authors = ["TeamDman"]
+description = "Line-level review questions for pinned Teamy Git diffs"
+license = "MPL-2.0"
+repository = "https://github.com/TeamDman/teamy-git"
+publish = false
+
+[dependencies]
+arbitrary.workspace = true
+facet.workspace = true
+
+[lints]
+workspace = true

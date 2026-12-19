@@ -1,3 +1,4 @@
+use super::checks::FilesChecksArgs;
 use super::definitions::FilesDefinitionsArgs;
 use super::diff::FilesDiffArgs;
 use super::list::FilesListArgs;
@@ -19,6 +20,8 @@ pub struct FilesArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum FilesCommand {
+    /// List line-specific review questions in the pinned comparison.
+    Checks(FilesChecksArgs),
     /// Find exact declarations in changed head files or list a single file’s symbols.
     Definitions(FilesDefinitionsArgs),
     /// List changed files and whether they support draft anchors.
@@ -32,6 +35,7 @@ impl FilesArgs {
     /// Returns an error if the command fails.
     pub async fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
+            FilesCommand::Checks(args) => args.invoke().await,
             FilesCommand::Definitions(args) => args.invoke().await,
             FilesCommand::List(args) => args.invoke(),
             FilesCommand::Diff(args) => args.invoke(),
