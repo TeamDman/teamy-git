@@ -9,6 +9,8 @@ mod live_content;
 mod live_diff;
 #[path = "support/live_editor.rs"]
 mod live_editor;
+#[path = "support/live_eol.rs"]
+mod live_eol;
 #[path = "support/live_links.rs"]
 mod live_links;
 #[path = "support/live_tree.rs"]

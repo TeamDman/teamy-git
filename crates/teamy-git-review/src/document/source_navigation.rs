@@ -81,6 +81,9 @@ impl SourceDiff {
             column: None,
             change: current.and_then(|i| self.change_at(i)),
             change_count: self.changes.len(),
+            aligned_crlf_lines: self.aligned_crlf_lines,
+            added_line_count: self.added_line_count,
+            deleted_line_count: self.deleted_line_count,
         }
     }
 }

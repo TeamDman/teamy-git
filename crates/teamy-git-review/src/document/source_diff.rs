@@ -15,6 +15,8 @@ pub struct SourceDiff {
     pub changes: Vec<usize>,
     pub max_columns: usize,
     pub aligned_crlf_lines: usize,
+    pub added_line_count: usize,
+    pub deleted_line_count: usize,
 }
 
 impl SourceDiff {
@@ -133,6 +135,8 @@ impl SourceDiff {
 
     fn push(&mut self, line: DiffLine) {
         self.aligned_crlf_lines += usize::from(line.base_ending.is_some());
+        self.added_line_count += usize::from(line.base_line.is_none());
+        self.deleted_line_count += usize::from(line.head_line.is_none());
         if line.is_change() && !self.lines.last().is_some_and(DiffLine::is_change) {
             self.changes.push(self.lines.len());
         }

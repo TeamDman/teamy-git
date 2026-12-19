@@ -214,6 +214,8 @@ impl VariantViewer {
             if summary.change_count == 0 {
                 let label = if summary.left.mode.is_none() && summary.right.mode.is_none() {
                     "Absent in both versions"
+                } else if summary.aligned_crlf_lines > 0 {
+                    "CRLF and LF aligned"
                 } else if summary.same_entry() {
                     "Same text and file mode"
                 } else {
@@ -228,6 +230,13 @@ impl VariantViewer {
                     theme::secondary(format!("−{}", summary.deleted_line_count))
                         .color(theme::ERROR),
                 );
+            }
+            if summary.aligned_crlf_lines > 0 {
+                ui.label(theme::secondary(format!(
+                    "{} EOL",
+                    summary.aligned_crlf_lines
+                )))
+                .on_hover_text("Lines matched across CRLF and LF");
             }
             let left = summary.left.mode;
             let right = summary.right.mode;

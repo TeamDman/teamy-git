@@ -1,5 +1,6 @@
 use crate::domain::DiffLayout;
 use crate::domain::DiffUpdate;
+use crate::domain::EolMode;
 use crate::domain::WordWrap;
 use arbitrary::Arbitrary;
 use facet::Facet;
@@ -14,6 +15,9 @@ pub struct DiffSettingsArgs {
     /// Wrap long lines (on, off, or auto for Markdown).
     #[facet(args::named)]
     pub wrap: Option<WordWrap>,
+    /// Compare exact endings (exact) or align CRLF and LF (ignore-crlf).
+    #[facet(args::named)]
+    pub eol: Option<EolMode>,
     /// Keep this many unchanged lines around each change.
     #[facet(args::named)]
     pub context: Option<usize>,
@@ -31,6 +35,7 @@ impl DiffSettingsArgs {
             context: self.context,
             full: self.full,
             wrap: self.wrap,
+            eol: self.eol,
         };
         change.validate()?;
         Ok(change)

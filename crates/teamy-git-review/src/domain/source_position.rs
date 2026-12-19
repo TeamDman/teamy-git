@@ -14,4 +14,10 @@ pub struct SourcePosition {
     pub column: Option<usize>,
     pub change: Option<usize>,
     pub change_count: usize,
+    #[facet(default)]
+    pub aligned_crlf_lines: usize,
+    #[facet(default)]
+    pub added_line_count: usize,
+    #[facet(default)]
+    pub deleted_line_count: usize,
 }

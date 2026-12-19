@@ -1,4 +1,5 @@
 use super::DiffLayout;
+use super::EolMode;
 use super::WordWrap;
 use facet::Facet;
 
@@ -12,6 +13,8 @@ pub struct DiffSettings {
     pub context: Option<usize>,
     #[facet(default)]
     pub wrap: WordWrap,
+    #[facet(default,skip_serializing_if=EolMode::is_exact)]
+    pub eol: EolMode,
 }
 
 impl DiffSettings {
@@ -20,5 +23,6 @@ impl DiffSettings {
         matches!(self.layout, DiffLayout::Unified)
             && self.context.is_none()
             && matches!(self.wrap, WordWrap::Auto)
+            && self.eol.is_exact()
     }
 }

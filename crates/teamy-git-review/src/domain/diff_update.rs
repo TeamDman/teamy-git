@@ -1,5 +1,6 @@
 use super::DiffLayout;
 use super::DiffSettings;
+use super::EolMode;
 use super::WordWrap;
 use facet::Facet;
 
@@ -11,6 +12,8 @@ pub struct DiffUpdate {
     pub full: bool,
     #[facet(default)]
     pub wrap: Option<WordWrap>,
+    #[facet(default)]
+    pub eol: Option<EolMode>,
 }
 
 impl DiffUpdate {
@@ -18,8 +21,12 @@ impl DiffUpdate {
     /// Requires a setting and rejects conflicting context options.
     pub fn validate(&self) -> eyre::Result<()> {
         eyre::ensure!(
-            self.layout.is_some() || self.context.is_some() || self.full || self.wrap.is_some(),
-            "Choose --layout, --wrap, --context or --full."
+            self.layout.is_some()
+                || self.context.is_some()
+                || self.full
+                || self.wrap.is_some()
+                || self.eol.is_some(),
+            "Choose --layout, --wrap, --eol, --context or --full."
         );
         eyre::ensure!(
             !self.full || self.context.is_none(),
@@ -34,6 +41,9 @@ impl DiffUpdate {
         }
         if let Some(wrap) = self.wrap {
             settings.wrap = wrap;
+        }
+        if let Some(eol) = self.eol {
+            settings.eol = eol;
         }
         if self.full || self.context.is_some() {
             settings.context = self.context;

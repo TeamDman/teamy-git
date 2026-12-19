@@ -7,6 +7,7 @@ use super::VariantViewer;
 use crate::domain::DiffLayout;
 use crate::domain::DiffSettings;
 use crate::domain::DiffSide;
+use crate::domain::DiffUpdate;
 use crate::domain::SessionId;
 use crate::domain::WordWrap;
 use crate::operations::ChangeVariant;
@@ -88,6 +89,22 @@ impl CompareBrowser {
                 });
                 (left, right, side)
             }
+            Action::Set(update)
+                if update
+                    .eol
+                    .is_some_and(|eol| current.is_some_and(|v| v.eol != eol)) =>
+            {
+                update.validate()?;
+                let info = current.ok_or_else(|| eyre::eyre!("Open a version diff first."))?;
+                let pair = (
+                    info.left.session_id.clone(),
+                    info.right.session_id.clone(),
+                    info.side,
+                );
+                return results
+                    .load_versions(ctx, store, pair, Some(update))
+                    .map(Some);
+            }
             Action::Swap => {
                 let info = current.ok_or_else(|| eyre::eyre!("Open a version diff first."))?;
                 (
@@ -109,7 +126,7 @@ impl CompareBrowser {
                 return Ok(None);
             }
         };
-        results.load_versions(ctx, store, request).map(Some)
+        results.load_versions(ctx, store, request, None).map(Some)
     }
 }
 
@@ -139,6 +156,7 @@ impl CompareResults {
         ctx: Context,
         store: SessionStore,
         (left, right, side): (SessionId, SessionId, DiffSide),
+        realign: Option<DiffUpdate>,
     ) -> eyre::Result<PendingScreen> {
         let path = self
             .selected()
@@ -154,14 +172,20 @@ impl CompareResults {
                 .ok_or_else(|| eyre::eyre!("Unknown review {id}."))
         };
         let pins = [pin(&left)?, pin(&right)?];
-        let settings = self.viewer.as_deref().map_or(
+        let mut settings = self.viewer.as_deref().map_or(
             DiffSettings {
                 layout: DiffLayout::Split,
                 context: Some(3),
                 wrap: WordWrap::On,
+                ..DiffSettings::default()
             },
             |v| v.rows.settings,
         );
+        let target = realign.and_then(|update| {
+            update.apply(&mut settings);
+            let viewer = self.viewer.as_deref()?;
+            viewer.cursor.target(&viewer.diff)
+        });
         let request = FilesVariantsRequest {
             left,
             right,
@@ -170,6 +194,7 @@ impl CompareResults {
             options: DiffOptions {
                 syntax: true,
                 inline: true,
+                eol: settings.eol,
                 ..DiffOptions::default()
             },
         };
@@ -183,9 +208,11 @@ impl CompareResults {
                     summary.left.comparison == pins[0] && summary.right.comparison == pins[1],
                     "A saved comparison changed. Refresh Compare reviews with Ctrl+R."
                 );
-                Ok(Screen::Variants(Box::new(VariantViewer::new(
-                    summary, diff, settings,
-                ))))
+                let mut viewer = VariantViewer::new(summary, diff, settings);
+                if let Some(target) = target {
+                    viewer.navigate(&Action::Jump(target))?;
+                }
+                Ok(Screen::Variants(Box::new(viewer)))
             },
         ))
     }

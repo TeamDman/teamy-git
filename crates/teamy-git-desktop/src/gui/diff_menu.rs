@@ -3,6 +3,7 @@ use super::UiAction;
 use crate::domain::DiffLayout;
 use crate::domain::DiffSettings;
 use crate::domain::DiffUpdate;
+use crate::domain::EolMode;
 use crate::domain::WordWrap;
 use crate::operations::OperationError;
 use eframe::egui::Ui;
@@ -56,7 +57,7 @@ pub(super) fn toggle_change(action: UiAction, current: DiffSettings, wrapping: b
     }
 }
 
-pub(super) fn options(ui: &mut Ui, current: DiffSettings) -> Option<DiffUpdate> {
+fn menu_label(current: DiffSettings) -> String {
     let label = match current.layout {
         DiffLayout::Split => "Split",
         DiffLayout::Unified => "Unified",
@@ -71,8 +72,22 @@ pub(super) fn options(ui: &mut Ui, current: DiffSettings) -> Option<DiffUpdate> 
             }
         },
     );
+    if current.eol.is_exact() {
+        name
+    } else {
+        format!("{name} · EOL")
+    }
+}
+
+pub(super) fn options(ui: &mut Ui, current: DiffSettings) -> Option<DiffUpdate> {
+    let name = menu_label(current);
     let mut update = None;
-    ui.menu_button(name, |ui| {
+    let alignment = if current.eol.is_exact() {
+        "Compare exact line endings"
+    } else {
+        "Align CRLF and LF"
+    };
+    let menu = ui.menu_button(name, |ui| {
         for (layout, title) in [
             (DiffLayout::Unified, "Unified diff"),
             (DiffLayout::Split, "Side by side"),
@@ -124,13 +139,31 @@ pub(super) fn options(ui: &mut Ui, current: DiffSettings) -> Option<DiffUpdate> 
                 });
             }
         }
+        ui.separator();
+        let mut align = !current.eol.is_exact();
+        let toggle = ui.checkbox(&mut align, "Align CRLF and LF");
+        if toggle
+            .on_hover_text(
+                "Treat CRLF and LF as equal. Keep missing newlines and other whitespace changes.",
+            )
+            .changed()
+        {
+            let eol = if align {
+                EolMode::IgnoreCrlf
+            } else {
+                EolMode::Exact
+            };
+            update = Some(DiffUpdate {
+                eol: Some(eol),
+                ..DiffUpdate::default()
+            });
+        }
         if update.is_some() {
             ui.close();
         }
-    })
-    .response
-    .on_hover_text(
-        "Source layout   Ctrl+Shift+S\nUnchanged context   Ctrl+Shift+H\nWord wrap   Alt+Z",
-    );
+    });
+    menu.response.on_hover_text(format!(
+        "Source layout   Ctrl+Shift+S\nUnchanged context   Ctrl+Shift+H\nWord wrap   Alt+Z\n{alignment}"
+    ));
     update
 }

@@ -430,6 +430,17 @@ teamy-git view diff set --session projections --layout split --context 3 --if-re
 
 In a source diff, choose **Unified** or **Split** next to Reviewed. Ctrl+Shift+S switches the layout. Split places base on the left and head on the right, with shared scrolling and fixed line numbers. Copy text from either side. Select head text to start a draft.
 
+In the reader’s **Unified** or **Split** menu, check **Align CRLF and LF**. The path bar counts visible edits across the whole file and tells you how many lines matched across different endings. The sidebar keeps the **Raw** totals. The setting applies to the saved view. In **Diff versions** it lasts only for the current comparison.
+
+```powershell
+$view = teamy-git --output-format json view show --session minecraft | ConvertFrom-Json
+teamy-git view diff set --session minecraft --eol ignore-crlf --context 3 --if-revision $view.view_revision
+$state = teamy-git --output-format json window show --window $windowId | ConvertFrom-Json
+teamy-git window diff set --window $windowId --eol ignore-crlf --context 3 --if-revision $state.view_revision
+```
+
+Use `--eol exact` to see every ending change again. For an open two-version diff use `window variants --window $windowId --eol ignore-crlf`. The last line target and history retain the original side, line and column after realignment.
+
 Press Alt+Z to toggle word wrap. The layout menu lets you choose **Wrap Markdown only** (the default), **Wrap all files**, or **No word wrap**. Use `--wrap auto`, `--wrap on` or `--wrap off` in `view diff set` and `window diff set`. Wrapped text keeps the same source lines, columns and draft bytes. In a split diff each pair takes the height of its taller side.
 
 Ctrl+Shift+H switches between the full file and three lines of surrounding context. The layout menu also offers changes only and ten lines of context. Click **Show unchanged lines** to expand a hidden run. Jump, Find, and draft navigation can reveal a target in hidden context. These temporary expansions stay in this reader. Changing the context resets expansions and keeps the current target visible.

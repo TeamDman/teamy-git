@@ -149,7 +149,7 @@ impl ReviewWindowState {
         let Some(file) = files.iter().find(|file| file.path == *path) else {
             return Ok(None);
         };
-        let mut doc = FilesDiffOperation::document(
+        let mut doc = FilesDiffOperation::aligned_document(
             &reader,
             file.entry(),
             if path.is_markdown() {
@@ -158,6 +158,7 @@ impl ReviewWindowState {
                 RenderMode::PlainSource
             },
             true,
+            view.diff.eol,
         )?;
         if let Some(diff) = doc.source_diff.as_mut() {
             diff.mark_inline_edits();
@@ -260,10 +261,14 @@ impl ReviewWindowState {
         Ok(())
     }
 
-    pub(super) fn replace_view(&mut self, view: ViewShowReport) -> Result<(), OperationError> {
-        let doc = if view.selected_file != self.view.selected_file
+    fn needs_document(&self, view: &ViewShowReport) -> bool {
+        view.selected_file != self.view.selected_file
             || view.render_mode != self.view.render_mode
-        {
+            || view.diff.eol != self.view.diff.eol
+    }
+
+    pub(super) fn replace_view(&mut self, view: ViewShowReport) -> Result<(), OperationError> {
+        let doc = if self.needs_document(&view) {
             Self::read_document(&self.session, &view, &self.files)?
         } else {
             None
@@ -278,9 +283,11 @@ impl ReviewWindowState {
         view.session_revision = self.session.session_revision;
         let switching = view.selected_file != self.view.selected_file;
         let mut destination = None;
-        if switching || view.render_mode != self.view.render_mode {
+        if self.needs_document(&view) {
             if switching {
                 destination = self.history.switch_tab(self.location(), &self.view, &view);
+            } else if self.view.diff.eol != view.diff.eol {
+                destination = self.location();
             }
             self.replace_document(doc);
         }

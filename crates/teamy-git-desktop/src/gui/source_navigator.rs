@@ -42,6 +42,16 @@ impl SourceNavigator {
         }
     }
 
+    pub fn target(&self, diff: &SourceDiff) -> Option<SourceTarget> {
+        let point = diff.position(self.row);
+        let side = self.side.or(point.side)?;
+        let n = match side {
+            DiffSide::Base => point.base_line?,
+            DiffSide::Head => point.head_line?,
+        };
+        Some(SourceTarget::line(side, n, self.column))
+    }
+
     pub fn head_byte(&self, diff: &SourceDiff) -> Option<usize> {
         let line = diff.lines.get(self.row?)?;
         let span = line.head_bytes?;

@@ -66,6 +66,10 @@ impl ReviewWindowState {
             path: self.view.selected_file.clone()?,
             mode: self.view.render_mode,
             row: self.navigator.row,
+            target: self
+                .document
+                .as_ref()
+                .and_then(|doc| self.navigator.target(doc.source_diff.as_ref()?)),
             side: self.navigator.side,
             diff: self.view.diff,
             column: self.navigator.column,
@@ -106,8 +110,19 @@ impl ReviewWindowState {
     }
 
     pub(super) fn restore_location(&mut self, destination: &NavigationPoint) {
-        if self.source_position().is_some() {
-            if let Some(row) = destination.row {
+        if let Some(diff) = self
+            .document
+            .as_ref()
+            .and_then(|doc| doc.source_diff.as_ref())
+        {
+            let row = if self.view.diff.eol == destination.diff.eol {
+                destination.row
+            } else {
+                destination
+                    .target
+                    .and_then(|target| diff.resolve(target, None).ok())
+            };
+            if let Some(row) = row {
                 self.source_rows.reveal(row);
             }
             let offset = if self.view.diff == destination.diff && destination.diff.context.is_none()
@@ -116,8 +131,8 @@ impl ReviewWindowState {
             } else {
                 None
             };
-            self.navigator = SourceNavigator::at(destination.row, destination.column, offset);
-            self.navigator.side = destination.side;
+            self.navigator = SourceNavigator::at(row, row.and(destination.column), offset);
+            self.navigator.side = row.and(destination.side);
             if offset.is_some() {
                 self.navigator.last_size = destination.size;
                 self.navigator.wrapped_target_visible = destination.wrapped_target_visible;

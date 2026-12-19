@@ -147,6 +147,7 @@ fn diff_settings_preserve_unspecified_fields_and_require_matching_revision() {
             layout: DiffLayout::Split,
             context: Some(0),
             wrap: WordWrap::On,
+            ..DiffSettings::default()
         }
     );
     assert_eq!(result.view_revision.value(), 2);

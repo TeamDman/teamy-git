@@ -3,6 +3,7 @@ use crate::domain::DiffSettings;
 use crate::domain::DiffSide;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
+use crate::domain::SourceTarget;
 use eframe::egui::Vec2;
 
 /// A return location in this pinned comparison. A diff row can point to
@@ -12,6 +13,8 @@ pub(super) struct NavigationPoint {
     pub path: RepoRelativePath,
     pub mode: RenderMode,
     pub row: Option<usize>,
+    /// Survives a change in CRLF alignment that moves this row in the diff.
+    pub target: Option<SourceTarget>,
     pub side: Option<DiffSide>,
     pub diff: DiffSettings,
     pub column: Option<usize>,

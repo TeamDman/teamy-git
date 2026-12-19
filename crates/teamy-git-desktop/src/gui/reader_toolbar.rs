@@ -376,6 +376,41 @@ impl AttachedReviewSession {
         });
     }
 
+    fn line_totals(&self, ui: &mut Ui) {
+        let Some(file) = self.state.current_file() else {
+            return;
+        };
+        let mut added = file.added_line_count;
+        let mut deleted = file.deleted_line_count;
+        if !self.state.view.diff.eol.is_exact()
+            && let Some(diff) = self
+                .state
+                .document
+                .as_ref()
+                .and_then(|doc| doc.source_diff.as_ref())
+            && !diff.base_text_unavailable
+        {
+            added = diff.added_line_count;
+            deleted = diff.deleted_line_count;
+            if diff.aligned_crlf_lines > 0 {
+                ui.label(theme::secondary(format!(
+                    "{} aligned",
+                    diff.aligned_crlf_lines
+                )))
+                .on_hover_text(format!(
+                    "{} lines matched across CRLF and LF.\nExact diff   +{}   −{}",
+                    diff.aligned_crlf_lines, file.added_line_count, file.deleted_line_count
+                ));
+            }
+        }
+        if deleted > 0 {
+            ui.colored_label(theme::ERROR, format!("−{deleted}"));
+        }
+        if added > 0 {
+            ui.colored_label(theme::ADDED, format!("+{added}"));
+        }
+    }
+
     pub(super) fn tabs(&mut self, ui: &mut Ui, notice: &mut Option<String>) {
         ui.horizontal(|ui| {
             self.history_buttons(ui, notice);
@@ -415,14 +450,7 @@ impl AttachedReviewSession {
                 if !narrow {
                     self.state.source_controls(ui, notice);
                 }
-                if let Some(file) = self.state.current_file() {
-                    if file.deleted_line_count > 0 {
-                        ui.colored_label(theme::ERROR, format!("−{}", file.deleted_line_count));
-                    }
-                    if file.added_line_count > 0 {
-                        ui.colored_label(theme::ADDED, format!("+{}", file.added_line_count));
-                    }
-                }
+                self.line_totals(ui);
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     ui.add(Label::new(theme::secondary(current.as_str())).truncate())
                         .on_hover_text(current.as_str());

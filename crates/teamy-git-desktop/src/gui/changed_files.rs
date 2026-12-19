@@ -295,6 +295,12 @@ impl ChangedFiles {
                 format!("{n} of {}", state.files.len())
             };
             ui.label(theme::secondary(summary).size(13.));
+            if !state.view.diff.eol.is_exact() {
+                ui.spacing_mut().item_spacing.x = 5.;
+                ui.label(theme::secondary("Raw").size(12.)).on_hover_text(
+                    "File list totals include CRLF changes. The reader aligns those lines.",
+                );
+            }
             ui.label(
                 RichText::new(format!("+{plus}"))
                     .color(theme::ADDED)

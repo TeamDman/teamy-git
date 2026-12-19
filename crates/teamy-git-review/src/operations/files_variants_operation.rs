@@ -7,7 +7,6 @@ use super::VariantSource;
 use super::VariantSummary;
 use crate::document::SourceDiff;
 use crate::domain::DiffSide;
-use crate::domain::LineRange;
 use crate::domain::RepoRelativePath;
 use crate::domain::SessionId;
 use crate::domain::StateProvenance;
@@ -77,8 +76,8 @@ impl FilesVariantsOperation {
             side: request.side,
             left,
             right,
-            added_line_count: hunks.added_lines.iter().map(LineRange::line_count).sum(),
-            deleted_line_count: hunks.deletions.iter().map(|d| d.deleted_line_count).sum(),
+            added_line_count: diff.added_line_count,
+            deleted_line_count: diff.deleted_line_count,
             change_count: diff.changes.len(),
             aligned_crlf_lines: diff.aligned_crlf_lines,
             eol: options.eol,

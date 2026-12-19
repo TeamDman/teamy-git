@@ -70,6 +70,7 @@ impl WindowVariantsArgs {
             || self.side.is_some();
         let settings = self.options.layout.is_some()
             || self.options.wrap.is_some()
+            || self.options.eol.is_some()
             || self.options.context.is_some()
             || self.options.full;
         let ops = [
