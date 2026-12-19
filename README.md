@@ -21,6 +21,8 @@ teamy-git view show --session example
 teamy-git review gui --session example
 ```
 
+New views open the first changed file. For mdBook reviews where the first file is `SUMMARY.md`, a changed Markdown chapter in that book opens first if available. The file list keeps its original order. Reopening a saved view restores your selection.
+
 Select text within one passage or table cell and choose **Comment** or press Ctrl+Enter. A green bar marks added passages. Inline shading marks additions within a passage. Deletion markers describe base lines and cannot take comments. For an ambiguous selection, choose **Show source** and select it again.
 
 Ctrl+Tab and Ctrl+Shift+Tab cycle through open files. Close a tab with its ×, a middle click, or Ctrl+W. Right-click a tab to keep only that file. Ctrl+Shift+W closes all file tabs. These commands leave local drafts untouched. Ctrl+P reopens a file after closing the last tab.
