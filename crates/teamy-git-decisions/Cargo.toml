@@ -1,0 +1,18 @@
+[package]
+name = "teamy-git-decisions"
+version = "0.1.0"
+edition = "2024"
+authors = ["TeamDman"]
+description = "Explicit local finite-choice suggestions for Teamy Git"
+license = "MPL-2.0"
+repository = "https://github.com/TeamDman/teamy-git"
+publish = false
+
+[dependencies]
+eyre.workspace = true
+facet.workspace = true
+facet-json.workspace = true
+tokio = { workspace = true, features = ["io-util", "macros", "process", "rt", "time"] }
+
+[lints]
+workspace = true

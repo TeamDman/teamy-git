@@ -5805,6 +5805,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "teamy-git-decisions"
+version = "0.1.0"
+dependencies = [
+ "eyre",
+ "teamy-facet",
+ "teamy-facet-json",
+ "tokio",
+]
+
+[[package]]
 name = "teamy-git-fixtures"
 version = "0.1.0"
 dependencies = [

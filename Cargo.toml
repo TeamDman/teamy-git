@@ -1,8 +1,9 @@
 [workspace]
-members = ["crates/teamy-git-fixtures", "crates/teamy-git-projects", "crates/teamy-git-github", "crates/teamy-git-symbols"]
+members = ["crates/teamy-git-decisions", "crates/teamy-git-fixtures", "crates/teamy-git-projects", "crates/teamy-git-github", "crates/teamy-git-symbols"]
 resolver = "3"
 
 [workspace.dependencies]
+tokio = "1.49.0"
 arborium = { version = "2.18.2", default-features = false, features = ["lang-java", "lang-javascript", "lang-json", "lang-markdown", "lang-rust", "lang-toml", "lang-typescript"] }
 facet-json = { package = "teamy-facet-json", version = "=0.50.0-rc.12" }
 gix = { version = "0.91", default-features = false, features = ["sha1", "sha256", "revision", "blob-diff", "pack-cache-lru-static", "auto-chain-error"] }
@@ -49,7 +50,7 @@ tracing-subscriber = { version = "0.3.19", features = ["env-filter"] }
 teamy-tracing = "=0.2.3"
 tracing-tracy = { version = "0.11", optional = true, default-features = false, features = ["enable", "system-tracing", "context-switch-tracing", "sampling", "code-transfer", "callstack-inlines", "only-localhost"] }
 directories-next.workspace = true
-tokio = { version = "1.49.0", features = ["full"] }
+tokio = { workspace = true, features = ["full"] }
 teamy-cancellation.workspace = true
 facet.workspace = true
 facet-csv = { package = "teamy-facet-csv", version = "=0.50.0-rc.12" }
