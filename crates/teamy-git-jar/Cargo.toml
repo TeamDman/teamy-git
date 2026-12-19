@@ -1,0 +1,22 @@
+[package]
+name = "teamy-git-jar"
+version = "0.1.0"
+edition = "2024"
+authors = ["TeamDman"]
+description = "Read-only JAR and JVM class comparison for Teamy Git"
+license = "MPL-2.0"
+repository = "https://github.com/TeamDman/teamy-git"
+publish = false
+
+[dependencies]
+eyre.workspace = true
+facet.workspace = true
+sha2.workspace = true
+teamy-cancellation.workspace = true
+zip = { version = "8.6.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

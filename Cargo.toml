@@ -6,6 +6,7 @@ members = [
     "crates/teamy-git-desktop",
     "crates/teamy-git-fixtures",
     "crates/teamy-git-github",
+    "crates/teamy-git-jar",
     "crates/teamy-git-projects",
     "crates/teamy-git-raster",
     "crates/teamy-git-review",
