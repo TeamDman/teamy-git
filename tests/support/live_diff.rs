@@ -113,6 +113,141 @@ fn split_keeps_line_targets_through_hidden_context_and_history() {
 }
 
 #[test]
+fn pane_sizes_follow_the_view_and_a_pinned_reference_has_its_own_divider() {
+    use teamy_git::store::ViewSplitRatios;
+
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    let (opened, _) = live_editor::fixture(root);
+    let id = opened.session_id.as_str();
+    let (gui, win) = launch(root, id);
+    let call = |command: &[&str]| {
+        json::<LiveWindowSnapshot>(
+            root,
+            &[&["window"][..], command, &["--window", &win]].concat(),
+        )
+    };
+    let both = call(&[
+        "render-mode",
+        "set",
+        "--mode",
+        "split-markdown",
+        "--if-revision",
+        "1",
+    ]);
+    assert_eq!(both.split_ratios, Some(ViewSplitRatios::default()));
+    let equal = capture(root, &win, "initial.png");
+    let resized = call(&[
+        "layout",
+        "set",
+        "--source-percent",
+        "36",
+        "--if-revision",
+        "2",
+    ]);
+    assert_eq!(resized.state.review().unwrap().view_revision.value(), 3);
+    let ratios = ViewSplitRatios {
+        source_ratio: 0.36,
+        ..ViewSplitRatios::default()
+    };
+    assert_eq!(resized.split_ratios, Some(ratios));
+    assert_ne!(capture(root, &win, "changed.png").sha256, equal.sha256);
+    let args = [
+        "window",
+        "layout",
+        "set",
+        "--window",
+        &win,
+        "--if-revision",
+        "2",
+        "--reset",
+    ];
+    assert!(!run(root, &args).status.success());
+    let saved: ViewShowReport = json(root, &["view", "show", "--session", id]);
+    assert_eq!(saved.split_ratios, ratios);
+    check_preview_layout(root, &win, &saved, call);
+
+    let updated: ViewShowReport = json(
+        root,
+        &[
+            "view",
+            "layout",
+            "set",
+            "--session",
+            id,
+            "--if-revision",
+            "3",
+            "--explorer-percent",
+            "25",
+            "--drafts-percent",
+            "20",
+        ],
+    );
+    let refreshed = call(&["reload"]);
+    assert_eq!(refreshed.split_ratios, Some(updated.split_ratios));
+    assert_eq!(refreshed.state.review().unwrap().view_revision.value(), 4);
+    call(&["close"]);
+    await_exit(gui, root, &win);
+    let (gui, win) = launch(root, id);
+    let reopened: LiveWindowSnapshot = json(root, &["window", "show", "--window", &win]);
+    assert_eq!(reopened.split_ratios, refreshed.split_ratios);
+    let restored: LiveWindowSnapshot = json(
+        root,
+        &[
+            "window",
+            "layout",
+            "set",
+            "--window",
+            &win,
+            "--reset",
+            "--if-revision",
+            "4",
+        ],
+    );
+    assert_eq!(restored.split_ratios, both.split_ratios);
+    let _: LiveWindowSnapshot = json(root, &["window", "close", "--window", &win]);
+    await_exit(gui, root, &win);
+}
+
+fn check_preview_layout(
+    root: &Path,
+    win: &str,
+    saved: &ViewShowReport,
+    call: impl Fn(&[&str]) -> LiveWindowSnapshot,
+) {
+    use teamy_git::domain::RenderMode;
+    let first = call(&["preview", "--path", "b.md", "--if-revision", "3"]);
+    assert_eq!(first.preview.unwrap().source_percent, 50);
+    let narrow = call(&["preview", "--source-percent", "40"]);
+    let preview = narrow.preview.unwrap();
+    assert_eq!(preview.mode, RenderMode::SplitMarkdown);
+    assert_eq!(preview.source_percent, 40);
+    let _ = capture(root, win, "preview.png");
+    assert!(
+        !run(
+            root,
+            &[
+                "window",
+                "preview",
+                "--window",
+                win,
+                "--source-percent",
+                "1"
+            ]
+        )
+        .status
+        .success()
+    );
+    assert_eq!(call(&["show"]).preview.unwrap(), preview);
+    let dismissed = call(&["preview", "--dismiss"]);
+    assert_eq!(dismissed.split_ratios, Some(saved.split_ratios));
+    assert_eq!(
+        dismissed.state.review().unwrap().view_revision,
+        saved.view_revision
+    );
+}
+
+#[test]
 fn wrapping_changes_presentation_but_preserves_original_lines_and_columns() {
     let tmp = TempDir::new().unwrap();
     let root = tmp.path();

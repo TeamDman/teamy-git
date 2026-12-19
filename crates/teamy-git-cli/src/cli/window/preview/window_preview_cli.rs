@@ -34,6 +34,9 @@ pub struct WindowPreviewArgs {
     /// Document mode (rendered-markdown, plain-source or split-markdown).
     #[facet(args::named)]
     pub mode: Option<RenderMode>,
+    /// Open Both in a Markdown reference with this share for source (25 to 75).
+    #[facet(args::named)]
+    pub source_percent: Option<u8>,
     /// Wrap this reference's source lines (auto for Markdown, on or off).
     #[facet(args::named)]
     pub wrap: Option<WordWrap>,
@@ -59,6 +62,23 @@ impl WindowPreviewArgs {
             .line
             .map(|first| LineRange::new(first, self.end_line.unwrap_or(first)))
             .transpose()?;
+        if let Some(percent) = self.source_percent {
+            eyre::ensure!(
+                self.path.is_none()
+                    && self.if_revision.is_none()
+                    && lines.is_none()
+                    && self.mode.is_none()
+                    && self.wrap.is_none()
+                    && !self.reveal
+                    && !self.dismiss,
+                "Use --source-percent on its own with an open Markdown reference."
+            );
+            return Ok(CliOutput::facet(
+                client
+                    .preview(&id, Action::SetSourcePercent(percent))
+                    .await?,
+            ));
+        }
         let action = match (
             self.path,
             self.if_revision,
@@ -80,7 +100,7 @@ impl WindowPreviewArgs {
             (None, None, None, None, None, false, true) => Action::Dismiss,
             _ => {
                 eyre::bail!(
-                    "choose --path with --if-revision, --line, --mode, --wrap, --reveal or --dismiss"
+                    "choose --path with --if-revision, --line, --mode, --source-percent, --wrap, --reveal or --dismiss"
                 );
             }
         };

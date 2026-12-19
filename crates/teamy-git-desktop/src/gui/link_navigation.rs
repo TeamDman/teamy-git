@@ -335,6 +335,9 @@ impl AttachedReviewSession {
                 }
             }
             PreviewAction::SetMode(mode) => self.viewer()?.set_mode(mode)?,
+            PreviewAction::SetSourcePercent(percent) => {
+                self.viewer()?.set_source_percent(percent)?;
+            }
             PreviewAction::SetWrap(wrap) => self.viewer()?.set_wrap(wrap),
             PreviewAction::GoTo(lines) => self.viewer()?.go_to(lines)?,
             PreviewAction::Reveal => self.viewer()?.reveal()?,

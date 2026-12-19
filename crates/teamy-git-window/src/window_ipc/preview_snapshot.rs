@@ -11,6 +11,8 @@ pub struct PreviewSnapshot {
     pub commit: GitObjectId,
     pub path: RepoRelativePath,
     pub mode: RenderMode,
+    #[facet(default = 50)]
+    pub source_percent: u8,
     #[facet(default)]
     pub wrap: WordWrap,
     /// Source range currently highlighted in this reference.

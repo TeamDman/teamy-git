@@ -1,11 +1,12 @@
+use super::PaneDivider;
 use super::theme;
 use crate::domain::RenderMode as Mode;
 use eframe::egui::Align;
 use eframe::egui::ComboBox;
+use eframe::egui::Id;
 use eframe::egui::Layout;
 use eframe::egui::Rect;
 use eframe::egui::Sense;
-use eframe::egui::Stroke;
 use eframe::egui::Ui;
 use eframe::egui::UiBuilder;
 
@@ -45,23 +46,24 @@ pub(super) fn choose(ui: &mut Ui, mode: Mode) -> Option<Mode> {
 
 /// Keep the two scroll areas independent. Below the minimum reading width
 /// put the preview below the source, including inside pinned references.
-pub(super) fn split(ui: &mut Ui) -> [Ui; 2] {
+pub(super) fn split(ui: &mut Ui, key: Id, share: f32) -> ([Ui; 2], Option<u8>) {
     let (whole, _) = ui.allocate_exact_size(ui.available_size(), Sense::hover());
     let mut source = whole;
     let mut preview = whole;
-    let divider = Stroke::new(1., theme::OUTLINE);
-    if whole.width() < 720. {
-        let mid = whole.center().y.round();
-        source.max.y = mid - 6.;
-        preview.min.y = mid + 6.;
-        ui.painter().hline(whole.x_range(), mid, divider);
-    } else {
-        let mid = whole.center().x.round();
-        source.max.x = mid - 10.;
-        preview.min.x = mid + 10.;
-        ui.painter().vline(mid, whole.y_range(), divider);
-    }
-    [pane(ui, source, "Source"), pane(ui, preview, "Preview")]
+    let stacked = PaneDivider::stacked(whole);
+    let axis = usize::from(stacked);
+    let extent = whole.size()[axis].max(1.);
+    let min = if stacked { 78. } else { 242. };
+    let min = (extent * 0.25).max(min).min(extent * 0.5);
+    let (amount, change) = PaneDivider::Source.size(ui, key, whole, share, min..=extent - min);
+    let position = (whole.min[axis] + amount).round();
+    let gap = if stacked { 6. } else { 10. };
+    source.max[axis] = position - gap;
+    preview.min[axis] = position + gap;
+    (
+        [pane(ui, source, "Source"), pane(ui, preview, "Preview")],
+        change,
+    )
 }
 
 fn pane(ui: &mut Ui, rect: Rect, title: &'static str) -> Ui {

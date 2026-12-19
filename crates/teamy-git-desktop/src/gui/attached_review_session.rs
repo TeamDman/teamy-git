@@ -14,6 +14,7 @@ use super::markdown_panes;
 use super::theme;
 use crate::domain::DiffSide;
 use crate::domain::ExplorerAction;
+use crate::domain::LayoutUpdate;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
 use crate::domain::SourceTarget;
@@ -30,7 +31,6 @@ use eframe::egui::Context;
 use eframe::egui::Frame;
 use eframe::egui::Margin;
 use eframe::egui::Panel;
-use eframe::egui::ScrollArea;
 use eframe::egui::TextEdit;
 use eframe::egui::Ui;
 use eframe::egui::{self};
@@ -84,8 +84,6 @@ impl AttachedReviewSession {
         commands: &mut bool,
         compare: &mut bool,
     ) -> bool {
-        const MIN_READER: f32 = 386.;
-        const MIN_DRAFTS: f32 = 200.;
         let mut sessions = false;
         Panel::top("toolbar")
             .frame(
@@ -102,51 +100,7 @@ impl AttachedReviewSession {
             )
             .show(ui, |ui| self.status(ui, notice, commands, compare));
         self.state.show_find(ui, notice);
-        let width = ui.available_width();
-        if self.state.view.explorer_visible {
-            // Keep room for the source controls and both diff columns when
-            // the user opens a draft after resizing to a small window.
-            let other = if self.state.view.drafts_visible {
-                MIN_DRAFTS
-            } else {
-                0.
-            };
-            let limit = (width * 0.44).min(width - other - MIN_READER).max(162.);
-            let search = Panel::left("explorer")
-                .default_size((width * 0.24).clamp(206., 304.))
-                .size_range(162. ..=limit)
-                .frame(
-                    Frame::new()
-                        .fill(theme::RAIL)
-                        .inner_margin(Margin::symmetric(12, 16)),
-                )
-                .resizable(true)
-                .show(ui, |ui| self.explorer.show(ui, &mut self.state, notice))
-                .inner;
-            if search {
-                self.action(UiAction::SearchFiles, notice);
-            }
-        }
-        if self.state.view.drafts_visible {
-            let available = ui.available_width();
-            let limit = (available * 0.45)
-                .min(available - MIN_READER)
-                .max(MIN_DRAFTS);
-            Panel::right("comments")
-                .default_size(304.)
-                .size_range(MIN_DRAFTS..=limit)
-                .frame(
-                    Frame::new()
-                        .fill(theme::RAIL)
-                        .inner_margin(Margin::symmetric(16, 16)),
-                )
-                .resizable(true)
-                .show(ui, |ui| {
-                    ScrollArea::vertical()
-                        .id_salt("drafts")
-                        .show(ui, |ui| self.comments(ui, notice));
-                });
-        }
+        self.side_panels(ui, notice);
         // TextEdit must see any last keystrokes in the same input frame before saving.
         if mem::take(&mut self.save_requested) && ui.is_enabled() {
             self.action(UiAction::SaveDraft, notice);
@@ -175,6 +129,15 @@ impl AttachedReviewSession {
                     expected_view_revision: self.state.view.view_revision,
                     repo: None,
                 }));
+            }
+            Some(MarkdownClick::Resize(percent)) => {
+                let update = LayoutUpdate {
+                    source_percent: Some(percent),
+                    ..LayoutUpdate::default()
+                };
+                if let Err(e) = self.state.set_layout(update, self.state.view.view_revision) {
+                    *notice = Some(e.to_string());
+                }
             }
             Some(MarkdownClick::Deletion(line)) => {
                 if let Err(error) = self
@@ -398,9 +361,14 @@ impl AttachedReviewSession {
         }
     }
 
-    fn comments(&mut self, ui: &mut Ui, notice: &mut Option<String>) {
+    pub(super) fn comments(&mut self, ui: &mut Ui, notice: &mut Option<String>) {
         ui.horizontal(|ui| {
-            ui.label(theme::title("Local drafts", 18.));
+            let title = if ui.available_width() < 196. {
+                "Drafts"
+            } else {
+                "Local drafts"
+            };
+            ui.label(theme::title(title, 18.));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let can_export = !self.state.draft_groups.is_empty() && !self.state.editor.dirty;
                 if ui

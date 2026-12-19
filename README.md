@@ -66,6 +66,20 @@ teamy-git window find --window $windowId --text "Program Manager"
 
 Use `view render-mode set --session example --mode split-markdown --if-revision 1` to set the saved preference without a live window. Both commands also accept `rendered-markdown` or `plain-source`. The source pane uses the saved diff layout and context settings.
 
+### Resize the reading panes
+
+Drag a divider at the edge of **Changed files**, **Drafts**, or the **Source** pane in **Both**. Double-click a divider to restore its default. Each view remembers its own proportions. A small window can temporarily limit a pane's size to leave room for the reader.
+
+```powershell
+$window = teamy-git --output-format json window show --window $windowId | ConvertFrom-Json
+teamy-git window layout set --window $windowId --explorer-percent 18 --drafts-percent 25 --source-percent 35 --if-revision $window.view_revision
+
+$view = teamy-git --output-format json view show --session example | ConvertFrom-Json
+teamy-git view layout set --session example --reset --if-revision $view.view_revision
+```
+
+Use whole percentages. Changed files defaults to 22% of the window (10–50%) and Drafts to 28% (15–50%). Their saved total cannot exceed 85%. Source defaults to half the document area (25–75%). On a narrow screen the source share applies to height. Omitted values stay unchanged. `--reset` restores all three. The `split_ratios` in `view show` and `window show` give these preferences as fractions.
+
 ### Browse a folder tree
 
 Choose **List** or **Tree** next to Changed files, or press Ctrl+Shift+L to switch layouts. Click a folder to expand or collapse it. The number at the right shows its file count, then reviewed files out of the total once you mark something. Hover for the full path and line totals. With an active filter the sidebar temporarily lists matching files. Clear the filter to return to your open folders. Ctrl+Shift+R clears filters and reveals the current file in the tree.
@@ -384,6 +398,7 @@ Use `window preview` to read a file without moving the selection, changing the o
 ```powershell
 teamy-git window preview --window $windowId --path src/screen-capture.md --if-revision 1
 teamy-git window preview --window $windowId --mode split-markdown
+teamy-git window preview --window $windowId --source-percent 40
 teamy-git window preview --window $windowId --mode plain-source
 teamy-git window preview --window $windowId --wrap on
 teamy-git window preview --window $windowId --mode rendered-markdown
@@ -393,7 +408,7 @@ teamy-git window preview --window $windowId --reveal
 teamy-git window preview --window $windowId --dismiss
 ```
 
-`window show` reports the highlighted lines in `preview.focus` and the original target in `preview.citation`. Jumping stays within the already loaded file. With no original citation, `--reveal` recenters your latest jump.
+Drag the divider in a Markdown reference or use `window preview --source-percent` to open **Both** with the chosen split. It applies only to the open reference and leaves the saved layout alone. `window show` reports the highlighted lines in `preview.focus` and the original target in `preview.citation`. Jumping stays within the already loaded file. With no original citation, `--reveal` recenters your latest jump.
 
 ### Follow links in the reader
 

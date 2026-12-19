@@ -83,6 +83,10 @@ impl ChangedFiles {
     ) -> bool {
         let search = ui
             .horizontal(|ui| {
+                if ui.available_width() < 160. {
+                    ui.spacing_mut().item_spacing.x = 4.;
+                    ui.spacing_mut().button_padding.x = 8.;
+                }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let clicked = ReviewIcon::Search
                         .button(ui, "Search across filtered files   Ctrl+Shift+F")
@@ -94,7 +98,8 @@ impl ChangedFiles {
                         } else {
                             "Changed files"
                         };
-                        ui.add(Label::new(theme::title(heading, 18.)).truncate());
+                        let size = if ui.available_width() < 48. { 16. } else { 18. };
+                        ui.add(Label::new(theme::title(heading, size)).truncate());
                     });
                     clicked
                 })
@@ -203,11 +208,16 @@ impl ChangedFiles {
 
     fn filter(&mut self, ui: &mut Ui, state: &mut ReviewWindowState) -> bool {
         let mut filter = state.file_filter.clone();
+        let hint = if ui.available_width() < 156. {
+            "Find a file"
+        } else {
+            "Find a file     Ctrl+P"
+        };
         let response = ui.add(
             TextEdit::singleline(&mut filter.query)
                 .desired_width(f32::INFINITY)
                 .margin(8)
-                .hint_text("Find a file     Ctrl+P"),
+                .hint_text(hint),
         );
         if self.focus {
             response.request_focus();

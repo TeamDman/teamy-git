@@ -22,6 +22,7 @@ use crate::domain::DiffSide;
 use crate::domain::DraftStaleness;
 use crate::domain::RenderMode;
 use crate::operations::DraftSummary;
+use crate::operations::ViewShowReport;
 use eframe::egui::Align;
 use eframe::egui::Color32;
 use eframe::egui::FontId;
@@ -91,6 +92,7 @@ impl ReviewBody<'_> {
                 &mut state.navigator,
                 &mut state.source_rows,
                 &mut state.markdown_position,
+                &state.view,
             );
         } else if let Some(diff) = &doc.source_diff {
             if doc.blob_id.is_none() {
@@ -135,12 +137,20 @@ impl ReviewBody<'_> {
         navigator: &mut SourceNavigator,
         rows: &mut SourceRows,
         position: &mut MarkdownPosition,
+        view: &ViewShowReport,
     ) {
         let Some(diff) = &doc.source_diff else {
             self.page(ui, doc, position);
             return;
         };
-        let [mut source, mut preview] = markdown_panes::split(ui);
+        let key = ui
+            .id()
+            .with((&view.session_id, &view.view_id, view.view_revision));
+        let ([mut source, mut preview], resize) =
+            markdown_panes::split(ui, key, view.split_ratios.source_ratio);
+        if let Some(percent) = resize {
+            self.click = Some(MarkdownClick::Resize(percent));
+        }
         let before = (navigator.row, navigator.column);
         source.push_id((&doc.path, &doc.blob_id), |ui| {
             self.source(ui, diff, navigator, rows, true);

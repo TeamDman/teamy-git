@@ -7,6 +7,7 @@ use super::reference_jump::ReferenceJump;
 use super::reference_source::ReferenceSource;
 use super::theme;
 use crate::document::ReviewDocument;
+use crate::domain::LayoutUpdate;
 use crate::domain::LineEnding;
 use crate::domain::LineRange;
 use crate::domain::RenderMode;
@@ -38,6 +39,7 @@ pub(super) struct ReferenceViewer {
     document: Option<ReviewDocument>,
     position: MarkdownPosition,
     mode: RenderMode,
+    source_percent: u8,
     source: ReferenceSource,
     jump: ReferenceJump,
     viewport: Option<Vec2>,
@@ -74,6 +76,7 @@ impl ReferenceViewer {
         Self {
             document,
             position: MarkdownPosition::jump(report.heading),
+            source_percent: 50,
             mode,
             source: ReferenceSource::new(report.focus),
             jump: ReferenceJump::default(),
@@ -95,6 +98,17 @@ impl ReferenceViewer {
             self.center();
         }
         self.error = None;
+        Ok(())
+    }
+
+    pub fn set_source_percent(&mut self, percent: u8) -> Result<(), OperationError> {
+        LayoutUpdate::validate_source(percent).map_err(|e| OperationError::InvalidInput {
+            detail: e.to_string(),
+        })?;
+        if self.mode != RenderMode::SplitMarkdown {
+            self.set_mode(RenderMode::SplitMarkdown)?;
+        }
+        self.source_percent = percent;
         Ok(())
     }
 
@@ -194,6 +208,7 @@ impl ReferenceViewer {
             commit: self.report.commit.clone(),
             path: self.report.path.clone(),
             mode: self.mode,
+            source_percent: self.source_percent,
             wrap: self.source.wrap,
             focus: self.source.focus,
             citation: self.report.focus,
@@ -313,7 +328,12 @@ impl ReferenceViewer {
     fn content(&mut self, ui: &mut Ui) {
         match (&self.document, self.mode) {
             (Some(doc), RenderMode::SplitMarkdown) => {
-                let [mut source, mut preview] = markdown_panes::split(ui);
+                let key = ui.id().with((&self.report.path, &self.report.blob_id));
+                let ([mut source, mut preview], resize) =
+                    markdown_panes::split(ui, key, f32::from(self.source_percent) / 100.);
+                if let Some(percent) = resize {
+                    self.source_percent = percent;
+                }
                 ReviewBody::reference(&mut preview, doc, &mut self.position);
                 self.source.show(&mut source, &self.report);
             }

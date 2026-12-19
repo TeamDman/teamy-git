@@ -15,6 +15,7 @@ pub enum PreviewAction {
         expected_view_revision: Revision,
     },
     SetMode(RenderMode),
+    SetSourcePercent(u8),
     SetWrap(WordWrap),
     GoTo(LineRange),
     Reveal,

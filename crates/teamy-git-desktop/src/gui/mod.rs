@@ -1,4 +1,7 @@
+mod pane_divider;
+use pane_divider::PaneDivider;
 mod markdown_click;
+mod side_panels;
 use markdown_click::MarkdownClick;
 mod export_preview;
 use export_preview::ExportPreview;
@@ -139,5 +142,7 @@ use pull_picker::PullPicker;
 
 #[cfg(test)]
 mod markdown_input;
+#[cfg(test)]
+mod pane_input;
 #[cfg(test)]
 mod test_review;
