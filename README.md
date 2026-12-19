@@ -48,14 +48,17 @@ Moving a branch leaves the review pinned. Use `session update-comparison` with `
 
 ## Inspect a live window
 
-In a second terminal, use the window ID from `window list`. It is distinct from the process ID.
+In a second terminal, use the window ID from `window list`. It belongs to the native window and stays the same when you switch sessions. The `state` field is `Launcher` or `Review`. Only a review has a session ID, view ID and revisions.
 
 ```powershell
 teamy-git --output-format json window list
 teamy-git window show --window $windowId
-teamy-git window capture --window $windowId --out live-shot.png
+teamy-git window capture --window $windowId --out launcher.png
+teamy-git window attach --window $windowId --session example
+teamy-git window capture --window $windowId --out review.png
+teamy-git window launcher --window $windowId
 ```
 
-Capture saves the open review viewport to a new PNG and can include private text visible in the editor. It fails if the file exists or the window has closed. Live `window select-file`, `window explorer set` and `window render-mode set` also save changes to the window’s view.
+Capture saves the visible client area to a new PNG and can include private text in the editor. It fails if the file exists or the window has closed. Use the same build for the CLI and GUI. Live `window select-file`, `window explorer set` and `window render-mode set` save changes to the attached view and report `no review attached` on the launcher. Save or discard draft edits before switching. You can pass `--view` to attach a particular saved view.
 
 [Design discussion](https://github.com/TeamDman/teamy-git/discussions/1)

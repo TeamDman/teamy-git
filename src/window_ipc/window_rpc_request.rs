@@ -1,6 +1,6 @@
-use crate::domain::RenderMode;
-use crate::domain::RepoRelativePath;
-use crate::domain::Revision;
+use super::ReviewAction;
+use crate::domain::SessionId;
+use crate::domain::ViewId;
 use facet::Facet;
 
 #[derive(Clone, Debug, Facet, PartialEq, Eq)]
@@ -9,16 +9,10 @@ use facet::Facet;
 pub enum WindowRpcRequest {
     Show,
     Capture,
-    SelectFile {
-        path: RepoRelativePath,
-        expected_view_revision: Revision,
+    Attach {
+        session_id: SessionId,
+        view_id: Option<ViewId>,
     },
-    SetExplorerVisible {
-        visible: bool,
-        expected_view_revision: Revision,
-    },
-    SetRenderMode {
-        render_mode: RenderMode,
-        expected_view_revision: Revision,
-    },
+    Launcher,
+    Review(ReviewAction),
 }

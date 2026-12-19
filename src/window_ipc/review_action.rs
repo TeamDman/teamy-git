@@ -1,0 +1,23 @@
+use crate::domain::RenderMode;
+use crate::domain::RepoRelativePath;
+use crate::domain::Revision;
+use facet::Facet;
+
+/// Only dispatched to the visible review. A launcher cannot act on a hidden view.
+#[derive(Clone, Debug, Facet, PartialEq, Eq)]
+#[facet(rename_all = "kebab-case")]
+#[repr(u8)]
+pub enum ReviewAction {
+    SelectFile {
+        path: RepoRelativePath,
+        expected_view_revision: Revision,
+    },
+    SetExplorerVisible {
+        visible: bool,
+        expected_view_revision: Revision,
+    },
+    SetRenderMode {
+        render_mode: RenderMode,
+        expected_view_revision: Revision,
+    },
+}

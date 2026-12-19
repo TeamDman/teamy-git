@@ -1,5 +1,4 @@
 use super::KeybindingTable;
-use super::LiveWindowCapture;
 use super::ReviewGuiApp;
 use super::ReviewWindowState;
 use super::StoreChangeWatcher;
@@ -15,16 +14,7 @@ use crate::domain::DraftStaleness;
 use crate::domain::FileChangeKind;
 use crate::domain::NonAnchorableReason;
 use crate::domain::RenderMode;
-use crate::domain::SessionId;
-use crate::domain::ViewId;
 use crate::operations::DraftSummary;
-use crate::operations::ViewShowOperation;
-use crate::operations::ViewShowRequest;
-use crate::paths::AppHome;
-use crate::store::SessionStore;
-use crate::window_ipc::IncomingWindowRequest;
-use crate::window_ipc::WindowIpcServer;
-use crate::window_ipc::WindowIpcServerHandle;
 use eframe::egui::CentralPanel;
 use eframe::egui::Color32;
 use eframe::egui::Context;
@@ -41,62 +31,31 @@ use eframe::egui::text::LayoutJob;
 use eframe::egui::text_edit::TextEditOutput;
 use eframe::egui::{self};
 use std::sync::Arc;
-use std::sync::OnceLock;
-use tokio::runtime::Handle;
 use tokio::sync::mpsc;
 
 #[derive(Debug)]
 pub struct AttachedReviewSession {
     pub(super) state: ReviewWindowState,
-    pub(super) ipc_rx: mpsc::Receiver<IncomingWindowRequest>,
     pub(super) watcher_rx: mpsc::Receiver<()>,
-    pub(super) _server: WindowIpcServerHandle,
     pub(super) _watcher: StoreChangeWatcher,
 }
 impl AttachedReviewSession {
-    /// # Errors
-    /// Returns validation, watcher setup, IPC or review loading failures.
-    pub fn open(
-        runtime: &Handle,
-        app_home: AppHome,
-        store: SessionStore,
-        session_id: SessionId,
-        view_id: ViewId,
-        context: Arc<OnceLock<Context>>,
-    ) -> eyre::Result<Self> {
-        let _guard = runtime.enter();
-        ViewShowOperation::execute(
-            &store,
-            ViewShowRequest {
-                session_id: session_id.clone(),
-                view_id: view_id.clone(),
-            },
-        )?;
-        let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
-            if let Some(ctx) = context.get() {
-                ctx.request_repaint();
-            }
-        });
-        let (ipc_tx, ipc_rx) = mpsc::channel(32);
+    pub(super) fn attach(state: ReviewWindowState, ctx: &Context) -> Self {
         let (tx, watcher_rx) = mpsc::channel(1);
+        let ctx = ctx.clone();
         let watcher = StoreChangeWatcher::start(
-            store.session_file_path(&session_id),
-            store.view_file_path(&session_id, &view_id),
+            state.store.session_file_path(&state.session.session_id),
+            state
+                .store
+                .view_file_path(&state.session.session_id, &state.view.view_id),
             tx,
-            Arc::clone(&wake),
+            Arc::new(move || ctx.request_repaint()),
         );
-        let server =
-            WindowIpcServer::start(app_home, session_id.clone(), view_id.clone(), ipc_tx, wake)?;
-        let state =
-            ReviewWindowState::load(store, server.window_id().clone(), session_id, view_id)?;
-
-        Ok(Self {
+        Self {
             state,
-            ipc_rx,
             watcher_rx,
-            _server: server,
             _watcher: watcher,
-        })
+        }
     }
 
     pub(super) fn show_reader(&mut self, ui: &mut Ui, notice: &mut Option<String>) -> bool {
@@ -122,18 +81,7 @@ impl AttachedReviewSession {
 
         sessions
     }
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "Physical viewport dimensions are nonnegative rounded pixel counts"
-    )]
-    pub(super) fn poll(&mut self, ctx: &Context, shortcuts: bool, notice: &mut Option<String>) {
-        let scale = ctx.pixels_per_point();
-        let size = ctx.viewport_rect().size() * scale;
-        self.state.viewport_width_px = size.x.round() as u32;
-        self.state.viewport_height_px = size.y.round() as u32;
-        self.state.pixels_per_point = scale;
-        LiveWindowCapture::handle_events(ctx);
+    pub(super) fn poll(&mut self, ctx: &Context, notice: &mut Option<String>) {
         let mut reloaded = false;
         while self.watcher_rx.try_recv().is_ok() {
             reloaded = true;
@@ -141,17 +89,7 @@ impl AttachedReviewSession {
         if reloaded {
             self.action(UiAction::ReloadFromStore, notice);
         }
-        if shortcuts {
-            self.shortcuts(ctx, notice);
-        }
-        while let Ok(message) = self.ipc_rx.try_recv() {
-            if let Some(response) = self.state.handle_ipc_request(message.request) {
-                let _ = message.reply.send(response);
-            } else {
-                LiveWindowCapture::request(ctx, self.state.snapshot(), message.reply);
-                break;
-            }
-        }
+        self.shortcuts(ctx, notice);
     }
     fn shortcuts(&mut self, ctx: &Context, notice: &mut Option<String>) {
         let focused = ctx.egui_wants_keyboard_input();

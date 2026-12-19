@@ -1,5 +1,7 @@
+use super::attach::WindowAttachArgs;
 use super::capture::WindowCaptureArgs;
 use super::explorer::WindowExplorerArgs;
+use super::launcher::WindowLauncherArgs;
 use super::list::WindowListArgs;
 use super::render_mode::WindowRenderModeArgs;
 use super::select_file::WindowSelectFileArgs;
@@ -23,6 +25,10 @@ pub enum WindowCommand {
     List(WindowListArgs),
     Show(WindowShowArgs),
     Capture(WindowCaptureArgs),
+    /// Attach a saved session to this window.
+    Attach(WindowAttachArgs),
+    /// Show the Sessions launcher in this window.
+    Launcher(WindowLauncherArgs),
     SelectFile(WindowSelectFileArgs),
     Explorer(WindowExplorerArgs),
     RenderMode(WindowRenderModeArgs),
@@ -35,6 +41,8 @@ impl WindowArgs {
             WindowCommand::List(args) => args.invoke().await,
             WindowCommand::Show(args) => args.invoke().await,
             WindowCommand::Capture(args) => args.invoke().await,
+            WindowCommand::Attach(args) => args.invoke().await,
+            WindowCommand::Launcher(args) => args.invoke().await,
             WindowCommand::SelectFile(args) => args.invoke().await,
             WindowCommand::Explorer(args) => args.invoke().await,
             WindowCommand::RenderMode(args) => args.invoke().await,

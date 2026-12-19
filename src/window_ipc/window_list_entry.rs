@@ -1,7 +1,5 @@
+use super::WindowState;
 use crate::domain::RepoRelativePath;
-use crate::domain::Revision;
-use crate::domain::SessionId;
-use crate::domain::ViewId;
 use crate::domain::WindowId;
 use facet::Facet;
 
@@ -10,10 +8,8 @@ use facet::Facet;
 pub struct WindowListEntry {
     pub window_id: WindowId,
     pub pid: u32,
-    pub session_id: SessionId,
-    pub view_id: ViewId,
-    pub session_revision: Revision,
-    pub view_revision: Revision,
+    #[facet(flatten)]
+    pub state: WindowState,
     pub selected_file: Option<RepoRelativePath>,
     pub explorer_visible: bool,
     pub viewport_width_px: u32,
@@ -27,10 +23,7 @@ impl From<LiveWindowSnapshot> for WindowListEntry {
         Self {
             window_id: s.window_id,
             pid: s.pid,
-            session_id: s.session_id,
-            view_id: s.view_id,
-            session_revision: s.session_revision,
-            view_revision: s.view_revision,
+            state: s.state,
             selected_file: s.selected_file,
             explorer_visible: s.explorer_visible,
             viewport_width_px: s.viewport_width_px,

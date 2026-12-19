@@ -7,9 +7,7 @@ use crate::domain::RepoRelativePath;
 use crate::domain::ReviewAnchor;
 use crate::domain::Revision;
 use crate::domain::SessionId;
-use crate::domain::StateProvenance;
 use crate::domain::ViewId;
-use crate::domain::WindowId;
 use crate::git_review::GitReviewReader;
 use crate::git_review::LoadedBlobContent;
 use crate::operations::ChangedFileReport;
@@ -39,17 +37,15 @@ use crate::operations::ViewShowReport;
 use crate::operations::ViewShowRequest;
 use crate::store::SessionStore;
 use crate::store::StoreError;
-use crate::window_ipc::LiveWindowSnapshot;
+use crate::window_ipc::ReviewAction;
+use crate::window_ipc::ReviewIdentity;
 use crate::window_ipc::WindowRpcErrorKind;
-use crate::window_ipc::WindowRpcRequest;
 use crate::window_ipc::WindowRpcResponse;
 use std::path::Path;
-use std::process;
 
 #[derive(Debug)]
 pub struct ReviewWindowState {
     pub store: SessionStore,
-    pub window_id: WindowId,
     pub session: SessionShowReport,
     pub view: ViewShowReport,
     pub files: Vec<ChangedFileReport>,
@@ -58,9 +54,6 @@ pub struct ReviewWindowState {
     pub selection_error: Option<String>,
     pub editor: DraftEditorState,
     pub jump_to_draft_id: Option<DraftId>,
-    pub viewport_width_px: u32,
-    pub viewport_height_px: u32,
-    pub pixels_per_point: f32,
     // A watcher refresh may advance the displayed session during an edit.
     edit_revision: Option<Revision>,
 }
@@ -68,12 +61,7 @@ pub struct ReviewWindowState {
 impl ReviewWindowState {
     /// # Errors
     /// Returns session, view and pinned comparison read failures.
-    pub fn load(
-        store: SessionStore,
-        window_id: WindowId,
-        session_id: SessionId,
-        view_id: ViewId,
-    ) -> eyre::Result<Self> {
+    pub fn load(store: SessionStore, session_id: SessionId, view_id: ViewId) -> eyre::Result<Self> {
         let view = ViewShowOperation::execute(
             &store,
             ViewShowRequest {
@@ -91,7 +79,6 @@ impl ReviewWindowState {
         let document = Self::read_document(&session, &view)?;
         Ok(Self {
             store,
-            window_id,
             session,
             view,
             files,
@@ -100,9 +87,6 @@ impl ReviewWindowState {
             selection_error: None,
             editor: DraftEditorState::default(),
             jump_to_draft_id: None,
-            viewport_width_px: 0,
-            viewport_height_px: 0,
-            pixels_per_point: 1.0,
             edit_revision: None,
         })
     }
@@ -202,35 +186,22 @@ impl ReviewWindowState {
         self.selection_error = None;
         self.jump_to_draft_id = None;
     }
-    fn apply_view(&mut self, view: ViewShowReport) -> Result<LiveWindowSnapshot, OperationError> {
+    fn apply_view(&mut self, view: ViewShowReport) -> Result<(), OperationError> {
         if view.selected_file != self.view.selected_file
             || view.render_mode != self.view.render_mode
         {
             self.replace_document(Self::read_document(&self.session, &view)?);
         }
         self.view = view;
-        Ok(self.snapshot())
+        Ok(())
     }
     #[must_use]
-    pub fn snapshot(&self) -> LiveWindowSnapshot {
-        LiveWindowSnapshot {
-            window_id: self.window_id.clone(),
-            pid: process::id(),
+    pub fn identity(&self) -> ReviewIdentity {
+        ReviewIdentity {
             session_id: self.session.session_id.clone(),
             view_id: self.view.view_id.clone(),
             session_revision: self.session.session_revision,
             view_revision: self.view.view_revision,
-            provenance: StateProvenance::Live {
-                window_id: self.window_id.to_string(),
-            },
-            explorer_visible: self.view.explorer_visible,
-            selected_file: self.view.selected_file.clone(),
-            open_tabs: self.view.open_tabs.clone(),
-            render_mode: self.view.render_mode,
-            viewport_width_px: self.viewport_width_px,
-            viewport_height_px: self.viewport_height_px,
-            pixels_per_point: self.pixels_per_point,
-            dirty_draft_editor: self.editor.dirty,
         }
     }
     /// # Errors
@@ -239,7 +210,7 @@ impl ReviewWindowState {
         &mut self,
         path: RepoRelativePath,
         expected_view_revision: Option<Revision>,
-    ) -> Result<LiveWindowSnapshot, OperationError> {
+    ) -> Result<(), OperationError> {
         let view = ViewSelectFileOperation::execute(
             &self.store,
             ViewSelectFileRequest {
@@ -257,7 +228,7 @@ impl ReviewWindowState {
         &mut self,
         visible: bool,
         expected_view_revision: Option<Revision>,
-    ) -> Result<LiveWindowSnapshot, OperationError> {
+    ) -> Result<(), OperationError> {
         let view = ViewSetExplorerOperation::execute(
             &self.store,
             ViewSetExplorerRequest {
@@ -275,7 +246,7 @@ impl ReviewWindowState {
         &mut self,
         mode: RenderMode,
         expected_view_revision: Option<Revision>,
-    ) -> Result<LiveWindowSnapshot, OperationError> {
+    ) -> Result<(), OperationError> {
         let view = ViewSetRenderModeOperation::execute(
             &self.store,
             ViewSetRenderModeRequest {
@@ -430,26 +401,25 @@ impl ReviewWindowState {
         }
         self.refresh_session()
     }
-    pub fn handle_ipc_request(&mut self, request: WindowRpcRequest) -> Option<WindowRpcResponse> {
-        let result = match request {
-            WindowRpcRequest::Capture => return None,
-            WindowRpcRequest::Show => Ok(self.snapshot()),
-            WindowRpcRequest::SelectFile {
+    /// # Errors
+    /// Reports invalid paths and optimistic concurrency conflicts to the live caller.
+    pub fn apply_action(&mut self, request: ReviewAction) -> Result<(), OperationError> {
+        match request {
+            ReviewAction::SelectFile {
                 path,
                 expected_view_revision,
             } => self.select_file(path, Some(expected_view_revision)),
-            WindowRpcRequest::SetExplorerVisible {
+            ReviewAction::SetExplorerVisible {
                 visible,
                 expected_view_revision,
             } => self.set_explorer_visible(visible, Some(expected_view_revision)),
-            WindowRpcRequest::SetRenderMode {
+            ReviewAction::SetRenderMode {
                 render_mode,
                 expected_view_revision,
             } => self.set_render_mode(render_mode, Some(expected_view_revision)),
-        };
-        Some(result.map_or_else(|e| Self::rpc_error(&e), WindowRpcResponse::Snapshot))
+        }
     }
-    fn rpc_error(e: &OperationError) -> WindowRpcResponse {
+    pub(super) fn rpc_error(e: &OperationError) -> WindowRpcResponse {
         let (kind, expected_revision, actual_revision) = match e {
             OperationError::Store(StoreError::RevisionConflict {
                 expected, actual, ..
@@ -536,13 +506,7 @@ mod tests {
             },
         )
         .unwrap();
-        let state = ReviewWindowState::load(
-            store,
-            WindowId::generate().unwrap(),
-            opened.session_id,
-            opened.view_id,
-        )
-        .unwrap();
+        let state = ReviewWindowState::load(store, opened.session_id, opened.view_id).unwrap();
         (dir, state)
     }
     #[test]
@@ -585,11 +549,7 @@ mod tests {
             Err(OperationError::Store(StoreError::RevisionConflict { .. }))
         ));
         state.reload_from_store().unwrap();
-        assert!(
-            state.snapshot().dirty_draft_editor
-                && state.editor.is_conflict
-                && state.editor.notice.is_some()
-        );
+        assert!(state.editor.dirty && state.editor.is_conflict && state.editor.notice.is_some());
         assert_eq!(state.editor.body, "private unsaved text");
         assert!(!format!("{:?}", state.editor).contains("private unsaved text"));
         state.reload_editor().unwrap();
@@ -601,27 +561,26 @@ mod tests {
     #[test]
     fn ipc_and_file_steps_share_view_revisions() {
         let (_dir, mut state) = fixture();
-        let hide = WindowRpcRequest::SetExplorerVisible {
+        let hide = ReviewAction::SetExplorerVisible {
             visible: false,
             expected_view_revision: Revision::INITIAL,
         };
-        let Some(WindowRpcResponse::Snapshot(live)) = state.handle_ipc_request(hide.clone()) else {
-            panic!("missing snapshot")
-        };
+        state.apply_action(hide.clone()).unwrap();
+        let live = state.identity();
         let stored = state
             .store
             .load_view(&live.session_id, &live.view_id)
             .unwrap();
         assert_eq!(stored.revision, live.view_revision);
-        assert!(!stored.explorer_visible && !live.explorer_visible);
+        assert!(!stored.explorer_visible && !state.view.explorer_visible);
         assert!(matches!(
-            state.handle_ipc_request(hide),
-            Some(WindowRpcResponse::Error {
+            ReviewWindowState::rpc_error(&state.apply_action(hide).unwrap_err()),
+            WindowRpcResponse::Error {
                 kind: WindowRpcErrorKind::RevisionConflict,
                 expected_revision: Some(1),
                 actual_revision: Some(2),
                 ..
-            })
+            }
         ));
         for (forward, index) in [(false, 1), (true, 0), (true, 1)] {
             state.step_changed_file(forward);
@@ -638,10 +597,5 @@ mod tests {
                 state.view.selected_file
             );
         }
-        assert!(
-            state
-                .handle_ipc_request(WindowRpcRequest::Capture)
-                .is_none()
-        );
     }
 }

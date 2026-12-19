@@ -6,7 +6,7 @@ use arbitrary::Arbitrary;
 use facet::Facet;
 use figue as args;
 
-/// Show live view state.
+/// Show the live launcher or attached review.
 #[derive(Arbitrary, Debug, Facet, PartialEq)]
 #[facet(rename_all = "kebab-case")]
 pub struct WindowShowArgs {

@@ -1,18 +1,16 @@
-use super::AttachedReviewSession;
 use super::EmbeddedWindowIcon;
 use super::ReviewGuiApp;
+use super::ReviewWindowState;
 use super::SessionLauncherState;
 use crate::domain::SessionId;
 use crate::domain::ViewId;
 use crate::paths::AppHome;
 use crate::store::SessionStore;
-use eframe::egui::Context;
+use crate::window_ipc::WindowIpcServer;
 #[cfg(windows)]
 use eframe::egui::IconData;
 use eframe::egui::ViewportBuilder;
-use std::sync::Arc;
-use std::sync::OnceLock;
-use tokio::runtime::Handle;
+use tokio::sync::mpsc;
 
 #[derive(Debug)]
 pub struct ReviewGuiLauncher;
@@ -30,19 +28,8 @@ impl ReviewGuiLauncher {
         if session_id.is_none() && view_id.is_some() {
             eyre::bail!("--view requires --session");
         }
-        let runtime = Handle::current();
         let store = SessionStore::new(app_home.clone());
-        let context = Arc::new(OnceLock::<Context>::new());
-        let attach = |session, view| {
-            AttachedReviewSession::open(
-                &runtime,
-                app_home.clone(),
-                store.clone(),
-                session,
-                view,
-                Arc::clone(&context),
-            )
-        };
+        let attach = |session, view| ReviewWindowState::load(store.clone(), session, view);
         let mut active = session_id
             .map(|id| attach(id, view_id.unwrap_or_else(ViewId::default_view)))
             .transpose()?;
@@ -61,16 +48,6 @@ impl ReviewGuiLauncher {
                 }
             }
         }
-        let app = ReviewGuiApp {
-            runtime,
-            app_home,
-            store,
-            context,
-            launcher,
-            show_launcher: active.is_none(),
-            active,
-            notice,
-        };
         let viewport = ViewportBuilder::default()
             .with_inner_size([1180.0, 760.0])
             .with_min_inner_size([760.0, 460.0]);
@@ -87,7 +64,13 @@ impl ReviewGuiLauncher {
                 if let Err(error) = EmbeddedWindowIcon::apply(cc) {
                     tracing::warn!(%error, "could not apply embedded window icon");
                 }
-                Ok(Box::new(app))
+                let (tx, ipc_rx) = mpsc::channel(32);
+                let ctx = cc.egui_ctx.clone();
+                let server =
+                    WindowIpcServer::start(app_home, tx, WindowIpcServer::egui_waker(ctx.clone()))?;
+                Ok(Box::new(ReviewGuiApp::new(
+                    store, launcher, active, notice, server, ipc_rx, ctx,
+                )))
             }),
         )
         .map_err(|e| eyre::eyre!("Could not run review window: {e}"))

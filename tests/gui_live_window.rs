@@ -21,6 +21,7 @@ use teamy_git::operations::*;
 use teamy_git::window_ipc::LiveWindowSnapshot;
 use teamy_git::window_ipc::WindowCaptureReport;
 use teamy_git::window_ipc::WindowListReport;
+use teamy_git::window_ipc::WindowState;
 use tempfile::TempDir;
 
 struct Desktop(Child);
@@ -126,12 +127,15 @@ fn prepare(
     (opened, detail, second)
 }
 fn launch(root: &Path, id: &str) -> (Desktop, String) {
-    let mut gui = Desktop(
+    let gui = Desktop(
         cli(root)
             .args(["review", "gui", "--session", id])
             .spawn()
             .unwrap(),
     );
+    registered(root, gui)
+}
+fn registered(root: &Path, mut gui: Desktop) -> (Desktop, String) {
     let start = Instant::now();
     loop {
         assert!(
@@ -160,9 +164,9 @@ fn layout(root: &Path, id: &str, win: &str) {
             window_id: win.into()
         }
     );
-    assert_eq!(initial.session_id.as_str(), id);
-    assert_eq!(initial.view_id.as_str(), "default");
-    assert_eq!(initial.session_revision.value(), 2);
+    assert_eq!(initial.state.review().unwrap().session_id.as_str(), id);
+    assert_eq!(initial.state.review().unwrap().view_id.as_str(), "default");
+    assert_eq!(initial.state.review().unwrap().session_revision.value(), 2);
     assert!(
         initial.viewport_width_px > 0
             && initial.viewport_height_px > 0
@@ -183,7 +187,7 @@ fn layout(root: &Path, id: &str, win: &str) {
         ],
     );
     assert!(!hidden.explorer_visible);
-    assert_eq!(hidden.view_revision.value(), 2);
+    assert_eq!(hidden.state.review().unwrap().view_revision.value(), 2);
     let selected: LiveWindowSnapshot = json(
         root,
         &[
@@ -199,26 +203,22 @@ fn layout(root: &Path, id: &str, win: &str) {
     );
     let live: LiveWindowSnapshot = json(root, &show);
     assert_eq!(live, selected);
-    assert_eq!(live.view_revision.value(), 3);
+    assert_eq!(live.state.review().unwrap().view_revision.value(), 3);
     assert_eq!(live.selected_file.as_ref().unwrap().as_str(), "b.md");
     assert!(!live.explorer_visible);
     let saved: ViewShowReport = json(root, &["view", "show", "--session", id]);
     assert_eq!(saved.selected_file, live.selected_file);
-    assert_eq!(saved.view_revision, live.view_revision);
+    assert_eq!(
+        saved.view_revision,
+        live.state.review().unwrap().view_revision
+    );
     assert_eq!(saved.explorer_visible, live.explorer_visible);
     assert_eq!(saved.open_tabs, live.open_tabs);
 }
-fn capture(root: &Path, win: &str) {
-    let args = [
-        "window",
-        "capture",
-        "--window",
-        win,
-        "--out",
-        "live-shot.png",
-    ];
+fn capture(root: &Path, win: &str, file: &str) -> WindowCaptureReport {
+    let args = ["window", "capture", "--window", win, "--out", file];
     let shot: WindowCaptureReport = json(root, &args);
-    let path = root.join("live-shot.png");
+    let path = root.join(file);
     let bytes = fs::read(&path).unwrap();
     assert_eq!(shot.sha256, format!("{:x}", Sha256::digest(&bytes)));
     assert!(shot.width_px > 0 && shot.height_px > 0 && shot.pixels_per_point > 0.);
@@ -229,6 +229,101 @@ fn capture(root: &Path, win: &str) {
     );
     assert!(!run(root, &args).status.success());
     assert!(bytes == fs::read(path).unwrap());
+    assert_eq!(shot.window_id.as_str(), win);
+    shot
+}
+
+#[test]
+fn empty_home_launcher_is_a_live_window() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    let gui = Desktop(
+        Command::new(env!("CARGO_BIN_EXE_teamy-git"))
+            .current_dir(root)
+            .env("TEAMY_GIT_HOME", root.join("home"))
+            .env("TEAMY_GIT_CACHE", root.join("cache"))
+            .spawn()
+            .unwrap(),
+    );
+    let (gui, win) = registered(root, gui);
+    let live: LiveWindowSnapshot = json(root, &["window", "show", "--window", &win]);
+    assert_eq!(live.pid, gui.0.id());
+    assert_eq!(
+        live.state,
+        WindowState::Launcher {
+            saved_session_count: 0
+        }
+    );
+    assert!(live.viewport_width_px > 0 && live.viewport_height_px > 0);
+    assert!(live.selected_file.is_none() && live.open_tabs.is_empty());
+    let launcher = capture(root, &win, "launcher.png");
+    assert_eq!(
+        launcher.state,
+        WindowState::Launcher {
+            saved_session_count: 0
+        }
+    );
+    assert_eq!(
+        json::<SessionListReport>(root, &["session", "list"]).sessions,
+        []
+    );
+    rejected_in_launcher(root, &win);
+    let repo = root.join("source");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init", "-q", "-b", "main"]);
+    fs::write(repo.join("test.md"), "Original").unwrap();
+    let base = commit(&repo);
+    fs::write(repo.join("test.md"), "# Attached in place").unwrap();
+    let head = commit(&repo);
+    let before = snapshot(&repo);
+    let opened: ReviewOpenReport = json(
+        root,
+        &[
+            "review", "open", "--repo", "source", "--base", &base, "--head", &head,
+        ],
+    );
+    let id = opened.session_id.as_str();
+    let attached: LiveWindowSnapshot = json(
+        root,
+        &["window", "attach", "--window", &win, "--session", id],
+    );
+    assert_eq!(
+        attached.state.review().unwrap().session_id,
+        opened.session_id
+    );
+    let listed: WindowListReport = json(root, &["window", "list"]);
+    assert_eq!(listed.windows.len(), 1);
+    let only = &listed.windows[0];
+    assert_eq!(only.pid, gui.0.id());
+    assert_eq!(only.window_id.as_str(), win);
+    assert_eq!(only.state, attached.state);
+    let review = capture(root, &win, "reader.png");
+    assert_eq!(review.state, attached.state);
+    assert_ne!(review.sha256, launcher.sha256);
+    failed_switch_and_return(root, &win, id, &attached, &review);
+    assert!(before == snapshot(&repo), "review changed the repository");
+    #[cfg(windows)]
+    close_window(gui, root, &win);
+    #[cfg(not(windows))]
+    drop(gui);
+    assert!(
+        !run(root, &["window", "show", "--window", &win])
+            .status
+            .success()
+    );
+    assert!(
+        !run(
+            root,
+            &["window", "capture", "--window", &win, "--out", "closed.png"]
+        )
+        .status
+        .success()
+    );
+    assert!(!root.join("closed.png").exists());
+    assert_eq!(
+        json::<WindowListReport>(root, &["window", "list"]).windows,
+        []
+    );
 }
 fn external_view_change(root: &Path, id: &str, win: &str) -> ViewShowReport {
     let saved: ViewShowReport = json(
@@ -248,8 +343,8 @@ fn external_view_change(root: &Path, id: &str, win: &str) -> ViewShowReport {
     let start = Instant::now();
     loop {
         let live: LiveWindowSnapshot = json(root, &["window", "show", "--window", win]);
-        if live.view_revision == saved.view_revision {
-            assert_eq!(live.render_mode, saved.render_mode);
+        if live.state.review().unwrap().view_revision == saved.view_revision {
+            assert_eq!(live.render_mode, Some(saved.render_mode));
             return saved;
         }
         assert!(
@@ -315,7 +410,7 @@ fn live_desktop_review() {
         second,
         json(root, &["view", "show", "--session", id, "--view", "second"])
     );
-    capture(root, &win);
+    capture(root, &win, "live-shot.png");
     let saved = external_view_change(root, id, &win);
     #[cfg(windows)]
     close_window(gui, root, &win);
@@ -357,4 +452,81 @@ fn live_desktop_review() {
     let cache = root.join("cache");
     assert!(!cache.exists() || fs::read_dir(cache).unwrap().next().is_none());
     assert!(before == snapshot(&repo), "source or Git metadata changed");
+}
+
+fn rejected_in_launcher(root: &Path, win: &str) {
+    for args in [
+        vec![
+            "window",
+            "select-file",
+            "--window",
+            win,
+            "--path",
+            "test.md",
+            "--if-revision",
+            "1",
+        ],
+        vec![
+            "window",
+            "explorer",
+            "set",
+            "--window",
+            win,
+            "--visibility",
+            "hide",
+            "--if-revision",
+            "1",
+        ],
+        vec![
+            "window",
+            "render-mode",
+            "set",
+            "--window",
+            win,
+            "--mode",
+            "plain-source",
+            "--if-revision",
+            "1",
+        ],
+    ] {
+        let result = run(root, &args);
+        assert!(!result.status.success());
+        let error = String::from_utf8_lossy(&result.stderr);
+        assert!(error.contains("no review attached"), "{error}");
+    }
+}
+fn failed_switch_and_return(
+    root: &Path,
+    win: &str,
+    id: &str,
+    attached: &LiveWindowSnapshot,
+    review: &WindowCaptureReport,
+) {
+    let failed = run(
+        root,
+        &[
+            "window",
+            "attach",
+            "--window",
+            win,
+            "--session",
+            id,
+            "--view",
+            "missing",
+        ],
+    );
+    assert!(!failed.status.success());
+    let shown: LiveWindowSnapshot = json(root, &["window", "show", "--window", win]);
+    assert_eq!(&shown, attached);
+    let back: LiveWindowSnapshot = json(root, &["window", "launcher", "--window", win]);
+    assert_eq!(
+        back.state,
+        WindowState::Launcher {
+            saved_session_count: 1
+        }
+    );
+    assert_eq!(back.window_id, attached.window_id);
+    let shot = capture(root, win, "sessions.png");
+    assert_eq!(shot.state, back.state);
+    assert_ne!(shot.sha256, review.sha256);
 }

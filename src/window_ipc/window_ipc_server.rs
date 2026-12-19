@@ -8,8 +8,6 @@ use super::WindowRendezvous;
 use super::WindowRpcEnvelope;
 use super::WindowRpcErrorKind as Kind;
 use super::WindowRpcResponse as Response;
-use crate::domain::SessionId;
-use crate::domain::ViewId;
 use crate::domain::WindowId;
 use crate::paths::AppHome;
 use core::fmt::Write as _;
@@ -55,8 +53,6 @@ impl WindowIpcServer {
     /// Fails if the endpoint cannot be securely bound or published.
     pub fn start(
         app_home: AppHome,
-        session_id: SessionId,
-        view_id: ViewId,
         request_tx: mpsc::Sender<IncomingWindowRequest>,
         wake_ui: Arc<dyn Fn() + Send + Sync>,
     ) -> Result<WindowIpcServerHandle, Error> {
@@ -83,8 +79,6 @@ impl WindowIpcServer {
             protocol_version: WINDOW_IPC_PROTOCOL_VERSION,
             window_id: window_id.clone(),
             pid: process::id(),
-            session_id,
-            view_id,
             pipe_name: pipe_name.clone(),
             auth_token,
         });

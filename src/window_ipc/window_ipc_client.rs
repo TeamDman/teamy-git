@@ -1,5 +1,6 @@
 use super::CurrentUserSecurity;
 use super::LiveWindowSnapshot;
+use super::ReviewAction;
 use super::WINDOW_IPC_PROTOCOL_VERSION;
 use super::WindowCaptureReport;
 use super::WindowIpcCodec as Codec;
@@ -13,7 +14,9 @@ use super::WindowRpcResponse as Response;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
+use crate::domain::SessionId;
 use crate::domain::StateProvenance;
+use crate::domain::ViewId;
 use crate::domain::WindowId;
 use crate::paths::AppHome;
 use sha2::Digest;
@@ -66,8 +69,17 @@ impl WindowIpcClient {
             else {
                 continue;
             };
-            if let Ok(Ok(snapshot)) = timeout(Duration::from_secs(2), self.show_window(&id)).await {
-                windows.push(snapshot.into());
+            match timeout(Duration::from_secs(2), self.show_window(&id)).await {
+                Ok(Ok(snapshot)) => windows.push(snapshot.into()),
+                Ok(Err(Error::WindowNotFoundOrStale { .. })) => {
+                    tracing::debug!(window_id = %id, "stale window registration");
+                }
+                Ok(Err(error)) => {
+                    tracing::warn!(window_id = %id, %error, "could not inspect registered window");
+                }
+                Err(error) => {
+                    tracing::warn!(window_id = %id, %error, "registered window did not answer");
+                }
             }
         }
         let mut report = WindowListReport { windows };
@@ -80,6 +92,28 @@ impl WindowIpcClient {
         self.snapshot(window_id, Request::Show).await
     }
     /// # Errors
+    /// Returns session loading, unsaved draft or live window errors.
+    pub async fn attach(
+        &self,
+        window_id: &WindowId,
+        session_id: SessionId,
+        view_id: Option<ViewId>,
+    ) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(
+            window_id,
+            Request::Attach {
+                session_id,
+                view_id,
+            },
+        )
+        .await
+    }
+    /// # Errors
+    /// Returns unsaved draft or live window errors.
+    pub async fn launcher(&self, window_id: &WindowId) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(window_id, Request::Launcher).await
+    }
+    /// # Errors
     /// Fails if the target is stale, communication fails or the window rejects the request.
     pub async fn select_file(
         &self,
@@ -89,10 +123,10 @@ impl WindowIpcClient {
     ) -> Result<LiveWindowSnapshot, Error> {
         self.snapshot(
             window_id,
-            Request::SelectFile {
+            Request::Review(ReviewAction::SelectFile {
                 path,
                 expected_view_revision,
-            },
+            }),
         )
         .await
     }
@@ -106,10 +140,10 @@ impl WindowIpcClient {
     ) -> Result<LiveWindowSnapshot, Error> {
         self.snapshot(
             window_id,
-            Request::SetExplorerVisible {
+            Request::Review(ReviewAction::SetExplorerVisible {
                 visible,
                 expected_view_revision,
-            },
+            }),
         )
         .await
     }
@@ -123,10 +157,10 @@ impl WindowIpcClient {
     ) -> Result<LiveWindowSnapshot, Error> {
         self.snapshot(
             window_id,
-            Request::SetRenderMode {
+            Request::Review(ReviewAction::SetRenderMode {
                 render_mode,
                 expected_view_revision,
-            },
+            }),
         )
         .await
     }
@@ -184,10 +218,7 @@ impl WindowIpcClient {
         let s = payload.snapshot;
         Ok(WindowCaptureReport {
             window_id: s.window_id,
-            session_id: s.session_id,
-            view_id: s.view_id,
-            session_revision: s.session_revision,
-            view_revision: s.view_revision,
+            state: s.state,
             provenance: s.provenance,
             width_px: s.viewport_width_px,
             height_px: s.viewport_height_px,
@@ -311,8 +342,10 @@ impl WindowIpcClient {
                             actual: revision(*actual_revision)?,
                         }
                     }
-                    Kind::NotFound => stale(),
-                    Kind::InvalidInput => Error::InvalidInput {
+                    Kind::NoReviewAttached => Error::NoReviewAttached {
+                        window_id: id.to_string(),
+                    },
+                    Kind::NotFound | Kind::InvalidInput => Error::InvalidInput {
                         detail: message.clone(),
                     },
                     Kind::CaptureUnavailable => Error::CaptureUnavailable {
@@ -333,8 +366,6 @@ impl WindowIpcClient {
                 window_id: id.to_string(),
             })
             || s.pid != marker.pid
-            || s.session_id != marker.session_id
-            || s.view_id != marker.view_id
         {
             return Err(Error::transport("inconsistent live window identity"));
         }

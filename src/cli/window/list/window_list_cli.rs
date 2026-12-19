@@ -4,7 +4,7 @@ use crate::window_ipc::WindowIpcClient;
 use arbitrary::Arbitrary;
 use facet::Facet;
 
-/// List responsive review windows.
+/// List responsive launchers and review windows.
 #[derive(Arbitrary, Debug, Facet, PartialEq)]
 #[facet(rename_all = "kebab-case")]
 pub struct WindowListArgs;

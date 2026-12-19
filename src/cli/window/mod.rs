@@ -1,5 +1,7 @@
+pub mod attach;
 pub mod capture;
 pub mod explorer;
+pub mod launcher;
 pub mod list;
 pub mod render_mode;
 pub mod select_file;

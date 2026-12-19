@@ -1,7 +1,5 @@
-use crate::domain::Revision;
-use crate::domain::SessionId;
+use super::WindowState;
 use crate::domain::StateProvenance;
-use crate::domain::ViewId;
 use crate::domain::WindowId;
 use facet::Facet;
 
@@ -9,10 +7,8 @@ use facet::Facet;
 
 pub struct WindowCaptureReport {
     pub window_id: WindowId,
-    pub session_id: SessionId,
-    pub view_id: ViewId,
-    pub session_revision: Revision,
-    pub view_revision: Revision,
+    #[facet(flatten)]
+    pub state: WindowState,
     pub provenance: StateProvenance,
     pub width_px: u32,
     pub height_px: u32,

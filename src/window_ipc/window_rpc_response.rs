@@ -16,3 +16,14 @@ pub enum WindowRpcResponse {
         actual_revision: Option<u64>,
     },
 }
+
+impl WindowRpcResponse {
+    pub(crate) fn error(kind: WindowRpcErrorKind, message: impl Into<String>) -> Self {
+        Self::Error {
+            kind,
+            message: message.into(),
+            expected_revision: None,
+            actual_revision: None,
+        }
+    }
+}

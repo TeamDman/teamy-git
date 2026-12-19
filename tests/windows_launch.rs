@@ -173,8 +173,8 @@ fn no_args_with_standalone_console_reopens_latest_saved_session() {
                 root,
                 &["window", "show", "--window", entry.window_id.as_str()],
             );
-            assert_eq!(live.session_id.as_str(), "latest");
-            assert_eq!(live.view_id.as_str(), "default");
+            assert_eq!(live.state.review().unwrap().session_id.as_str(), "latest");
+            assert_eq!(live.state.review().unwrap().view_id.as_str(), "default");
             gui.assert_running();
             break;
         }

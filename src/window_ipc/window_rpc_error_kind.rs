@@ -8,6 +8,7 @@ pub enum WindowRpcErrorKind {
     ProtocolMismatch,
     WindowMismatch,
     RevisionConflict,
+    NoReviewAttached,
     NotFound,
     InvalidInput,
     CaptureUnavailable,

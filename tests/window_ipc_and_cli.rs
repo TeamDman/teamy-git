@@ -21,6 +21,8 @@ use teamy_git::paths::AppHome;
 use teamy_git::window_ipc::LiveWindowCapturePayload;
 use teamy_git::window_ipc::LiveWindowSnapshot;
 use teamy_git::window_ipc::MAX_WINDOW_IPC_FRAME_BYTES;
+use teamy_git::window_ipc::ReviewAction;
+use teamy_git::window_ipc::ReviewIdentity;
 use teamy_git::window_ipc::WindowCaptureReport;
 use teamy_git::window_ipc::WindowIpcClient;
 use teamy_git::window_ipc::WindowIpcCodec;
@@ -32,6 +34,7 @@ use teamy_git::window_ipc::WindowRpcEnvelope;
 use teamy_git::window_ipc::WindowRpcErrorKind as Kind;
 use teamy_git::window_ipc::WindowRpcRequest as Request;
 use teamy_git::window_ipc::WindowRpcResponse as Response;
+use teamy_git::window_ipc::WindowState;
 use tempfile::TempDir;
 #[cfg(unix)]
 use tokio::net::UnixStream;
@@ -42,6 +45,39 @@ use tokio::sync::mpsc;
 
 fn home(dir: &TempDir) -> AppHome {
     AppHome(dir.path().to_owned())
+}
+
+#[test]
+fn launcher_snapshot_has_no_review_identity() {
+    let id = WindowId::generate().unwrap();
+    let state = LiveWindowSnapshot {
+        provenance: StateProvenance::Live {
+            window_id: id.to_string(),
+        },
+        window_id: id,
+        pid: process::id(),
+        state: WindowState::Launcher {
+            saved_session_count: 0,
+        },
+        explorer_visible: false,
+        selected_file: None,
+        open_tabs: vec![],
+        render_mode: None,
+        viewport_width_px: 1180,
+        viewport_height_px: 760,
+        pixels_per_point: 1.0,
+        dirty_draft_editor: false,
+    };
+    let snapshot = Response::Snapshot(state);
+    let frame = facet_json::to_string(&snapshot).unwrap();
+    assert!(
+        !frame.contains("session_id") && !frame.contains("view_id"),
+        "{frame}"
+    );
+    assert_eq!(
+        facet_json::from_str::<Response>(&frame).unwrap_or_else(|e| panic!("{frame}: {e:?}")),
+        snapshot
+    );
 }
 async fn run(dir: &TempDir, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_teamy-git"))
@@ -91,8 +127,6 @@ fn host(dir: &TempDir) -> (WindowIpcServerHandle, Arc<AtomicUsize>) {
     let view_id = ViewId::default_view();
     let handle = WindowIpcServer::start(
         home(dir),
-        session_id.clone(),
-        view_id.clone(),
         tx,
         Arc::new(move || {
             counter.fetch_add(1, Ordering::SeqCst);
@@ -107,14 +141,16 @@ fn host(dir: &TempDir) -> (WindowIpcServerHandle, Arc<AtomicUsize>) {
         },
         window_id,
         pid: process::id(),
-        session_id,
-        view_id,
-        session_revision: Revision::new(7).unwrap(),
-        view_revision: Revision::INITIAL,
+        state: WindowState::Review(ReviewIdentity {
+            session_id,
+            view_id,
+            session_revision: Revision::new(7).unwrap(),
+            view_revision: Revision::INITIAL,
+        }),
         explorer_visible: true,
         selected_file: None,
         open_tabs: vec![],
-        render_mode: RenderMode::default(),
+        render_mode: Some(RenderMode::default()),
         viewport_width_px: 2,
         viewport_height_px: 1,
         pixels_per_point: 1.5,
@@ -129,7 +165,7 @@ fn host(dir: &TempDir) -> (WindowIpcServerHandle, Arc<AtomicUsize>) {
     (handle, wakes)
 }
 fn respond(state: &mut LiveWindowSnapshot, request: Request) -> Response {
-    let expected = match &request {
+    let request = match request {
         Request::Show => return Response::Snapshot(state.clone()),
         Request::Capture => {
             return Response::Capture(LiveWindowCapturePayload {
@@ -137,34 +173,40 @@ fn respond(state: &mut LiveWindowSnapshot, request: Request) -> Response {
                 png_bytes: png(),
             });
         }
-        Request::SelectFile {
+        Request::Review(action) => action,
+        _ => panic!("unexpected window command"),
+    };
+    let WindowState::Review(identity) = &mut state.state else {
+        panic!("fixture needs a review")
+    };
+    let expected = match &request {
+        ReviewAction::SelectFile {
             expected_view_revision,
             ..
         }
-        | Request::SetExplorerVisible {
+        | ReviewAction::SetExplorerVisible {
             expected_view_revision,
             ..
         }
-        | Request::SetRenderMode {
+        | ReviewAction::SetRenderMode {
             expected_view_revision,
             ..
         } => *expected_view_revision,
     };
-    if expected != state.view_revision {
+    if expected != identity.view_revision {
         return Response::Error {
             kind: Kind::RevisionConflict,
             message: "conflict".into(),
             expected_revision: Some(expected.value()),
-            actual_revision: Some(state.view_revision.value()),
+            actual_revision: Some(identity.view_revision.value()),
         };
     }
     match request {
-        Request::SelectFile { path, .. } => state.selected_file = Some(path),
-        Request::SetExplorerVisible { visible, .. } => state.explorer_visible = visible,
-        Request::SetRenderMode { render_mode, .. } => state.render_mode = render_mode,
-        _ => unreachable!(),
+        ReviewAction::SelectFile { path, .. } => state.selected_file = Some(path),
+        ReviewAction::SetExplorerVisible { visible, .. } => state.explorer_visible = visible,
+        ReviewAction::SetRenderMode { render_mode, .. } => state.render_mode = Some(render_mode),
     }
-    state.view_revision = expected.next().unwrap();
+    identity.view_revision = expected.next().unwrap();
     Response::Snapshot(state.clone())
 }
 async fn missing(dir: &TempDir, id: &str) {
@@ -256,12 +298,15 @@ async fn independent_windows() {
         ],
     )
     .await;
-    assert_eq!(changed.render_mode, RenderMode::PlainSource);
-    assert_eq!(changed.view_revision.value(), 4);
+    assert_eq!(changed.render_mode, Some(RenderMode::PlainSource));
+    assert_eq!(changed.state.review().unwrap().view_revision.value(), 4);
     let other: LiveWindowSnapshot = ok(&dir, &["show", "--window", b.window_id().as_str()]).await;
-    assert_eq!(other.view_revision, Revision::INITIAL);
+    assert_eq!(
+        other.state.review().unwrap().view_revision,
+        Revision::INITIAL
+    );
     assert!(other.explorer_visible && other.selected_file.is_none());
-    assert_eq!(other.render_mode, RenderMode::default());
+    assert_eq!(other.render_mode, Some(RenderMode::default()));
 }
 fn marker(handle: &WindowIpcServerHandle) -> WindowRendezvous {
     facet_json::from_slice(&fs::read(handle.marker_path()).unwrap()).unwrap()
@@ -337,10 +382,12 @@ async fn capture_once() {
         report,
         WindowCaptureReport {
             window_id: h.window_id().clone(),
-            session_id: SessionId::parse("session").unwrap(),
-            view_id: ViewId::default_view(),
-            session_revision: Revision::new(7).unwrap(),
-            view_revision: Revision::INITIAL,
+            state: WindowState::Review(ReviewIdentity {
+                session_id: SessionId::parse("session").unwrap(),
+                view_id: ViewId::default_view(),
+                session_revision: Revision::new(7).unwrap(),
+                view_revision: Revision::INITIAL,
+            }),
             provenance: StateProvenance::Live {
                 window_id: id.into()
             },

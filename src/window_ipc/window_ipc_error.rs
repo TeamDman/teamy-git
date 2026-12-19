@@ -5,6 +5,9 @@ use std::path::Path;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WindowIpcError {
+    NoReviewAttached {
+        window_id: String,
+    },
     WindowNotFoundOrStale {
         window_id: String,
     },
@@ -57,6 +60,12 @@ impl Error for WindowIpcError {}
 impl fmt::Display for WindowIpcError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::NoReviewAttached { window_id } => {
+                write!(
+                    f,
+                    "no review attached to window {window_id}. Use window attach --window {window_id} --session <id>."
+                )
+            }
             Self::WindowNotFoundOrStale { window_id } => {
                 write!(f, "window not found or stale: {window_id}")
             }
