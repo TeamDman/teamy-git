@@ -1,3 +1,6 @@
+mod draft_preview;
+use draft_preview::DraftGroups;
+use draft_preview::DraftPreview;
 mod close_state;
 use close_state::CloseState;
 mod attached_review_session;

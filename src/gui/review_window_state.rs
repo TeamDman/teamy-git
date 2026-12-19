@@ -1,4 +1,6 @@
 use super::DraftEditorState;
+use super::DraftGroups;
+use super::DraftPreview;
 use super::SourceNavigator;
 use crate::document::DocumentContentState;
 use crate::document::ReviewDocument;
@@ -27,9 +29,7 @@ use crate::operations::FilesDiffOperation;
 use crate::operations::FilesListOperation;
 use crate::operations::FilesListRequest;
 use crate::operations::OperationError;
-use crate::operations::SessionShowOperation;
 use crate::operations::SessionShowReport;
-use crate::operations::SessionShowRequest;
 use crate::operations::ViewSelectFileOperation;
 use crate::operations::ViewSelectFileRequest;
 use crate::operations::ViewSetDraftsOperation;
@@ -64,6 +64,7 @@ pub struct ReviewWindowState {
     pub active_selection: Option<ReviewAnchor>,
     pub selection_error: Option<String>,
     pub editor: DraftEditorState,
+    pub(super) draft_groups: DraftGroups,
     pub jump_to_draft_id: Option<DraftId>,
     // A watcher refresh may advance the displayed session during an edit.
     pub(super) edit_revision: Option<Revision>,
@@ -80,12 +81,7 @@ impl ReviewWindowState {
                 view_id,
             },
         )?;
-        let session = SessionShowOperation::execute(
-            &store,
-            SessionShowRequest {
-                session_id: session_id.clone(),
-            },
-        )?;
+        let (session, draft_groups) = DraftPreview::read(&store, session_id.clone())?;
         let files = FilesListOperation::execute(&store, FilesListRequest { session_id })?.files;
         let document = Self::read_document(&session, &view, &files)?;
         Ok(Self {
@@ -100,6 +96,7 @@ impl ReviewWindowState {
             active_selection: None,
             selection_error: None,
             editor: DraftEditorState::default(),
+            draft_groups,
             jump_to_draft_id: None,
             edit_revision: None,
         })
@@ -154,12 +151,7 @@ impl ReviewWindowState {
 
     fn refresh_session(&mut self) -> Result<(), OperationError> {
         let session_id = self.session.session_id.clone();
-        let session = SessionShowOperation::execute(
-            &self.store,
-            SessionShowRequest {
-                session_id: session_id.clone(),
-            },
-        )?;
+        let (session, draft_groups) = DraftPreview::read(&self.store, session_id.clone())?;
         if session.comparison != self.session.comparison {
             let files =
                 FilesListOperation::execute(&self.store, FilesListRequest { session_id })?.files;
@@ -181,6 +173,7 @@ impl ReviewWindowState {
             self.editor.clear();
         }
         self.view.session_revision = session.session_revision;
+        self.draft_groups = draft_groups;
         self.session = session;
         Ok(())
     }

@@ -1,11 +1,11 @@
 use super::ChangedFiles;
+use super::DraftPreview;
 use super::KeybindingTable;
 use super::ReviewBody;
 use super::ReviewWindowState;
 use super::StoreChangeWatcher;
 use super::UiAction;
 use super::theme;
-use crate::domain::DraftStaleness;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
 use crate::domain::SourceTarget;
@@ -214,45 +214,35 @@ impl AttachedReviewSession {
                 self.state.editor.start_new(anchor.clone());
             }
         } else {
-            ui.weak("Select text in a passage to comment.");
+            ui.label(theme::secondary(
+                "Select text and press Ctrl+Enter to comment.",
+            ));
         }
-        ui.separator();
-        ui.strong("This file");
-        self.draft_list(ui, true, notice);
-        ui.separator();
-        ui.strong(format!(
-            "Session drafts ({})",
-            self.state.session.drafts.len()
-        ));
-        self.draft_list(ui, false, notice);
-    }
-    fn draft_list(&mut self, ui: &mut Ui, current: bool, notice: &mut Option<String>) {
+        let active = self.state.editor.draft_id.as_ref();
+        let selected = self.state.view.selected_file.as_ref();
+        let groups = &self.state.draft_groups;
+        if groups.is_empty() && self.state.editor.pending_anchor.is_none() {
+            ui.add_space(14.);
+            ui.separator();
+            ui.label(theme::secondary(
+                "No saved drafts yet. Comments stay on this device.",
+            ));
+        }
         let mut chosen = None;
-        for d in &self.state.session.drafts {
-            if current && Some(&d.path) != self.state.view.selected_file.as_ref() {
-                continue;
+        ui.add_enabled_ui(!self.state.editor.dirty, |ui| {
+            if let Some(path) = selected
+                && let Some(group) = groups.get(path)
+            {
+                chosen = DraftPreview::group(ui, path, group, active, true);
             }
-            ui.horizontal_wrapped(|ui| {
-                if d.staleness == DraftStaleness::Fresh {
-                    ui.colored_label(ui.visuals().hyperlink_color, "Fresh");
-                } else {
-                    ui.colored_label(ui.visuals().warn_fg_color, "Stale");
-                }
-                if ui
-                    .add_enabled(
-                        !self.state.editor.dirty,
-                        egui::Button::new(format!(
-                            "{} · bytes {}–{}",
-                            d.path, d.byte_range.start, d.byte_range.end
-                        )),
-                    )
-                    .on_hover_text(d.draft_id.as_str())
-                    .clicked()
+            for (path, group) in groups {
+                if Some(path) != selected
+                    && let Some(id) = DraftPreview::group(ui, path, group, active, false)
                 {
-                    chosen = Some(d.draft_id.clone());
+                    chosen = Some(id);
                 }
-            });
-        }
+            }
+        });
         if let Some(id) = chosen
             && let Err(e) = self.state.open_draft_in_editor(id)
         {
@@ -263,7 +253,7 @@ impl AttachedReviewSession {
         let editor = &mut self.state.editor;
         ui.separator();
         if let Some(anchor) = &editor.pending_anchor {
-            let name = anchor.path.as_str().rsplit('/').next().unwrap_or_default();
+            let name = anchor.path.file_name();
             ui.add(egui::Label::new(theme::title(name, 15.)).truncate())
                 .on_hover_text(anchor.path.as_str());
             ui.add(egui::Label::new(theme::secondary(&anchor.rendered_quote).italics()).truncate())

@@ -7,7 +7,9 @@ use crate::domain::SessionId;
 use crate::domain::StateProvenance;
 use crate::domain::ViewId;
 use crate::store::SessionStore;
+use crate::store::StoredDraft;
 use crate::store::StoredSession;
+use std::mem;
 
 #[derive(Debug)]
 pub struct SessionShowOperation;
@@ -35,9 +37,20 @@ impl SessionShowOperation {
         store: &SessionStore,
         request: SessionShowRequest,
     ) -> Result<SessionShowReport, OperationError> {
-        let session = store.load_session(&request.session_id)?;
+        Self::with_drafts(store, request).map(|(report, _)| report)
+    }
+
+    pub(crate) fn with_drafts(
+        store: &SessionStore,
+        request: SessionShowRequest,
+    ) -> Result<(SessionShowReport, Vec<StoredDraft>), OperationError> {
+        let mut session = store.load_session(&request.session_id)?;
         let views = store.list_view_ids(&request.session_id)?;
         let drafts = DraftListOperation::summaries(&session)?;
-        Ok(Self::report(request.session_id, session, views, drafts))
+        let originals = mem::take(&mut session.drafts);
+        Ok((
+            Self::report(request.session_id, session, views, drafts),
+            originals,
+        ))
     }
 }
