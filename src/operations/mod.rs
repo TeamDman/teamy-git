@@ -1,4 +1,6 @@
 mod matched_folder;
+mod snapshot_path;
+mod snapshot_read;
 pub use matched_folder::MatchedFolder;
 mod review_pairs_operation;
 pub use review_pairs_operation::ReviewPairsOperation;

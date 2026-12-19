@@ -3,6 +3,8 @@ use super::ReviewOpenOperation;
 use super::ReviewOpenReport;
 use super::ReviewOpenRequest;
 use super::snapshot_pack::SnapshotPack;
+use super::snapshot_path::Input;
+use super::snapshot_path::SnapshotPath;
 use crate::domain::FolderPair;
 use crate::domain::GitObjectId;
 use crate::domain::RepoRelativePath;
@@ -20,12 +22,13 @@ use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
 use std::path::absolute;
+use std::time::Instant;
 use tempfile::Builder;
 
 #[derive(Debug)]
 pub struct ReviewFoldersOperation;
 
-type Entries = BTreeMap<RepoRelativePath, (PathBuf, EntryKind)>;
+type Entries = BTreeMap<RepoRelativePath, Input>;
 
 impl ReviewFoldersOperation {
     /// Pin the observed differences without adding anything to either source tree.
@@ -37,6 +40,7 @@ impl ReviewFoldersOperation {
         store: &SessionStore,
         request: ReviewFoldersRequest,
     ) -> eyre::Result<ReviewOpenReport> {
+        let started = Instant::now();
         let base = Self::directory(&request.base)?;
         let head = Self::directory(&request.head)?;
         // Resolve the nearest ancestor even on a first run. Creating the
@@ -67,12 +71,15 @@ impl ReviewFoldersOperation {
         .into();
         let repo = repo.with_object_memory();
         let mut pack = SnapshotPack::new(&repo);
-        let (base_tree, head_tree) = Self::trees(
-            &repo,
-            &mut pack,
-            Self::entries(&base)?,
-            Self::entries(&head)?,
-        )?;
+        let listing = Instant::now();
+        let base_entries = Self::entries(&base)?;
+        let head_entries = Self::entries(&head)?;
+        let entries = base_entries.len() + head_entries.len();
+        let listing_ms = listing.elapsed().as_millis();
+        let comparing = Instant::now();
+        let (base_tree, head_tree) = Self::trees(&repo, &mut pack, base_entries, head_entries)?;
+        let comparing_ms = comparing.elapsed().as_millis();
+        let packing = Instant::now();
         // Deterministic identities describe source bytes, not the current user's
         // Git identity or clock. The session records when the review was opened.
         let actor = SignatureRef {
@@ -90,6 +97,8 @@ impl ReviewFoldersOperation {
         )?;
         let head = repo.commit_as(actor, actor, "HEAD", "Folder head", head_tree, [base])?;
         pack.flush()?;
+        let packing_ms = packing.elapsed().as_millis();
+        let opening = Instant::now();
         let request = ReviewOpenRequest {
             repo_path: snapshot.path().to_owned(),
             base: GitObjectId::parse(base.to_string())?,
@@ -102,6 +111,16 @@ impl ReviewFoldersOperation {
         };
         let result = ReviewOpenOperation::open(store, request, Some(pair))?;
         let _saved_path = snapshot.keep();
+        tracing::debug!(
+            entries,
+            changed = result.file_count,
+            listing_ms,
+            comparing_ms,
+            packing_ms,
+            opening_ms = opening.elapsed().as_millis(),
+            total_ms = started.elapsed().as_millis(),
+            "Pinned folder comparison"
+        );
         Ok(result)
     }
 
@@ -182,13 +201,6 @@ impl ReviewFoldersOperation {
         })
     }
 
-    fn read(path: &Path, kind: EntryKind) -> eyre::Result<Vec<u8>> {
-        if kind == EntryKind::Link {
-            return Ok(Self::name(&fs::read_link(path)?)?.as_bytes().to_vec());
-        }
-        fs::read(path).wrap_err_with(|| format!("Cannot read {}", path.display()))
-    }
-
     fn trees(
         repo: &Repository,
         blobs: &mut SnapshotPack<'_>,
@@ -197,24 +209,32 @@ impl ReviewFoldersOperation {
     ) -> eyre::Result<(ObjectId, ObjectId)> {
         let mut old = repo.empty_tree().edit()?;
         let mut new = repo.empty_tree().edit()?;
-        for (relative, (path, kind)) in base {
-            let before = Self::read(&path, kind)?;
-            if let Some((other, other_kind)) = head.remove(&relative) {
-                let after = Self::read(&other, other_kind)?;
-                if kind == other_kind && before == after {
-                    continue;
-                }
-                new.upsert(relative.as_str(), other_kind, blobs.add(&after)?)?;
+        let mut paths = Vec::with_capacity(base.len().max(head.len()));
+        for (relative, input) in base {
+            let after = head.remove(&relative);
+            paths.push(SnapshotPath {
+                relative,
+                base: Some(input),
+                head: after,
+            });
+        }
+        paths.extend(head.into_iter().map(|(relative, input)| SnapshotPath {
+            relative,
+            base: None,
+            head: Some(input),
+        }));
+        SnapshotPath::visit(&paths, |relative, before, after| {
+            if before == after {
+                return Ok(());
             }
-            old.upsert(relative.as_str(), kind, blobs.add(&before)?)?;
-        }
-        for (relative, (path, kind)) in head {
-            new.upsert(
-                relative.as_str(),
-                kind,
-                blobs.add(&Self::read(&path, kind)?)?,
-            )?;
-        }
+            if let Some((kind, bytes)) = after {
+                new.upsert(relative.as_str(), kind, blobs.add(&bytes)?)?;
+            }
+            if let Some((kind, bytes)) = before {
+                old.upsert(relative.as_str(), kind, blobs.add(&bytes)?)?;
+            }
+            Ok(())
+        })?;
         Ok((old.write()?.detach(), new.write()?.detach()))
     }
 }
