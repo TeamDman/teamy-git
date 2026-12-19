@@ -3,11 +3,43 @@
 #![forbid(unsafe_code)]
 
 mod archive;
+mod class_change;
+mod class_document;
+mod class_file;
+mod class_reader;
 mod comparison;
+mod constant_pool;
+mod constant_text;
+mod descriptor;
+#[cfg(any(test, feature = "fixtures"))]
+pub mod fixtures;
+mod instructions;
+mod jar_change;
 mod layout;
+mod line_proof;
+mod listing;
+mod method_code;
+mod opcodes;
+mod references;
 pub use archive::ArchiveInfo;
 pub use archive::MAX_JAR_BYTES;
 pub use archive::read_jar;
+pub use class_change::ClassEvidence;
+pub use class_change::ClassInfo;
+pub use class_change::CodeChanges;
+pub use class_change::MethodEvidence;
+pub use class_change::MethodKind;
+pub use class_change::class_evidence;
 pub use comparison::EntryChange;
 pub use comparison::JarInventory;
 pub use comparison::compare_jars;
+pub use jar_change::JarChange;
+pub use jar_change::JarCounts;
+pub use jar_change::JarKind;
+
+#[cfg(test)]
+mod class_tests;
+
+pub use class_document::ClassDocument;
+pub use class_document::bytecode_diff;
+pub use class_document::raw_class_diff;

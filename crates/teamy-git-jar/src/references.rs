@@ -1,0 +1,67 @@
+//! A changed constant can affect an instruction whose raw operands did
+//! not change. Track direct links through the pool in dependency order.
+//! Bootstrap method bodies and unknown attributes stay unclassified.
+use super::constant_pool::Constant;
+use super::constant_pool::Pool;
+use super::instructions::instructions;
+use super::method_code::Code;
+
+#[derive(Debug)]
+pub(super) struct References {
+    different: Vec<bool>,
+}
+
+impl References {
+    pub fn compare(a: &Pool, b: &Pool) -> Self {
+        let mut different: Vec<_> = a
+            .all()
+            .iter()
+            .enumerate()
+            .map(|(i, value)| Some(value) != b.all().get(i))
+            .collect();
+        if !different.iter().any(|d| *d) {
+            return Self {
+                different: Vec::new(),
+            };
+        }
+        // A method handle -> method -> name and type -> UTF8 is the
+        // deepest chain. A changed index itself was already counted.
+        for level in 1..=3 {
+            for (i, constant) in a.all().iter().enumerate() {
+                if !different[i] && dependency_level(constant) == level {
+                    different[i] = linked(constant, &different);
+                }
+            }
+        }
+        Self { different }
+    }
+
+    pub fn touches(&self, code: &Code) -> bool {
+        !self.different.is_empty()
+            && instructions(code.instructions).any(|op| {
+                op.ok()
+                    .and_then(|instruction| instruction.reference())
+                    .is_some_and(|(index, _)| self.different[usize::from(index)])
+            })
+    }
+}
+
+fn dependency_level(constant: &Constant) -> u8 {
+    match constant.tag {
+        7 | 8 | 12 | 16 | 19 | 20 => 1,
+        9..=11 | 17 | 18 => 2,
+        15 => 3,
+        _ => 0,
+    }
+}
+
+fn linked(constant: &Constant, different: &[bool]) -> bool {
+    let changed = |at| different[usize::from(constant.index(at))];
+    match constant.tag {
+        7 | 8 | 16 | 19 | 20 => changed(0),
+        9..=12 => changed(0) || changed(2),
+        15 => changed(1),
+        17 | 18 => changed(2),
+        _ => false,
+    }
+}

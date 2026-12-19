@@ -8,10 +8,16 @@ license = "MPL-2.0"
 repository = "https://github.com/TeamDman/teamy-git"
 publish = false
 
+[features]
+# Deterministic JVM inputs shared by the review and CLI test harnesses.
+fixtures = []
+
 [dependencies]
+arbitrary.workspace = true
 eyre.workspace = true
 facet.workspace = true
 sha2.workspace = true
+simd_cesu8 = "1.2.0"
 teamy-cancellation.workspace = true
 zip = { version = "8.6.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 

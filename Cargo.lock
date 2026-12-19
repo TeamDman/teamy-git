@@ -5882,8 +5882,10 @@ dependencies = [
 name = "teamy-git-jar"
 version = "0.1.0"
 dependencies = [
+ "arbitrary",
  "eyre",
  "sha2 0.10.9",
+ "simd_cesu8",
  "teamy-cancellation",
  "teamy-facet",
  "tempfile",
