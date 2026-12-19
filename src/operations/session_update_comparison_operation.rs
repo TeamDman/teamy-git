@@ -1,0 +1,38 @@
+use super::DraftListOperation;
+use super::OperationError;
+use super::SessionShowOperation;
+use super::SessionShowReport;
+use super::SessionUpdateComparisonRequest;
+use crate::git_review::GitReviewReader;
+use crate::store::SessionStore;
+use std::path::Path;
+
+#[derive(Debug)]
+pub struct SessionUpdateComparisonOperation;
+impl SessionUpdateComparisonOperation {
+    /// # Errors
+    /// Rejects unverified commits, stale revisions and store failures.
+    pub fn execute(
+        store: &SessionStore,
+        request: SessionUpdateComparisonRequest,
+    ) -> Result<SessionShowReport, OperationError> {
+        let snapshot = store.load_session(&request.session_id)?;
+        OperationError::check_revision(&snapshot, request.expected_revision)?;
+        let reader = GitReviewReader::open(Path::new(&snapshot.source.repo_path))?;
+        let comparison =
+            reader.resolve_comparison(request.base, request.merge_base, request.head)?;
+        let (session, ()) =
+            store.mutate_session(&request.session_id, request.expected_revision, |session| {
+                session.comparison = comparison;
+                Ok(())
+            })?;
+        let views = store.list_view_ids(&request.session_id)?;
+        let drafts = DraftListOperation::summaries(&session)?;
+        Ok(SessionShowOperation::report(
+            request.session_id,
+            session,
+            views,
+            drafts,
+        ))
+    }
+}

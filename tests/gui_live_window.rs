@@ -1,0 +1,360 @@
+#[path = "support/git_fixture.rs"]
+mod git_fixture;
+use facet::Facet;
+use git_fixture::commit;
+use git_fixture::git;
+use git_fixture::snapshot;
+use sha2::Digest;
+use sha2::Sha256;
+use std::fs;
+use std::io::Write;
+use std::path::Path;
+use std::process::Child;
+use std::process::Command;
+use std::process::Output;
+use std::process::Stdio;
+use std::thread;
+use std::time::Duration;
+use std::time::Instant;
+use teamy_git::domain::StateProvenance;
+use teamy_git::operations::*;
+use teamy_git::window_ipc::LiveWindowSnapshot;
+use teamy_git::window_ipc::WindowCaptureReport;
+use teamy_git::window_ipc::WindowListReport;
+use tempfile::TempDir;
+
+struct Desktop(Child);
+impl Drop for Desktop {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+fn cli(root: &Path) -> Command {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_teamy-git"));
+    cmd.current_dir(root)
+        .env("TEAMY_GIT_HOME", root.join("home"))
+        .env("TEAMY_GIT_CACHE", root.join("cache"))
+        .env_remove("RUST_LOG")
+        .args(["--output-format", "json"]);
+    cmd
+}
+fn run(root: &Path, args: &[&str]) -> Output {
+    let mut child = cli(root)
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    if args.contains(&"--body-stdin") {
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(b"Local note")
+            .unwrap();
+    }
+    child.wait_with_output().unwrap()
+}
+fn json<T: Facet<'static>>(root: &Path, args: &[&str]) -> T {
+    let out = run(root, args);
+    assert!(
+        out.status.success(),
+        "{args:?} {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    facet_json::from_str(&String::from_utf8(out.stdout).unwrap()).unwrap()
+}
+fn prepare(
+    root: &Path,
+    repo: &Path,
+    base: &str,
+    head: &str,
+) -> (ReviewOpenReport, DraftDetail, ViewShowReport) {
+    let opened: ReviewOpenReport = json(
+        root,
+        &[
+            "review",
+            "open",
+            "--repo",
+            repo.to_str().unwrap(),
+            "--base",
+            base,
+            "--head",
+            head,
+        ],
+    );
+    let id = opened.session_id.as_str();
+    let files: FilesListReport = json(root, &["files", "list", "--session", id]);
+    assert_eq!(files.files.len(), 2);
+    let blob = files.files[0].head_blob_id.as_ref().unwrap().as_str();
+    let created: DraftCreateReport = json(
+        root,
+        &[
+            "draft",
+            "create",
+            "--session",
+            id,
+            "--path",
+            "a.md",
+            "--blob-id",
+            blob,
+            "--byte-start",
+            "2",
+            "--byte-end",
+            "7",
+            "--if-revision",
+            "1",
+            "--body-stdin",
+        ],
+    );
+    let detail: DraftDetail = json(
+        root,
+        &[
+            "draft",
+            "get",
+            "--session",
+            id,
+            "--draft",
+            created.draft.draft_id.as_str(),
+        ],
+    );
+    assert_eq!(detail.body, "Local note");
+    assert_eq!(detail.anchor.raw_source_slice, "Title");
+    let second = json(root, &["view", "open", "--session", id, "--view", "second"]);
+    (opened, detail, second)
+}
+fn launch(root: &Path, id: &str) -> (Desktop, String) {
+    let mut gui = Desktop(
+        cli(root)
+            .args(["review", "gui", "--session", id])
+            .spawn()
+            .unwrap(),
+    );
+    let start = Instant::now();
+    loop {
+        assert!(
+            gui.0.try_wait().unwrap().is_none(),
+            "GUI exited during startup"
+        );
+        let list: WindowListReport = json(root, &["window", "list"]);
+        if let Some(entry) = list.windows.first() {
+            assert_eq!(entry.pid, gui.0.id());
+            assert_ne!(entry.window_id.as_str(), entry.pid.to_string());
+            return (gui, entry.window_id.to_string());
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(15),
+            "GUI did not register"
+        );
+        thread::sleep(Duration::from_millis(100));
+    }
+}
+fn layout(root: &Path, id: &str, win: &str) {
+    let show = ["window", "show", "--window", win];
+    let initial: LiveWindowSnapshot = json(root, &show);
+    assert_eq!(
+        initial.provenance,
+        StateProvenance::Live {
+            window_id: win.into()
+        }
+    );
+    assert_eq!(initial.session_id.as_str(), id);
+    assert_eq!(initial.view_id.as_str(), "default");
+    assert_eq!(initial.session_revision.value(), 2);
+    assert!(
+        initial.viewport_width_px > 0
+            && initial.viewport_height_px > 0
+            && initial.pixels_per_point > 0.
+    );
+    let hidden: LiveWindowSnapshot = json(
+        root,
+        &[
+            "window",
+            "explorer",
+            "set",
+            "--window",
+            win,
+            "--visibility",
+            "hide",
+            "--if-revision",
+            "1",
+        ],
+    );
+    assert!(!hidden.explorer_visible);
+    assert_eq!(hidden.view_revision.value(), 2);
+    let selected: LiveWindowSnapshot = json(
+        root,
+        &[
+            "window",
+            "select-file",
+            "--window",
+            win,
+            "--path",
+            "b.md",
+            "--if-revision",
+            "2",
+        ],
+    );
+    let live: LiveWindowSnapshot = json(root, &show);
+    assert_eq!(live, selected);
+    assert_eq!(live.view_revision.value(), 3);
+    assert_eq!(live.selected_file.as_ref().unwrap().as_str(), "b.md");
+    assert!(!live.explorer_visible);
+    let saved: ViewShowReport = json(root, &["view", "show", "--session", id]);
+    assert_eq!(saved.selected_file, live.selected_file);
+    assert_eq!(saved.view_revision, live.view_revision);
+    assert_eq!(saved.explorer_visible, live.explorer_visible);
+    assert_eq!(saved.open_tabs, live.open_tabs);
+}
+fn capture(root: &Path, win: &str) {
+    let args = [
+        "window",
+        "capture",
+        "--window",
+        win,
+        "--out",
+        "live-shot.png",
+    ];
+    let shot: WindowCaptureReport = json(root, &args);
+    let path = root.join("live-shot.png");
+    let bytes = fs::read(&path).unwrap();
+    assert_eq!(shot.sha256, format!("{:x}", Sha256::digest(&bytes)));
+    assert!(shot.width_px > 0 && shot.height_px > 0 && shot.pixels_per_point > 0.);
+    let image = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png).unwrap();
+    assert_eq!(
+        (image.width(), image.height()),
+        (shot.width_px, shot.height_px)
+    );
+    assert!(!run(root, &args).status.success());
+    assert!(bytes == fs::read(path).unwrap());
+}
+fn external_view_change(root: &Path, id: &str, win: &str) -> ViewShowReport {
+    let saved: ViewShowReport = json(
+        root,
+        &[
+            "view",
+            "render-mode",
+            "set",
+            "--session",
+            id,
+            "--mode",
+            "plain-source",
+            "--if-revision",
+            "3",
+        ],
+    );
+    let start = Instant::now();
+    loop {
+        let live: LiveWindowSnapshot = json(root, &["window", "show", "--window", win]);
+        if live.view_revision == saved.view_revision {
+            assert_eq!(live.render_mode, saved.render_mode);
+            return saved;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "watcher missed the view change"
+        );
+        thread::sleep(Duration::from_millis(120));
+    }
+}
+
+#[cfg(windows)]
+fn close_window(mut gui: Desktop, root: &Path, win: &str) {
+    // Ask the native event loop to exit normally so both Drop handlers run.
+    let status = Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "if (!(Get-Process -Id $env:REVIEW_CHILD_PID).CloseMainWindow()) { exit 1 }",
+        ])
+        .env("REVIEW_CHILD_PID", gui.0.id().to_string())
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let start = Instant::now();
+    loop {
+        if let Some(exit) = gui.0.try_wait().unwrap() {
+            assert!(exit.success());
+            break;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "GUI failed to close"
+        );
+        thread::sleep(Duration::from_millis(100));
+    }
+    assert!(
+        !root
+            .join("home/runtime/windows")
+            .join(format!("{win}.json"))
+            .exists()
+    );
+}
+
+#[test]
+fn live_desktop_review() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    let repo = root.join("repo");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init", "-q", "-b", "main"]);
+    fs::write(repo.join("a.md"), "Old\n").unwrap();
+    let base = commit(&repo);
+    fs::write(repo.join("a.md"), "# Title\n\nA **passage**.\n").unwrap();
+    fs::write(repo.join("b.md"), "# Other\n\nSecond file.\n").unwrap();
+    let head = commit(&repo);
+    let before = snapshot(&repo);
+    let (opened, draft, second) = prepare(root, &repo, &base, &head);
+    let id = opened.session_id.as_str();
+    let (gui, win) = launch(root, id);
+    layout(root, id, &win);
+    assert_eq!(
+        second,
+        json(root, &["view", "show", "--session", id, "--view", "second"])
+    );
+    capture(root, &win);
+    let saved = external_view_change(root, id, &win);
+    #[cfg(windows)]
+    close_window(gui, root, &win);
+    #[cfg(not(windows))]
+    drop(gui);
+    assert!(
+        !run(root, &["window", "show", "--window", &win])
+            .status
+            .success()
+    );
+    assert!(
+        !run(
+            root,
+            &["window", "capture", "--window", &win, "--out", "stale.png"]
+        )
+        .status
+        .success()
+    );
+    assert!(!root.join("stale.png").exists());
+    assert_eq!(
+        json::<WindowListReport>(root, &["window", "list"]).windows,
+        []
+    );
+    assert_eq!(saved, json(root, &["view", "show", "--session", id]));
+    assert_eq!(
+        draft,
+        json(
+            root,
+            &[
+                "draft",
+                "get",
+                "--session",
+                id,
+                "--draft",
+                draft.draft_id.as_str()
+            ]
+        )
+    );
+    let cache = root.join("cache");
+    assert!(!cache.exists() || fs::read_dir(cache).unwrap().next().is_none());
+    assert!(before == snapshot(&repo), "source or Git metadata changed");
+}

@@ -1,2 +1,61 @@
-# teamy-git
-Local Git review with selectable rendered Markdown and persistent review sessions.
+# Teamy Git
+
+Teamy Git reviews two commits in a local repository. It reads the pinned Git objects and saves drafts and view settings under the application home. It leaves the working tree, index and refs alone.
+
+Double-click `teamy-git.exe` or run `teamy-git` or `teamy-git gui` to reopen the most recently updated session. If there’s no saved session or it can’t reopen, the **Sessions** window lets you open a pinned comparison.
+
+## Open a review
+
+Run these PowerShell commands in a repository with at least two commits. Use full commit IDs for the base and head. The example creates a session named `example` and its first view, `default`.
+
+```powershell
+$base = git rev-parse HEAD^
+$head = git rev-parse HEAD
+teamy-git review open --repo . --base $base --head $head --session example
+teamy-git session list
+teamy-git session show --session example
+teamy-git files list --session example
+teamy-git view show --session example
+teamy-git review gui --session example
+```
+
+Select text within one passage and choose **Comment on selection**. Green shading marks added text. Deletion markers describe base lines and cannot take comments. If the selection has no unambiguous source mapping, choose **Switch to Plain Source** and select it again.
+
+Use Ctrl+Shift+E for Explorer and Ctrl+Shift+M for Markdown or source. Outside text input, backtick moves to the next file, Shift+backtick moves back and Ctrl+R reloads saved state.
+
+## Saved views and drafts
+
+Views share session drafts and keep separate layouts. A view change takes the current view revision. Draft changes and comparison updates take the session revision. Read the corresponding `show` report before writing.
+
+```powershell
+teamy-git view open --session example --view second
+teamy-git view explorer set --session example --view second --visibility hide --if-revision 1
+teamy-git review gui --session example --view second
+```
+
+For a command-line draft, choose a changed UTF-8 file and its head blob ID from `files list`. The start byte is inclusive and the end byte is exclusive. This example uses the first five bytes of a changed README and assumes session revision 1.
+
+```powershell
+$blob = git rev-parse "${head}:README.md"
+"Check this heading" | teamy-git draft create --session example --path README.md --blob-id $blob --byte-start 0 --byte-end 5 --body-stdin --if-revision 1
+teamy-git draft list --session example
+teamy-git draft get --session example --draft $draftId
+```
+
+Set `$draftId` to the ID from the list. Only `draft get` reveals the full body and anchor in draft reports. Use `draft update` with `--body-stdin` or `--body-file`, or `draft delete`, with the draft ID and current session revision.
+
+Moving a branch leaves the review pinned. Use `session update-comparison` with `--session`, `--base`, `--head` and `--if-revision` to change it. Stale drafts retain their original anchors. The window reloads saved changes and preserves unsaved text. After a conflict, copy any edits you need before choosing **Reload latest**.
+
+## Inspect a live window
+
+In a second terminal, use the window ID from `window list`. It is distinct from the process ID.
+
+```powershell
+teamy-git --output-format json window list
+teamy-git window show --window $windowId
+teamy-git window capture --window $windowId --out live-shot.png
+```
+
+Capture saves the open review viewport to a new PNG and can include private text visible in the editor. It fails if the file exists or the window has closed. Live `window select-file`, `window explorer set` and `window render-mode set` also save changes to the window’s view.
+
+[Design discussion](https://github.com/TeamDman/teamy-git/discussions/1)

@@ -1,0 +1,60 @@
+use super::ChangedFileReport;
+use super::FilesListReport;
+use super::FilesListRequest;
+use super::OperationError;
+use crate::domain::ChangedFile;
+use crate::domain::LineRange;
+use crate::domain::StateProvenance;
+use crate::git_review::GitReviewReader;
+use crate::git_review::LoadedBlobContent;
+use crate::store::SessionStore;
+use crate::store::StoredSession;
+use std::path::Path;
+
+#[derive(Debug)]
+pub struct FilesListOperation;
+impl FilesListOperation {
+    pub(super) fn changes(
+        session: &StoredSession,
+    ) -> Result<(GitReviewReader, Vec<ChangedFile>), OperationError> {
+        let reader = GitReviewReader::open(Path::new(&session.source.repo_path))?;
+        let files = reader.list_changed_files(&session.comparison)?;
+        Ok((reader, files))
+    }
+
+    /// # Errors
+    /// Propagates session, comparison and blob read errors.
+    pub fn execute(
+        store: &SessionStore,
+        request: FilesListRequest,
+    ) -> Result<FilesListReport, OperationError> {
+        let session = store.load_session(&request.session_id)?;
+        let (reader, changes) = Self::changes(&session)?;
+        let mut files = Vec::with_capacity(changes.len());
+        for file in changes {
+            let non_anchorable_reason = match reader.load_head_content(&file)? {
+                LoadedBlobContent::Utf8Text { .. } => None,
+                LoadedBlobContent::NonAnchorable { reason, .. } => Some(reason),
+            };
+            files.push(ChangedFileReport {
+                path: file.path,
+                old_path: file.old_path,
+                change_kind: file.change_kind,
+                head_mode: file.head_mode,
+                base_blob_id: file.base_blob_id,
+                head_blob_id: file.head_blob_id,
+                added_line_count: file.added_lines.iter().map(LineRange::line_count).sum(),
+                deletion_count: file.deletions.len(),
+                anchorable: non_anchorable_reason.is_none(),
+                non_anchorable_reason,
+            });
+        }
+        Ok(FilesListReport {
+            session_id: request.session_id,
+            session_revision: session.revision,
+            comparison: session.comparison,
+            files,
+            provenance: StateProvenance::Saved,
+        })
+    }
+}

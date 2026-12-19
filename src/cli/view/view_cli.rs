@@ -1,0 +1,48 @@
+use super::explorer::ViewExplorerArgs;
+use super::open::ViewOpenArgs;
+use super::render_mode::ViewRenderModeArgs;
+use super::select_file::ViewSelectFileArgs;
+use super::show::ViewShowArgs;
+use crate::cli::output::CliOutput;
+use arbitrary::Arbitrary;
+use facet::Facet;
+use figue as args;
+
+/// Manage independent saved views.
+#[derive(Arbitrary, Debug, Facet, PartialEq)]
+#[facet(rename_all = "kebab-case")]
+pub struct ViewArgs {
+    /// Action to perform.
+    #[facet(args::subcommand)]
+    pub command: ViewCommand,
+}
+
+#[derive(Arbitrary, Debug, Facet, PartialEq)]
+#[facet(rename_all = "kebab-case")]
+#[repr(u8)]
+pub enum ViewCommand {
+    /// Create a named view in a session.
+    Open(ViewOpenArgs),
+    /// Show saved view settings and revision.
+    Show(ViewShowArgs),
+    /// Select a changed file in a saved view.
+    SelectFile(ViewSelectFileArgs),
+    /// Control the file explorer.
+    Explorer(ViewExplorerArgs),
+    /// Control document rendering.
+    RenderMode(ViewRenderModeArgs),
+}
+
+impl ViewArgs {
+    /// # Errors
+    /// Returns an error if the command fails.
+    pub fn invoke(self) -> eyre::Result<CliOutput> {
+        match self.command {
+            ViewCommand::Open(args) => args.invoke(),
+            ViewCommand::Show(args) => args.invoke(),
+            ViewCommand::SelectFile(args) => args.invoke(),
+            ViewCommand::Explorer(args) => args.invoke(),
+            ViewCommand::RenderMode(args) => args.invoke(),
+        }
+    }
+}

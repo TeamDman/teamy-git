@@ -1,0 +1,40 @@
+use super::list::SessionListArgs;
+use super::show::SessionShowArgs;
+use super::update_comparison::SessionUpdateComparisonArgs;
+use crate::cli::output::CliOutput;
+use arbitrary::Arbitrary;
+use facet::Facet;
+use figue as args;
+
+/// Manage saved review sessions.
+#[derive(Arbitrary, Debug, Facet, PartialEq)]
+#[facet(rename_all = "kebab-case")]
+pub struct SessionArgs {
+    /// Action to perform.
+    #[facet(args::subcommand)]
+    pub command: SessionCommand,
+}
+
+#[derive(Arbitrary, Debug, Facet, PartialEq)]
+#[facet(rename_all = "kebab-case")]
+#[repr(u8)]
+pub enum SessionCommand {
+    /// List saved sessions and draft counts.
+    List(SessionListArgs),
+    /// Show the comparison, views and draft summaries.
+    Show(SessionShowArgs),
+    /// Change the pinned comparison and retain existing drafts.
+    UpdateComparison(SessionUpdateComparisonArgs),
+}
+
+impl SessionArgs {
+    /// # Errors
+    /// Returns an error if the command fails.
+    pub fn invoke(self) -> eyre::Result<CliOutput> {
+        match self.command {
+            SessionCommand::List(args) => args.invoke(),
+            SessionCommand::Show(args) => args.invoke(),
+            SessionCommand::UpdateComparison(args) => args.invoke(),
+        }
+    }
+}

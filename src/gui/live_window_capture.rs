@@ -1,0 +1,95 @@
+use self::LiveWindowCapture as PendingCapture;
+use crate::window_ipc::LiveWindowCapturePayload;
+use crate::window_ipc::LiveWindowSnapshot;
+use crate::window_ipc::WindowRpcErrorKind;
+use crate::window_ipc::WindowRpcResponse;
+use eframe::egui::Color32;
+use eframe::egui::ColorImage;
+use eframe::egui::Context;
+use eframe::egui::Event;
+use eframe::egui::UserData;
+use eframe::egui::ViewportCommand;
+use image::ColorType;
+use image::ImageEncoder;
+use image::codecs::png::PngEncoder;
+use std::sync::Arc;
+use std::sync::Mutex;
+use tokio::sync::oneshot;
+use tokio::task::spawn_blocking;
+
+#[derive(Debug)]
+pub struct LiveWindowCapture {
+    snapshot: LiveWindowSnapshot,
+    reply: Mutex<Option<oneshot::Sender<WindowRpcResponse>>>,
+}
+impl LiveWindowCapture {
+    pub fn request(
+        ctx: &Context,
+        snapshot: LiveWindowSnapshot,
+        reply: oneshot::Sender<WindowRpcResponse>,
+    ) {
+        ctx.send_viewport_cmd(ViewportCommand::Screenshot(UserData::new(PendingCapture {
+            snapshot,
+            reply: Mutex::new(Some(reply)),
+        })));
+        ctx.request_repaint();
+    }
+    pub fn handle_events(ctx: &Context) {
+        let target = ctx.viewport_id();
+        ctx.input(|input| {
+            for event in &input.events {
+                if let Event::Screenshot {
+                    viewport_id,
+                    user_data,
+                    image,
+                } = event
+                    && *viewport_id == target
+                    && let Some(pending) = user_data
+                        .data
+                        .as_ref()
+                        .and_then(|data| data.downcast_ref::<PendingCapture>())
+                    && let Ok(mut slot) = pending.reply.lock()
+                    && let Some(reply) = slot.take()
+                {
+                    let snapshot = pending.snapshot.clone();
+                    let image = Arc::clone(image);
+                    spawn_blocking(move || {
+                        let response = match Self::encode(snapshot, &image) {
+                            Ok(payload) => WindowRpcResponse::Capture(payload),
+                            Err(error) => WindowRpcResponse::Error {
+                                kind: WindowRpcErrorKind::CaptureUnavailable,
+                                message: error.to_string(),
+                                expected_revision: None,
+                                actual_revision: None,
+                            },
+                        };
+                        let _ = reply.send(response);
+                    });
+                }
+            }
+        });
+    }
+    fn encode(
+        mut snapshot: LiveWindowSnapshot,
+        image: &ColorImage,
+    ) -> eyre::Result<LiveWindowCapturePayload> {
+        snapshot.viewport_width_px = image.size[0].try_into()?;
+        snapshot.viewport_height_px = image.size[1].try_into()?;
+        let rgba: Vec<_> = image
+            .pixels
+            .iter()
+            .flat_map(Color32::to_srgba_unmultiplied)
+            .collect();
+        let mut png_bytes = Vec::new();
+        PngEncoder::new(&mut png_bytes).write_image(
+            &rgba,
+            snapshot.viewport_width_px,
+            snapshot.viewport_height_px,
+            ColorType::Rgba8.into(),
+        )?;
+        Ok(LiveWindowCapturePayload {
+            snapshot,
+            png_bytes,
+        })
+    }
+}

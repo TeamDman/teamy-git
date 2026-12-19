@@ -1,0 +1,51 @@
+# Teamy Git Design Decisions (Gate 1: Pinned Private Review Slice)
+
+This record captures the concrete architecture, dependency audit, and transport evaluation for implementing [Discussion #1](https://github.com/TeamDman/teamy-git/discussions/1#discussioncomment-20537526) under [TeamyStyle](https://teamdman.github.io/teamy-docs/teamystyle.html) and the [desktop window CLI contract](https://teamdman.github.io/teamy-docs/desktop-window-cli.md).
+
+## 1. Scope & Sequencing (Gate 1)
+
+- **Read-only committed Git comparison:** Record `base`, `merge_base`, and `head` commit OIDs separately so comparisons stay reproducible even if a PR head moves. Read committed objects only; report missing objects instead of fetching or mutating the source repository.
+- **Smallest review surface first:** One rendered document visible at a time, changed-file navigation, added-line projection onto head Markdown source spans, base-side deletion indicators, deterministic plain-source fallback, and explicit non-anchorable states for binary, invalid UTF-8, or head-deleted files.
+- **Deferred beyond Gate 1:** Syntax highlighting (Arborium / SFM comparison / LexNet / gpu-lexer), GitHub comment publishing, base-side drafting, source+preview side-by-side split, CTMP mod exposure, and terminal UI.
+- **Conservative stale policy:** When a session's comparison identity (`base`, `merge_base`, or `head`) changes, preserve every existing draft and mark it stale even if its blob OID did not change. Never silently remap or discard a draft.
+- **Draft privacy:** Draft bodies, quotes, raw source slices, and surrounding context stay out of ordinary session/draft summaries and `tracing` logs. Only an explicit `draft get` reveals them.
+
+## 2. Dependency Audit & Justification
+
+Gate 1 adds **zero new external crates** beyond the repository's existing `Cargo.lock`:
+
+| Capability | Choice | Justification & Audit |
+| --- | --- | --- |
+| Read-only Git object inspection | System `git` plumbing (`rev-parse`, `merge-base`, `diff-tree`, `cat-file`) invoked with `--git-dir`, `GIT_OPTIONAL_LOCKS=0`, `GIT_TERMINAL_PROMPT=0`, `-c core.fsmonitor=false`, `-c gc.auto=0` | Avoids adding `git2` (libgit2 C build) or `gix` (~80+ crates). Pure tree-to-tree and blob plumbing never writes to working tree, index, or refs, and returns raw blob bytes so invalid UTF-8 and binary content are detected losslessly. |
+| Markdown parsing | Existing `pulldown-cmark = "0.13"` | Already pinned in `Cargo.toml`. Used strictly for CommonMark/GFM structure; character-to-source-byte mappings are independently verified against the raw source slice rather than trusting event offsets or substring heuristics. |
+| OS-backed store locking | Rust stdlib `std::fs::File::lock()` (Rust 1.100+) | Zero new dependencies; backed by Win32 `LockFileEx` on Windows and `flock` on Unix. |
+| Windows-qualified staged replace | Existing `windows = "0.62.2"` (`Win32_Storage_FileSystem`) | Already pinned in `Cargo.toml`. Enables `MoveFileExW` with `MOVEFILE_REPLACE_EXISTING \| MOVEFILE_WRITE_THROUGH` plus bounded retry on transient Windows sharing/access errors after `sync_all()` on a same-directory staged file. |
+| Cryptographic random IDs & IPC auth tokens | Existing `getrandom = "0.4"` (already resolved in `Cargo.lock`) or Win32 `BCryptGenRandom` via `windows` | Already present in the locked graph; generates 128-bit IDs and 256-bit IPC auth tokens without adding `rand`. |
+| Temporary directories in tests | Existing `tempfile = "3.27"` (dev-dependency, already resolved in `Cargo.lock`) | Already in `Cargo.lock`; provides isolated test `AppHome` and fixture repositories without race-prone manual temp paths. |
+
+## 3. Live-Window IPC & Vox Capability Assessment
+
+Discussion #1 requested assessing [Teamy Vox](https://github.com/TeamDman/vox) against its actual capabilities rather than assuming it is either necessary or trivial to replace.
+
+### Inspected state of local `G:\Programming\Repos\vox`
+
+1. **Facet fork version mismatch:** Local `vox` pins `teamy-facet = "=0.50.0-rc.11"`, `teamy-facet-json = "=0.50.0-rc.13"`, and `teamy-figue = "=6.0.0-rc.10"`, whereas `teamy-git` currently pins `teamy-facet = "=0.50.0-rc.10"`, `teamy-facet-json = "=0.50.0-rc.12"`, and `teamy-figue = "=6.0.0-rc.8"`. Adopting `teamy-vox` today requires upgrading the Facet/Figue closure and adding the `teamy-vox*` and `teamy-phon*` crate family.
+2. **Scope of what Vox provides vs. what live-window IPC needs:**
+   - Vox (`teamy-vox` + `teamy-vox-stream`) provides typed RPC trait macros (`#[vox::service]`), Phon binary serialization, multiplexed streaming channels, and local stream transport wrappers (`LocalListener` / `LocalLink`, note `teamy-vox-local` itself is `publish = false`).
+   - Vox is a transport and RPC codec, **not** a discovery, security, or authorization layer. As observed in Cloud Terrastodon's `crates/shell/src/agent_window.rs`, even when using Vox, the application still must implement its own rendezvous directory, per-user Windows DACL protection on marker files, dead-PID cleanup, per-window secret token generation and verification, explicit `window_id` distinct from PID, and view revision checks.
+3. **Gate 1 decision:**
+   - Gate 1 implements a small, well-isolated local IPC layer in `src/window_ipc/` using already-compiled `tokio::net::windows::named_pipe` (with `first_pipe_instance(true)`), `windows` current-user protected DACLs on the rendezvous marker and pipe, per-window 256-bit auth tokens, explicit `WindowId` distinct from PID, protocol versioning, and bounded (16 MiB) length-prefixed `facet-json` frames.
+   - All request/response payloads are plain `Facet` domain types cleanly separated from transport framing so that switching the underlying transport to `teamy-vox` later (when CTMP streaming or multi-service RPC is needed and Facet pins align) is a localized adapter swap rather than a domain rewrite.
+
+## 4. Module & File Organization
+
+Following TeamyStyle's one-type-per-discoverable-file rule and `AGENTS.md`:
+
+- `src/domain/`: Validated domain identities, value types, anchor/draft/session/view records, and typed errors (one type per snake_case file; `mod.rs` only declares and re-exports).
+- `src/git_review/`: Read-only Git plumbing adapter (`GitReviewReader`, diff parser).
+- `src/document/`: Verified Markdown & plain-source document builder, source-span mapper, added-line projector, and base deletion markers.
+- `src/store/`: Versioned JSON schema preflight, OS-locked durable store (`SessionStore`), Windows-qualified staged replace, and revision conflict enforcement.
+- `src/operations/`: Transport-agnostic typed request/report handlers shared by CLI, GUI, and live-window IPC.
+- `src/window_ipc/`: Authenticated local live-window transport, rendezvous registry, and server/client adapters.
+- `src/gui/`: Native `eframe`/`egui` desktop reader attaching to a saved `(session_id, view_id)` and hosting live-window IPC.
+- `src/cli/`: Figue subcommand trees following `AGENTS.md` (`{}_{}_{}_cli.rs` per subcommand directory module), translating CLI args into typed requests and emitting `CliOutput::facet(...)`.

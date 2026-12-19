@@ -1,0 +1,343 @@
+use super::CurrentUserSecurity;
+use super::LiveWindowSnapshot;
+use super::WINDOW_IPC_PROTOCOL_VERSION;
+use super::WindowCaptureReport;
+use super::WindowIpcCodec as Codec;
+use super::WindowIpcError as Error;
+use super::WindowListReport;
+use super::WindowRendezvous;
+use super::WindowRpcEnvelope;
+use super::WindowRpcErrorKind as Kind;
+use super::WindowRpcRequest as Request;
+use super::WindowRpcResponse as Response;
+use crate::domain::RenderMode;
+use crate::domain::RepoRelativePath;
+use crate::domain::Revision;
+use crate::domain::StateProvenance;
+use crate::domain::WindowId;
+use crate::paths::AppHome;
+use sha2::Digest;
+use sha2::Sha256;
+use std::fs::OpenOptions;
+use std::fs::{self};
+use std::io::Write;
+use std::io::{self};
+use std::path::Path;
+use std::path::PathBuf;
+use std::time::Duration;
+#[cfg(windows)]
+use tokio::net::windows::named_pipe::NamedPipeClient;
+use tokio::time::timeout;
+
+#[derive(Clone, Debug)]
+pub struct WindowIpcClient {
+    app_home: AppHome,
+}
+impl WindowIpcClient {
+    #[must_use]
+    pub fn new(app_home: AppHome) -> Self {
+        Self { app_home }
+    }
+    #[must_use]
+    pub fn windows_dir(&self) -> PathBuf {
+        self.app_home.join("runtime/windows")
+    }
+    /// # Errors
+    /// Returns directory enumeration errors. Unresponsive windows are omitted.
+    pub async fn list_windows(&self) -> Result<WindowListReport, Error> {
+        let dir = self.windows_dir();
+        let mut windows = Vec::new();
+        let entries = match fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                return Ok(WindowListReport { windows });
+            }
+            Err(e) => return Err(Error::io(&dir, e)),
+        };
+        for entry in entries {
+            let path = entry.map_err(|e| Error::io(&dir, e))?.path();
+            if path.extension().is_none_or(|ext| ext != "json") {
+                continue;
+            }
+            let Some(id) = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .and_then(|s| WindowId::parse(s).ok())
+            else {
+                continue;
+            };
+            if let Ok(Ok(snapshot)) = timeout(Duration::from_secs(2), self.show_window(&id)).await {
+                windows.push(snapshot.into());
+            }
+        }
+        let mut report = WindowListReport { windows };
+        report.windows.sort_by(|a, b| a.window_id.cmp(&b.window_id));
+        Ok(report)
+    }
+    /// # Errors
+    /// Fails if the target is stale, communication fails or the window rejects the request.
+    pub async fn show_window(&self, window_id: &WindowId) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(window_id, Request::Show).await
+    }
+    /// # Errors
+    /// Fails if the target is stale, communication fails or the window rejects the request.
+    pub async fn select_file(
+        &self,
+        window_id: &WindowId,
+        path: RepoRelativePath,
+        expected_view_revision: Revision,
+    ) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(
+            window_id,
+            Request::SelectFile {
+                path,
+                expected_view_revision,
+            },
+        )
+        .await
+    }
+    /// # Errors
+    /// Fails if the target is stale, communication fails or the window rejects the request.
+    pub async fn set_explorer_visible(
+        &self,
+        window_id: &WindowId,
+        visible: bool,
+        expected_view_revision: Revision,
+    ) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(
+            window_id,
+            Request::SetExplorerVisible {
+                visible,
+                expected_view_revision,
+            },
+        )
+        .await
+    }
+    /// # Errors
+    /// Fails if the target is stale, communication fails or the window rejects the request.
+    pub async fn set_render_mode(
+        &self,
+        window_id: &WindowId,
+        render_mode: RenderMode,
+        expected_view_revision: Revision,
+    ) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(
+            window_id,
+            Request::SetRenderMode {
+                render_mode,
+                expected_view_revision,
+            },
+        )
+        .await
+    }
+    async fn snapshot(&self, id: &WindowId, request: Request) -> Result<LiveWindowSnapshot, Error> {
+        match self.call(id, request).await? {
+            Response::Snapshot(s) => Ok(s),
+            _ => Err(Error::transport("expected snapshot")),
+        }
+    }
+    /// # Errors
+    /// Refuses existing outputs, invalid PNG data, IPC failures and file errors.
+    pub async fn capture_window(
+        &self,
+        window_id: &WindowId,
+        output_path: &Path,
+    ) -> Result<WindowCaptureReport, Error> {
+        let io_error = |e| Error::io(output_path, e);
+        let exists = || Error::OutputAlreadyExists {
+            path: output_path.display().to_string(),
+        };
+        if output_path.try_exists().map_err(io_error)? {
+            return Err(exists());
+        }
+        let Response::Capture(payload) = self.call(window_id, Request::Capture).await? else {
+            return Err(Error::transport("expected capture"));
+        };
+        let bytes = payload.png_bytes;
+        if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+            return Err(Error::CaptureUnavailable {
+                detail: "invalid PNG signature".into(),
+            });
+        }
+        if let Some(parent) = output_path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+        {
+            fs::create_dir_all(parent).map_err(|e| Error::io(parent, e))?;
+        }
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(output_path)
+            .map_err(|e| {
+                if e.kind() == io::ErrorKind::AlreadyExists {
+                    exists()
+                } else {
+                    io_error(e)
+                }
+            })?;
+        if let Err(e) = file.write_all(&bytes).and_then(|()| file.sync_all()) {
+            drop(file);
+            let _ = fs::remove_file(output_path);
+            return Err(io_error(e));
+        }
+        let s = payload.snapshot;
+        Ok(WindowCaptureReport {
+            window_id: s.window_id,
+            session_id: s.session_id,
+            view_id: s.view_id,
+            session_revision: s.session_revision,
+            view_revision: s.view_revision,
+            provenance: s.provenance,
+            width_px: s.viewport_width_px,
+            height_px: s.viewport_height_px,
+            pixels_per_point: s.pixels_per_point,
+            output_path: output_path.display().to_string(),
+            sha256: format!("{:x}", Sha256::digest(&bytes)),
+            byte_len: bytes.len(),
+        })
+    }
+
+    #[cfg(windows)]
+    async fn connect(name: &str) -> io::Result<NamedPipeClient> {
+        use tokio::net::windows::named_pipe::ClientOptions;
+        use tokio::time::Instant;
+        use tokio::time::sleep;
+        use windows::Win32::Foundation::ERROR_PIPE_BUSY;
+        let start = Instant::now();
+        loop {
+            match ClientOptions::new().open(name) {
+                Err(e)
+                    if e.raw_os_error() == i32::try_from(ERROR_PIPE_BUSY.0).ok()
+                        && start.elapsed() < Duration::from_secs(1) =>
+                {
+                    sleep(Duration::from_millis(20)).await;
+                }
+                result => return result,
+            }
+        }
+    }
+    fn marker(&self, id: &WindowId) -> Result<WindowRendezvous, Error> {
+        WindowId::parse(id.as_str()).map_err(|e| Error::InvalidInput {
+            detail: e.to_string(),
+        })?;
+        let dir = self.windows_dir();
+        let path = dir.join(format!("{id}.json"));
+        let stale = || Error::WindowNotFoundOrStale {
+            window_id: id.to_string(),
+        };
+        let bytes = fs::read(&path).map_err(|e| {
+            if e.kind() == io::ErrorKind::NotFound {
+                stale()
+            } else {
+                Error::io(&path, e)
+            }
+        })?;
+        let marker: WindowRendezvous = facet_json::from_slice(&bytes).map_err(|_err| stale())?;
+        if marker.window_id != *id {
+            return Err(Error::WindowMismatch {
+                expected: id.to_string(),
+                found: marker.window_id.to_string(),
+            });
+        }
+        if CurrentUserSecurity::is_pid_dead(marker.pid) {
+            let _ = fs::remove_file(path);
+            return Err(stale());
+        }
+        if marker.protocol_version != WINDOW_IPC_PROTOCOL_VERSION {
+            return Err(Error::ProtocolMismatch {
+                expected: WINDOW_IPC_PROTOCOL_VERSION,
+                found: marker.protocol_version,
+            });
+        }
+        if marker.pipe_name != WindowRendezvous::endpoint(&dir, id)? {
+            return Err(stale());
+        }
+        Ok(marker)
+    }
+    async fn call(&self, id: &WindowId, request: Request) -> Result<Response, Error> {
+        let marker = self.marker(id)?;
+        let stale = || Error::WindowNotFoundOrStale {
+            window_id: id.to_string(),
+        };
+        #[cfg(windows)]
+        let connection = Self::connect(&marker.pipe_name).await;
+        #[cfg(unix)]
+        let connection = tokio::net::UnixStream::connect(&marker.pipe_name).await;
+        let mut stream = connection.map_err(|error| {
+            tracing::debug!(window_id = %id, %error, "failed to connect to live window endpoint");
+            stale()
+        })?;
+        let envelope = WindowRpcEnvelope {
+            protocol_version: WINDOW_IPC_PROTOCOL_VERSION,
+            window_id: id.clone(),
+            auth_token: marker.auth_token,
+            request,
+        };
+        let response = timeout(Duration::from_secs(30), async {
+            Codec::write_frame(&mut stream, &envelope).await?;
+            Codec::read_frame::<_, Response>(&mut stream).await
+        })
+        .await
+        .map_err(Error::transport)??;
+        let s = match &response {
+            Response::Capture(payload) => &payload.snapshot,
+            Response::Snapshot(s) => s,
+            Response::Error {
+                kind,
+                message,
+                expected_revision,
+                actual_revision,
+            } => {
+                return Err(match kind {
+                    Kind::Unauthorized => Error::Unauthorized {
+                        window_id: id.to_string(),
+                    },
+                    Kind::ProtocolMismatch => Error::ProtocolMismatch {
+                        expected: WINDOW_IPC_PROTOCOL_VERSION,
+                        found: marker.protocol_version,
+                    },
+                    Kind::WindowMismatch => Error::WindowMismatch {
+                        expected: id.to_string(),
+                        found: message.clone(),
+                    },
+                    Kind::RevisionConflict => {
+                        let revision = |v: Option<u64>| {
+                            v.and_then(|v| Revision::new(v).ok())
+                                .ok_or_else(|| Error::transport("missing conflict revision"))
+                        };
+                        Error::RevisionConflict {
+                            expected: revision(*expected_revision)?,
+                            actual: revision(*actual_revision)?,
+                        }
+                    }
+                    Kind::NotFound => stale(),
+                    Kind::InvalidInput => Error::InvalidInput {
+                        detail: message.clone(),
+                    },
+                    Kind::CaptureUnavailable => Error::CaptureUnavailable {
+                        detail: message.clone(),
+                    },
+                    Kind::Internal => Error::transport(message),
+                });
+            }
+        };
+        if s.window_id != *id {
+            return Err(Error::WindowMismatch {
+                expected: id.to_string(),
+                found: s.window_id.to_string(),
+            });
+        }
+        if s.provenance
+            != (StateProvenance::Live {
+                window_id: id.to_string(),
+            })
+            || s.pid != marker.pid
+            || s.session_id != marker.session_id
+            || s.view_id != marker.view_id
+        {
+            return Err(Error::transport("inconsistent live window identity"));
+        }
+        Ok(response)
+    }
+}

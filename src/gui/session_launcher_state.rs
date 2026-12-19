@@ -1,0 +1,272 @@
+use crate::domain::GitObjectId;
+use crate::domain::SessionId;
+use crate::domain::ViewId;
+use crate::operations::ReviewOpenOperation;
+use crate::operations::ReviewOpenRequest;
+use crate::operations::SessionListEntry;
+use crate::operations::SessionListOperation;
+use crate::store::SessionStore;
+use chrono::DateTime;
+use eyre::WrapErr;
+use std::cmp::Reverse;
+
+#[derive(Debug, Default)]
+pub struct SessionLauncherState {
+    pub sessions: Vec<SessionListEntry>,
+    pub load_error: Option<String>,
+    pub repo_path: String,
+    pub base: String,
+    pub head: String,
+    pub merge_base: String,
+    pub pr_number: String,
+    pub session_id: String,
+    pub form_error: Option<String>,
+}
+impl SessionLauncherState {
+    #[must_use]
+    pub fn load(store: &SessionStore) -> Self {
+        let mut state = Self::default();
+        state.refresh(store);
+        state
+    }
+
+    pub fn refresh(&mut self, store: &SessionStore) {
+        match SessionListOperation::execute(store) {
+            Ok(mut report) => {
+                report.sessions.sort_by_cached_key(|entry| {
+                    (
+                        Reverse(DateTime::parse_from_rfc3339(&entry.updated_at).ok()),
+                        Reverse(entry.updated_at.clone()),
+                        entry.session_id.clone(),
+                    )
+                });
+                self.sessions = report.sessions;
+                self.load_error = None;
+            }
+            Err(error) => {
+                self.sessions.clear();
+                self.load_error = Some(error.to_string());
+            }
+        }
+    }
+
+    /// # Errors
+    /// Returns a store error or reports that the session has no saved views.
+    pub fn resolve_default_view(
+        store: &SessionStore,
+        session_id: &SessionId,
+    ) -> eyre::Result<ViewId> {
+        let views = store.list_view_ids(session_id)?;
+        let default = ViewId::default_view();
+        if views.contains(&default) {
+            return Ok(default);
+        }
+        views
+            .into_iter()
+            .next()
+            .ok_or_else(|| eyre::eyre!("Session {session_id} has no saved views"))
+    }
+
+    fn request(&self) -> eyre::Result<ReviewOpenRequest> {
+        let repo = self.repo_path.trim();
+        eyre::ensure!(!repo.is_empty(), "Enter a repository path.");
+        let commit = |name: &str, value: &str| {
+            eyre::ensure!(!value.is_empty(), "Enter a {name} commit.");
+            GitObjectId::parse(value)
+                .wrap_err_with(|| format!("Enter a full Git object ID for the {name} commit."))
+        };
+        let merge = self.merge_base.trim();
+        let pr = self.pr_number.trim();
+        let session = self.session_id.trim();
+        Ok(ReviewOpenRequest {
+            repo_path: repo.into(),
+            base: commit("base", self.base.trim())?,
+            head: commit("head", self.head.trim())?,
+            merge_base: (!merge.is_empty())
+                .then(|| commit("merge base", merge))
+                .transpose()?,
+            pr_number: if pr.is_empty() {
+                None
+            } else {
+                Some(
+                    pr.parse::<u64>()
+                        .ok()
+                        .filter(|n| *n > 0)
+                        .ok_or_else(|| eyre::eyre!("Enter a PR number of at least 1."))?,
+                )
+            },
+            session_id: (!session.is_empty())
+                .then(|| SessionId::parse(session))
+                .transpose()?,
+            remote_url: None,
+            view_id: None,
+        })
+    }
+
+    /// # Errors
+    /// Records and returns validation, Git and storage errors.
+    pub fn submit_open_review(
+        &mut self,
+        store: &SessionStore,
+    ) -> Result<(SessionId, ViewId), String> {
+        let result = self
+            .request()
+            .and_then(|request| Ok(ReviewOpenOperation::execute(store, request)?));
+        match result {
+            Ok(report) => {
+                self.form_error = None;
+                self.session_id.clear();
+                self.refresh(store);
+                Ok((report.session_id, report.view_id))
+            }
+            Err(error) => {
+                let message = error.to_string();
+                self.form_error = Some(message.clone());
+                Err(message)
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::ComparisonIdentity;
+    use crate::domain::RenderMode;
+    use crate::domain::ReviewSource;
+    use crate::domain::Revision;
+    use crate::paths::AppHome;
+    use crate::store::CURRENT_SCHEMA_VERSION;
+    use crate::store::StoredSession;
+    use crate::store::StoredView;
+    use crate::store::ViewSplitRatios;
+    use std::fs;
+    use tempfile::TempDir;
+
+    fn save(store: &SessionStore, id: &str, updated_at: &str) -> StoredView {
+        let session_id = SessionId::parse(id).unwrap();
+        let base = GitObjectId::parse("a".repeat(40)).unwrap();
+        let session = StoredSession {
+            schema_version: CURRENT_SCHEMA_VERSION,
+            session_id: session_id.clone(),
+            revision: Revision::INITIAL,
+            created_at: updated_at.into(),
+            updated_at: updated_at.into(),
+            source: ReviewSource {
+                repo_path: "repo".into(),
+                remote_url: None,
+                pr_number: None,
+            },
+            comparison: ComparisonIdentity {
+                base: base.clone(),
+                merge_base: base,
+                head: GitObjectId::parse("b".repeat(40)).unwrap(),
+            },
+            drafts: vec![],
+        };
+        let view = StoredView {
+            schema_version: CURRENT_SCHEMA_VERSION,
+            session_id,
+            view_id: ViewId::parse("alpha").unwrap(),
+            revision: Revision::INITIAL,
+            updated_at: updated_at.into(),
+            explorer_visible: true,
+            expanded_dirs: vec![],
+            selected_file: None,
+            open_tabs: vec![],
+            render_mode: RenderMode::PlainSource,
+            scroll_anchor: None,
+            split_ratios: ViewSplitRatios::default(),
+        };
+        store.create_session(&session, &view).unwrap();
+        view
+    }
+
+    #[test]
+    fn newest_first_by_instant_then_timestamp_then_id() {
+        let temp = TempDir::new().unwrap();
+        let store = SessionStore::new(AppHome(temp.path().into()));
+        save(&store, "old", "2026-01-01T00:00:00.1Z");
+        save(&store, "z", "2026-01-01T00:00:00.101Z");
+        save(&store, "a", "2026-01-01T00:00:00.101Z");
+        save(&store, "offset", "2026-01-01T01:00:00.101+01:00");
+        let launcher = SessionLauncherState::load(&store);
+        assert_eq!(
+            launcher
+                .sessions
+                .iter()
+                .map(|entry| entry.session_id.as_str())
+                .collect::<Vec<_>>(),
+            ["offset", "a", "z", "old"]
+        );
+    }
+
+    #[test]
+    fn refresh_clears_stale_entries_and_recovers_after_a_read_error() {
+        let temp = TempDir::new().unwrap();
+        let store = SessionStore::new(AppHome(temp.path().into()));
+        let view = save(&store, "session", "2026-01-01T00:00:00Z");
+        let path = store.session_file_path(&view.session_id);
+        let saved = fs::read(&path).unwrap();
+        let mut launcher = SessionLauncherState::load(&store);
+        assert_eq!(launcher.sessions.len(), 1);
+        fs::write(&path, b"{").unwrap();
+        launcher.refresh(&store);
+        assert!(launcher.load_error.is_some());
+        assert_eq!(launcher.sessions, []);
+        fs::write(&path, saved).unwrap();
+        launcher.refresh(&store);
+        assert_eq!(launcher.load_error, None);
+        assert_eq!(launcher.sessions.len(), 1);
+    }
+
+    #[test]
+    fn prefer_default_over_first_view() {
+        let temp = TempDir::new().unwrap();
+        let store = SessionStore::new(AppHome(temp.path().into()));
+        let mut view = save(&store, "session", "2026-01-01T00:00:00Z");
+        let resolve =
+            || SessionLauncherState::resolve_default_view(&store, &view.session_id).unwrap();
+        assert_eq!(resolve(), view.view_id);
+        view.view_id = ViewId::default_view();
+        store.create_view(&view).unwrap();
+        assert_eq!(resolve(), view.view_id);
+    }
+
+    #[test]
+    fn invalid_form_fields_are_reported_before_opening_the_repo() {
+        let temp = TempDir::new().unwrap();
+        let store = SessionStore::new(AppHome(temp.path().into()));
+        let mut form = SessionLauncherState::default();
+        let check = |form: &mut SessionLauncherState| {
+            let expected = form.request().unwrap_err().to_string();
+            assert_eq!(form.submit_open_review(&store).unwrap_err(), expected);
+            assert_eq!(form.form_error.as_ref(), Some(&expected));
+        };
+        form.repo_path = " ".into();
+        check(&mut form);
+        form.repo_path = "repo".into();
+        for value in [" ", "bad"] {
+            form.base = value.into();
+            check(&mut form);
+        }
+        form.base = "a".repeat(40);
+        for value in [" ", "bad"] {
+            form.head = value.into();
+            check(&mut form);
+        }
+        form.head = "b".repeat(40);
+        form.merge_base = "bad".into();
+        check(&mut form);
+        form.merge_base.clear();
+        for value in ["0", "-1", "bad"] {
+            form.pr_number = value.into();
+            check(&mut form);
+        }
+        form.pr_number = " 1 ".into();
+        form.session_id = "bad/id".into();
+        check(&mut form);
+        form.session_id = " ok ".into();
+        assert_eq!(form.request().unwrap().session_id.unwrap().as_str(), "ok");
+    }
+}

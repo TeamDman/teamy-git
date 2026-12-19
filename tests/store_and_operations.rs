@@ -1,0 +1,690 @@
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+use std::slice;
+use std::sync::Barrier;
+use std::thread;
+use teamy_git::domain::*;
+use teamy_git::operations::*;
+use teamy_git::paths::AppHome;
+use teamy_git::store::*;
+use tempfile::TempDir;
+
+const SECRET: &str = "private body 🦀";
+const QUOTE: &str = "private quote";
+const RAW: &str = "source-only";
+const FIRST: &str = "a/readme.md";
+const OTHER: &str = "b/deep/second.txt";
+
+fn git(root: &Path, args: &[&str]) -> String {
+    let output = Command::new("git")
+        .current_dir(root)
+        .env(
+            "GIT_CONFIG_GLOBAL",
+            if cfg!(windows) { "NUL" } else { "/dev/null" },
+        )
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_AUTHOR_DATE", "2020-01-01T00:00:00Z")
+        .env("GIT_COMMITTER_DATE", "2020-01-01T00:00:00Z")
+        .args([
+            "-c",
+            "core.autocrlf=false",
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=test@example.invalid",
+        ])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout).unwrap().trim().into()
+}
+
+fn commit(root: &Path) -> GitObjectId {
+    git(root, &["add", "-A"]);
+    git(root, &["commit", "-qm", "fixture"]);
+    GitObjectId::parse(git(root, &["rev-parse", "HEAD"])).unwrap()
+}
+
+fn fixture() -> (TempDir, SessionStore, ReviewOpenReport) {
+    let root = TempDir::new().unwrap();
+    let repo = root.path().join("repo");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init", "-q"]);
+    fs::write(repo.join("deleted"), "gone\n").unwrap();
+    let base = commit(&repo);
+    fs::remove_file(repo.join("deleted")).unwrap();
+    fs::create_dir_all(repo.join("a")).unwrap();
+    fs::create_dir_all(repo.join("b/deep")).unwrap();
+    fs::write(repo.join(FIRST), format!("{RAW} context-only\n")).unwrap();
+    fs::write(repo.join(OTHER), "second\n").unwrap();
+    fs::write(repo.join("binary"), [0, 1, 2]).unwrap();
+    fs::write(repo.join("invalid"), [255, 254]).unwrap();
+    let head = commit(&repo);
+    let store = SessionStore::new(AppHome(root.path().join("durable")));
+    assert_eq!(store.list_session_ids().unwrap(), []);
+    let opened = ReviewOpenOperation::execute(
+        &store,
+        ReviewOpenRequest {
+            repo_path: repo,
+            base,
+            merge_base: None,
+            head,
+            remote_url: None,
+            pr_number: None,
+            session_id: None,
+            view_id: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(opened.file_count, 5);
+    (root, store, opened)
+}
+
+fn path(name: &str) -> RepoRelativePath {
+    RepoRelativePath::parse(name).unwrap()
+}
+fn files(store: &SessionStore, id: &SessionId) -> Vec<ChangedFileReport> {
+    FilesListOperation::execute(
+        store,
+        FilesListRequest {
+            session_id: id.clone(),
+        },
+    )
+    .unwrap()
+    .files
+}
+fn create_request(store: &SessionStore, id: &SessionId) -> DraftCreateRequest {
+    let first = files(store, id).remove(0);
+    assert_eq!(first.path, path(FIRST));
+    assert!(first.anchorable);
+    DraftCreateRequest {
+        session_id: id.clone(),
+        path: first.path,
+        blob_id: first.head_blob_id.unwrap(),
+        byte_range: ByteRange::new(0, RAW.len()).unwrap(),
+        rendered_quote: Some(QUOTE.into()),
+        body: SECRET.into(),
+        expected_revision: Revision::INITIAL,
+    }
+}
+fn create(store: &SessionStore, id: &SessionId) -> DraftCreateReport {
+    DraftCreateOperation::execute(store, create_request(store, id)).unwrap()
+}
+fn get(store: &SessionStore, created: &DraftCreateReport) -> DraftDetail {
+    DraftGetOperation::execute(
+        store,
+        DraftGetRequest {
+            session_id: created.session_id.clone(),
+            draft_id: created.draft.draft_id.clone(),
+        },
+    )
+    .unwrap()
+}
+fn show(store: &SessionStore, id: &SessionId, view: &ViewId) -> ViewShowReport {
+    ViewShowOperation::execute(
+        store,
+        ViewShowRequest {
+            session_id: id.clone(),
+            view_id: view.clone(),
+        },
+    )
+    .unwrap()
+}
+fn select(store: &SessionStore, view: &ViewShowReport, name: &str) -> ViewShowReport {
+    ViewSelectFileOperation::execute(
+        store,
+        ViewSelectFileRequest {
+            session_id: view.session_id.clone(),
+            view_id: view.view_id.clone(),
+            path: path(name),
+            expected_revision: view.view_revision,
+        },
+    )
+    .unwrap()
+}
+fn hide(store: &SessionStore, view: &ViewShowReport) -> ViewShowReport {
+    ViewSetExplorerOperation::execute(
+        store,
+        ViewSetExplorerRequest {
+            session_id: view.session_id.clone(),
+            view_id: view.view_id.clone(),
+            visible: false,
+            expected_revision: view.view_revision,
+        },
+    )
+    .unwrap()
+}
+
+#[test]
+fn restart_preserves_layout_anchor_and_updated_body() {
+    let (_root, store, opened) = fixture();
+    let id = &opened.session_id;
+    let initial = show(&store, id, &opened.view_id);
+    assert_eq!(initial.selected_file, Some(path(FIRST)));
+    assert_eq!(initial.render_mode, RenderMode::RenderedMarkdown);
+    assert_eq!(initial.expanded_dirs, [path("a")]);
+    let selected = select(&store, &initial, OTHER);
+    let hidden = hide(&store, &selected);
+    let layout = ViewSetRenderModeOperation::execute(
+        &store,
+        ViewSetRenderModeRequest {
+            session_id: id.clone(),
+            view_id: opened.view_id.clone(),
+            expected_revision: hidden.view_revision,
+            render_mode: RenderMode::PlainSource,
+        },
+    )
+    .unwrap();
+    assert!(!layout.explorer_visible);
+    assert_eq!(layout.selected_file, Some(path(OTHER)));
+    assert_eq!(layout.expanded_dirs, [path("a"), path("b"), path("b/deep")]);
+    let created = create(&store, id);
+    let original = get(&store, &created);
+    let updated = DraftUpdateOperation::execute(
+        &store,
+        DraftUpdateRequest {
+            session_id: id.clone(),
+            draft_id: created.draft.draft_id.clone(),
+            expected_revision: created.session_revision,
+            body: " edited 🦀\n".into(),
+        },
+    )
+    .unwrap();
+    let detail = get(&store, &created);
+    assert_eq!(detail.body, " edited 🦀\n");
+    assert_eq!(detail.anchor, original.anchor);
+    assert_eq!(detail.anchor.raw_source_slice, RAW);
+    assert_eq!(detail.session_revision.value(), 3);
+    assert_eq!(updated.session_revision, detail.session_revision);
+    let home = store.app_home().clone();
+    drop(store);
+    let fresh = SessionStore::new(home);
+    assert_eq!(get(&fresh, &created), detail);
+    assert_eq!(
+        show(&fresh, id, &opened.view_id),
+        ViewShowReport {
+            session_revision: detail.session_revision,
+            ..layout
+        }
+    );
+    let deleted = DraftDeleteOperation::execute(
+        &fresh,
+        DraftDeleteRequest {
+            session_id: id.clone(),
+            draft_id: detail.draft_id,
+            expected_revision: detail.session_revision,
+        },
+    )
+    .unwrap();
+    assert_eq!(deleted.session_revision.value(), 4);
+    assert_eq!(fresh.load_session(id).unwrap().drafts, []);
+}
+
+fn race<T: Send>(entity: &str, run: impl Fn(usize) -> Result<T, OperationError> + Sync) -> T {
+    let barrier = Barrier::new(6);
+    thread::scope(|scope| {
+        let handles: Vec<_> = (0..6)
+            .map(|index| {
+                let run = &run;
+                let barrier = &barrier;
+                scope.spawn(move || {
+                    barrier.wait();
+                    run(index)
+                })
+            })
+            .collect();
+        let mut winner = None;
+        for handle in handles {
+            match handle.join().unwrap() {
+                Ok(value) => assert!(winner.replace(value).is_none()),
+                Err(OperationError::Store(StoreError::RevisionConflict {
+                    entity: kind,
+                    expected,
+                    actual,
+                    ..
+                })) => {
+                    assert_eq!(kind, entity);
+                    assert_eq!(expected, Revision::INITIAL);
+                    assert_eq!(actual.value(), 2);
+                }
+                Err(error) => panic!("unexpected failure {error:?}"),
+            }
+        }
+        winner.unwrap()
+    })
+}
+
+#[test]
+fn concurrent_session_and_view_writes_each_have_one_winner() {
+    let (_root, store, opened) = fixture();
+    let id = &opened.session_id;
+    let request = create_request(&store, id);
+    let (winner, index) = race("session", |i| {
+        DraftCreateOperation::execute(
+            &store,
+            DraftCreateRequest {
+                body: format!("writer {i}"),
+                ..request.clone()
+            },
+        )
+        .map(|report| (report, i))
+    });
+    assert_eq!(get(&store, &winner).body, format!("writer {index}"));
+    assert_eq!(store.load_session(id).unwrap().drafts.len(), 1);
+    let layout = race("view", |i| {
+        ViewSelectFileOperation::execute(
+            &store,
+            ViewSelectFileRequest {
+                session_id: id.clone(),
+                view_id: opened.view_id.clone(),
+                path: path(if i % 2 == 0 { OTHER } else { FIRST }),
+                expected_revision: opened.view_revision,
+            },
+        )
+    });
+    assert_eq!(layout.view_revision.value(), 2);
+    assert_eq!(show(&store, id, &opened.view_id), layout);
+}
+
+#[test]
+fn corrupt_and_future_sessions_are_never_replaced() {
+    let (_root, store, opened) = fixture();
+    let id = &opened.session_id;
+    let target = store.session_file_path(id);
+    for (future, json) in [
+        (true, r#"{"extra":[{"field":true}],"schema_version":99}"#),
+        (false, r#"{"schema_version":1,"drafts":["#),
+        (false, "{"),
+    ] {
+        fs::write(&target, json).unwrap();
+        for error in [
+            store.load_session(id).unwrap_err(),
+            store
+                .mutate_session(id, Revision::INITIAL, |_| -> Result<(), StoreError> {
+                    panic!("invalid session reached callback")
+                })
+                .unwrap_err(),
+        ] {
+            if future {
+                assert!(
+                    matches!(
+                        error,
+                        StoreError::UnsupportedSchemaVersion {
+                            found: 99,
+                            supported: 1,
+                            ..
+                        }
+                    ),
+                    "{error:?}"
+                );
+            } else {
+                assert!(matches!(error, StoreError::CorruptFile { .. }));
+            }
+            assert_eq!(fs::read(&target).unwrap(), json.as_bytes());
+        }
+    }
+}
+
+#[test]
+fn failed_writes_and_leftover_staging_files_preserve_commit() {
+    let (_root, store, opened) = fixture();
+    let id = &opened.session_id;
+    let target = store.session_file_path(id);
+    let original = fs::read(&target).unwrap();
+    let stage = target.with_file_name("session.json.123.0000000000000000.tmp");
+    AtomicFileWriter::write_new_exclusive(&stage, b"partial").unwrap();
+    assert!(matches!(
+        AtomicFileWriter::write_new_exclusive(&target, b"bad"),
+        Err(StoreError::AlreadyExists { .. })
+    ));
+    assert_eq!(store.load_session(id).unwrap().revision, Revision::INITIAL);
+    assert!(matches!(
+        store.mutate_session(id, Revision::INITIAL, |s| {
+            s.schema_version = 0;
+            Ok(())
+        }),
+        Err(StoreError::Validation { .. })
+    ));
+    #[cfg(windows)]
+    check_blocked_replace(&target);
+    assert_eq!(fs::read(&target).unwrap(), original);
+    assert_eq!(fs::read(&stage).unwrap(), b"partial");
+    assert_eq!(
+        fs::read_dir(target.parent().unwrap())
+            .unwrap()
+            .filter(|entry| entry
+                .as_ref()
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .ends_with(".tmp"))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn two_layouts_share_drafts_and_reuse_tabs() {
+    let (_root, store, opened) = fixture();
+    let id = &opened.session_id;
+    let first = show(&store, id, &opened.view_id);
+    let other = ViewOpenOperation::execute(
+        &store,
+        ViewOpenRequest {
+            session_id: id.clone(),
+            view_id: ViewId::parse("second").unwrap(),
+        },
+    )
+    .unwrap();
+    let hidden = hide(&store, &other);
+    let selected = select(&store, &hidden, OTHER);
+    assert_eq!(selected.open_tabs, [path(FIRST), path(OTHER)]);
+    assert_eq!(show(&store, id, &opened.view_id), first);
+    let (scrolled, ()) = store
+        .mutate_view(id, &other.view_id, selected.view_revision, |view| {
+            view.scroll_anchor = Some(ScrollAnchor {
+                block_index: 1,
+                byte_offset: None,
+            });
+            Ok(())
+        })
+        .unwrap();
+    let focused = select(
+        &store,
+        &ViewShowReport {
+            view_revision: scrolled.revision,
+            ..selected
+        },
+        FIRST,
+    );
+    assert_eq!(focused.open_tabs, [path(FIRST), path(OTHER)]);
+    assert_eq!(focused.selected_file, Some(path(FIRST)));
+    assert_eq!(focused.scroll_anchor, None);
+    let created = create(&store, id);
+    for view in [&first, &focused] {
+        let current = show(&store, id, &view.view_id);
+        assert_eq!(current.session_revision, created.session_revision);
+        assert_eq!(current.view_revision, view.view_revision);
+        let drafts = DraftListOperation::execute(
+            &store,
+            DraftListRequest {
+                session_id: current.session_id,
+            },
+        )
+        .unwrap();
+        assert_eq!(drafts.drafts, slice::from_ref(&created.draft));
+    }
+}
+
+#[test]
+fn same_blob_under_new_comparison_is_stale_and_preserved() {
+    let (root, store, opened) = fixture();
+    let id = &opened.session_id;
+    let created = create(&store, id);
+    let before = store.load_session(id).unwrap();
+    let repo = root.path().join("repo");
+    fs::write(repo.join(OTHER), "third\n").unwrap();
+    let head = commit(&repo);
+    let result = SessionUpdateComparisonOperation::execute(
+        &store,
+        SessionUpdateComparisonRequest {
+            session_id: id.clone(),
+            base: opened.comparison.base,
+            merge_base: None,
+            head,
+            expected_revision: created.session_revision,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        result.drafts[0].staleness,
+        DraftStaleness::StaleComparisonChanged
+    );
+    assert_eq!(
+        files(&store, id)[0].head_blob_id.as_ref(),
+        Some(&created.draft.blob_id)
+    );
+    assert_eq!(
+        get(&store, &created).staleness,
+        DraftStaleness::StaleComparisonChanged
+    );
+    assert_eq!(store.load_session(id).unwrap().drafts, before.drafts);
+}
+
+#[test]
+fn only_explicit_detail_discloses_private_text() {
+    let (_root, store, opened) = fixture();
+    let id = opened.session_id;
+    let request = create_request(&store, &id);
+    let debug = format!("{request:?}");
+    let created = DraftCreateOperation::execute(&store, request).unwrap();
+    let stored = store.load_session(&id).unwrap().drafts.remove(0);
+    let detail = get(&store, &created);
+    let list = SessionListOperation::execute(&store).unwrap();
+    assert_eq!(list.sessions[0].draft_count, 1);
+    let session = SessionShowOperation::execute(
+        &store,
+        SessionShowRequest {
+            session_id: id.clone(),
+        },
+    )
+    .unwrap();
+    let drafts = DraftListOperation::execute(
+        &store,
+        DraftListRequest {
+            session_id: id.clone(),
+        },
+    )
+    .unwrap();
+    let update = DraftUpdateRequest {
+        session_id: id,
+        draft_id: stored.draft_id.clone(),
+        body: SECRET.into(),
+        expected_revision: created.session_revision,
+    };
+    let debug_update = format!("{update:?}");
+    let updated = DraftUpdateOperation::execute(&store, update).unwrap();
+    for output in [
+        facet_json::to_string(&list).unwrap(),
+        facet_json::to_string(&session).unwrap(),
+        facet_json::to_string(&drafts).unwrap(),
+        facet_json::to_string(&created).unwrap(),
+        facet_json::to_string(&updated).unwrap(),
+        format!("{stored:?}"),
+        format!("{detail:?}"),
+        debug,
+        debug_update,
+    ] {
+        for private in [SECRET, QUOTE, RAW, "context-only"] {
+            assert!(!output.contains(private));
+        }
+    }
+    assert!(format!("{stored:?}").contains(&format!("<redacted: {} bytes>", SECRET.len())));
+    assert_eq!(detail.body, SECRET);
+    assert_eq!(detail.anchor.rendered_quote, QUOTE);
+    assert_eq!(detail.anchor.raw_source_slice, RAW);
+}
+
+#[test]
+fn rejects_unanchorable_files_and_invalid_input_without_mutation() {
+    let (_root, store, opened) = fixture();
+    let id = &opened.session_id;
+    let original = store.load_session(id).unwrap();
+    let request = create_request(&store, id);
+    let mut rejected = 0;
+    for file in files(&store, id).into_iter().filter(|f| !f.anchorable) {
+        let blob_id = file.head_blob_id.or(file.base_blob_id).unwrap();
+        let error = DraftCreateOperation::execute(
+            &store,
+            DraftCreateRequest {
+                path: file.path,
+                blob_id,
+                ..request.clone()
+            },
+        )
+        .unwrap_err();
+        assert!(matches!(
+            error,
+            OperationError::InvalidInput { .. } | OperationError::Anchor(_)
+        ));
+        rejected += 1;
+    }
+    assert_eq!(rejected, 3);
+    for invalid in [
+        DraftCreateRequest {
+            body: " \n".into(),
+            ..request.clone()
+        },
+        DraftCreateRequest {
+            rendered_quote: Some(String::new()),
+            ..request.clone()
+        },
+        DraftCreateRequest {
+            blob_id: BlobId::parse("1".repeat(40)).unwrap(),
+            ..request.clone()
+        },
+        DraftCreateRequest {
+            byte_range: ByteRange::new(0, 999).unwrap(),
+            ..request
+        },
+    ] {
+        DraftCreateOperation::execute(&store, invalid).unwrap_err();
+    }
+    assert_eq!(store.load_session(id).unwrap(), original);
+}
+
+#[test]
+fn missing_session_or_view_reads_do_not_create_lock_directories() {
+    let (_root, store, opened) = fixture();
+    let missing_session = SessionId::parse("nonexistent-session").unwrap();
+    let missing_view = ViewId::parse("nonexistent-view").unwrap();
+    assert!(matches!(
+        store.load_session(&missing_session),
+        Err(StoreError::NotFound { .. })
+    ));
+    assert!(matches!(
+        store.mutate_session(&missing_session, Revision::INITIAL, |_| Ok(())),
+        Err(StoreError::NotFound { .. })
+    ));
+    assert!(
+        !store
+            .session_file_path(&missing_session)
+            .parent()
+            .unwrap()
+            .exists()
+    );
+    assert!(matches!(
+        store.load_view(&opened.session_id, &missing_view),
+        Err(StoreError::NotFound { .. })
+    ));
+    assert!(
+        !store
+            .view_file_path(&opened.session_id, &missing_view)
+            .with_extension("lock")
+            .exists()
+    );
+}
+
+#[test]
+fn view_versions_and_invalid_ratios_fail_closed() {
+    let (_root, store, opened) = fixture();
+    let id = &opened.session_id;
+    let view = &opened.view_id;
+    let target = store.view_file_path(id, view);
+    let original = fs::read(&target).unwrap();
+    let initial = store.load_view(id, view).unwrap();
+    assert!(matches!(
+        store.create_view(&initial),
+        Err(StoreError::AlreadyExists { .. })
+    ));
+    assert!(matches!(
+        store.create_session(&store.load_session(id).unwrap(), &initial),
+        Err(StoreError::AlreadyExists { .. })
+    ));
+    for (explorer_ratio, comments_ratio) in [
+        (f32::NAN, 0.2),
+        (0.2, f32::INFINITY),
+        (0.09, 0.2),
+        (0.2, 0.14),
+        (0.51, 0.2),
+        (0.2, 0.51),
+        (0.45, 0.45),
+    ] {
+        let result = store.mutate_view(id, view, initial.revision, |v| {
+            v.split_ratios = ViewSplitRatios {
+                explorer_ratio,
+                comments_ratio,
+            };
+            Ok(())
+        });
+        assert!(matches!(result, Err(StoreError::Validation { .. })));
+        assert_eq!(fs::read(&target).unwrap(), original);
+    }
+    let future = br#"{"schema_version":99,"new":true}"#;
+    fs::write(&target, future).unwrap();
+    assert!(matches!(
+        store.load_view(id, view),
+        Err(StoreError::UnsupportedSchemaVersion { found: 99, .. })
+    ));
+    assert!(matches!(
+        store.mutate_view(id, view, initial.revision, |_| Ok(())),
+        Err(StoreError::UnsupportedSchemaVersion { found: 99, .. })
+    ));
+    assert_eq!(fs::read(&target).unwrap(), future);
+}
+
+#[test]
+fn staleness_distinguishes_missing_blob_and_range_changes() {
+    use teamy_git::git_review::GitReviewReader;
+    let (_root, store, opened) = fixture();
+    let id = &opened.session_id;
+    create(&store, id);
+    let saved = store.load_session(id).unwrap();
+    let reader = GitReviewReader::open(Path::new(&saved.source.repo_path)).unwrap();
+    let files = reader.list_changed_files(&saved.comparison).unwrap();
+    let mut draft = saved.drafts[0].clone();
+    let evaluate = |draft: &StoredDraft, files: &[ChangedFile]| {
+        DraftStalenessEvaluator::evaluate(draft, &saved.comparison, files, Some(&reader))
+    };
+    assert_eq!(evaluate(&draft, &files), DraftStaleness::Fresh);
+    assert_eq!(evaluate(&draft, &[]), DraftStaleness::StaleFileMissing);
+    draft.anchor.raw_source_slice.clear();
+    assert_eq!(evaluate(&draft, &files), DraftStaleness::StaleRangeInvalid);
+    draft.anchor.blob_id = BlobId::parse("a".repeat(40)).unwrap();
+    assert_eq!(evaluate(&draft, &files), DraftStaleness::StaleBlobChanged);
+    for duplicate in [true, false] {
+        let error = store
+            .mutate_session(id, saved.revision, |session| {
+                if duplicate {
+                    session.drafts.push(session.drafts[0].clone());
+                } else {
+                    session.drafts[0].anchor.byte_range.end = 0;
+                }
+                Ok(())
+            })
+            .unwrap_err();
+        assert!(matches!(error, StoreError::Validation { .. }));
+        assert_eq!(store.load_session(id).unwrap(), saved);
+    }
+}
+
+#[cfg(windows)]
+fn check_blocked_replace(target: &Path) {
+    use std::fs::OpenOptions;
+    use std::os::windows::fs::OpenOptionsExt;
+    let _guard = OpenOptions::new()
+        .read(true)
+        .share_mode(1)
+        .open(target)
+        .unwrap();
+    assert!(matches!(
+        AtomicFileWriter::replace_atomically(target, b"bad"),
+        Err(StoreError::Io { .. })
+    ));
+}
