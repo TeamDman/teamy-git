@@ -84,7 +84,7 @@ pub fn main() -> eyre::Result<()> {
         revision: env!("GIT_REVISION"),
         built_at: env!("BUILD_TIMESTAMP_UNIX"),
         source_dir: Path::new(env!("CARGO_MANIFEST_DIR")),
-        open_window: gui::ReviewGuiLauncher::run,
+        open_window: gui::ReviewGuiLauncher::run_with_display,
     };
     let cli = Cli::parse(version(), host.revision);
 

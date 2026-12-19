@@ -1,0 +1,16 @@
+[package]
+name = "teamy-git-raster"
+version = "0.1.0"
+edition = "2024"
+authors = ["TeamDman"]
+description = "CPU rendering of Teamy Git's egui meshes for offscreen PNG captures"
+license = "MPL-2.0"
+repository = "https://github.com/TeamDman/teamy-git"
+publish = false
+
+[dependencies]
+epaint.workspace = true
+eyre.workspace = true
+
+[lints]
+workspace = true

@@ -259,10 +259,7 @@ fn edits_are_private_guarded_and_conflicts_keep_the_text() {
     );
 
     external_conflict(root, &win, id, &edit, &draft);
-    #[cfg(windows)]
     close_window(gui, root, &win);
-    #[cfg(not(windows))]
-    drop(gui);
 }
 
 fn external_conflict(root: &Path, win: &str, id: &str, edit: &str, draft: &DraftId) {
@@ -350,14 +347,41 @@ fn close_decision(root: &Path, win: &str, decision: &str, edit: &str) -> LiveWin
 
 #[cfg(windows)]
 #[test]
+#[ignore = "opens a visible desktop window and sends a native close request"]
 fn native_close_preserves_edits_and_waits_for_a_decision() {
+    check_close_save(true);
+}
+
+#[test]
+fn headless_close_preserves_edits_and_waits_for_a_decision() {
+    check_close_save(false);
+}
+
+fn check_close_save(native: bool) {
     let tmp = TempDir::new().unwrap();
     let root = tmp.path();
     let (opened, original) = fixture(root);
     let id = opened.session_id.as_str();
-    let (gui, win) = launch(root, id);
+    let (gui, win) = if native {
+        registered(
+            root,
+            Desktop(
+                cli(root)
+                    .args(["review", "gui", "--session", id])
+                    .spawn()
+                    .unwrap(),
+            ),
+        )
+    } else {
+        launch(root, id)
+    };
     let edit = begin(root, &win, original.anchor.blob_id.as_str());
-    request_native_close(&gui);
+    if native {
+        #[cfg(windows)]
+        request_native_close(&gui);
+    } else {
+        let _: LiveWindowSnapshot = json(root, &["window", "close", "--window", &win]);
+    }
     let timer = Instant::now();
     loop {
         let snapshot: LiveWindowSnapshot = json(root, &["window", "show", "--window", &win]);
@@ -433,7 +457,7 @@ fn closing_with_discard_leaves_the_saved_session_unchanged() {
 fn close_launcher_replies_before_unregistering() {
     let tmp = TempDir::new().unwrap();
     let root = tmp.path();
-    let (gui, win) = registered(root, Desktop(cli(root).spawn().unwrap()));
+    let (gui, win) = registered(root, empty_window(root));
     let closed: LiveWindowSnapshot = json(root, &["window", "close", "--window", &win]);
     assert!(matches!(closed.state, WindowState::Launcher { .. }));
     await_exit(gui, root, &win);
@@ -471,6 +495,13 @@ fn export_shows_only_counts_in_rpc_and_invalidates_when_drafts_change() {
     assert_eq!(preview.session_revision.value(), 2);
     assert!(!preview.include_quotes && !preview.include_stale && !preview.copy_requested);
     assert_eq!(before.state, first.state);
+    let clipboard = export(&["--copy", "--if-revision", "2"]);
+    assert!(!clipboard.status.success());
+    assert!(
+        String::from_utf8_lossy(&clipboard.stderr)
+            .contains("clipboard is unavailable in headless mode")
+    );
+    assert!(!call(&["show"]).export.unwrap().copy_requested);
     let no_quotes = capture(root, &win, "review.png");
     let quoted = export(&["--include-quotes"]);
     assert!(quoted.status.success());

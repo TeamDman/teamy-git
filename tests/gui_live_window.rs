@@ -1,3 +1,4 @@
+use teamy_git::window_ipc::WindowDisplay;
 #[path = "support/live_browse.rs"]
 mod live_browse;
 #[path = "support/live_compare.rs"]
@@ -138,10 +139,14 @@ fn prepare(
     let second = json(root, &["view", "open", "--session", id, "--view", "second"]);
     (opened, detail, second)
 }
+fn empty_window(root: &Path) -> Desktop {
+    Desktop(cli(root).args(["gui", "--headless"]).spawn().unwrap())
+}
+
 fn launch(root: &Path, id: &str) -> (Desktop, String) {
     let gui = Desktop(
         cli(root)
-            .args(["review", "gui", "--session", id])
+            .args(["review", "gui", "--headless", "--session", id])
             .spawn()
             .unwrap(),
     );
@@ -273,7 +278,52 @@ fn check_resize(
 }
 
 #[test]
+fn scaled_offscreen_capture_uses_physical_pixels_and_repeats() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    for args in [
+        &["gui", "--headless", "--scale-percent", "99"][..],
+        &["gui", "--headless", "--scale-percent", "401"],
+        &["review", "gui", "--headless", "--scale-percent", "0"],
+    ] {
+        let result = run(root, args);
+        assert!(!result.status.success());
+        assert!(String::from_utf8_lossy(&result.stderr).contains("100 and 400"));
+    }
+    let gui = Desktop(
+        cli(root)
+            .args(["gui", "--headless", "--scale-percent", "125"])
+            .spawn()
+            .unwrap(),
+    );
+    let (gui, win) = registered(root, gui);
+    let shot = capture(root, &win, "original.png");
+    assert_eq!(shot.display, WindowDisplay::Headless);
+    assert_eq!((shot.width_px, shot.height_px), (1475, 950));
+    let second = capture(root, &win, "repeat.png");
+    assert_eq!(shot.sha256, second.sha256);
+    let image = image::open(root.join("original.png")).unwrap().into_rgba8();
+    assert!(image.pixels().all(|p| p[3] == 255));
+    assert!(image.pixels().filter(|p| p[1] > 180 && p[0] < 115).count() > 100);
+    let smaller = check_resize(root, &win, "761", "463", "new.png");
+    assert_eq!((smaller.width_px, smaller.height_px), (951, 579));
+    let _: LiveWindowSnapshot = json(root, &["window", "close", "--window", &win]);
+    await_exit(gui, root, &win);
+}
+
+#[test]
 fn empty_home_launcher_is_a_live_window() {
+    let tmp = TempDir::new().unwrap();
+    check_launcher(
+        tmp.path(),
+        empty_window(tmp.path()),
+        WindowDisplay::Headless,
+    );
+}
+
+#[test]
+#[ignore = "opens a visible desktop window"]
+fn native_no_arguments_launcher_is_a_live_window() {
     let tmp = TempDir::new().unwrap();
     let root = tmp.path();
     let gui = Desktop(
@@ -284,9 +334,14 @@ fn empty_home_launcher_is_a_live_window() {
             .spawn()
             .unwrap(),
     );
+    check_launcher(root, gui, WindowDisplay::Native);
+}
+
+fn check_launcher(root: &Path, gui: Desktop, display: WindowDisplay) {
     let (gui, win) = registered(root, gui);
     let live: LiveWindowSnapshot = json(root, &["window", "show", "--window", &win]);
     assert_eq!(live.pid, gui.0.id());
+    assert_eq!(live.display, display);
     assert_eq!(
         live.state,
         WindowState::Launcher {
@@ -296,6 +351,7 @@ fn empty_home_launcher_is_a_live_window() {
     assert!(live.viewport_width_px > 0 && live.viewport_height_px > 0);
     assert!(live.selected_file.is_none() && live.open_tabs.is_empty());
     let launcher = check_resize(root, &win, "760", "460", "launcher.png");
+    assert_eq!(launcher.display, display);
     assert_eq!(
         launcher.state,
         WindowState::Launcher {
@@ -337,10 +393,12 @@ fn empty_home_launcher_is_a_live_window() {
     assert_eq!(listed.windows.len(), 1);
     let only = &listed.windows[0];
     assert_eq!(only.pid, gui.0.id());
+    assert_eq!(only.display, display);
     assert_eq!(only.window_id.as_str(), win);
     assert_eq!(only.state, attached.state);
     let review = check_resize(root, &win, "900", "540", "reader.png");
     assert_eq!(review.state, attached.state);
+    assert_eq!(review.display, display);
     assert_ne!(review.sha256, launcher.sha256);
     let resized = LiveWindowSnapshot {
         viewport_width_px: review.width_px,
@@ -351,10 +409,7 @@ fn empty_home_launcher_is_a_live_window() {
     failed_switch_and_return(root, &win, id, &resized, &review);
     check_submit(root, &win, &repo);
     assert!(before == snapshot(&repo), "review changed the repository");
-    #[cfg(windows)]
     close_window(gui, root, &win);
-    #[cfg(not(windows))]
-    drop(gui);
     assert!(
         !run(root, &["window", "show", "--window", &win])
             .status
@@ -404,9 +459,8 @@ fn external_view_change(root: &Path, id: &str, win: &str) -> ViewShowReport {
     }
 }
 
-#[cfg(windows)]
 fn close_window(gui: Desktop, root: &Path, win: &str) {
-    request_native_close(&gui);
+    let _: LiveWindowSnapshot = json(root, &["window", "close", "--window", win]);
     await_exit(gui, root, win);
 }
 
@@ -472,10 +526,7 @@ fn live_desktop_review() {
     external_view_change(root, id, &win);
     check_source_navigation(root, &win);
     let saved = check_tabs(root, id, &win);
-    #[cfg(windows)]
     close_window(gui, root, &win);
-    #[cfg(not(windows))]
-    drop(gui);
     assert!(
         !run(root, &["window", "show", "--window", &win])
             .status
@@ -1460,7 +1511,7 @@ fn launcher_narrows_folder_roots_and_never_falls_back_to_the_whole_project() {
             fs::write(path.join("log"), side).unwrap();
         }
     }
-    let gui = Desktop(cli(root).arg("gui").spawn().unwrap());
+    let gui = empty_window(root);
     let (gui, win) = registered(root, gui);
     let launch = ["window", "launcher", "--window", &win];
     let form = |args: &[&str]| json::<LiveWindowSnapshot>(root, &[&launch[..], args].concat());
@@ -1513,8 +1564,5 @@ fn launcher_narrows_folder_roots_and_never_falls_back_to_the_whole_project() {
     assert_eq!(ready.selected_file.unwrap().as_str(), "Main.java");
     assert_eq!(ready.matching_files, 1);
     assert!(ready.folder_pair.is_none());
-    #[cfg(windows)]
     close_window(gui, root, &win);
-    #[cfg(not(windows))]
-    drop(gui);
 }

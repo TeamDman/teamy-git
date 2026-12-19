@@ -50,7 +50,7 @@ Discussion #1 requested assessing [Teamy Vox](https://github.com/TeamDman/vox) a
    - Gate 1 implements a small, well-isolated local IPC layer in `crates/teamy-git-window/src/window_ipc/` using already-compiled `tokio::net::windows::named_pipe` (with `first_pipe_instance(true)`), `windows` current-user protected DACLs on the rendezvous marker and pipe, per-window 256-bit auth tokens, explicit `WindowId` distinct from PID, protocol versioning, and bounded (16 MiB) length-prefixed `facet-json` frames.
    - All request/response payloads are plain `Facet` domain types cleanly separated from transport framing so that switching the underlying transport to `teamy-vox` later (when CTMP streaming or multi-service RPC is needed and Facet pins align) is a localized adapter swap rather than a domain rewrite.
 
-The native window now owns its registration. Protocol 3 carries a tagged `Launcher` or `Review` snapshot. A capture reply sends a second length-prefixed frame with raw PNG bytes. Both frames use the same bound. This avoids encoding every byte as a JSON number. In one Windows debug run at 2360 × 1520, launcher and reader captures dropped from 2.1–3.6 seconds to 0.30–0.36 seconds with identical PNG files.
+Each live window owns its registration. Protocol 3 carries a tagged `Launcher` or `Review` snapshot. A capture reply sends a second length-prefixed frame with raw PNG bytes. Both frames use the same bound. This avoids encoding every byte as a JSON number. In one Windows debug run at 2360 × 1520, launcher and reader captures dropped from 2.1–3.6 seconds to 0.30–0.36 seconds with identical PNG files.
 
 ## 4. Module and file organization
 
@@ -71,4 +71,11 @@ The executable owns process startup, logging, build metadata and Windows resourc
 | --- | --- |
 | `teamy-git-cli` | Parsing, dispatch, output and the executable-specific clone location proposal. Each subcommand under `src/cli` has a directory, a file named for the full command and a re-export in `mod.rs`. |
 | `teamy-git-window` | Shared protocol, local IPC, authentication, discovery and PNG transport. |
-| `teamy-git-desktop` | Launcher, reader, overlays and native window lifetime. Each window registers before attaching any session. |
+| `teamy-git-desktop` | Launcher, reader, overlays and the native or headless event loop. Each window owns its IPC endpoint across review changes. |
+| `teamy-git-raster` | CPU painting of clipped egui triangles and incremental font textures for offscreen captures. |
+
+### Offscreen capture
+
+The native integration explicitly shows its window after painting the first frame. An initial visibility flag alone can still flash on a desktop. In headless mode we call the same `ReviewGuiApp` drawing function from `egui::Context::run_ui` without initializing a native event loop, graphics device or clipboard.
+
+Window IPC and worker completions wake the virtual viewport. It updates texture changes for each layout pass, tessellates the scene only on capture, and delivers an egui screenshot event to the shared PNG encoder. Its fixed pixel density is an input to layout as well as rasterization. The CPU renderer supports the app's clamped textures and premultiplied color meshes. Native callback rendering is unsupported and reports a capture error. Tests cover texture changes, triangle edges, scaled captures, the session lifecycle and close confirmation. Tests that interact with a real desktop are opt-in.

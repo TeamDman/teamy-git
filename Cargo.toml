@@ -7,6 +7,7 @@ members = [
     "crates/teamy-git-fixtures",
     "crates/teamy-git-github",
     "crates/teamy-git-projects",
+    "crates/teamy-git-raster",
     "crates/teamy-git-review",
     "crates/teamy-git-symbols",
     "crates/teamy-git-window",
@@ -22,6 +23,7 @@ debug = "line-tables-only"
 [workspace.dependencies]
 figue = { package = "teamy-figue", version = "=6.0.0-rc.8", features = ["arbitrary"] }
 eframe = { version = "0.36.2", default-features = false, features = ["default_fonts", "glow", "accesskit"] }
+epaint = { version = "0.36.2", default-features = false }
 sha2 = "0.10"
 image = { version = "0.25", default-features = false, features = ["png"] }
 windows = "0.62.2"
@@ -86,6 +88,9 @@ opt-level = 2
 opt-level = 2
 
 # Keep high-DPI CLI captures responsive when iterating on the native UI.
+[profile.dev.package.teamy-git-raster]
+opt-level = 2
+
 [profile.dev.package.png]
 opt-level = 2
 

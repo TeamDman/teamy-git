@@ -32,7 +32,7 @@ fn comparisons(root: &Path) {
 fn compare_versions_in_place_and_resume_the_remaining_work() {
     let tmp = TempDir::new().unwrap();
     let root = tmp.path();
-    let (gui, win) = registered(root, Desktop(cli(root).arg("gui").spawn().unwrap()));
+    let (gui, win) = registered(root, empty_window(root));
     let args = ["window", "compare", "--window", &win];
     let compare = |extra: &[&str]| json::<LiveWindowSnapshot>(root, &[&args[..], extra].concat());
     assert_eq!(
@@ -159,7 +159,7 @@ fn launcher_compares_only_the_batch_the_user_saw_and_reuses_it_in_place() {
     };
     version("a");
     version("b");
-    let (gui, win) = registered(root, Desktop(cli(root).spawn().unwrap()));
+    let (gui, win) = registered(root, empty_window(root));
     let call = |cmd: &[&str]| {
         json::<LiveWindowSnapshot>(root, &[&["window"][..], cmd, &["--window", &win]].concat())
     };

@@ -54,6 +54,21 @@ impl LiveWindowCapture {
         });
     }
 
+    pub(super) fn failed(user_data: &UserData, error: &eyre::Report) {
+        if let Some(pending) = user_data
+            .data
+            .as_ref()
+            .and_then(|data| data.downcast_ref::<PendingCapture>())
+            && let Ok(mut slot) = pending.reply.lock()
+            && let Some(reply) = slot.take()
+        {
+            let _ = reply.send(WindowRpcResponse::error(
+                WindowRpcErrorKind::CaptureUnavailable,
+                error.to_string(),
+            ));
+        }
+    }
+
     pub fn handle_events(ctx: &Context) {
         let target = ctx.viewport_id();
         ctx.input(|input| {
@@ -89,6 +104,7 @@ impl LiveWindowCapture {
             }
         });
     }
+    #[tracing::instrument(name = "encode_capture", level = "info", skip_all)]
     fn encode(
         mut snapshot: LiveWindowSnapshot,
         image: &ColorImage,
@@ -97,6 +113,7 @@ impl LiveWindowCapture {
         snapshot.viewport_height_px = image.size[1].try_into()?;
         // Native opaque surfaces already have the PNG channel order. Only convert
         // if premultiplied alpha can actually change a channel.
+        let convert = tracing::info_span!("prepare_capture_rgba").entered();
         let converted;
         let rgba = if image.pixels.iter().all(|p| p.a() == 255) {
             image.as_raw()
@@ -108,6 +125,7 @@ impl LiveWindowCapture {
                 .collect::<Vec<_>>();
             converted.as_flattened()
         };
+        drop(convert);
         let mut png_bytes = Vec::new();
         PngEncoder::new(&mut png_bytes).write_image(
             rgba,

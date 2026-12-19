@@ -27,11 +27,13 @@ use crate::operations::OperationError;
 use crate::store::SessionStore;
 use crate::window_ipc::CompareAction;
 use crate::window_ipc::DefinitionAction;
+use crate::window_ipc::ExportAction;
 use crate::window_ipc::IncomingWindowRequest;
 use crate::window_ipc::LauncherOptions;
 use crate::window_ipc::LiveEditorSnapshot;
 use crate::window_ipc::LiveWindowSnapshot;
 use crate::window_ipc::ReviewAction;
+use crate::window_ipc::WindowDisplay;
 use crate::window_ipc::WindowIpcServerHandle;
 use crate::window_ipc::WindowRpcErrorKind as Kind;
 use crate::window_ipc::WindowRpcRequest as Request;
@@ -62,10 +64,17 @@ pub struct ReviewGuiApp {
     compare: CompareBrowser,
     notice: Option<String>,
     omit_tooltips: bool,
+    pub(super) display: WindowDisplay,
 }
 
 impl eframe::App for ReviewGuiApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        self.draw(ui);
+    }
+}
+
+impl ReviewGuiApp {
+    pub(super) fn draw(&mut self, ui: &mut Ui) {
         // An egui frame may need several layout passes. Commands queued after
         // a capture must wait until its final pass has reached the renderer.
         if self.ctx.current_pass_index() == 0 {
@@ -209,6 +218,7 @@ impl ReviewGuiApp {
             commands: None,
             compare: CompareBrowser::default(),
             omit_tooltips: false,
+            display: WindowDisplay::Native,
         }
     }
 
@@ -239,6 +249,7 @@ impl ReviewGuiApp {
                 .map(|palette| palette.snapshot(&self.launcher.form, active)),
             window_id: window_id.clone(),
             pid: process::id(),
+            display: self.display,
             state: active.map_or(
                 WindowState::Launcher {
                     saved_session_count: self.launcher.form.sessions.len(),
@@ -367,6 +378,13 @@ impl ReviewGuiApp {
             Request::Close(_) => None,
             _ if matches!(self.close, CloseState::Confirm) => {
                 Some("Respond to the unsaved draft prompt before continuing")
+            }
+            Request::Export(ExportAction::Copy { .. })
+                if self.display == WindowDisplay::Headless =>
+            {
+                Some(
+                    "The clipboard is unavailable in headless mode. Use draft export --out to save Markdown.",
+                )
             }
             Request::Compare(_) | Request::Resize { .. } => None,
             _ if self.compare.picker.is_some() => {

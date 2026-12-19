@@ -108,6 +108,7 @@ mod draft_editor_state;
 pub use draft_editor_state::DraftEditorState;
 mod embedded_window_icon;
 pub use embedded_window_icon::EmbeddedWindowIcon;
+mod headless_window;
 mod live_window_capture;
 pub use live_window_capture::LiveWindowCapture;
 mod store_change_watcher;

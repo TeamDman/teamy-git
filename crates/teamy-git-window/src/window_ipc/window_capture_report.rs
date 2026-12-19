@@ -1,3 +1,4 @@
+use super::WindowDisplay;
 use super::WindowState;
 use crate::domain::StateProvenance;
 use crate::domain::WindowId;
@@ -7,6 +8,8 @@ use facet::Facet;
 
 pub struct WindowCaptureReport {
     pub window_id: WindowId,
+    #[facet(default)]
+    pub display: WindowDisplay,
     #[facet(flatten)]
     pub state: WindowState,
     pub provenance: StateProvenance,

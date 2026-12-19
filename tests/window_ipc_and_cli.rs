@@ -26,6 +26,7 @@ use teamy_git::window_ipc::MAX_WINDOW_IPC_FRAME_BYTES;
 use teamy_git::window_ipc::ReviewAction;
 use teamy_git::window_ipc::ReviewIdentity;
 use teamy_git::window_ipc::WindowCaptureReport;
+use teamy_git::window_ipc::WindowDisplay;
 use teamy_git::window_ipc::WindowIpcClient;
 use teamy_git::window_ipc::WindowIpcCodec;
 use teamy_git::window_ipc::WindowIpcServer;
@@ -57,6 +58,7 @@ fn launcher_snapshot_has_no_review_identity() {
             window_id: id.to_string(),
         },
         window_id: id,
+        display: WindowDisplay::Native,
         pid: process::id(),
         state: WindowState::Launcher {
             saved_session_count: 0,
@@ -177,6 +179,7 @@ fn host(dir: &TempDir) -> (WindowIpcServerHandle, Arc<AtomicUsize>) {
             window_id: window_id.to_string(),
         },
         window_id,
+        display: WindowDisplay::Native,
         pid: process::id(),
         state: WindowState::Review(ReviewIdentity {
             session_id,
@@ -519,6 +522,7 @@ async fn capture_once() {
     assert_eq!(
         report,
         WindowCaptureReport {
+            display: WindowDisplay::Native,
             window_id: h.window_id().clone(),
             state: WindowState::Review(ReviewIdentity {
                 session_id: SessionId::parse("session").unwrap(),

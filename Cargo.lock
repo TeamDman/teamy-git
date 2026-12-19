@@ -5849,6 +5849,7 @@ dependencies = [
  "teamy-git-checks",
  "teamy-git-fixtures",
  "teamy-git-github",
+ "teamy-git-raster",
  "teamy-git-review",
  "teamy-git-symbols",
  "teamy-git-window",
@@ -5892,6 +5893,14 @@ dependencies = [
  "tempfile",
  "toml_edit",
  "tracing",
+]
+
+[[package]]
+name = "teamy-git-raster"
+version = "0.1.0"
+dependencies = [
+ "epaint",
+ "eyre",
 ]
 
 [[package]]

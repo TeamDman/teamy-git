@@ -11,6 +11,7 @@ use super::MarkdownSnapshot;
 use super::PreviewSnapshot;
 use super::ReviewProgress;
 use super::SearchPickerSnapshot;
+use super::WindowDisplay;
 use super::WindowState;
 use crate::domain::DiffSettings;
 use crate::domain::ExplorerLayout;
@@ -29,6 +30,8 @@ use teamy_git_review::store::ViewSplitRatios;
 
 pub struct LiveWindowSnapshot {
     pub window_id: WindowId,
+    #[facet(default)]
+    pub display: WindowDisplay,
     pub pid: u32,
     #[facet(flatten)]
     pub state: WindowState,

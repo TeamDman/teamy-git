@@ -607,6 +607,7 @@ impl WindowIpcClient {
         }
         let s = payload.snapshot;
         Ok(WindowCaptureReport {
+            display: s.display,
             window_id: s.window_id,
             state: s.state,
             provenance: s.provenance,

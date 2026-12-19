@@ -654,11 +654,31 @@ teamy-git draft export --session example --include-quotes --if-revision $report.
 
 The text form is Markdown. JSON includes `markdown` and counts. With `--out`, Teamy Git creates a new UTF-8 file in an existing directory and prints only a receipt. Existing files are left untouched. For a recognized GitHub repository, each verified line label links to the exact commit and path. A comment on the base of a rename points to the earlier name.
 
+## Capture screenshots in the background
+
+Run `teamy-git gui --headless` in a terminal. The process runs the same launcher or latest review without opening a desktop window. You can also start a specific review with `teamy-git review gui --headless --session example`. Use the same app home in the controlling terminal.
+
+```powershell
+$windows = (teamy-git --output-format json window list | ConvertFrom-Json).windows
+$windows | Format-Table window_id, display, state, pid, session_id
+# Select the single background instance. If there are several, also filter by PID.
+$targets = @($windows | Where-Object display -eq 'headless')
+if ($targets.Count -ne 1) { throw 'Choose one headless window' }
+$windowId = $targets[0].window_id
+teamy-git window resize --window $windowId --width 1180 --height 760
+teamy-git window capture --window $windowId --out background.png
+teamy-git window close --window $windowId
+```
+
+`display` identifies `headless` and `native` windows in list, show and capture results. The background process renders on the CPU when a PNG is requested. It has no desktop focus, GPU surface, pointer or system clipboard. Use `draft export --out` to save Markdown. A headless window still uses the real sessions and views in its app home. Set `TEAMY_GIT_HOME` and `TEAMY_GIT_CACHE` to test directories before launching it for an isolated run.
+
+Choose `gui --headless --scale-percent 200` to emulate a 200% display. The default is 100% and the supported range is 100–400%. Resize uses logical points, so 1180 × 760 at 200% produces a 2360 × 1520 PNG. Font availability and rasterization can affect individual pixels. The native path is still needed to test monitor changes, mouse focus, window chrome and platform behavior.
+
 ## Inspect a live window
 
 Use `window capture --no-tooltips` to omit hover hints from one PNG. Open menus, dialogs, selections and visible comments remain in the image. Ordinary captures include the tooltips.
 
-In a second terminal, use the window ID from `window list`. It belongs to the native window and stays the same when you switch sessions. The `state` field is `Launcher` or `Review`. Only a review has a session ID, view ID and revisions.
+In a second terminal, use the window ID from `window list`. It belongs to the window and stays the same when you switch sessions. The `state` field is `Launcher` or `Review`. Only a review has a session ID, view ID and revisions.
 
 ```powershell
 teamy-git --output-format json window list
@@ -682,7 +702,7 @@ teamy-git window launcher --window $windowId
 
 Use `window close --window $windowId` to close either screen. Unsaved edits open the same confirmation as the window’s close button. When `editor.confirming_close` is true, inspect the note and respond with `window close --window $windowId --decision cancel --if-edit $edit`, where `$edit` is the inspected `editor.revision`. Use `save` to save locally and close, or `discard` to close and lose the unsaved text. Esc keeps the editor open. A failed save leaves the window open.
 
-Capture saves the visible client area to a new PNG and can include private text in the editor. It fails if the file exists or the window has closed. Use the same build for the CLI and GUI. Live `window select-file`, `window explorer set` and `window render-mode set` save changes to the attached view and report `no review attached` on the launcher. Save or discard draft edits before switching. You can pass `--view` to attach a particular saved view.
+Capture saves the client area to a new PNG and can include private text in the editor. It fails if the file exists or the window has closed. Use the same build for the CLI and GUI. Live `window select-file`, `window explorer set` and `window render-mode set` save changes to the attached view and report `no review attached` on the launcher. Save or discard draft edits before switching. You can pass `--view` to attach a particular saved view.
 
 [Design discussion](https://github.com/TeamDman/teamy-git/discussions/1)
 
@@ -696,9 +716,11 @@ Run the smallest suite that covers your change while iterating.
 | Command parsing and output | `cargo test -p teamy-git-cli --lib` |
 | egui layout and keyboard input | `cargo test -p teamy-git-desktop --lib` |
 | Window protocol and command dispatch | `cargo test -p teamy-git --test window_ipc_and_cli` |
-| Native window behavior and captures | `cargo test -p teamy-git --test gui_live_window` |
+| Background window behavior and PNG captures | `cargo test -p teamy-git --test gui_live_window` |
+| CPU rasterization | `cargo test -p teamy-git-raster` |
+| Visible native startup and close | `cargo test -p teamy-git --test gui_live_window --test windows_launch -- --ignored --test-threads=1` |
 
-The CLI library tests run without a graphics stack. Native window tests require an interactive desktop.
+The regular suite uses offscreen windows. The last command explicitly opens visible windows and requires an interactive desktop. Live tests also need local IPC access.
 
 Run `cargo build --bin teamy-git` for the local executable. On Windows, run `.\check-all.ps1` to check the workspace. The dev profile keeps file and line numbers for backtraces. For local variables and parameters in a debugger, use `cargo --config 'profile.dev.debug="full"' build --bin teamy-git`. Both builds use the regular Cargo target directory.
 

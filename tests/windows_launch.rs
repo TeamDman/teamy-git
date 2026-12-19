@@ -118,6 +118,7 @@ impl Drop for Desktop {
 }
 
 #[test]
+#[ignore = "opens a standalone console and visible native window"]
 fn no_args_with_standalone_console_reopens_latest_saved_session() {
     let tmp = TempDir::new().unwrap();
     let root = tmp.path();
@@ -188,6 +189,7 @@ fn no_args_with_standalone_console_reopens_latest_saved_session() {
 }
 
 #[test]
+#[ignore = "opens a standalone console and visible native window"]
 fn no_args_with_empty_home_stays_open_in_session_launcher() {
     let tmp = TempDir::new().unwrap();
     let mut gui = Desktop::launch(tmp.path());

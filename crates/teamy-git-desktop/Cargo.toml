@@ -16,6 +16,7 @@ image.workspace = true
 teamy-cancellation.workspace = true
 teamy-git-checks = { path = "../teamy-git-checks" }
 teamy-git-github = { path = "../teamy-git-github" }
+teamy-git-raster = { path = "../teamy-git-raster" }
 teamy-git-review = { path = "../teamy-git-review" }
 teamy-git-symbols = { path = "../teamy-git-symbols" }
 teamy-git-window = { path = "../teamy-git-window", features = ["eframe"] }

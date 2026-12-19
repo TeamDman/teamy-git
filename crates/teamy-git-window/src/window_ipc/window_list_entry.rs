@@ -1,3 +1,4 @@
+use super::WindowDisplay;
 use super::WindowState;
 use crate::domain::RepoRelativePath;
 use crate::domain::WindowId;
@@ -7,6 +8,8 @@ use facet::Facet;
 
 pub struct WindowListEntry {
     pub window_id: WindowId,
+    #[facet(default)]
+    pub display: WindowDisplay,
     pub pid: u32,
     #[facet(flatten)]
     pub state: WindowState,
@@ -23,6 +26,7 @@ impl From<LiveWindowSnapshot> for WindowListEntry {
     fn from(s: LiveWindowSnapshot) -> Self {
         Self {
             window_id: s.window_id,
+            display: s.display,
             pid: s.pid,
             state: s.state,
             selected_file: s.selected_file,
