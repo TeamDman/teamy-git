@@ -102,7 +102,9 @@ impl FilesListOperation {
     ) -> Result<Vec<ChangedFileReport>, OperationError> {
         Self::map_files(reader, changes, |reader, mut file| {
             let status = ReviewStatus::for_path(&file.path, &session.reviewed_files);
-            let non_anchorable_reason = match reader.read_change(&mut file)?.head {
+            let content = reader.read_change(&mut file)?;
+            let base_anchorable = content.base_anchorable(&file);
+            let non_anchorable_reason = match content.head {
                 LoadedBlobContent::Utf8Text { .. } => None,
                 LoadedBlobContent::NonAnchorable { reason, .. } => Some(reason),
             };
@@ -118,6 +120,7 @@ impl FilesListOperation {
                 added_line_count: file.added_lines.iter().map(LineRange::line_count).sum(),
                 deletion_count: file.deletions.len(),
                 deleted_line_count: file.deletions.iter().map(|d| d.deleted_line_count).sum(),
+                base_anchorable,
                 anchorable: non_anchorable_reason.is_none(),
                 non_anchorable_reason,
             })

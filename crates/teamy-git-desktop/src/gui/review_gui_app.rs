@@ -306,6 +306,7 @@ impl ReviewGuiApp {
             revision: r.editor.revision?,
             draft_id: r.editor.draft_id.clone(),
             path: anchor.path.clone(),
+            side: anchor.side,
             blob_id: anchor.blob_id.clone(),
             byte_range: anchor.byte_range,
             conflict: r.editor.is_conflict,

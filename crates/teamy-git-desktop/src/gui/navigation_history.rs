@@ -128,7 +128,6 @@ impl ReviewWindowState {
             self.markdown_position = destination.markdown;
             self.markdown_position.restore = true;
         }
-        self.jump_to_draft_id = None;
         self.active_selection = None;
         self.selection_error = None;
     }

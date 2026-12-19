@@ -141,7 +141,6 @@ impl ReviewWindowState {
         {
             self.active_selection = None;
             self.selection_error = None;
-            self.jump_to_draft_id = None;
             if bar.rendered {
                 bar.scroll_to = Some(hit.row);
             } else {

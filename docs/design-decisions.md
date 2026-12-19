@@ -8,6 +8,7 @@ This record captures the concrete architecture, dependency audit, and transport 
 - **Smallest review surface first:** One rendered document visible at a time, changed-file navigation, added-line projection onto head Markdown source spans, base-side deletion indicators, deterministic plain-source fallback, and explicit non-anchorable states for binary, invalid UTF-8, or head-deleted files.
 - **Deferred beyond Gate 1:** Syntax highlighting (Arborium / SFM comparison / LexNet / gpu-lexer), GitHub comment publishing, base-side drafting, source+preview side-by-side split, CTMP mod exposure, and terminal UI.
 - **Conservative stale policy:** When a session's comparison identity (`base`, `merge_base`, or `head`) changes, preserve every existing draft and mark it stale even if its blob OID did not change. Never silently remap or discard a draft.
+- **Comment anchors:** The review path stays the same across both sides of a rename. The old path identifies the base tree entry. The base snapshot uses `comparison.merge_base`. Head is the default for existing commands. Each side independently verifies the pinned blob ID, regular-file mode, UTF-8 byte boundary and selected text. The reader reuses the decoded head for identical blobs.
 - **Draft privacy:** Draft bodies, quotes, raw source slices, and surrounding context stay out of ordinary session/draft summaries and `tracing` logs. Only an explicit `draft get` reveals them.
 
 ## 2. Dependency Audit & Justification

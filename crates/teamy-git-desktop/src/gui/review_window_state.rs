@@ -79,7 +79,6 @@ pub struct ReviewWindowState {
     pub selection_error: Option<String>,
     pub editor: DraftEditorState,
     pub(super) draft_groups: DraftGroups,
-    pub jump_to_draft_id: Option<DraftId>,
     // A watcher refresh may advance the displayed session during an edit.
     pub(super) edit_revision: Option<Revision>,
 }
@@ -119,7 +118,6 @@ impl ReviewWindowState {
             selection_error: None,
             editor: DraftEditorState::default(),
             draft_groups,
-            jump_to_draft_id: None,
             edit_revision: None,
         };
         state.refresh_tree();
@@ -221,7 +219,6 @@ impl ReviewWindowState {
         self.reset_source_rows();
         self.active_selection = None;
         self.selection_error = None;
-        self.jump_to_draft_id = None;
     }
     pub(super) fn tab(
         &mut self,
@@ -484,10 +481,7 @@ impl ReviewWindowState {
         }
         let detail = self.detail(draft_id)?;
         if detail.staleness == DraftStaleness::Fresh {
-            if Some(&detail.anchor.path) != self.view.selected_file.as_ref() {
-                self.select_file(detail.anchor.path.clone(), None)?;
-            }
-            self.jump_to_draft_id = Some(detail.draft_id.clone());
+            self.reveal_comment(&detail.anchor)?;
         }
         self.edit_revision = None;
         self.editor.load_existing(detail);

@@ -60,16 +60,6 @@ impl ReviewBody<'_> {
             ui.label(theme::secondary("This file is empty."));
             return;
         }
-        if let Some(id) = self.jump.take()
-            && let Some(draft) = self.drafts.iter().find(|d| d.draft_id == id)
-            && let Some(i) = diff.lines.iter().position(|line| {
-                line.head_bytes
-                    .is_some_and(|bytes| bytes.overlaps(&draft.byte_range))
-            })
-        {
-            *navigator = SourceNavigator::at(Some(i), None, None);
-            rows.reveal(i);
-        }
         let layout = rows.settings.layout;
         let grid = SourceGrid::new(
             ui,
@@ -220,7 +210,7 @@ impl ReviewBody<'_> {
         let Some(line) = diff.lines.get(row) else {
             return (0., 0.);
         };
-        let job = source_job(line, self.drafts.iter().map(|d| d.byte_range));
+        let job = source_job(line, self.drafts.iter().map(|d| (d.side, d.byte_range)));
         let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
         let start = column - 1;
         let count = self
@@ -272,14 +262,16 @@ impl ReviewBody<'_> {
             navigator.row = Some(row);
             navigator.side = side;
             navigator.column = Some(index + 1);
-            // Removed text supports copying, but must clear any prior head anchor.
-            let chars = range.as_sorted_char_range();
-            let bytes = if side == Some(DiffSide::Base) {
-                None
+            // A shared unified row belongs to head. Deleted rows and the
+            // left pane of a split comparison explicitly use base bytes.
+            let selected = side.unwrap_or(if line.head_line.is_some() {
+                DiffSide::Head
             } else {
-                line.head_selection(chars.start.0..chars.end.0)
-            };
-            self.selection = Some(ReaderSelection::Source(bytes));
+                DiffSide::Base
+            });
+            let chars = range.as_sorted_char_range();
+            let bytes = line.selection(selected, chars.start.0..chars.end.0);
+            self.selection = Some(ReaderSelection::Source(selected, bytes));
         } else if current && let Some(column) = navigator.column {
             let cursor = output.galley.pos_from_cursor(CCursor::new(column - 1));
             let at = cursor.translate(output.galley_pos.to_vec2());
@@ -349,8 +341,8 @@ impl ReviewBody<'_> {
                 line,
                 self.drafts
                     .iter()
-                    .filter(|_| side != Some(DiffSide::Base))
-                    .map(|d| d.byte_range),
+                    .filter(|d| side.is_none_or(|s| s == d.side))
+                    .map(|d| (d.side, d.byte_range)),
             );
             if grid.wrap {
                 job.wrap.max_width = grid.wrap_width();
@@ -424,11 +416,14 @@ fn color(kind: SyntaxKind) -> Color32 {
 
 /// Split runs at syntax and draft boundaries. Underlining leaves both
 /// the glyph color and the text used by the editor's cursor unchanged.
-pub(super) fn source_job(line: &DiffLine, drafts: impl Iterator<Item = ByteRange>) -> LayoutJob {
+pub(super) fn source_job(
+    line: &DiffLine,
+    drafts: impl Iterator<Item = (DiffSide, ByteRange)>,
+) -> LayoutJob {
     let content = line.text.as_str();
     let mut marks = Vec::new();
-    if let Some(bytes) = line.head_bytes {
-        for range in drafts.filter(|d| bytes.overlaps(d)) {
+    for (side, range) in drafts {
+        if let Some(bytes) = line.bytes(side).filter(|bytes| bytes.overlaps(&range)) {
             let start = range.start.saturating_sub(bytes.start);
             let end = range.end.min(bytes.end) - bytes.start;
             if content.get(start..end).is_some() {
@@ -509,8 +504,9 @@ fn source_styles_and_drafts_preserve_displayed_bytes() {
     let job = source_job(
         &line,
         [
-            ByteRange { start: 21, end: 27 },
-            ByteRange { start: 22, end: 35 },
+            (DiffSide::Base, ByteRange { start: 20, end: 28 }),
+            (DiffSide::Head, ByteRange { start: 21, end: 27 }),
+            (DiffSide::Head, ByteRange { start: 22, end: 35 }),
         ]
         .into_iter(),
     );

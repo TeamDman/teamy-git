@@ -2,6 +2,7 @@ use super::DiffOptions;
 use super::FilesDiffReport;
 use super::FilesListOperation;
 use super::OperationError;
+use crate::document::BaseSource;
 use crate::document::DocumentContentState;
 use crate::document::ReviewDocument;
 use crate::document::SourceDiff;
@@ -108,6 +109,20 @@ impl FilesDiffOperation {
         let content = reader.read_change(&mut file)?;
         let source_diff = tracing::info_span!("build_source_diff")
             .in_scope(|| Self::source_diff(&file, &content, mode, syntax));
+        let shared = content.shared_text(&file);
+        let base = file
+            .base_blob_id
+            .filter(|_| file.base_mode.is_some_and(GitFileMode::is_regular_file))
+            .and_then(|blob_id| {
+                let text = if shared {
+                    None
+                } else if content.base.contains(&0) {
+                    return None;
+                } else {
+                    Some(String::from_utf8(content.base).ok()?)
+                };
+                Some(BaseSource { blob_id, text })
+            });
         let mut doc = tracing::info_span!("map_document_text").in_scope(|| match content.head {
             LoadedBlobContent::Utf8Text { blob_id, text } if mode == RenderMode::PlainSource => {
                 ReviewDocument::raw_source(
@@ -140,6 +155,7 @@ impl FilesDiffOperation {
                 mode,
             ),
         });
+        doc.base = base;
         doc.source_diff = source_diff;
         Ok(doc)
     }

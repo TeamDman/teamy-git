@@ -11,6 +11,7 @@ use super::TreeBrowser;
 use super::UiAction;
 use super::markdown_panes;
 use super::theme;
+use crate::domain::DiffSide;
 use crate::domain::ExplorerAction;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
@@ -385,6 +386,9 @@ impl AttachedReviewSession {
         if self.state.editor.pending_anchor.is_some() {
             self.editor(ui, notice);
         } else if let Some(anchor) = &self.state.active_selection {
+            if anchor.side == DiffSide::Base {
+                ui.label(theme::secondary("Base selection"));
+            }
             ui.label(egui::RichText::new(&anchor.rendered_quote).italics());
             if ui
                 .add_enabled(
@@ -435,7 +439,7 @@ impl AttachedReviewSession {
         let editor = &mut self.state.editor;
         ui.separator();
         if let Some(anchor) = &editor.pending_anchor {
-            let name = anchor.path.file_name();
+            let name = format!("{:?}  ·  {}", anchor.side, anchor.path.file_name());
             ui.add(egui::Label::new(theme::title(name, 15.)).truncate())
                 .on_hover_text(anchor.path.as_str());
             ui.add(egui::Label::new(theme::secondary(&anchor.rendered_quote).italics()).truncate())
@@ -449,7 +453,7 @@ impl AttachedReviewSession {
                     editor
                         .pending_anchor
                         .as_ref()
-                        .map(|anchor| (&anchor.blob_id, anchor.byte_range)),
+                        .map(|anchor| (anchor.side, &anchor.blob_id, anchor.byte_range)),
                 ))
                 .hint_text("Write a local comment…")
                 .desired_width(f32::INFINITY)

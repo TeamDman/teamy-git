@@ -77,7 +77,7 @@ pub enum WindowCommand {
     Close(WindowCloseArgs),
     /// Save, discard or reload the exact edit shown in a live review.
     Editor(WindowEditorArgs),
-    /// Open a draft on the selected head bytes or an existing local comment.
+    /// Open a draft on the selected source bytes or an existing local comment.
     Comment(WindowCommentArgs),
     /// Open the visible launcher form in this window and wait for the review.
     Submit(WindowSubmitArgs),

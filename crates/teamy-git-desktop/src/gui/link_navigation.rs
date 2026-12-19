@@ -153,7 +153,6 @@ impl ReviewWindowState {
         }
         self.history.remember(from);
         self.markdown_position = MarkdownPosition::jump(Some(number));
-        self.jump_to_draft_id = None;
         Ok(())
     }
 }

@@ -2,6 +2,7 @@ use crate::cli::draft_body_input::DraftBodyInput;
 use crate::cli::output::CliOutput;
 use crate::domain::BlobId;
 use crate::domain::ByteRange;
+use crate::domain::DiffSide;
 use crate::domain::DraftId;
 use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
@@ -13,26 +14,29 @@ use arbitrary::Arbitrary;
 use facet::Facet;
 use figue as args;
 
-/// Open a draft on the selected head bytes or an existing local comment.
+/// Open a draft on the selected source bytes or an existing local comment.
 #[derive(Arbitrary, Debug, Facet, PartialEq)]
 #[facet(rename_all = "kebab-case")]
 pub struct WindowCommentArgs {
     /// Live window ID from window list.
     #[facet(args::named)]
     pub window: String,
-    /// Existing draft to open. Leave the head byte arguments out for this.
+    /// Existing draft to open. Leave the side and byte arguments out for this.
     #[facet(args::named)]
     pub draft: Option<String>,
     /// Path of the selected file.
     #[facet(args::named)]
     pub path: Option<String>,
-    /// Pinned head blob ID of the selected file.
+    /// Side of the comparison (head by default, base for removed text).
+    #[facet(args::named)]
+    pub side: Option<DiffSide>,
+    /// Pinned blob ID on the selected side.
     #[facet(args::named)]
     pub blob_id: Option<String>,
-    /// Inclusive UTF-8 byte offset in the head blob.
+    /// Inclusive UTF-8 byte offset in the pinned blob.
     #[facet(args::named)]
     pub byte_start: Option<usize>,
-    /// Exclusive UTF-8 byte offset in the head blob.
+    /// Exclusive UTF-8 byte offset in the pinned blob.
     #[facet(args::named)]
     pub byte_end: Option<usize>,
     /// Prefill an unsaved edit with UTF-8 text from this file.
@@ -63,24 +67,30 @@ impl WindowCommentArgs {
         let action = match (
             self.draft,
             self.path,
+            self.side,
             self.blob_id,
             self.byte_start,
             self.byte_end,
         ) {
-            (Some(draft), None, None, None, None) => EditorAction::Edit {
+            (Some(draft), None, None, None, None, None) => EditorAction::Edit {
                 draft_id: DraftId::parse(draft)?,
                 expected_session_revision,
                 body: body()?,
             },
-            (None, Some(path), Some(blob_id), Some(start), Some(end)) => EditorAction::Comment {
-                path: RepoRelativePath::parse(path)?,
-                blob_id: BlobId::parse(blob_id)?,
-                byte_range: ByteRange::new(start, end)?,
-                expected_session_revision,
-                body: body()?,
-            },
+            (None, Some(path), side, Some(blob_id), Some(start), Some(end)) => {
+                EditorAction::Comment {
+                    path: RepoRelativePath::parse(path)?,
+                    side: side.unwrap_or_default(),
+                    blob_id: BlobId::parse(blob_id)?,
+                    byte_range: ByteRange::new(start, end)?,
+                    expected_session_revision,
+                    body: body()?,
+                }
+            }
             _ => {
-                eyre::bail!("provide --draft or all of --path --blob-id --byte-start --byte-end");
+                eyre::bail!(
+                    "provide --draft by itself or all of --path --blob-id --byte-start --byte-end with optional --side"
+                );
             }
         };
         Ok(CliOutput::facet(client.editor(&id, action).await?))

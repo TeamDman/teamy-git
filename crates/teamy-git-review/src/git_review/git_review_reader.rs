@@ -422,7 +422,16 @@ impl GitReviewReader {
     fn populate_hunks(&self, file: &mut ChangedFile) -> Result<BlobPair, Error> {
         if file.base_blob_id == file.head_blob_id || file.head_mode == Some(GitFileMode::Submodule)
         {
-            return Ok(BlobPair::default());
+            // A regular file can turn into a link, even with identical
+            // bytes. Its base is still available for a private comment.
+            let mut pair = BlobPair::default();
+            if file.base_mode.is_some_and(GitFileMode::is_regular_file)
+                && !file.head_mode.is_some_and(GitFileMode::is_regular_file)
+                && let Some(id) = &file.base_blob_id
+            {
+                pair.base = Some(self.read_blob_bytes(id)?);
+            }
+            return Ok(pair);
         }
         let read = |id: &Option<BlobId>| id.as_ref().map(|id| self.read_blob_bytes(id)).transpose();
         // A gitlink names another repository’s commit. Only read local blobs.

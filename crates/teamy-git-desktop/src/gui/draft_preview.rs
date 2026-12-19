@@ -1,4 +1,5 @@
 use super::theme;
+use crate::domain::DiffSide;
 use crate::domain::DraftId;
 use crate::domain::DraftStaleness;
 use crate::domain::RepoRelativePath;
@@ -95,7 +96,11 @@ impl DraftPreview {
         if let Some(reason) = stale {
             inner.colored_label(theme::WARNING, reason);
         }
-        let quote = theme::secondary(&self.quote).italics().color(if active {
+        let text = match self.summary.side {
+            DiffSide::Base => format!("Base  ·  {}", self.quote),
+            DiffSide::Head => self.quote.clone(),
+        };
+        let quote = theme::secondary(text).italics().color(if active {
             theme::ACCENT
         } else {
             theme::MUTED
@@ -121,8 +126,13 @@ impl DraftPreview {
         let range = self.summary.byte_range;
         response
             .on_hover_text(format!(
-                "{}\n\n{} · bytes {}–{}\n{}",
-                self.body, self.summary.path, range.start, range.end, self.summary.draft_id
+                "{}\n\n{} · {:?} bytes {}–{}\n{}",
+                self.body,
+                self.summary.path,
+                self.summary.side,
+                range.start,
+                range.end,
+                self.summary.draft_id
             ))
             .clicked()
     }

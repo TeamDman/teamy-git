@@ -24,6 +24,9 @@ pub struct ChangedFileReport {
     pub deletion_count: usize,
     #[facet(default)]
     pub deleted_line_count: usize,
+    #[facet(default)]
+    pub base_anchorable: bool,
+    /// Whether the head accepts text anchors.
     pub anchorable: bool,
     pub non_anchorable_reason: Option<NonAnchorableReason>,
 }

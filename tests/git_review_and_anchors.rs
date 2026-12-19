@@ -11,6 +11,7 @@ use teamy_git::domain::BlobId;
 use teamy_git::domain::ByteRange;
 use teamy_git::domain::ChangedFile;
 use teamy_git::domain::ComparisonIdentity;
+use teamy_git::domain::DiffSide;
 use teamy_git::domain::FileChangeKind;
 use teamy_git::domain::GitObjectId;
 use teamy_git::domain::LineRange;
@@ -481,6 +482,13 @@ fn mode_changes_and_gitlinks_preserve_both_tree_entries_without_opening_submodul
     compare_point_lookups(&reader, &identity, &files);
     assert_eq!(files.len(), 4);
     let find = |name: &str| files.iter().find(|f| f.path.as_str() == name).unwrap();
+    check_base_anchors(
+        &reader,
+        &identity,
+        find("run"),
+        find("removed-link"),
+        find("deleted-module"),
+    );
     let run = find("run");
     assert_eq!(run.base_mode, Some(GitFileMode::Regular));
     assert_eq!(run.head_mode, Some(GitFileMode::Executable));
@@ -511,4 +519,47 @@ fn mode_changes_and_gitlinks_preserve_both_tree_entries_without_opening_submodul
             ..
         }
     ));
+}
+
+fn check_base_anchors(
+    reader: &GitReviewReader,
+    identity: &ComparisonIdentity,
+    mode_change: &ChangedFile,
+    symlink: &ChangedFile,
+    gitlink: &ChangedFile,
+) {
+    use teamy_git::operations::FilesDiffOperation;
+    let document = |file: &ChangedFile| {
+        FilesDiffOperation::document(reader, file.clone(), RenderMode::PlainSource, false).unwrap()
+    };
+    let doc = document(mode_change);
+    assert_eq!(
+        doc.blob_for(DiffSide::Base),
+        mode_change.base_blob_id.as_ref()
+    );
+    let line = &doc.source_diff.as_ref().unwrap().lines[0];
+    let bytes = line.selection(DiffSide::Base, 0..9).unwrap();
+    let anchor = doc
+        .build_source_anchor(meta(), identity.clone(), DiffSide::Base, bytes)
+        .unwrap();
+    assert_eq!(anchor.side, DiffSide::Base);
+    assert_eq!(anchor.raw_source_slice, "unchanged");
+    for entry in [symlink, gitlink] {
+        assert!(matches!(
+            reader.load_content(entry, DiffSide::Base).unwrap(),
+            LoadedBlobContent::NonAnchorable {
+                reason: NonAnchorableReason::UnsupportedFileType,
+                ..
+            }
+        ));
+        let denied = document(entry);
+        assert!(denied.blob_for(DiffSide::Base).is_none());
+        let error = denied
+            .build_source_anchor(meta(), identity.clone(), DiffSide::Base, bytes)
+            .unwrap_err();
+        assert!(matches!(
+            error,
+            AnchorResolutionError::InvalidByteRange { .. }
+        ));
+    }
 }

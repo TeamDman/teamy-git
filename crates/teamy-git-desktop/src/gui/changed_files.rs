@@ -416,6 +416,8 @@ impl ChangedFiles {
         );
         let tip = if file.anchorable {
             path
+        } else if file.base_anchorable {
+            format!("{path}\nBase comments available")
         } else {
             format!("{path}\nRead only · comments unavailable")
         };

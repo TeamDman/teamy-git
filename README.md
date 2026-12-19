@@ -39,7 +39,7 @@ teamy-git review gui --session example
 
 New views open the first changed file. For mdBook reviews where the first file is `SUMMARY.md`, a changed Markdown chapter in that book opens first if available. The file list keeps its original order. Reopening a saved view restores your selection.
 
-Select text within one passage or table cell and choose **Comment** or press Ctrl+Enter. A green bar marks added passages. Inline shading marks additions within a passage. Deletion markers describe base lines and cannot take comments. For an ambiguous selection, choose **Source** and select the exact characters.
+Select text within one passage or table cell and choose **Comment** or press Ctrl+Enter. A green bar marks added passages. Inline shading marks additions within a passage. Deletion markers identify the original line numbers. Switch to **Source** or **Both** to select removed text and comment on it. For an ambiguous selection, choose **Source** and select the exact characters.
 
 Ctrl+Tab and Ctrl+Shift+Tab cycle through open files. Each open tab in the live window remembers its source line, column, Markdown heading and reading position. Closing a tab or replacing the pinned comparison clears its saved position. Close a tab with its ×, a middle click, or Ctrl+W. Right-click a tab to keep only that file. Ctrl+Shift+W closes all file tabs. These commands leave local drafts untouched. Ctrl+P reopens a file after closing the last tab.
 
@@ -572,7 +572,9 @@ if ($line) {
 
 Set `$draftId` to the ID from the list. Only `draft get` reveals the full body and anchor in draft reports. Use `draft update` with `--body-stdin` or `--body-file`, or `draft delete`, with the draft ID and current session revision.
 
-To open a local comment in the running review, select the file first. Use the same head blob and byte offsets as `draft create`. Omit the body to start typing in the window. Ctrl+S saves the draft locally.
+To comment in the reader, select text in a source line or rendered passage and press Ctrl+Enter. A removed line in a unified diff or any selection in the left pane of a split diff uses the base blob. A shared line in a unified diff uses head. Opening a saved base comment on Markdown shows the source alongside the preview.
+
+To start a comment from the CLI, select the file first. Use the same side, blob and byte offsets as `draft create`. Use `window comment --side base` for a removed passage. `files list` reports `base_anchorable` and `anchorable` for base and head. The editor snapshot includes the chosen `side`. Omit the body to start typing in the window. Ctrl+S saves the draft locally.
 
 ```powershell
 $review = teamy-git --output-format json window show --window $windowId | ConvertFrom-Json

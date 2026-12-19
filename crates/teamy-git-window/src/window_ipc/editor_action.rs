@@ -1,5 +1,6 @@
 use crate::domain::BlobId;
 use crate::domain::ByteRange;
+use crate::domain::DiffSide;
 use crate::domain::DraftId;
 use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
@@ -13,6 +14,8 @@ use facet::Facet;
 pub enum EditorAction {
     Comment {
         path: RepoRelativePath,
+        #[facet(default)]
+        side: DiffSide,
         blob_id: BlobId,
         byte_range: ByteRange,
         expected_session_revision: Revision,

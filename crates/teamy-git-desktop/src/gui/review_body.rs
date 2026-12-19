@@ -17,7 +17,7 @@ use crate::document::TextStyle;
 use crate::domain::AnchorResolutionError;
 use crate::domain::BaseDeletionIndicator;
 use crate::domain::ByteRange;
-use crate::domain::DraftId;
+use crate::domain::DiffSide;
 use crate::domain::DraftStaleness;
 use crate::domain::RenderMode;
 use crate::operations::DraftSummary;
@@ -48,7 +48,6 @@ pub(super) struct ReviewBody<'a> {
     source_match: Option<ByteRange>,
     follow: Option<usize>,
     pub(super) find: Option<&'a mut FindBar>,
-    pub(super) jump: &'a mut Option<DraftId>,
     pub(super) selection: Option<ReaderSelection>,
 }
 
@@ -68,7 +67,6 @@ impl ReviewBody<'_> {
                 .iter()
                 .filter(|d| d.path == doc.path && d.staleness == DraftStaleness::Fresh)
                 .collect(),
-            jump: &mut state.jump_to_draft_id,
             find: state.find_bar.as_mut(),
             reveal: None,
             navigation: &doc.navigation,
@@ -92,7 +90,11 @@ impl ReviewBody<'_> {
         } else if let Some(diff) = &doc.source_diff {
             if doc.blob_id.is_none() {
                 ui.label(theme::secondary(
-                    "Deleted on head. Removed text is available for copying only.",
+                    if doc.blob_for(DiffSide::Base).is_some() {
+                        "Deleted file   ·   Select original text to comment on the base."
+                    } else {
+                        "Deleted file   ·   Read only"
+                    },
                 ));
             }
             ui.push_id(("source", &doc.path, &doc.blob_id), |ui| {
@@ -135,12 +137,6 @@ impl ReviewBody<'_> {
         };
         let [mut source, mut preview] = markdown_panes::split(ui);
         let before = (navigator.row, navigator.column);
-        let draft = self.jump.as_ref().and_then(|id| {
-            self.drafts
-                .iter()
-                .find(|d| &d.draft_id == id)
-                .map(|d| d.byte_range.start)
-        });
         source.push_id((&doc.path, &doc.blob_id), |ui| {
             self.source(ui, diff, navigator, rows, true);
         });
@@ -157,19 +153,15 @@ impl ReviewBody<'_> {
                     end: start + hit.bytes.end,
                 })
             });
-        if let Some(start) = draft {
-            position.follow_source(Some(start));
-        } else if before != (navigator.row, navigator.column) {
+        if before != (navigator.row, navigator.column) {
             position.follow_source(navigator.head_byte(diff));
         }
         self.page(&mut preview, doc, position);
     }
 
     pub(super) fn reference(ui: &mut Ui, doc: &ReviewDocument, position: &mut MarkdownPosition) {
-        let mut jump = None;
         let mut body = ReviewBody {
             drafts: vec![],
-            jump: &mut jump,
             find: None,
             reveal: None,
             navigation: &doc.navigation,
@@ -293,14 +285,6 @@ impl ReviewBody<'_> {
             let cursor = output.galley.pos_from_cursor(CCursor::new(hit.column - 1));
             self.reveal = Some(cursor.translate(output.galley_pos.to_vec2()));
             bar.scroll_to = None;
-        }
-        if self.jump.is_some()
-            && self.drafts.iter().any(|d| {
-                Some(&d.draft_id) == self.jump.as_ref() && block.overlaps_byte_range(&d.byte_range)
-            })
-        {
-            self.reveal = Some(output.response.rect);
-            *self.jump = None;
         }
         if matches!(block.kind, Kind::TableCell { .. })
             && let Some(rect) = self.reveal.filter(|r| output.response.rect.intersects(*r))
@@ -524,10 +508,10 @@ impl ReviewBody<'_> {
 
                 for (offset, _) in run.text.char_indices() {
                     let added = mixed && block.added_char_mask[index];
-                    let marked = self
-                        .drafts
-                        .iter()
-                        .any(|d| block.char_is_in_byte_range(index, &d.byte_range));
+                    let marked = self.drafts.iter().any(|d| {
+                        d.side == DiffSide::Head
+                            && block.char_is_in_byte_range(index, &d.byte_range)
+                    });
                     let found = self
                         .source_match
                         .is_some_and(|bytes| block.char_is_in_byte_range(index, &bytes));

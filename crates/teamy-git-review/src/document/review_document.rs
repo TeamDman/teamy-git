@@ -1,3 +1,4 @@
+use super::BaseSource;
 use super::CharSpanMapping as Mapping;
 use super::DocumentBlock;
 use super::DocumentBlockKind as Kind;
@@ -32,6 +33,7 @@ pub struct ReviewDocument {
     pub path: RepoRelativePath,
     pub old_path: Option<RepoRelativePath>,
     pub blob_id: Option<BlobId>,
+    pub(crate) base: Option<BaseSource>,
     pub render_mode: RenderMode,
     pub state: State,
     pub navigation: DocumentNavigation,
@@ -59,6 +61,7 @@ impl ReviewDocument {
             blob_id: Some(blob_id),
             render_mode: RenderMode::PlainSource,
             navigation: DocumentNavigation::default(),
+            base: None,
             source_diff: None,
             state: State::Anchorable {
                 source,
@@ -129,6 +132,7 @@ impl ReviewDocument {
             path,
             old_path,
             blob_id: Some(blob_id),
+            base: None,
             source_diff: None,
             navigation,
             render_mode,
@@ -157,6 +161,7 @@ impl ReviewDocument {
             render_mode,
             state: State::NonAnchorable { reason, byte_len },
             navigation: DocumentNavigation::default(),
+            base: None,
             source_diff: None,
         }
     }
@@ -384,20 +389,62 @@ impl ReviewDocument {
         comparison: ComparisonIdentity,
         byte_range: ByteRange,
     ) -> Result<ReviewAnchor, Error> {
-        let source = match &self.state {
-            State::Anchorable { source, .. } => source,
+        self.build_source_anchor(source_meta, comparison, DiffSide::Head, byte_range)
+    }
+
+    #[must_use]
+    pub fn blob_for(&self, side: DiffSide) -> Option<&BlobId> {
+        match side {
+            DiffSide::Head => self.blob_id.as_ref(),
+            DiffSide::Base => self.base.as_ref().map(|base| &base.blob_id),
+        }
+    }
+
+    /// # Errors
+    /// Rejects selections outside the chosen pinned text, including missing
+    /// sides and ranges that split a Unicode character.
+    pub fn build_source_anchor(
+        &self,
+        source_meta: ReviewSource,
+        comparison: ComparisonIdentity,
+        side: DiffSide,
+        byte_range: ByteRange,
+    ) -> Result<ReviewAnchor, Error> {
+        let head = || match &self.state {
+            State::Anchorable { source, .. } => Ok(source.as_str()),
             State::NonAnchorable { reason, .. } => {
-                return Err(Error::NonAnchorableDocument { reason: *reason });
+                Err(Error::NonAnchorableDocument { reason: *reason })
+            }
+        };
+        let (blob_id, text) = match side {
+            DiffSide::Head => {
+                let text = head()?;
+                (
+                    self.blob_id.as_ref().ok_or(Error::NonAnchorableDocument {
+                        reason: NonAnchorableReason::DeletedOnHead,
+                    })?,
+                    text,
+                )
+            }
+            DiffSide::Base => {
+                let base = self.base.as_ref().ok_or_else(|| Error::InvalidByteRange {
+                    detail: "This file has no UTF-8 base text.".into(),
+                })?;
+                (
+                    &base.blob_id,
+                    match &base.text {
+                        Some(text) => text.as_str(),
+                        None => head()?,
+                    },
+                )
             }
         };
         AnchorText {
             path: &self.path,
             old_path: self.old_path.as_ref(),
-            side: DiffSide::Head,
-            blob_id: self.blob_id.as_ref().ok_or(Error::NonAnchorableDocument {
-                reason: NonAnchorableReason::DeletedOnHead,
-            })?,
-            text: source,
+            side,
+            blob_id,
+            text,
         }
         .resolve(source_meta, comparison, byte_range)
     }

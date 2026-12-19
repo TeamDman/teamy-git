@@ -1,6 +1,7 @@
 use crate::document::ReviewDocument;
 use crate::domain::AnchorResolutionError;
 use crate::domain::ByteRange;
+use crate::domain::DiffSide;
 use crate::domain::ReviewAnchor;
 use crate::operations::SessionShowReport;
 use std::ops::Range;
@@ -9,7 +10,7 @@ use std::ops::Range;
 /// Only the latter depends on the Markdown parser's character mappings.
 #[derive(Debug)]
 pub(super) enum ReaderSelection {
-    Source(Option<ByteRange>),
+    Source(DiffSide, Option<ByteRange>),
     Passage { block: usize, chars: Range<usize> },
 }
 
@@ -20,11 +21,12 @@ impl ReaderSelection {
         session: &SessionShowReport,
     ) -> Result<Option<ReviewAnchor>, AnchorResolutionError> {
         match self {
-            Self::Source(None) => Ok(None),
-            Self::Source(Some(bytes)) => doc
-                .build_anchor_from_byte_range(
+            Self::Source(_, None) => Ok(None),
+            Self::Source(side, Some(bytes)) => doc
+                .build_source_anchor(
                     session.source.clone(),
                     session.comparison.clone(),
+                    side,
                     bytes,
                 )
                 .map(Some),

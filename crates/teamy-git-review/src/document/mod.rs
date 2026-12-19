@@ -1,3 +1,5 @@
+mod base_source;
+pub(crate) use base_source::BaseSource;
 mod document_heading;
 pub use document_heading::DocumentHeading;
 mod document_link;

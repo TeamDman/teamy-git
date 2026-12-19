@@ -84,6 +84,72 @@ pub(super) fn fixture(root: &Path) -> (ReviewOpenReport, DraftDetail) {
 }
 
 #[test]
+fn removed_markdown_opens_the_source_and_reports_the_correct_side_before_capture() {
+    use teamy_git::domain::DiffSide;
+    use teamy_git::domain::RenderMode;
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    let (opened, original) = fixture(root);
+    let id = opened.session_id.as_str();
+    let files: FilesListReport = json(root, &["files", "list", "--session", id]);
+    let file = &files.files[0];
+    assert!(file.anchorable && file.base_anchorable);
+    let blob = file.base_blob_id.as_ref().unwrap().as_str();
+    let (gui, win) = launch(root, id);
+    let call = |args: &[&str]| {
+        json::<LiveWindowSnapshot>(root, &[&["window"][..], args, &["--window", &win]].concat())
+    };
+    let args = [
+        "window",
+        "comment",
+        "--window",
+        &win,
+        "--side",
+        "base",
+        "--path",
+        "a.md",
+        "--blob-id",
+        blob,
+        "--byte-start",
+        "1",
+        "--byte-end",
+        "3",
+        "--if-revision",
+        "2",
+        "--body-stdin",
+    ];
+    let mut wrong = args;
+    wrong[9] = original.anchor.blob_id.as_str();
+    assert!(!run(root, &wrong).status.success());
+    let edit: LiveWindowSnapshot = json(root, &args);
+    assert_eq!(edit.render_mode, Some(RenderMode::SplitMarkdown));
+    let position = edit.source_position.unwrap();
+    assert_eq!(position.side, Some(DiffSide::Base));
+    assert_eq!(position.base_line, Some(1));
+    assert_eq!(position.column, Some(2));
+    let editor = edit.editor.unwrap();
+    assert_eq!(editor.side, DiffSide::Base);
+    let saved = resolve(root, &win, &editor.revision.to_string(), "save");
+    let editor = saved.editor.unwrap();
+    let draft = editor.draft_id.unwrap();
+    let detail: DraftDetail = json(
+        root,
+        &["draft", "get", "--session", id, "--draft", draft.as_str()],
+    );
+    assert_eq!(detail.anchor.side, DiffSide::Base);
+    assert_eq!(detail.anchor.raw_source_slice, "ld");
+    let shot = capture(root, &win, "base.png");
+    let next = call(&["jump", "--line", "1"]);
+    assert_eq!(next.source_position.unwrap().side, Some(DiffSide::Head));
+    assert_ne!(shot.sha256, capture(root, &win, "head.png").sha256);
+    let again = call(&["comment", "--draft", draft.as_str(), "--if-revision", "3"]);
+    assert_eq!(again.source_position, Some(position));
+    assert_eq!(again.editor.unwrap().side, DiffSide::Base);
+    call(&["close"]);
+    await_exit(gui, root, &win);
+}
+
+#[test]
 fn edits_are_private_guarded_and_conflicts_keep_the_text() {
     let tmp = TempDir::new().unwrap();
     let root = tmp.path();

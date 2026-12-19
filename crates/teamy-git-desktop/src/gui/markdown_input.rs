@@ -210,6 +210,59 @@ fn drag_text(ctx: &Context, state: &mut ReviewWindowState, line: &str, target: &
 }
 
 #[test]
+fn selecting_a_removed_word_uses_the_original_blob_in_both_diff_layouts() {
+    use super::test_review::markdown_change;
+    let old = "π 🦀 original line";
+    let before = format!("First\r\n{old}\r\nTail\r\n");
+    let new = "λ 🦀 replacement line";
+    let after = format!("First\r\n{new}\r\nTail\r\n");
+    for layout in [DiffLayout::Unified, DiffLayout::Split] {
+        let (_tmp, mut state) = markdown_change(Some(&before), &after);
+        state
+            .set_render_mode(RenderMode::PlainSource, None)
+            .unwrap();
+        state
+            .set_diff(
+                DiffUpdate {
+                    layout: Some(layout),
+                    ..DiffUpdate::default()
+                },
+                state.view.view_revision,
+            )
+            .unwrap();
+        let ctx = Context::default();
+        theme::configure(&ctx);
+        drag_text(&ctx, &mut state, new, "replacement");
+        let selected = state.active_selection.as_ref().unwrap();
+        assert_eq!(selected.side, DiffSide::Head);
+        assert_eq!(
+            selected.byte_range.slice_utf8(&after).unwrap(),
+            "replacement"
+        );
+        drag_text(&ctx, &mut state, old, "original");
+        let selected = state.active_selection.as_ref().unwrap();
+        assert_eq!(selected.side, DiffSide::Base);
+        assert_eq!(selected.byte_range.slice_utf8(&before).unwrap(), "original");
+        assert_eq!(
+            Some(&selected.blob_id),
+            state.current_file().unwrap().base_blob_id.as_ref()
+        );
+        state.editor.start_new(selected.clone());
+        state.editor.body = "Review the removed text".into();
+        state.editor.changed();
+        state.save_draft().unwrap();
+        let draft = &state.session.drafts[0];
+        assert_eq!(draft.side, DiffSide::Base);
+        state.open_draft_in_editor(draft.draft_id.clone()).unwrap();
+        let location = state.source_position().unwrap();
+        assert_eq!(
+            (location.side, location.base_line, location.column),
+            (Some(DiffSide::Base), Some(2), Some(5))
+        );
+    }
+}
+
+#[test]
 fn drag_a_raw_link_destination_after_multibyte_text() {
     let raw = "café [**Read** me](b.md) after";
     let source = format!("# Title\r\n\r\n{raw}\r\n");

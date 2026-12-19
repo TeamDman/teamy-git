@@ -1,5 +1,9 @@
 use super::ReviewWindowState;
+use crate::domain::DiffSide;
+use crate::domain::RenderMode;
+use crate::domain::ReviewAnchor;
 use crate::domain::Revision;
+use crate::domain::SourceTarget;
 use crate::operations::OperationError as Error;
 use crate::store::StoreError;
 use crate::window_ipc::EditorAction;
@@ -38,10 +42,50 @@ impl ReviewWindowState {
         Ok(())
     }
 
+    /// Resolve the side before returning a live snapshot. A removed Markdown
+    /// passage has no rendered counterpart, so show the source beside it.
+    pub(super) fn reveal_comment(&mut self, anchor: &ReviewAnchor) -> Result<(), Error> {
+        let mode = (anchor.side == DiffSide::Base
+            && anchor.path.is_markdown()
+            && self.view.render_mode == RenderMode::RenderedMarkdown)
+            .then_some(RenderMode::SplitMarkdown);
+        if mode.is_some() || Some(&anchor.path) != self.view.selected_file.as_ref() {
+            let next = self.select_view(anchor.path.clone(), self.view.view_revision, mode)?;
+            self.apply_view(next)?;
+        }
+        let target = self
+            .document
+            .as_ref()
+            .and_then(|doc| doc.source_diff.as_ref())
+            .and_then(|diff| {
+                diff.lines.iter().find_map(|line| {
+                    let bytes = line.bytes(anchor.side)?;
+                    if !bytes.overlaps(&anchor.byte_range) {
+                        return None;
+                    }
+                    let start = anchor.byte_range.start.saturating_sub(bytes.start);
+                    let column = line.text.get(..start)?.chars().count() + 1;
+                    let number = match anchor.side {
+                        DiffSide::Base => line.base_line?,
+                        DiffSide::Head => line.head_line?,
+                    };
+                    Some(SourceTarget::line(anchor.side, number, Some(column)))
+                })
+            });
+        if let Some(target) = target {
+            self.jump_with_history(target, false)?;
+        } else if anchor.side == DiffSide::Head && self.markdown().is_some() {
+            self.markdown_position
+                .follow_source(Some(anchor.byte_range.start));
+        }
+        Ok(())
+    }
+
     pub(super) fn apply_editor_action(&mut self, action: EditorAction) -> Result<(), Error> {
         let body = match action {
             EditorAction::Comment {
                 path,
+                side,
                 blob_id,
                 byte_range,
                 expected_session_revision,
@@ -51,18 +95,26 @@ impl ReviewWindowState {
                 let doc = self
                     .document
                     .as_ref()
-                    .filter(|d| d.path == path && d.blob_id.as_ref() == Some(&blob_id))
+                    .filter(|d| d.path == path && d.blob_for(side) == Some(&blob_id))
                     .ok_or_else(|| Error::InvalidInput {
-                        detail: "Choose the selected file and its pinned head blob.".into(),
+                        detail: match side {
+                            DiffSide::Head => "Choose the selected file and its pinned head blob.",
+                            DiffSide::Base => {
+                                "Choose the selected file and its pinned UTF-8 base blob."
+                            }
+                        }
+                        .into(),
                     })?;
-                let anchor = doc.build_anchor_from_byte_range(
+                let anchor = doc.build_source_anchor(
                     self.session.source.clone(),
                     self.session.comparison.clone(),
+                    side,
                     byte_range,
                 )?;
                 if !self.view.drafts_visible {
                     self.set_drafts_visible(true, None)?;
                 }
+                self.reveal_comment(&anchor)?;
                 self.edit_revision = None;
                 self.editor.start_new(anchor);
                 body

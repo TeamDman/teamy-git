@@ -690,6 +690,16 @@ fn a_markdown_view_uses_source_for_code_and_keeps_its_preview_preference() {
     let removed = &deleted.source_diff.as_ref().unwrap().lines[0];
     assert!(removed.head_line.is_none());
     assert_eq!(removed.text, "gone");
+    let anchor = deleted
+        .build_source_anchor(
+            state.session.source.clone(),
+            state.session.comparison.clone(),
+            DiffSide::Base,
+            removed.base_bytes.unwrap(),
+        )
+        .unwrap();
+    assert_eq!(anchor.raw_source_slice, "gone");
+    assert_eq!(anchor.side, DiffSide::Base);
     assert!(matches!(
         deleted
             .build_anchor(

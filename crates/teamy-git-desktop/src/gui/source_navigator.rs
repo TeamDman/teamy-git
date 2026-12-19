@@ -247,7 +247,6 @@ impl ReviewWindowState {
         self.navigator.side = Some(side);
         self.source_rows.reveal(row);
         self.follow_source_position();
-        self.jump_to_draft_id = None;
         self.active_selection = None;
         self.selection_error = None;
         Ok(())
@@ -299,9 +298,9 @@ impl ReviewWindowState {
             .add(
                 Button::new(match (number, position.column) {
                     (Some(line), Some(column)) => {
-                        format!("{}{line}:{column}", if base { "-" } else { "" })
+                        format!("{}{line}:{column}", if base { "Base " } else { "" })
                     }
-                    (Some(line), None) => format!("{}{line}", if base { "-" } else { "" }),
+                    (Some(line), None) => format!("{}{line}", if base { "Base " } else { "" }),
                     (None, _) => "Go to".to_owned(),
                 })
                 .frame_when_inactive(false),

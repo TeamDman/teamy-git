@@ -12,10 +12,20 @@ use std::fs;
 use teamy_git_fixtures as fixtures;
 use tempfile::TempDir;
 pub(super) fn markdown_fixture(source: &str) -> (TempDir, ReviewWindowState) {
+    markdown_change(None, source)
+}
+
+pub(super) fn markdown_change(
+    original: Option<&str>,
+    source: &str,
+) -> (TempDir, ReviewWindowState) {
     let dir = TempDir::new().unwrap();
     let repo = dir.path().join("repo");
     fs::create_dir(&repo).unwrap();
     fixtures::init(&repo);
+    if let Some(text) = original {
+        fs::write(repo.join("a.md"), text).unwrap();
+    }
     let base = GitObjectId::parse(fixtures::commit(&repo)).unwrap();
     for name in ["a.md", "b.md"] {
         fs::write(repo.join(name), source).unwrap();
