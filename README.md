@@ -25,6 +25,14 @@ Select text within one passage or table cell and choose **Comment** or press Ctr
 
 Use Ctrl+Shift+E for Files, Ctrl+Shift+D for Drafts and Ctrl+Shift+M for Markdown or source. Outside text input, backtick moves to the next file, Shift+backtick moves back and Ctrl+R reloads saved state. New views start with Drafts hidden to leave more space for the document.
 
+## Propose a checkout path
+
+```powershell
+teamy-git source propose --repo-url https://github.com/TeamDman/teamy-docs.git --clone-root 'D:\Repos'
+```
+
+The locator’s `source propose` command accepts HTTPS, SSH and `git@host:owner/repo` addresses. It returns an encoded destination beneath the absolute root. It never connects, checks existence or creates a directory.
+
 ## Compare generated source folders
 
 Use two matching source roots to review generated code without making a commit in either project.

@@ -1,3 +1,5 @@
+pub mod source;
+use crate::cli::source::SourceArgs;
 pub mod cache;
 pub mod draft;
 mod draft_body_input;
@@ -80,6 +82,8 @@ impl Cli {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum Command {
+    /// Inspect source locations.
+    Source(SourceArgs),
     /// Open the review window.
     Gui(GuiArgs),
     /// Cache-related commands.
@@ -110,6 +114,7 @@ impl Command {
     /// This function will return an error if the subcommand fails.
     pub async fn invoke(self, _cancellation: &CancellationScope) -> eyre::Result<CliOutput> {
         match self {
+            Command::Source(args) => args.invoke(),
             Command::Gui(args) => args.invoke(),
             Command::Cache(args) => args.invoke(),
             Command::Review(args) => args.invoke(),

@@ -1,3 +1,5 @@
+mod clone_location_proposal;
+pub use clone_location_proposal::CloneLocationProposal;
 mod changed_file_report;
 mod view_set_drafts_request;
 pub use view_set_drafts_request::ViewSetDraftsRequest;
