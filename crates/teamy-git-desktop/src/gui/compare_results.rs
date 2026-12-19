@@ -19,7 +19,7 @@ use std::collections::BTreeMap;
 #[derive(Debug)]
 pub(super) struct CompareResults {
     pub viewer: Option<Box<VariantViewer>>,
-    pub report: SessionCompareReport,
+    pub report: Box<SessionCompareReport>,
     pub targets: Vec<ReviewIdentity>,
     pub titles: BTreeMap<SessionId, ReviewLabel>,
     pub matching: Vec<usize>,
@@ -66,7 +66,7 @@ impl CompareResults {
         report.filter = filter;
         Ok(Self {
             viewer: None,
-            report,
+            report: Box::new(report),
             targets,
             titles,
             matching,

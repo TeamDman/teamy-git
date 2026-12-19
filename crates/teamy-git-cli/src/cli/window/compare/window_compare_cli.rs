@@ -1,7 +1,5 @@
 use crate::cli::output::CliOutput;
-use crate::domain::ChangeOverlap;
-use crate::domain::CompareFilter;
-use crate::domain::FileChangeKind;
+use crate::cli::session::compare::CompareFilterArgs;
 use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
 use crate::domain::SessionId;
@@ -23,18 +21,8 @@ pub struct WindowCompareArgs {
     /// Saved session ID. Repeat for at least two different reviews.
     #[facet(args::named, default)]
     pub session: Vec<String>,
-    /// Filter by current or former path, matching all words.
-    #[facet(args::named)]
-    pub query: Option<String>,
-    /// Select paths containing an added, modified, deleted or renamed change.
-    #[facet(args::named)]
-    pub kind: Option<FileChangeKind>,
-    /// Select common, subset, unique or different changes.
-    #[facet(args::named)]
-    pub overlap: Option<ChangeOverlap>,
-    /// Only paths with a variant still pending in every review that has it.
-    #[facet(args::named, default)]
-    pub unseen: bool,
+    #[facet(flatten)]
+    pub filter: CompareFilterArgs,
     /// Select a matching destination path. Required with --open.
     #[facet(args::named)]
     pub path: Option<String>,
@@ -64,8 +52,8 @@ impl WindowCompareArgs {
             .map(SessionId::parse)
             .collect::<eyre::Result<Vec<_>>>()?;
         let path = self.path.map(RepoRelativePath::parse).transpose()?;
-        let filtered = self.kind.is_some() || self.overlap.is_some() || self.unseen;
-        let plain = sessions.is_empty() && self.query.is_none() && !filtered;
+        let filtered = self.filter.filters_changes();
+        let plain = sessions.is_empty() && self.filter.query.is_none() && !filtered;
         let action = match (self.open, self.if_revision, self.choose, self.dismiss, path) {
             (Some(id), Some(rev), false, false, Some(path)) if plain => CompareAction::Open {
                 session: SessionId::parse(id)?,
@@ -74,18 +62,13 @@ impl WindowCompareArgs {
             },
             (None, None, true, false, None) if !filtered => CompareAction::Choose {
                 sessions,
-                query: self.query.unwrap_or_default(),
+                query: self.filter.query.unwrap_or_default(),
             },
             (None, None, false, true, None) if plain => CompareAction::Dismiss,
             (None, None, false, false, None) if plain => CompareAction::Resume,
             (None, None, false, false, path) => CompareAction::Run {
                 sessions,
-                filter: CompareFilter {
-                    query: self.query.unwrap_or_default(),
-                    kind: self.kind,
-                    overlap: self.overlap,
-                    unseen: self.unseen,
-                },
+                filter: self.filter.into_filter()?,
                 path,
             },
             _ => {

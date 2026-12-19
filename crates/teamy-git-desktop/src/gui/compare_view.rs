@@ -2,6 +2,7 @@ use super::ChangedFiles;
 use super::CompareResults;
 use super::PickerRow;
 use super::ReviewIcon;
+use super::difference_filter;
 use super::theme;
 use crate::domain::BlobId;
 use crate::domain::ChangeOverlap as Overlap;
@@ -126,11 +127,19 @@ impl CompareResults {
                     .on_hover_text(hint);
             }
         });
+        let different = filter.overlap == Some(Overlap::Different);
+        if !different {
+            filter.difference = None;
+        }
         ui.horizontal(|ui| {
+            let reserve = if different { 516. } else { 366. };
             let field = ui.add(TextEdit::singleline(&mut filter.query).margin(7)
-                .hint_text("Filter paths").desired_width((ui.available_width() - 366.).max(152.)).char_limit(256));
+                .hint_text("Filter paths").desired_width((ui.available_width() - reserve).max(112.)).char_limit(256));
             if mem::take(&mut self.focus) {
                 field.request_focus();
+            }
+            if different {
+                difference_filter::show(ui, &mut filter.difference, report.differences);
             }
             ChangedFiles::kind_filter(ui, &mut filter.kind);
             ui.checkbox(&mut filter.unseen,"Unseen only")
@@ -182,7 +191,11 @@ impl CompareResults {
                     .map(|v| v.sessions.len())
                     .sum::<usize>();
                 let kind = match path.overlap {
-                    Overlap::Different => format!("{} versions", path.variants.len()),
+                    Overlap::Different => format!(
+                        "{} · {}",
+                        path.variants.len(),
+                        path.difference.map_or("Versions", difference_filter::label)
+                    ),
                     Overlap::Unique => "Only one".to_string(),
                     Overlap::Subset => format!("Same in {reviews}"),
                     Overlap::Common => "Same in all".to_string(),
@@ -193,6 +206,9 @@ impl CompareResults {
                     ""
                 };
                 let raw = path.path.as_str();
+                let tip = path
+                    .difference
+                    .map(|reason| format!("{raw}\n{}", difference_filter::hint(reason)));
                 let detail = raw.rsplit_once('/').map_or("Project root", |(dir, _)| dir);
                 if (PickerRow {
                     number: i + 1,
@@ -200,7 +216,7 @@ impl CompareResults {
                     title: path.path.file_name(),
                     detail,
                     location,
-                    tip: raw,
+                    tip: tip.as_deref().unwrap_or(raw),
                 })
                 .show(ui, self.position == i)
                 {

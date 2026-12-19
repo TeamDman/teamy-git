@@ -80,6 +80,8 @@ mod view_explorer_request;
 pub use view_explorer_request::ViewExplorerRequest;
 mod view_explorer_operation;
 pub use view_explorer_operation::ViewExplorerOperation;
+mod difference_counts;
+pub use difference_counts::DifferenceCounts;
 mod change_variant;
 pub use change_variant::ChangeVariant;
 mod compared_path;

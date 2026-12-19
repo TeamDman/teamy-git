@@ -1,5 +1,6 @@
 use super::ComparedPath;
 use super::ComparedSession;
+use super::DifferenceCounts;
 use crate::domain::CompareFilter;
 use crate::domain::ReviewStatus;
 use crate::domain::StateProvenance;
@@ -16,6 +17,7 @@ pub struct SessionCompareReport {
     pub subset_paths: usize,
     pub unique_paths: usize,
     pub different_paths: usize,
+    pub differences: DifferenceCounts,
     pub filter: CompareFilter,
     pub matching_paths: usize,
     pub offset: usize,
@@ -34,7 +36,11 @@ impl SessionCompareReport {
             .iter()
             .enumerate()
             .filter_map(|(i, group)| {
-                if filter.overlap.is_some_and(|want| want != group.overlap) {
+                if filter.overlap.is_some_and(|want| want != group.overlap)
+                    || filter
+                        .difference
+                        .is_some_and(|want| Some(want) != group.difference)
+                {
                     return None;
                 }
                 group

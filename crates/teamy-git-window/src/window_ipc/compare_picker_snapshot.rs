@@ -3,6 +3,7 @@ use super::VariantSnapshot;
 use crate::domain::CompareFilter;
 use crate::domain::SessionId;
 use crate::operations::ComparedPath;
+use crate::operations::DifferenceCounts;
 use facet::Facet;
 
 /// A bounded preview of the selected path. Use session compare for pages of matches.
@@ -12,6 +13,8 @@ pub struct ComparePickerSnapshot {
     pub matching_sessions: Option<usize>,
     pub filter: CompareFilter,
     pub total_paths: Option<usize>,
+    #[facet(default)]
+    pub differences: DifferenceCounts,
     pub distinct_changes: usize,
     pub reviewed_changes: usize,
     pub matching_paths: usize,

@@ -66,6 +66,7 @@ fn compare_versions_in_place_and_resume_the_remaining_work() {
         "v1"
     );
     assert_ne!(list.sha256, capture(root, &win, "compared.png").sha256);
+    check_differences(root, &win, &compare);
     let visit = ["--open", "v1", "--path", "File.java", "--if-revision", "1"];
     let rejected = |extra: &[&str]| !run(root, &[&args[..], extra].concat()).status.success();
     assert!(rejected(&["--session", "v1", "--session", "v1"]));
@@ -125,6 +126,38 @@ fn compare_versions_in_place_and_resume_the_remaining_work() {
     assert!(compare(&["--dismiss"]).compare_picker.is_none());
     let _: LiveWindowSnapshot = json(root, &["window", "close", "--window", &win]);
     await_exit(gui, root, &win);
+}
+
+fn check_differences(root: &Path, win: &str, compare: &impl Fn(&[&str]) -> LiveWindowSnapshot) {
+    use teamy_git::domain::ChangeDifference;
+    let fresh = compare(&["--difference", "new"]).compare_picker.unwrap();
+    assert_eq!(fresh.matching_paths, 0);
+    assert_eq!(fresh.differences.diverged, 1);
+    assert_eq!(fresh.differences.new, 0);
+    let matching = compare(&["--difference", "diverged"])
+        .compare_picker
+        .unwrap();
+    assert_eq!(matching.matching_paths, 1);
+    assert_eq!(matching.filter.difference, Some(ChangeDifference::Diverged));
+    assert_eq!(
+        matching.selected.unwrap().difference,
+        Some(ChangeDifference::Diverged)
+    );
+    for extra in [
+        &["--choose", "--difference", "new"][..],
+        &["--dismiss", "--difference", "new"],
+        &["--overlap", "common", "--difference", "new"],
+    ] {
+        assert!(
+            !run(
+                root,
+                &[&["window", "compare", "--window", win][..], extra].concat()
+            )
+            .status
+            .success()
+        );
+    }
+    compare(&["--query", "java", "--unseen", "--overlap", "different"]);
 }
 
 fn mark_selected(root: &Path, win: &str) {

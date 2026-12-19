@@ -1,6 +1,7 @@
 use super::ChangeVariant;
 use super::ComparedPath;
 use super::ComparedSession;
+use super::DifferenceCounts;
 use super::FilesListOperation;
 use super::OperationError;
 use super::SessionCompareReport;
@@ -114,6 +115,7 @@ impl SessionCompareOperation {
             subset_paths: 0,
             unique_paths: 0,
             different_paths: 0,
+            differences: DifferenceCounts::default(),
             filter: CompareFilter::default(),
             matching_paths: paths.len(),
             offset: 0,
@@ -126,7 +128,9 @@ impl SessionCompareOperation {
                 .iter()
                 .filter(|v| !v.reviewed_in.is_empty())
                 .count();
-            let overlap = if variants.len() > 1 {
+            let difference = ComparedPath::classify(&variants);
+            let overlap = if let Some(reason) = difference {
+                report.differences.record(reason);
                 report.different_paths += 1;
                 ChangeOverlap::Different
             } else if variants[0].sessions.len() == 1 {
@@ -142,6 +146,7 @@ impl SessionCompareOperation {
             report.paths.push(ComparedPath {
                 path,
                 overlap,
+                difference,
                 variants,
             });
         }

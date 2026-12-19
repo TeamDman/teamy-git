@@ -48,6 +48,7 @@ impl ComparePicker {
                     variant_diff: results.viewer.as_ref().map(|v| Box::new(v.snapshot())),
                     filter: report.filter.clone(),
                     total_paths: Some(report.total_paths),
+                    differences: report.differences,
                     distinct_changes: report.distinct_changes,
                     reviewed_changes: report.reviewed_changes,
                     matching_paths: results.matching.len(),

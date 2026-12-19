@@ -293,6 +293,24 @@ Pass both `--left` and `--right` to choose specific sessions. Use `--path` on op
 | `unique` | Only one review changes this path. |
 | `different` | There are at least two distinct changes to this path. |
 
+To find files with one starting point and different results, choose **Different** and then **Diverged**. This excludes additions. Use the same filter with `session compare` or `window compare`.
+
+```powershell
+teamy-git session compare @ids --difference diverged
+teamy-git window compare --window $windowId --difference diverged --unseen
+```
+
+`--difference` implies `--overlap different`. The `differences` totals include every path in that group before filtering. Each path compares only reviews that changed it. Starting entries include the original path on a rename. Both sides include the file mode and exact object ID.
+
+| Difference | Starting entries | Resulting entries |
+| --- | --- | --- |
+| `diverged` | One existing entry | Several |
+| `new` | All absent | Several |
+| `both` | Several | Several |
+| `converged` | Several | One existing entry |
+| `removed` | Several | All absent |
+| `kind` | Identical | Identical, with different change kinds |
+
 `--unseen` selects paths where at least one variant has no explicit review mark in any selected session. A mark on one version leaves other sessions untouched. Check the surrounding code in each target before deciding whether the same change is safe there.
 
 The totals describe the full set of selected sessions. `matching_paths` counts paths after filtering. A matching path includes all its variants so differences remain visible. Use `--offset` and `--limit` to page through the results, which default to 100 paths and allow up to 1,000 per page.
