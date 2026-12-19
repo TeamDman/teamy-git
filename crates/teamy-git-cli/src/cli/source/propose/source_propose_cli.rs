@@ -1,3 +1,4 @@
+use crate::CliHost;
 use crate::cli::output::CliOutput;
 use crate::operations::CloneLocationProposal;
 use arbitrary::Arbitrary;
@@ -19,10 +20,12 @@ pub struct SourceProposeArgs {
 impl SourceProposeArgs {
     /// # Errors
     /// Returns validation and operation errors.
-    pub fn invoke(self) -> eyre::Result<CliOutput> {
+    pub fn invoke(self, host: &CliHost) -> eyre::Result<CliOutput> {
         Ok(CliOutput::facet(CloneLocationProposal::propose(
             &self.repo_url,
             &self.clone_root,
+            host.version,
+            host.revision,
         )?))
     }
 }

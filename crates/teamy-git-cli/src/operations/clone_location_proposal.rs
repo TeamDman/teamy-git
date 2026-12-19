@@ -24,7 +24,12 @@ pub struct CloneLocationProposal {
 impl CloneLocationProposal {
     /// # Errors
     /// Returns an error for unsafe/unsupported URLs, roots or encoded path components.
-    pub fn propose(repo_url: &str, clone_root: &str) -> eyre::Result<Self> {
+    pub fn propose(
+        repo_url: &str,
+        clone_root: &str,
+        version: &str,
+        revision: &str,
+    ) -> eyre::Result<Self> {
         let root = Path::new(clone_root);
         eyre::ensure!(root.is_absolute(), "--clone-root must be absolute");
         eyre::ensure!(
@@ -65,8 +70,8 @@ impl CloneLocationProposal {
             source_existence: "unknown_not_queried".to_owned(),
             destination_existence: "unknown_not_checked".to_owned(),
             target_tool_path_compatibility: "unknown_not_checked".to_owned(),
-            executable_version: env!("CARGO_PKG_VERSION").to_owned(),
-            executable_revision: env!("GIT_REVISION").to_owned(),
+            executable_version: version.to_owned(),
+            executable_revision: revision.to_owned(),
         })
     }
 }
@@ -182,7 +187,7 @@ mod tests {
     use std::env;
     fn proposal(url: &str) -> eyre::Result<CloneLocationProposal> {
         let root = env::current_dir()?.join("fixture-clones");
-        CloneLocationProposal::propose(url, &root.to_string_lossy())
+        CloneLocationProposal::propose(url, &root.to_string_lossy(), "0.0.1", "abcdef0")
     }
 
     #[test]

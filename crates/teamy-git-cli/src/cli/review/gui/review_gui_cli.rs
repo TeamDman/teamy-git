@@ -1,3 +1,4 @@
+use crate::CliHost;
 use crate::cli::gui::GuiArgs;
 use crate::cli::output::CliOutput;
 use arbitrary::Arbitrary;
@@ -19,11 +20,11 @@ pub struct ReviewGuiArgs {
 impl ReviewGuiArgs {
     /// # Errors
     /// Returns an error if the command fails.
-    pub fn invoke(self) -> eyre::Result<CliOutput> {
+    pub fn invoke(self, host: &CliHost) -> eyre::Result<CliOutput> {
         GuiArgs {
             session: self.session,
             view: self.view,
         }
-        .invoke()
+        .invoke(host)
     }
 }

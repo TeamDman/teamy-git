@@ -1,17 +1,18 @@
-pub mod cli;
+pub use teamy_git_cli::CliHost;
+pub use teamy_git_cli::cli;
+pub use teamy_git_desktop::gui;
 pub use teamy_git_review::document;
 pub use teamy_git_review::domain;
 pub use teamy_git_review::git_review;
-pub mod gui;
 pub mod logging_init;
-pub mod operations;
+pub use teamy_git_cli::operations;
 pub use teamy_git_review::paths;
 pub use teamy_git_review::store;
 #[cfg(feature = "inline-terminal")]
 pub mod terminal;
 #[cfg(feature = "ui-process")]
 pub mod ui_process;
-pub mod window_ipc;
+pub use teamy_git_window::window_ipc;
 #[cfg(all(windows, feature = "windows-foundation"))]
 pub mod windows_foundation;
 #[cfg(windows)]
@@ -21,10 +22,10 @@ use crate::cli::Cli;
 use chrono::DateTime;
 use chrono::Local;
 use chrono::Utc;
-use std::env;
 use std::io::BufWriter;
 use std::io::IsTerminal;
 use std::io::{self};
+use std::path::Path;
 use teamy_cancellation::CtrlCHandler;
 
 /// Version string combining package version, git repository metadata, and build time.
@@ -78,25 +79,14 @@ pub fn main() -> eyre::Result<()> {
         windows_startup::warn_if_utf8_not_enabled();
     };
 
-    // Parse command line arguments using figue
-    // unwrap() is figue's intended CLI entry behavior:
-    // it exits with proper codes for --help/--version/completions/parse-errors.
-    let version = version();
-
-    let cli: Cli = figue::Driver::new(
-        figue::builder::<Cli>()
-            .expect("schema should be valid")
-            .cli(move |cli| cli.args_os(env::args_os().skip(1)).strict())
-            .help(move |help| {
-                // TODO(template): replace the implementation git URL with the generated repository path.
-                help.version(version)
-                    .include_implementation_source_file(true)
-                    .include_implementation_github_url("TeamDman/teamy-git", env!("GIT_REVISION"))
-            })
-            .build(),
-    )
-    .run()
-    .unwrap();
+    let host = CliHost {
+        version: env!("CARGO_PKG_VERSION"),
+        revision: env!("GIT_REVISION"),
+        built_at: env!("BUILD_TIMESTAMP_UNIX"),
+        source_dir: Path::new(env!("CARGO_MANIFEST_DIR")),
+        open_window: gui::ReviewGuiLauncher::run,
+    };
+    let cli = Cli::parse(version(), host.revision);
 
     let _stop_after_duration_thread = cli
         .global_args
@@ -109,7 +99,7 @@ pub fn main() -> eyre::Result<()> {
     // Invoke whatever command was requested and render its output once at the top level
     let requested_output_format = cli.global_args.output_format;
     cancellation_token.with_scope(|cancellation| {
-        let output = cli.invoke(&cancellation)?;
+        let output = cli.invoke(&cancellation, &host)?;
         cancellation.bail_if_cancelled()?;
         let stdout = io::stdout();
         let output_is_terminal = stdout.is_terminal();

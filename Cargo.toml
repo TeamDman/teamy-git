@@ -1,12 +1,15 @@
 [workspace]
 members = [
     "crates/teamy-git-checks",
+    "crates/teamy-git-cli",
     "crates/teamy-git-decisions",
+    "crates/teamy-git-desktop",
     "crates/teamy-git-fixtures",
     "crates/teamy-git-github",
     "crates/teamy-git-projects",
     "crates/teamy-git-review",
     "crates/teamy-git-symbols",
+    "crates/teamy-git-window",
 ]
 resolver = "3"
 
@@ -17,6 +20,10 @@ resolver = "3"
 debug = "line-tables-only"
 
 [workspace.dependencies]
+figue = { package = "teamy-figue", version = "=6.0.0-rc.8", features = ["arbitrary"] }
+eframe = { version = "0.36.2", default-features = false, features = ["default_fonts", "glow", "accesskit"] }
+sha2 = "0.10"
+image = { version = "0.25", default-features = false, features = ["png"] }
 windows = "0.62.2"
 getrandom = "0.4"
 arbitrary = { version = "1.4.1", features = ["derive"] }
@@ -48,15 +55,10 @@ categories = ["command-line-utilities"]
 documentation = "https://github.com/TeamDman/teamy-git" # "https://docs.rs/crate/abc"
 
 [dependencies]
-teamy-git-checks = { path = "crates/teamy-git-checks" }
-teamy-git-github = { path = "crates/teamy-git-github" }
-teamy-git-projects = { path = "crates/teamy-git-projects" }
+teamy-git-cli = { path = "crates/teamy-git-cli" }
+teamy-git-desktop = { path = "crates/teamy-git-desktop" }
 teamy-git-review = { path = "crates/teamy-git-review" }
-teamy-git-symbols = { path = "crates/teamy-git-symbols" }
-eframe = { version = "0.36.2", default-features = false, features = ["default_fonts", "glow", "accesskit"] }
-sha2 = "0.10"
-image = { version = "0.25", default-features = false, features = ["png"] }
-arbitrary.workspace = true
+teamy-git-window = { path = "crates/teamy-git-window" }
 chrono.workspace = true
 color-eyre = "0.6.5"
 eyre.workspace = true
@@ -64,15 +66,7 @@ tracing.workspace = true
 tracing-subscriber = { version = "0.3.19", features = ["env-filter"] }
 teamy-tracing = "=0.2.3"
 tracing-tracy = { version = "0.11", optional = true, default-features = false, features = ["enable", "system-tracing", "context-switch-tracing", "sampling", "code-transfer", "callstack-inlines", "only-localhost"] }
-tokio = { workspace = true, features = ["full"] }
-teamy-cancellation = { workspace = true, features = ["default", "async", "figue", "arbitrary", "io"] }
-facet.workspace = true
-facet-csv = { package = "teamy-facet-csv", version = "=0.50.0-rc.12" }
-facet-json.workspace = true
-facet-pretty = { package = "teamy-facet-pretty", version = "=0.50.0-rc.8" }
-figue = { package = "teamy-figue", version = "=6.0.0-rc.8", features = ["arbitrary"] }
-open = "5"
-getrandom.workspace = true
+teamy-cancellation = { workspace = true, features = ["default"] }
 crossterm = { version = "0.29", optional = true }
 ratatui = { version = "0.30.2", default-features = false, features = ["crossterm"], optional = true }
 unicode-width = { version = "0.2", optional = true }
@@ -101,17 +95,10 @@ opt-level = 2
 opt-level = 2
 
 [target.'cfg(windows)'.dependencies]
-raw-window-handle = "0.6"
 windows = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Globalization",
-    "Win32_Security",
-    "Win32_Security_Authorization",
-    "Win32_Storage_FileSystem",
     "Win32_System_Console",
-    "Win32_System_LibraryLoader",
-    "Win32_System_Threading",
-    "Win32_UI_WindowsAndMessaging",
 ] }
 
 [features]
@@ -136,6 +123,15 @@ path = "tests/support/ui_child_fixture.rs"
 required-features = ["ui-process-fixtures"]
 
 [dev-dependencies]
+facet.workspace = true
+facet-json.workspace = true
+figue.workspace = true
+teamy-git-checks = { path = "crates/teamy-git-checks" }
+teamy-git-projects = { path = "crates/teamy-git-projects" }
+tokio = { workspace = true, features = ["macros", "net", "process", "rt", "sync"] }
+eframe.workspace = true
+image.workspace = true
+sha2.workspace = true
 gix.workspace = true
 tempfile.workspace = true
 teamy-git-fixtures = { path = "crates/teamy-git-fixtures" }

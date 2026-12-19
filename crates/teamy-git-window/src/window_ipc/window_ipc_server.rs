@@ -14,6 +14,7 @@ use crate::paths::AppHome;
 use core::fmt::Write as _;
 #[cfg(windows)]
 use core::mem::replace;
+#[cfg(feature = "eframe")]
 use eframe::egui::Context;
 use std::fs::OpenOptions;
 use std::fs::{self};
@@ -43,6 +44,7 @@ use tokio::time::timeout;
 #[derive(Debug)]
 pub struct WindowIpcServer;
 impl WindowIpcServer {
+    #[cfg(feature = "eframe")]
     /// Wake an idle egui event loop after queuing an authenticated request.
     #[must_use]
     pub fn egui_waker(context: Context) -> Arc<dyn Fn() + Send + Sync> {

@@ -46,7 +46,7 @@ Discussion #1 requested assessing [Teamy Vox](https://github.com/TeamDman/vox) a
    - Vox (`teamy-vox` + `teamy-vox-stream`) provides typed RPC trait macros (`#[vox::service]`), Phon binary serialization, multiplexed streaming channels, and local stream transport wrappers (`LocalListener` / `LocalLink`, note `teamy-vox-local` itself is `publish = false`).
    - Vox is a transport and RPC codec, **not** a discovery, security, or authorization layer. As observed in Cloud Terrastodon's `crates/shell/src/agent_window.rs`, even when using Vox, the application still must implement its own rendezvous directory, per-user Windows DACL protection on marker files, dead-PID cleanup, per-window secret token generation and verification, explicit `window_id` distinct from PID, and view revision checks.
 3. **Gate 1 decision:**
-   - Gate 1 implements a small, well-isolated local IPC layer in `src/window_ipc/` using already-compiled `tokio::net::windows::named_pipe` (with `first_pipe_instance(true)`), `windows` current-user protected DACLs on the rendezvous marker and pipe, per-window 256-bit auth tokens, explicit `WindowId` distinct from PID, protocol versioning, and bounded (16 MiB) length-prefixed `facet-json` frames.
+   - Gate 1 implements a small, well-isolated local IPC layer in `crates/teamy-git-window/src/window_ipc/` using already-compiled `tokio::net::windows::named_pipe` (with `first_pipe_instance(true)`), `windows` current-user protected DACLs on the rendezvous marker and pipe, per-window 256-bit auth tokens, explicit `WindowId` distinct from PID, protocol versioning, and bounded (16 MiB) length-prefixed `facet-json` frames.
    - All request/response payloads are plain `Facet` domain types cleanly separated from transport framing so that switching the underlying transport to `teamy-vox` later (when CTMP streaming or multi-service RPC is needed and Facet pins align) is a localized adapter swap rather than a domain rewrite.
 
 The native window now owns its registration. Protocol 3 carries a tagged `Launcher` or `Review` snapshot. A capture reply sends a second length-prefixed frame with raw PNG bytes. Both frames use the same bound. This avoids encoding every byte as a JSON number. In one Windows debug run at 2360 × 1520, launcher and reader captures dropped from 2.1–3.6 seconds to 0.30–0.36 seconds with identical PNG files.
@@ -64,4 +64,10 @@ The `teamy-git-review` workspace library serves both the GUI and CLI. Its source
 | `operations` | Typed requests and reports for the shared review actions |
 | `paths` | Application home and cache locations |
 
-The executable package owns the native window, IPC, CLI and build metadata. `src/operations` also contains the clone location proposal, which includes the executable revision. `src/window_ipc` registers the native window before a session is attached. `src/gui` renders the launcher, reader and overlays. `src/cli` uses one directory for each subcommand with a file named for the full command and a re-export in `mod.rs`.
+The executable owns process startup, logging, build metadata and Windows resources. It passes its version, source location and window launcher through `CliHost`. Both front ends depend on the window protocol and review library. Neither front end compiles the other's source.
+
+| Package under `crates/` | Responsibility |
+| --- | --- |
+| `teamy-git-cli` | Parsing, dispatch, output and the executable-specific clone location proposal. Each subcommand under `src/cli` has a directory, a file named for the full command and a re-export in `mod.rs`. |
+| `teamy-git-window` | Shared protocol, local IPC, authentication, discovery and PNG transport. |
+| `teamy-git-desktop` | Launcher, reader, overlays and native window lifetime. Each window registers before attaching any session. |

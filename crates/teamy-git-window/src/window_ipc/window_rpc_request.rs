@@ -46,7 +46,8 @@ pub enum WindowRpcRequest {
 
 impl WindowRpcRequest {
     /// A direct command takes the place of a palette selection.
-    pub(crate) const fn keeps_palette_open(&self) -> bool {
+    #[must_use]
+    pub const fn keeps_palette_open(&self) -> bool {
         matches!(
             self,
             Self::Show | Self::Capture | Self::Resize { .. } | Self::Commands { .. }

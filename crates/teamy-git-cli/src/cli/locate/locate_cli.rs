@@ -1,3 +1,4 @@
+use crate::CliHost;
 use crate::cli::output::CliOutput;
 use crate::operations::WorkspaceOperation;
 use crate::paths::AppHome;
@@ -78,7 +79,7 @@ pub struct LocateArgs {
 impl LocateArgs {
     /// # Errors
     /// Fails on invalid roots, unavailable indexes, cancellation or discovery errors.
-    pub fn invoke(self, cancel: &CancellationScope) -> eyre::Result<CliOutput> {
+    pub fn invoke(self, cancel: &CancellationScope, host: &CliHost) -> eyre::Result<CliOutput> {
         let mut query = ProjectQuery::new(SourceSelection::resolve(
             self.cargo_home.as_deref().map(Path::new),
             self.include_cargo_cache,
@@ -113,11 +114,11 @@ impl LocateArgs {
         }
         let entries = query.discover(cancel)?;
         if self.catalogue {
-            let built = env!("BUILD_TIMESTAMP_UNIX").parse::<u128>()? * 1000;
+            let built = host.built_at.parse::<u128>()? * 1000;
             Ok(CliOutput::facet(query.catalogue(
                 entries,
-                env!("CARGO_PKG_VERSION"),
-                env!("GIT_REVISION"),
+                host.version,
+                host.revision,
                 &built.to_string(),
             ))
             .prefer_json())

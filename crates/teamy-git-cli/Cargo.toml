@@ -1,0 +1,29 @@
+[package]
+name = "teamy-git-cli"
+version = "0.1.0"
+edition = "2024"
+authors = ["TeamDman"]
+description = "Command parsing, dispatch and output formats for Teamy Git"
+license = "MPL-2.0"
+repository = "https://github.com/TeamDman/teamy-git"
+publish = false
+
+[dependencies]
+arbitrary.workspace = true
+eyre.workspace = true
+facet.workspace = true
+facet-csv = { package = "teamy-facet-csv", version = "=0.50.0-rc.12" }
+facet-json.workspace = true
+facet-pretty = { package = "teamy-facet-pretty", version = "=0.50.0-rc.8" }
+figue.workspace = true
+open = "5"
+teamy-cancellation = { workspace = true, features = ["default", "async", "figue", "arbitrary", "io"] }
+teamy-git-checks = { path = "../teamy-git-checks" }
+teamy-git-github = { path = "../teamy-git-github" }
+teamy-git-projects = { path = "../teamy-git-projects" }
+teamy-git-review = { path = "../teamy-git-review" }
+teamy-git-window = { path = "../teamy-git-window" }
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+
+[lints]
+workspace = true

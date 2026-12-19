@@ -1,4 +1,5 @@
 pub mod workspace;
+use crate::CliHost;
 use crate::cli::workspace::WorkspaceArgs;
 pub mod locate;
 use crate::cli::locate::LocateArgs;
@@ -37,6 +38,7 @@ use eyre::Context;
 use facet::Facet;
 use figue::FigueBuiltins;
 use figue::{self as args};
+use std::env;
 use teamy_cancellation::CancellationScope;
 use tokio::runtime::Builder;
 
@@ -64,18 +66,43 @@ pub struct Cli {
 }
 
 impl Cli {
+    /// Parse the process arguments, including help, version and completions.
+    ///
+    /// # Panics
+    /// Panics if the command schema is invalid. Figue handles user errors.
+    #[must_use]
+    pub fn parse(version: String, revision: &'static str) -> Self {
+        figue::Driver::new(
+            figue::builder::<Self>()
+                .expect("schema should be valid")
+                .cli(move |cli| cli.args_os(env::args_os().skip(1)).strict())
+                .help(move |help| {
+                    help.version(version)
+                        .include_implementation_source_file(true)
+                        .include_implementation_github_url("TeamDman/teamy-git", revision)
+                })
+                .build(),
+        )
+        .run()
+        .unwrap()
+    }
+
     /// # Errors
     ///
     /// This function will return an error if the tokio runtime cannot be built or if the command fails.
-    pub fn invoke(self, cancellation: &CancellationScope) -> eyre::Result<CliOutput> {
+    pub fn invoke(
+        self,
+        cancellation: &CancellationScope,
+        host: &CliHost,
+    ) -> eyre::Result<CliOutput> {
         let runtime = Builder::new_multi_thread()
             .enable_all()
             .build()
             .wrap_err("Failed to build tokio runtime")?;
         runtime.block_on(cancellation.cancellable_scope(|cancellation| async move {
             match self.command {
-                Some(command) => command.invoke(&cancellation).await,
-                None => GuiArgs::default().invoke(),
+                Some(command) => command.invoke(&cancellation, host).await,
+                None => GuiArgs::default().invoke(host),
             }
         }))
     }
@@ -120,14 +147,18 @@ impl Command {
     /// # Errors
     ///
     /// This function will return an error if the subcommand fails.
-    pub async fn invoke(self, cancellation: &CancellationScope) -> eyre::Result<CliOutput> {
+    pub async fn invoke(
+        self,
+        cancellation: &CancellationScope,
+        host: &CliHost,
+    ) -> eyre::Result<CliOutput> {
         match self {
             Command::Workspace(args) => args.invoke(),
-            Command::Locate(args) => args.invoke(cancellation),
-            Command::Source(args) => args.invoke(),
-            Command::Gui(args) => args.invoke(),
+            Command::Locate(args) => args.invoke(cancellation, host),
+            Command::Source(args) => args.invoke(host),
+            Command::Gui(args) => args.invoke(host),
             Command::Cache(args) => args.invoke(),
-            Command::Review(args) => args.invoke(cancellation).await,
+            Command::Review(args) => args.invoke(cancellation, host).await,
             Command::Repo(args) => args.invoke(cancellation).await,
             Command::Session(args) => args.invoke(),
             Command::Files(args) => args.invoke().await,
@@ -135,7 +166,7 @@ impl Command {
             Command::Window(args) => args.invoke().await,
             Command::Draft(args) => args.invoke(),
             Command::Home(args) => args.invoke(),
-            Command::Init(args) => args.invoke(),
+            Command::Init(args) => args.invoke(host.source_dir),
         }
     }
 }

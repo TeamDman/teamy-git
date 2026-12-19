@@ -18,7 +18,7 @@ pub enum WindowRpcResponse {
 }
 
 impl WindowRpcResponse {
-    pub(crate) fn error(kind: WindowRpcErrorKind, message: impl Into<String>) -> Self {
+    pub fn error(kind: WindowRpcErrorKind, message: impl Into<String>) -> Self {
         Self::Error {
             kind,
             message: message.into(),

@@ -57,8 +57,7 @@ impl InitArgs {
     /// # Errors
     ///
     /// This function will return an error if the template cannot be copied, or if destination files would be overwritten without `--force`.
-    pub fn invoke(self) -> Result<CliOutput> {
-        let source = Path::new(env!("CARGO_MANIFEST_DIR"));
+    pub fn invoke(self, source: &Path) -> Result<CliOutput> {
         let destination = resolve_destination_path(&self.destination)?;
         let report = scaffold_template(source, &destination, self.force)?;
         Ok(CliOutput::facet(report))

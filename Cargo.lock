@@ -5766,32 +5766,27 @@ dependencies = [
 name = "teamy-git"
 version = "0.1.0"
 dependencies = [
- "arbitrary",
  "chrono",
  "color-eyre",
  "crossterm",
  "eframe",
  "eyre",
- "getrandom 0.4.3",
  "gix",
  "image",
- "open",
  "ratatui",
- "raw-window-handle",
  "sha2 0.10.9",
  "teamy-cancellation",
  "teamy-embed-resource",
  "teamy-facet",
- "teamy-facet-csv",
  "teamy-facet-json",
- "teamy-facet-pretty",
  "teamy-figue",
  "teamy-git-checks",
+ "teamy-git-cli",
+ "teamy-git-desktop",
  "teamy-git-fixtures",
- "teamy-git-github",
  "teamy-git-projects",
  "teamy-git-review",
- "teamy-git-symbols",
+ "teamy-git-window",
  "teamy-tracing",
  "tempfile",
  "tokio",
@@ -5811,6 +5806,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "teamy-git-cli"
+version = "0.1.0"
+dependencies = [
+ "arbitrary",
+ "eyre",
+ "open",
+ "teamy-cancellation",
+ "teamy-facet",
+ "teamy-facet-csv",
+ "teamy-facet-json",
+ "teamy-facet-pretty",
+ "teamy-figue",
+ "teamy-git-checks",
+ "teamy-git-github",
+ "teamy-git-projects",
+ "teamy-git-review",
+ "teamy-git-window",
+ "tokio",
+]
+
+[[package]]
 name = "teamy-git-decisions"
 version = "0.1.0"
 dependencies = [
@@ -5818,6 +5834,28 @@ dependencies = [
  "teamy-facet",
  "teamy-facet-json",
  "tokio",
+]
+
+[[package]]
+name = "teamy-git-desktop"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "eframe",
+ "eyre",
+ "image",
+ "raw-window-handle",
+ "teamy-cancellation",
+ "teamy-git-checks",
+ "teamy-git-fixtures",
+ "teamy-git-github",
+ "teamy-git-review",
+ "teamy-git-symbols",
+ "teamy-git-window",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "windows",
 ]
 
 [[package]]
@@ -5892,6 +5930,22 @@ dependencies = [
  "arborium",
  "eyre",
  "teamy-facet",
+]
+
+[[package]]
+name = "teamy-git-window"
+version = "0.1.0"
+dependencies = [
+ "eframe",
+ "getrandom 0.4.3",
+ "sha2 0.10.9",
+ "teamy-facet",
+ "teamy-facet-json",
+ "teamy-git-checks",
+ "teamy-git-review",
+ "tokio",
+ "tracing",
+ "windows",
 ]
 
 [[package]]
@@ -6041,7 +6095,6 @@ dependencies = [
  "bytes",
  "libc",
  "mio",
- "parking_lot 0.12.5",
  "pin-project-lite",
  "signal-hook-registry",
  "socket2",

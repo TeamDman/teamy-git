@@ -1,0 +1,38 @@
+[package]
+name = "teamy-git-desktop"
+version = "0.1.0"
+edition = "2024"
+authors = ["TeamDman"]
+description = "Native review windows and local window control for Teamy Git"
+license = "MPL-2.0"
+repository = "https://github.com/TeamDman/teamy-git"
+publish = false
+
+[dependencies]
+chrono.workspace = true
+eframe.workspace = true
+eyre.workspace = true
+image.workspace = true
+teamy-cancellation.workspace = true
+teamy-git-checks = { path = "../teamy-git-checks" }
+teamy-git-github = { path = "../teamy-git-github" }
+teamy-git-review = { path = "../teamy-git-review" }
+teamy-git-symbols = { path = "../teamy-git-symbols" }
+teamy-git-window = { path = "../teamy-git-window", features = ["eframe"] }
+tokio = { workspace = true, features = ["fs", "rt", "sync", "time"] }
+tracing.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+raw-window-handle = "0.6"
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+teamy-git-fixtures = { path = "../teamy-git-fixtures" }
+tempfile.workspace = true
+
+[lints]
+workspace = true

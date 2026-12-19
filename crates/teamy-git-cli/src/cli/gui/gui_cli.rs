@@ -1,7 +1,7 @@
+use crate::CliHost;
 use crate::cli::output::CliOutput;
 use crate::domain::SessionId;
 use crate::domain::ViewId;
-use crate::gui::ReviewGuiLauncher;
 use crate::paths::AppHome;
 use arbitrary::Arbitrary;
 use facet::Facet;
@@ -23,13 +23,13 @@ pub struct GuiArgs {
 impl GuiArgs {
     /// # Errors
     /// Returns an error if the command fails.
-    pub fn invoke(self) -> eyre::Result<CliOutput> {
+    pub fn invoke(self, host: &CliHost) -> eyre::Result<CliOutput> {
         if self.session.is_none() && self.view.is_some() {
             eyre::bail!("--view requires --session");
         }
         let session_id = self.session.map(SessionId::parse).transpose()?;
         let view_id = self.view.map(ViewId::parse).transpose()?;
-        block_in_place(|| ReviewGuiLauncher::run(AppHome::resolve()?, session_id, view_id))?;
+        block_in_place(|| (host.open_window)(AppHome::resolve()?, session_id, view_id))?;
         Ok(CliOutput::none())
     }
 }

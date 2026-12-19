@@ -1,4 +1,5 @@
 use super::propose::SourceProposeArgs;
+use crate::CliHost;
 use crate::cli::output::CliOutput;
 use arbitrary::Arbitrary;
 use facet::Facet;
@@ -24,9 +25,9 @@ pub enum SourceCommand {
 impl SourceArgs {
     /// # Errors
     /// Returns validation and operation errors.
-    pub fn invoke(self) -> eyre::Result<CliOutput> {
+    pub fn invoke(self, host: &CliHost) -> eyre::Result<CliOutput> {
         match self.command {
-            SourceCommand::Propose(args) => args.invoke(),
+            SourceCommand::Propose(args) => args.invoke(host),
         }
     }
 }

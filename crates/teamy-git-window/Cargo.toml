@@ -1,0 +1,32 @@
+[package]
+name = "teamy-git-window"
+version = "0.1.0"
+edition = "2024"
+authors = ["TeamDman"]
+description = "Local window discovery, control protocol and capture transport for Teamy Git"
+license = "MPL-2.0"
+repository = "https://github.com/TeamDman/teamy-git"
+publish = false
+
+[dependencies]
+eframe = { workspace = true, optional = true }
+facet.workspace = true
+facet-json.workspace = true
+getrandom.workspace = true
+sha2.workspace = true
+teamy-git-checks = { path = "../teamy-git-checks" }
+teamy-git-review = { path = "../teamy-git-review" }
+tokio = { workspace = true, features = ["io-util", "net", "rt", "sync", "time"] }
+tracing.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Threading",
+] }
+
+[lints]
+workspace = true
