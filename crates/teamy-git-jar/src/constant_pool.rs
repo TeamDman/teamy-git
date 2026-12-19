@@ -54,14 +54,7 @@ impl<'a> Pool<'a> {
                 }
             };
             let bytes = input.take(size)?;
-            let text = if tag == 1 {
-                Some(
-                    mutf8::decode_strict(bytes)
-                        .map_err(|error| eyre!("Unsupported modified UTF-8 constant ({error})"))?,
-                )
-            } else {
-                None
-            };
+            let text = if tag == 1 { decode(bytes)? } else { None };
             entries.push(Constant { tag, bytes, text });
             if matches!(tag, 5 | 6) {
                 ensure!(entries.len() < count, "Missing second constant pool slot");
@@ -93,7 +86,7 @@ impl<'a> Pool<'a> {
         self.get(index, &[1])?
             .text
             .as_deref()
-            .ok_or_else(|| eyre!("Missing string #{index}"))
+            .ok_or_else(|| eyre!("Unsupported UTF-16 code unit in symbol #{index}"))
     }
 
     pub fn class(&self, index: u16) -> Result<&str> {
@@ -103,7 +96,10 @@ impl<'a> Pool<'a> {
     fn validate(&self) -> Result<()> {
         for entry in self.all() {
             match entry.tag {
-                7 | 8 | 16 | 19 | 20 => {
+                8 => {
+                    self.get(entry.index(0), &[1])?;
+                }
+                7 | 16 | 19 | 20 => {
                     self.utf8(entry.index(0))?;
                 }
                 9..=11 => {
@@ -135,4 +131,24 @@ impl<'a> Pool<'a> {
         }
         Ok(())
     }
+}
+
+// Java literals can carry lone UTF-16 code units (for example serialized
+// ANTLR automata). Keep those bytes opaque. Only the ordinary, losslessly
+// decoded case can participate in method identity or attribute names.
+fn decode(bytes: &[u8]) -> Result<Option<Cow<'_, str>>> {
+    if let Ok(value) = mutf8::decode_strict(bytes) {
+        return Ok(Some(value));
+    }
+    let mut tail = bytes;
+    while let Some(start) = tail
+        .windows(3)
+        .position(|part| matches!(part, [0xed, 0xa0..=0xbf, 0x80..=0xbf]))
+    {
+        mutf8::decode_strict(&tail[..start])
+            .map_err(|error| eyre!("Invalid modified UTF-8 ({error})"))?;
+        tail = &tail[start + 3..];
+    }
+    mutf8::decode_strict(tail).map_err(|error| eyre!("Invalid modified UTF-8 ({error})"))?;
+    Ok(None)
 }

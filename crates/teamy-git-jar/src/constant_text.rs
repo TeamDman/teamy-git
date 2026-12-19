@@ -1,6 +1,7 @@
 //! Short symbolic annotations next to the actual instruction bytes.
 use super::constant_pool::Constant;
 use super::constant_pool::Pool;
+use super::listing::hex;
 use eyre::Result;
 
 fn preview(text: &str) -> String {
@@ -10,6 +11,24 @@ fn preview(text: &str) -> String {
         result.push('…');
     }
     result
+}
+
+fn literal(c: &Constant) -> String {
+    if let Some(text) = c.text.as_deref() {
+        preview(text)
+    } else {
+        let prefix = &c.bytes[..c.bytes.len().min(24)];
+        format!(
+            "<unpaired UTF-16 · {} bytes · {}{}>",
+            c.bytes.len(),
+            hex(prefix),
+            if prefix.len() < c.bytes.len() {
+                " …"
+            } else {
+                ""
+            }
+        )
+    }
 }
 
 impl Pool<'_> {
@@ -29,7 +48,7 @@ impl Pool<'_> {
     pub fn describe(&self, c: &Constant) -> Result<String> {
         let bytes = c.bytes;
         Ok(match c.tag {
-            1 => format!("Utf8 {}", preview(c.text.as_deref().unwrap_or_default())),
+            1 => format!("Utf8 {}", literal(c)),
             3 => format!("int {}", i32::from_be_bytes(bytes.try_into()?)),
             4 => format!(
                 "float {} [0x{:08x}]",
@@ -43,7 +62,7 @@ impl Pool<'_> {
                 u64::from_be_bytes(bytes.try_into()?)
             ),
             7 => format!("class {}", self.label(c.index(0))?),
-            8 => format!("\"{}\"", self.label(c.index(0))?),
+            8 => format!("\"{}\"", literal(self.get(c.index(0), &[1])?)),
             9..=11 => format!(
                 "{}.{}",
                 preview(self.class(c.index(0))?),

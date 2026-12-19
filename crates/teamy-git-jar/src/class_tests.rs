@@ -129,6 +129,22 @@ fn raw_proof_accepts_only_exactly_the_six_line_number_bytes() -> Result<()> {
 }
 
 #[test]
+fn a_java_literal_may_carry_a_lone_surrogate_but_it_cannot_name_a_method() -> Result<()> {
+    let bytes = [0, 3, 1, 0, 5, b'a', 0xed, 0xa0, 0x81, b'b', 8, 0, 1];
+    let pool = Pool::read(&mut Reader::new(&bytes))?;
+    let text = pool.describe(pool.get(2, &[8])?)?;
+    assert!(text.contains("61 ed a0 81 62"));
+    let _ = pool.utf8(1).unwrap_err();
+    let mut invalid = bytes;
+    invalid[9] = 0;
+    let _ = Pool::read(&mut Reader::new(&invalid)).unwrap_err();
+    let mut invalid = bytes;
+    invalid[8] = 0xff;
+    let _ = Pool::read(&mut Reader::new(&invalid)).unwrap_err();
+    Ok(())
+}
+
+#[test]
 fn unrecognized_attribute_and_code_changes_defeat_the_line_proof() -> Result<()> {
     let a = shifted(false);
     let mut b = shifted(true);
