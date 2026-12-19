@@ -9,12 +9,7 @@ use crate::window_ipc::ReviewProgress;
 
 impl ReviewWindowState {
     pub(super) fn review_progress(&self) -> ReviewProgress {
-        let selected = self
-            .view
-            .selected_file
-            .as_ref()
-            .and_then(|path| self.files.binary_search_by(|file| file.path.cmp(path)).ok())
-            .map(|index| self.files[index].status);
+        let selected = self.current_file().map(|file| file.status);
         ReviewProgress {
             file_count: self.files.len(),
             reviewed_count: self.session.reviewed_files.len(),

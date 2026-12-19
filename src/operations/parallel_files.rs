@@ -90,6 +90,7 @@ mod tests {
                 path: RepoRelativePath::parse(format!("File{i:03}.java")).unwrap(),
                 old_path: None,
                 change_kind: FileChangeKind::Added,
+                base_mode: None,
                 head_mode: None,
                 base_blob_id: None,
                 head_blob_id: None,

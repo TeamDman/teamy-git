@@ -223,14 +223,19 @@ impl GitReviewReader {
         let old_path = (change_kind == FileChangeKind::Renamed)
             .then(|| Self::path(change.source_location()))
             .transpose()?;
-        let head_mode = match new_mode.kind() {
-            _ if change_kind == FileChangeKind::Deleted => None,
-            EntryKind::Blob => Some(GitFileMode::Regular),
-            EntryKind::BlobExecutable => Some(GitFileMode::Executable),
-            EntryKind::Link => Some(GitFileMode::Symlink),
-            EntryKind::Commit => Some(GitFileMode::Submodule),
-            EntryKind::Tree => return Err(Error::invalid("unexpected directory in file changes")),
+        let mode = |kind| match kind {
+            EntryKind::Blob => Ok(GitFileMode::Regular),
+            EntryKind::BlobExecutable => Ok(GitFileMode::Executable),
+            EntryKind::Link => Ok(GitFileMode::Symlink),
+            EntryKind::Commit => Ok(GitFileMode::Submodule),
+            EntryKind::Tree => Err(Error::invalid("unexpected directory in file changes")),
         };
+        let base_mode = (change_kind != FileChangeKind::Added)
+            .then(|| mode(old_mode.kind()))
+            .transpose()?;
+        let head_mode = (change_kind != FileChangeKind::Deleted)
+            .then(|| mode(new_mode.kind()))
+            .transpose()?;
         let blob = |id: &gix::oid| {
             BlobId::parse(id.to_string()).map_err(|e| Error::invalid(e.to_string()))
         };
@@ -238,13 +243,10 @@ impl GitReviewReader {
             path,
             old_path,
             change_kind,
+            base_mode,
             head_mode,
-            base_blob_id: (change_kind != FileChangeKind::Added && old_mode.is_blob_or_symlink())
-                .then(|| blob(old_id))
-                .transpose()?,
-            head_blob_id: (change_kind != FileChangeKind::Deleted)
-                .then(|| blob(new_id))
-                .transpose()?,
+            base_blob_id: base_mode.is_some().then(|| blob(old_id)).transpose()?,
+            head_blob_id: head_mode.is_some().then(|| blob(new_id)).transpose()?,
             added_lines: Vec::new(),
             deletions: Vec::new(),
         })
@@ -271,7 +273,12 @@ impl GitReviewReader {
             return Ok(BlobPair::default());
         }
         let read = |id: &Option<BlobId>| id.as_ref().map(|id| self.read_blob_bytes(id)).transpose();
-        let base = read(&file.base_blob_id)?;
+        // A gitlink names another repository’s commit. Only read local blobs.
+        let base = if file.base_mode == Some(GitFileMode::Submodule) {
+            None
+        } else {
+            read(&file.base_blob_id)?
+        };
         let head = read(&file.head_blob_id)?;
         let summary = FileHunkSummary::compare(
             base.as_deref().unwrap_or_default(),

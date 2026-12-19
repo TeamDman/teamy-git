@@ -76,6 +76,7 @@ impl FilesListOperation {
                 old_path: file.old_path,
                 change_kind: file.change_kind,
                 status,
+                base_mode: file.base_mode,
                 head_mode: file.head_mode,
                 base_blob_id: file.base_blob_id,
                 head_blob_id: file.head_blob_id,

@@ -7,10 +7,8 @@ use crate::document::DocumentContentState;
 use crate::document::TextStyle;
 use crate::domain::AnchorResolutionError;
 use crate::domain::BaseDeletionIndicator;
-use crate::domain::BlobId;
 use crate::domain::DraftId;
 use crate::domain::DraftStaleness;
-use crate::domain::NonAnchorableReason;
 use crate::domain::RenderMode;
 use crate::operations::DraftSummary;
 use eframe::egui::Align;
@@ -45,6 +43,9 @@ impl ReviewBody<'_> {
             Self::empty_state(ui, state);
             return;
         };
+        if let Some(file) = state.current_file() {
+            Self::details(ui, file, &doc.state, doc.source_diff.is_some());
+        }
         let mut body = ReviewBody {
             drafts: state
                 .session
@@ -68,21 +69,7 @@ impl ReviewBody<'_> {
             });
         } else {
             let (blocks, trailing) = match &doc.state {
-                DocumentContentState::NonAnchorable { reason, byte_len } => {
-                    let message = match reason {
-                        NonAnchorableReason::InvalidUtf8 => "Invalid UTF-8",
-                        NonAnchorableReason::BinaryContent => "Binary content",
-                        NonAnchorableReason::DeletedOnHead => "Deleted on head",
-                        NonAnchorableReason::UnsupportedFileType => "Unsupported file type",
-                    };
-                    let blob = doc.blob_id.as_ref().map_or("no head blob", BlobId::as_str);
-                    ui.label(theme::title(message, 22.));
-                    ui.label(theme::secondary(format!(
-                        "Comments unavailable · {byte_len} bytes"
-                    )));
-                    ui.monospace(blob);
-                    return;
-                }
+                DocumentContentState::NonAnchorable { .. } => return,
                 DocumentContentState::Anchorable {
                     blocks,
                     trailing_deletions,

@@ -100,6 +100,7 @@ fn markdown_chapter_opens_before_its_table_of_contents() {
         } else {
             FileChangeKind::Deleted
         },
+        base_mode: Some(GitFileMode::Regular),
         head_mode,
         base_blob_id: None,
         head_blob_id: None,

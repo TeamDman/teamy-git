@@ -374,3 +374,91 @@ fn rendered_breaks_images_and_line_projection() {
         &[false, false, false, false, true, true, true, true, false]
     );
 }
+
+#[test]
+fn mode_changes_and_gitlinks_preserve_both_tree_entries_without_opening_submodules() {
+    use gix::ObjectId;
+    use gix::actor::SignatureRef;
+    use gix::objs::tree::EntryKind;
+    use gix::open;
+    use teamy_git::domain::GitFileMode;
+
+    let temp = TempDir::new().unwrap();
+    let root = temp.path();
+    fixtures::init(root);
+    let repo = gix::open_opts(root, open::Options::isolated()).unwrap();
+    let blob = repo.write_blob(b"unchanged\n").unwrap().detach();
+    let before_link = ObjectId::from_hex(&[b'1'; 40]).unwrap();
+    let after_link = ObjectId::from_hex(&[b'2'; 40]).unwrap();
+    let actor = SignatureRef {
+        name: "Fixture".into(),
+        email: "fixture@example.invalid".into(),
+        time: "0 +0000",
+    };
+    let write = |parent: Option<ObjectId>| {
+        let mut tree = repo.empty_tree().edit().unwrap();
+        let mode = if parent.is_some() {
+            EntryKind::BlobExecutable
+        } else {
+            EntryKind::Blob
+        };
+        tree.upsert("run", mode, blob).unwrap();
+        if parent.is_none() {
+            tree.upsert("deleted-module", EntryKind::Commit, before_link)
+                .unwrap();
+            tree.upsert("removed-link", EntryKind::Link, blob).unwrap();
+        }
+        let link = if parent.is_some() {
+            after_link
+        } else {
+            before_link
+        };
+        tree.upsert("updated-module", EntryKind::Commit, link)
+            .unwrap();
+        let tree = tree.write().unwrap().detach();
+        repo.commit_as(actor, actor, "HEAD", "modes", tree, parent)
+            .unwrap()
+            .detach()
+    };
+    let base = write(None);
+    let head = write(Some(base));
+    let reader = GitReviewReader::open(root).unwrap();
+    let identity = reader
+        .resolve_comparison(
+            GitObjectId::parse(base.to_string()).unwrap(),
+            None,
+            GitObjectId::parse(head.to_string()).unwrap(),
+        )
+        .unwrap();
+    let files = reader.list_changed_files(&identity).unwrap();
+    assert_eq!(files.len(), 4);
+    let find = |name: &str| files.iter().find(|f| f.path.as_str() == name).unwrap();
+    let run = find("run");
+    assert_eq!(run.base_mode, Some(GitFileMode::Regular));
+    assert_eq!(run.head_mode, Some(GitFileMode::Executable));
+    assert_eq!(run.base_blob_id, run.head_blob_id);
+    assert_eq!(run.added_lines, []);
+    assert_eq!(find("removed-link").base_mode, Some(GitFileMode::Symlink));
+    let deleted = find("deleted-module");
+    assert_eq!(deleted.base_mode, Some(GitFileMode::Submodule));
+    assert_eq!(deleted.head_mode, None);
+    assert_eq!(
+        deleted.base_blob_id.as_ref().unwrap().as_str(),
+        before_link.to_string()
+    );
+    let updated = find("updated-module");
+    assert_eq!(updated.base_mode, Some(GitFileMode::Submodule));
+    assert_eq!(updated.head_mode, Some(GitFileMode::Submodule));
+    assert_eq!(updated.base_blob_id, deleted.base_blob_id);
+    assert_eq!(
+        updated.head_blob_id.as_ref().unwrap().as_str(),
+        after_link.to_string()
+    );
+    assert!(matches!(
+        reader.load_head_content(updated).unwrap(),
+        LoadedBlobContent::NonAnchorable {
+            reason: NonAnchorableReason::UnsupportedFileType,
+            ..
+        }
+    ));
+}

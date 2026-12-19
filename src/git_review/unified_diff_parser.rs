@@ -43,6 +43,8 @@ impl UnifiedDiffParser {
             if !old_mode.starts_with(':') {
                 return Err(Error::invalid("missing raw record prefix"));
             }
+            let base_mode = GitFileMode::parse_raw(&old_mode[1..])
+                .map_err(|e| Error::invalid(e.to_string()))?;
             let head_mode =
                 GitFileMode::parse_raw(new_mode).map_err(|e| Error::invalid(e.to_string()))?;
             let mut path = || {
@@ -62,6 +64,7 @@ impl UnifiedDiffParser {
                 path,
                 old_path,
                 change_kind,
+                base_mode,
                 head_mode,
                 base_blob_id: Self::oid(base)?,
                 head_blob_id: Self::oid(head)?,

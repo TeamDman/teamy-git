@@ -11,6 +11,8 @@ pub struct ChangedFile {
     pub path: RepoRelativePath,
     pub old_path: Option<RepoRelativePath>,
     pub change_kind: FileChangeKind,
+    #[facet(default)]
+    pub base_mode: Option<GitFileMode>,
     pub head_mode: Option<GitFileMode>,
     pub base_blob_id: Option<BlobId>,
     pub head_blob_id: Option<BlobId>,

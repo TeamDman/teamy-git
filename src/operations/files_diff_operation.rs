@@ -5,6 +5,7 @@ use crate::document::DocumentContentState;
 use crate::document::ReviewDocument;
 use crate::document::SourceDiff;
 use crate::domain::ChangedFile;
+use crate::domain::GitFileMode;
 use crate::domain::NonAnchorableReason;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
@@ -37,6 +38,8 @@ impl FilesDiffOperation {
             .ok_or_else(|| OperationError::missing("changed file", path))?;
         let base_blob_id = file.base_blob_id.clone();
         let change_kind = file.change_kind;
+        let base_mode = file.base_mode;
+        let head_mode = file.head_mode;
         let doc = Self::document(&reader, file, RenderMode::PlainSource, syntax)?;
         let reason = match doc.state {
             DocumentContentState::NonAnchorable { reason, .. } => Some(reason),
@@ -48,6 +51,8 @@ impl FilesDiffOperation {
             path: doc.path,
             old_path: doc.old_path,
             change_kind,
+            base_mode,
+            head_mode,
             base_text_unavailable: doc
                 .source_diff
                 .as_ref()
@@ -121,7 +126,9 @@ impl FilesDiffOperation {
                 },
                 _,
             ) => before
-                .filter(|_| file.base_blob_id.is_some())
+                .filter(|_| {
+                    file.base_blob_id.is_some() && file.base_mode != Some(GitFileMode::Submodule)
+                })
                 .map(|base| SourceDiff::build(file, base, "")),
             _ => None,
         };

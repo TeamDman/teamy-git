@@ -384,7 +384,7 @@ impl AttachedReviewSession {
                 if !narrow {
                     self.state.source_controls(ui, notice);
                 }
-                if let Some(file) = self.state.files.iter().find(|f| f.path == current) {
+                if let Some(file) = self.state.current_file() {
                     if file.deleted_line_count > 0 {
                         ui.colored_label(theme::ERROR, format!("−{}", file.deleted_line_count));
                     }

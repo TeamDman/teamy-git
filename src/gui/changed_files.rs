@@ -3,6 +3,7 @@ use super::ReviewWindowState;
 use super::theme;
 use crate::domain::FileChangeKind;
 use crate::domain::FileFilter;
+use crate::domain::GitFileMode;
 use crate::domain::RepoRelativePath;
 use crate::domain::ReviewStatus;
 use crate::operations::ChangedFileReport;
@@ -255,6 +256,26 @@ impl ChangedFiles {
         });
     }
 
+    fn stats(file: &ChangedFileReport) -> String {
+        if file.added_line_count == 0 && file.deleted_line_count == 0 {
+            match file.head_mode.or(file.base_mode) {
+                Some(GitFileMode::Submodule) => return "Submodule".into(),
+                Some(GitFileMode::Symlink) => return "Symlink".into(),
+                Some(GitFileMode::Executable) if file.base_mode != file.head_mode => {
+                    return "Executable".into();
+                }
+                Some(GitFileMode::Regular) if file.base_mode == Some(GitFileMode::Executable) => {
+                    return "Regular".into();
+                }
+                _ => {}
+            }
+            if file.old_path.is_some() {
+                return "Renamed".into();
+            }
+        }
+        format!("+{}  −{}", file.added_line_count, file.deleted_line_count)
+    }
+
     fn row(ui: &mut Ui, file: &ChangedFileReport, selected: bool) -> bool {
         let (rect, response) =
             ui.allocate_exact_size(vec2(ui.available_width(), Self::HEIGHT), Sense::click());
@@ -319,7 +340,7 @@ impl ChangedFiles {
                 theme::TEXT
             },
         );
-        let stats = format!("+{}  −{}", file.added_line_count, file.deleted_line_count);
+        let stats = Self::stats(file);
         let stat_rect = painter.text(
             rect.right_bottom() - vec2(8., 5.),
             Align2::RIGHT_BOTTOM,

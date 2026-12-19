@@ -14,6 +14,8 @@ pub struct ChangedFileReport {
     pub change_kind: FileChangeKind,
     #[facet(default, skip_serializing_if = ReviewStatus::is_pending)]
     pub status: ReviewStatus,
+    #[facet(default)]
+    pub base_mode: Option<GitFileMode>,
     pub head_mode: Option<GitFileMode>,
     pub base_blob_id: Option<BlobId>,
     pub head_blob_id: Option<BlobId>,
@@ -32,6 +34,7 @@ impl ChangedFileReport {
             path: self.path.clone(),
             old_path: self.old_path.clone(),
             change_kind: self.change_kind,
+            base_mode: self.base_mode,
             head_mode: self.head_mode,
             base_blob_id: self.base_blob_id.clone(),
             head_blob_id: self.head_blob_id.clone(),

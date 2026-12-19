@@ -359,6 +359,14 @@ impl ReviewWindowState {
             }));
     }
 
+    pub(super) fn current_file(&self) -> Option<&ChangedFileReport> {
+        let path = self.view.selected_file.as_ref()?;
+        self.files
+            .binary_search_by(|file| file.path.cmp(path))
+            .ok()
+            .map(|index| &self.files[index])
+    }
+
     pub(super) fn file_position(&self) -> Option<usize> {
         let path = self.view.selected_file.as_ref()?;
         self.matching_files

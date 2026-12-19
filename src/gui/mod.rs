@@ -1,3 +1,4 @@
+mod file_details;
 mod folder_pair_picker;
 use folder_pair_picker::FolderPairPicker;
 mod command_palette;

@@ -1,6 +1,7 @@
 use crate::domain::BlobId;
 use crate::domain::DiffLine;
 use crate::domain::FileChangeKind;
+use crate::domain::GitFileMode;
 use crate::domain::NonAnchorableReason;
 use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
@@ -16,6 +17,10 @@ pub struct FilesDiffReport {
     pub old_path: Option<RepoRelativePath>,
     pub change_kind: FileChangeKind,
     pub base_text_unavailable: bool,
+    #[facet(default)]
+    pub base_mode: Option<GitFileMode>,
+    #[facet(default)]
+    pub head_mode: Option<GitFileMode>,
     pub base_blob_id: Option<BlobId>,
     pub head_blob_id: Option<BlobId>,
     pub non_anchorable_reason: Option<NonAnchorableReason>,

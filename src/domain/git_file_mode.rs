@@ -27,6 +27,16 @@ impl GitFileMode {
     }
 
     #[must_use]
+    pub const fn description(self) -> &'static str {
+        match self {
+            Self::Regular => "Regular file (100644)",
+            Self::Executable => "Executable (100755)",
+            Self::Symlink => "Symbolic link (120000)",
+            Self::Submodule => "Submodule (160000)",
+        }
+    }
+
+    #[must_use]
     pub const fn is_regular_file(self) -> bool {
         matches!(self, Self::Regular | Self::Executable)
     }
