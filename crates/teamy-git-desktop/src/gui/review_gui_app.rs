@@ -411,7 +411,10 @@ impl ReviewGuiApp {
             _ if self.compare.picker.is_some() => {
                 Some("Close the comparison first with window compare --dismiss")
             }
-            Request::Attach { .. } | Request::Launcher(_) | Request::LauncherBatch(_)
+            Request::Attach { .. }
+            | Request::Launcher(_)
+            | Request::LauncherBatch(_)
+            | Request::LauncherJarBatch(_)
                 if self.dirty() =>
             {
                 Some(Self::DIRTY_HINT)
@@ -489,7 +492,9 @@ impl ReviewGuiApp {
                     self.switch(session_id, view_id, Some(reply));
                     continue;
                 }
-                Request::Launcher(options) | Request::LauncherBatch(options) => {
+                Request::Launcher(options)
+                | Request::LauncherBatch(options)
+                | Request::LauncherJarBatch(options) => {
                     self.return_to_launcher(options, Some(reply));
                     continue;
                 }

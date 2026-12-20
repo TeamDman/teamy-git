@@ -38,7 +38,9 @@ impl LauncherScreen {
         if let Some(mode) = options.mode {
             form.mode = mode;
         }
-        if form.tag_prefixes().is_some() && (options.base.is_some() || options.head.is_some()) {
+        if (form.tag_prefixes().is_some() || form.mode == LauncherMode::Jars)
+            && (options.base.is_some() || options.head.is_some())
+        {
             form.clear_pairs();
         }
         let explicit_session = options.session.is_some();
@@ -85,14 +87,25 @@ impl LauncherScreen {
         if options.swap {
             form.swap_sides()?;
         }
-        form.select_folders(
+        eyre::ensure!(
+            !options.all_jars || form.mode == LauncherMode::Jars,
+            "--all-jars requires JAR mode."
+        );
+        eyre::ensure!(
+            !options.all_sources || form.mode == LauncherMode::Folders,
+            "--all-sources requires folder mode."
+        );
+        form.select_pairs(
             options.pair,
             &options.batch,
-            options.all_sources,
+            options.all_sources || options.all_jars,
             options.clear_pair,
             match &old_picker {
                 Some((_, SelectionList::Pairs(picker)))
-                    if !new_inputs && form.tag_prefixes().is_some() =>
+                    if !new_inputs
+                        && ((form.tag_prefixes().is_some() && picker.report.jars.is_none())
+                            || (form.mode == LauncherMode::Jars
+                                && picker.report.jars.is_some())) =>
                 {
                     Some(&picker.report)
                 }
@@ -118,11 +131,13 @@ impl LauncherScreen {
     fn pick(&mut self, target: LauncherPicker) -> eyre::Result<()> {
         let form = &self.form;
         let list = match (form.mode, target) {
-            (LauncherMode::Folders, LauncherPicker::Pairs) => SelectionList::Pairs(
-                FolderPairPicker::new(form.pairs()?)
-                    .with_selection(&form.folder_pairs)
-                    .with_tags(form.tag_prefixes().is_some()),
-            ),
+            (LauncherMode::Folders | LauncherMode::Jars, LauncherPicker::Pairs) => {
+                SelectionList::Pairs(
+                    FolderPairPicker::new(form.pairs()?)
+                        .with_selection(form.selected_pairs())
+                        .with_tags(form.tag_prefixes().is_some()),
+                )
+            }
             (LauncherMode::Github, LauncherPicker::Pulls) => {
                 SelectionList::Pulls(PullPicker::load(form.github_repository()?)?)
             }
@@ -200,7 +215,7 @@ impl LauncherScreen {
         if let Some((_, SelectionList::Pairs(picker))) = &self.picker {
             picker.checked.iter().cloned().collect()
         } else if self.form.is_batch() {
-            self.form.folder_pairs.clone()
+            self.form.selected_pairs().to_vec()
         } else {
             Vec::new()
         }
@@ -247,10 +262,12 @@ impl LauncherScreen {
     }
 
     fn jar_list(path: &str) -> eyre::Result<SelectionList> {
-        let path = if path.is_empty() { "." } else { path };
+        let start = Path::new(path)
+            .ancestors()
+            .find(|p| !p.as_os_str().is_empty() && !p.to_string_lossy().contains('*'))
+            .unwrap_or(Path::new("."));
         Ok(SelectionList::Folders(RepoBrowseOperation::browse(
-            Path::new(path),
-            true,
+            start, true,
         )?))
     }
 
@@ -348,8 +365,14 @@ impl LauncherScreen {
             // Folder pairs, including singletons, are accepted by accept_pairs.
             LauncherPicker::WorkspaceFolder | LauncherPicker::Pairs => return,
             LauncherPicker::Repository => self.form.repo_path = value,
-            LauncherPicker::BaseJar => self.form.base_jar = value,
-            LauncherPicker::HeadJar => self.form.head_jar = value,
+            LauncherPicker::BaseJar | LauncherPicker::HeadJar => {
+                self.form.jar_pairs.clear();
+                if target == LauncherPicker::BaseJar {
+                    self.form.base_jar = value;
+                } else {
+                    self.form.head_jar = value;
+                }
+            }
             LauncherPicker::BaseFolder | LauncherPicker::HeadFolder => {
                 if self.form.tag_prefixes().is_some() {
                     self.form.clear_pairs();

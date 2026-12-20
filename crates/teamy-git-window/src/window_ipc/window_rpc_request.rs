@@ -49,6 +49,7 @@ pub enum WindowRpcRequest {
     },
     Launcher(LauncherOptions),
     LauncherBatch(LauncherOptions),
+    LauncherJarBatch(LauncherOptions),
     Review(ReviewAction),
 }
 

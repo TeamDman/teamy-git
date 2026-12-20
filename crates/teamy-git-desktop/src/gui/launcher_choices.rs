@@ -2,6 +2,7 @@ use super::LauncherAction as Action;
 use super::LauncherScreen;
 use super::SelectionList;
 use super::theme;
+use crate::domain::LauncherMode;
 use crate::domain::LauncherPicker;
 use crate::operations::RepoBrowseReport;
 use crate::operations::RepoInspectReport;
@@ -26,6 +27,7 @@ impl LauncherScreen {
             return;
         };
         let label = match target {
+            LauncherPicker::Pairs if self.form.mode == LauncherMode::Jars => "Match JAR builds",
             LauncherPicker::Pairs if self.form.tag_prefixes().is_some() => "Match release tags",
             LauncherPicker::Pairs => "Match subfolders",
             LauncherPicker::Pulls => "Choose a pull request",

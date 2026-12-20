@@ -5,6 +5,7 @@ use super::Screen;
 use super::SessionLauncherState;
 use super::theme;
 use crate::domain::CompareFilter;
+use crate::domain::LauncherMode;
 use crate::operations::ReviewBatchOperation;
 use crate::operations::ReviewBatchRequest;
 use crate::store::SessionStore;
@@ -37,10 +38,20 @@ impl BatchTask {
         mut form: SessionLauncherState,
         reply: Option<oneshot::Sender<WindowRpcResponse>>,
     ) -> PendingScreen {
+        let jars = form.mode == LauncherMode::Jars;
+        let (base, head, label) = if jars {
+            (&form.base_jar, &form.head_jar, "Comparing JAR builds…")
+        } else {
+            (
+                &form.base_folder,
+                &form.head_folder,
+                "Comparing folder pairs…",
+            )
+        };
         let request = ReviewBatchRequest {
-            base: form.base_folder.trim().into(),
-            head: form.head_folder.trim().into(),
-            pairs: form.folder_pairs.clone(),
+            base: base.trim().into(),
+            head: head.trim().into(),
+            pairs: form.selected_pairs().to_vec(),
             // This form represents the user's last visible selection. Do
             // not silently add a new version created since the picker ran.
             all_sources: false,
@@ -48,38 +59,42 @@ impl BatchTask {
         let task = Self::new(&request.pairs);
         let worker = task.clone();
         let repaint = ctx.clone();
-        let mut pending =
-            PendingScreen::start(ctx.clone(), "Comparing folder pairs…", reply, move || {
-                let batch = worker.cancel.with_scope(|scope| {
+        let mut pending = PendingScreen::start(ctx.clone(), label, reply, move || {
+            let batch = worker.cancel.with_scope(|scope| {
+                let progress = |done, _, key: Option<&str>| {
+                    worker.advance(done, key);
+                    repaint.request_repaint();
+                };
+                if jars {
+                    ReviewBatchOperation::execute_jars(&store, &request, false, &scope, progress)
+                } else {
                     ReviewBatchOperation::execute_with_tags(
                         &store,
                         &request,
                         form.selected_tags()?,
                         &scope,
-                        |done, _, key| {
-                            worker.advance(done, key);
-                            repaint.request_repaint();
-                        },
+                        progress,
                     )
-                });
-                if worker.cancel.is_cancelled() {
-                    eyre::bail!("Folder scan cancelled. No reviews were saved.");
                 }
-                let report = batch?;
-                let results = CompareResults::load(
-                    &store,
-                    &report.session_ids(),
-                    CompareFilter::default(),
-                    None,
-                    None,
-                    false,
-                )?;
-                form.refresh(&store);
-                Ok(Screen::Batch(
-                    Box::new(form),
-                    Box::new(ComparePicker::Results(results)),
-                ))
             });
+            if worker.cancel.is_cancelled() {
+                eyre::bail!("Batch cancelled. No reviews were saved.");
+            }
+            let report = batch?;
+            let results = CompareResults::load(
+                &store,
+                &report.session_ids(),
+                CompareFilter::default(),
+                None,
+                None,
+                false,
+            )?;
+            form.refresh(&store);
+            Ok(Screen::Batch(
+                Box::new(form),
+                Box::new(ComparePicker::Results(results)),
+            ))
+        });
         pending.batch = Some(task);
         pending
     }
@@ -119,7 +134,7 @@ impl BatchTask {
         if !progress.can_cancel() {
             return false;
         }
-        self.cancel.request_cancel("Folder scan cancelled");
+        self.cancel.request_cancel("Batch cancelled");
         progress.cancelling = true;
         true
     }
@@ -127,7 +142,7 @@ impl BatchTask {
     pub fn show(&self, ui: &mut Ui) {
         let progress = self.snapshot();
         if progress.cancelling {
-            ui.label("Cancelling folder scan…");
+            ui.label("Cancelling batch…");
         } else if let Some(pair) = progress.current_pair {
             ui.label(theme::title(
                 format!("Scanning {} of {}", progress.completed + 1, progress.total),

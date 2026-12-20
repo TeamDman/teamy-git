@@ -28,7 +28,10 @@ impl AttachedReviewSession {
         let source = &self.state.session.source;
         if let Some(jars) = &source.jars {
             let (base, head) = jars.names();
-            return format!("{base}   →   {head}");
+            return jars.target.as_ref().map_or_else(
+                || format!("{base}   →   {head}"),
+                |target| format!("{target}   ·   {base}   →   {head}"),
+            );
         }
         if let Some(pair) = &source.folders {
             if let Some(pin) = &pair.base_git {

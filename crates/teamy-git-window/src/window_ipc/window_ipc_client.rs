@@ -180,7 +180,9 @@ impl WindowIpcClient {
     ) -> Result<LiveWindowSnapshot, Error> {
         // Old launchers could silently ignore an unknown selection field
         // and compare the entire parent folders. Make the request distinct.
-        let request = if options.all_sources || !options.batch.is_empty() {
+        let request = if options.all_jars {
+            Request::LauncherJarBatch(options)
+        } else if options.all_sources || !options.batch.is_empty() {
             Request::LauncherBatch(options)
         } else {
             Request::Launcher(options)

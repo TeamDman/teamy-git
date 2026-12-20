@@ -62,6 +62,9 @@ pub struct WindowLauncherArgs {
     /// Select all shared src folders for a batch.
     #[facet(args::named, default)]
     pub all_sources: bool,
+    /// Select every matching target in JAR mode. Use a * folder in each path or two builds of one target.
+    #[facet(args::named, default)]
+    pub all_jars: bool,
     /// Clear the selected pairs, keeping any tag prefixes.
     #[facet(args::named, default)]
     pub clear_pair: bool,
@@ -103,6 +106,7 @@ impl WindowLauncherArgs {
             pair,
             batch,
             all_sources: self.all_sources,
+            all_jars: self.all_jars,
             clear_pair: self.clear_pair,
             picker: self.picker,
             query: self.query,

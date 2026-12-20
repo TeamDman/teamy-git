@@ -39,6 +39,7 @@ pub struct SessionLauncherState {
     pub base_jar: String,
     pub head_jar: String,
     pub folder_pairs: Vec<String>,
+    pub jar_pairs: Vec<String>,
     pub base: String,
     pub head: String,
     pub merge_base: String,
@@ -47,13 +48,21 @@ pub struct SessionLauncherState {
     pub form_error: Option<String>,
 }
 impl SessionLauncherState {
+    pub(super) fn selected_pairs(&self) -> &[String] {
+        match self.mode {
+            LauncherMode::Folders => &self.folder_pairs,
+            LauncherMode::Jars => &self.jar_pairs,
+            LauncherMode::Commits | LauncherMode::Github => &[],
+        }
+    }
+
     pub(super) fn is_batch(&self) -> bool {
-        self.mode == LauncherMode::Folders && self.folder_pairs.len() > 1
+        self.selected_pairs().len() > 1
     }
 
     pub(super) fn single_pair(&self) -> Option<&str> {
-        match self.folder_pairs.as_slice() {
-            [key] if self.mode == LauncherMode::Folders => Some(key.as_str()),
+        match self.selected_pairs() {
+            [key] => Some(key.as_str()),
             _ => None,
         }
     }
@@ -168,7 +177,7 @@ impl SessionLauncherState {
     pub(super) fn jar_request(&self) -> eyre::Result<ReviewJarsRequest> {
         let session = self.session_id.trim();
         Ok(ReviewJarsRequest {
-            pair: None,
+            pair: self.single_pair().map(str::to_owned),
             base: self.base_jar.trim().into(),
             head: self.head_jar.trim().into(),
             session_id: (!session.is_empty())

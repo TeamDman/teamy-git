@@ -19,8 +19,13 @@ impl ReviewLabel {
         let mut detail = Self::short_id(id);
         let title = if let Some(pair) = &source.jars {
             let (a, b) = pair.names();
-            detail = format!("JAR   ·   {} changes   ·   {detail}", pair.counts.total());
-            format!("{a} → {b}")
+            if let Some(target) = &pair.target {
+                detail = format!("JAR   ·   {} changes   ·   {a} → {b}", pair.counts.total());
+                target.clone()
+            } else {
+                detail = format!("JAR   ·   {} changes   ·   {detail}", pair.counts.total());
+                format!("{a} → {b}")
+            }
         } else if let Some(pair) = &source.folders {
             if token.is_some()
                 && let Some((name, parents)) = Self::shared_folder(pair)

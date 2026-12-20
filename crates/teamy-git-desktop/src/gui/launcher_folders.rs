@@ -2,6 +2,7 @@ use super::FolderBaseline;
 use super::LauncherAction as Action;
 use super::SessionLauncherState;
 use super::theme;
+use crate::domain::LauncherMode;
 use crate::domain::LauncherPicker as Picker;
 use eframe::egui::Label;
 use eframe::egui::Margin;
@@ -160,14 +161,21 @@ impl SessionLauncherState {
         self.folder_note(ui, tags, git);
     }
 
-    fn pair_summary(&mut self, ui: &mut Ui, tags: bool) {
-        if !self.folder_pairs.is_empty() {
+    pub(super) fn pair_summary(&mut self, ui: &mut Ui, tags: bool) {
+        let jars = self.mode == LauncherMode::Jars;
+        let pairs = self.selected_pairs();
+        if !pairs.is_empty() {
             let key = self.single_pair().map_or_else(
                 || {
+                    if jars && pairs.len() <= 3 {
+                        return pairs.join(", ");
+                    }
                     format!(
                         "{} {}",
-                        self.folder_pairs.len(),
-                        if tags {
+                        pairs.len(),
+                        if jars {
+                            "JAR pairs"
+                        } else if tags {
                             "release pairs"
                         } else {
                             "folder pairs"
@@ -184,9 +192,11 @@ impl SessionLauncherState {
                         [width, 28.],
                         Label::new(theme::title(key, 15.).color(theme::ACCENT)).truncate(),
                     )
-                    .on_hover_text(self.folder_pairs.join("\n"));
+                    .on_hover_text(pairs.join("\n"));
                     ui.button("Clear")
-                        .on_hover_text(if tags {
+                        .on_hover_text(if jars {
+                            "Clear the version selection"
+                        } else if tags {
                             "Choose a different set of release tags"
                         } else {
                             "Compare the two whole folders instead"

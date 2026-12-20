@@ -138,23 +138,38 @@ impl PaletteEntry {
             )
             .unless(form.ready(), "Complete the comparison first"),
         ];
-        if form.mode == Mode::Folders && form.git_folder_base().is_none() {
-            entries.push(
-                Self::new(
-                    Action::Pick(Picker::Pairs),
-                    "Review",
-                    if form.tag_prefixes().is_some() {
-                        "Match release tags to folders"
-                    } else {
-                        "Match subfolders or src directories"
-                    },
-                    "",
-                    "window launcher --picker pairs",
-                )
-                .unless(form.can_match(), "Choose the comparison roots first"),
-            );
+        if let Some(entry) = Self::pairs(form) {
+            entries.push(entry);
         }
         entries
+    }
+
+    fn pairs(form: &SessionLauncherState) -> Option<Self> {
+        let (title, reason) = match form.mode {
+            LauncherMode::Jars => (
+                "Match JAR builds across versions",
+                "Use two sample builds or a * folder in each path",
+            ),
+            LauncherMode::Folders if form.git_folder_base().is_none() => (
+                if form.tag_prefixes().is_some() {
+                    "Match release tags to folders"
+                } else {
+                    "Match subfolders or src directories"
+                },
+                "Choose the comparison roots first",
+            ),
+            _ => return None,
+        };
+        Some(
+            Self::new(
+                Action::Pick(LauncherPicker::Pairs),
+                "Review",
+                title,
+                "",
+                "window launcher --picker pairs",
+            )
+            .unless(form.can_match(), reason),
+        )
     }
 
     const fn compare() -> Self {

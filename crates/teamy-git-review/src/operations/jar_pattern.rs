@@ -26,6 +26,33 @@ pub(super) struct JarPattern {
 }
 
 impl JarPattern {
+    /// Recognize a sample Gradle or Maven artifact. Keep the complete suffix
+    /// literal. Only the directory directly containing build/ or target/ varies.
+    pub fn version(path: &Path) -> Option<&Path> {
+        if path.to_str()?.contains('*') || !path.extension()?.eq_ignore_ascii_case("jar") {
+            return None;
+        }
+        let parent = path.parent()?;
+        let version = if parent.ends_with("build/libs") {
+            parent.parent()?.parent()?
+        } else if parent.ends_with("target") {
+            parent.parent()?
+        } else {
+            return None;
+        };
+        version.file_name()?;
+        Some(version)
+    }
+
+    pub fn sibling(path: &Path) -> Option<(&OsStr, PathBuf)> {
+        let version = Self::version(path)?;
+        let pattern = version
+            .parent()?
+            .join("*")
+            .join(path.strip_prefix(version).ok()?);
+        Some((version.file_name()?, pattern))
+    }
+
     pub fn parse(path: &Path) -> Result<Self> {
         let mut parts = path.components();
         let mut root = PathBuf::new();

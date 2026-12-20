@@ -136,6 +136,46 @@ fn discover_and_open_only_exact_built_artifacts() {
 }
 
 #[test]
+fn sample_builds_offer_sibling_versions_only_for_an_explicit_match() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    builds(root);
+    let base = BASE.replace('*', "mc-1");
+    let head = HEAD.replace('*', "mc-1");
+    let sample = ["--base", &base, "--head", &head];
+    let opened: ReviewOpenReport =
+        facet_json::from_slice(&ok(root, &[&["review", "jars"][..], &sample].concat())).unwrap();
+    assert_eq!(opened.source.jars.unwrap().target, None);
+    let matched: ReviewPairsReport = facet_json::from_slice(&ok(
+        root,
+        &[&["review", "pairs", "--jars"][..], &sample].concat(),
+    ))
+    .unwrap();
+    assert_eq!(matched.jar_keys(&[], true).unwrap(), ["mc-1", "mc-2"]);
+    let siblings = |left: &str, right: &str| {
+        ReviewPairsOperation::jar_siblings(Path::new(left), Path::new(right))
+    };
+    assert_eq!(
+        siblings("a/mc-1/target/before.jar", "b/mc-1/target/after.jar"),
+        Some((
+            "a/*/target/before.jar".into(),
+            "b/*/target/after.jar".into()
+        ))
+    );
+    assert!(siblings(&base, &HEAD.replace('*', "mc-2")).is_none());
+    assert!(siblings("foo/a.jar", "foo/b.jar").is_none());
+    assert!(siblings("build/libs/a.jar", "build/libs/b.jar").is_none());
+    assert_eq!(
+        ReviewPairsOperation::jar_version(Path::new(&base)),
+        Some("mc-1")
+    );
+    assert_eq!(
+        ReviewPairsOperation::jar_version(Path::new(BASE)),
+        Some("*")
+    );
+}
+
+#[test]
 fn prevent_aliases_traversal_and_folder_fallbacks_before_staging() {
     let tmp = TempDir::new().unwrap();
     let root = tmp.path();

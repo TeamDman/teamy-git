@@ -81,11 +81,33 @@ impl ReviewPairsOperation {
         })
     }
 
+    /// Display the directory that varies across versions of this build.
+    #[must_use]
+    pub fn jar_version(path: &Path) -> Option<&str> {
+        if path.components().any(|part| part.as_os_str() == "*") {
+            return Some("*");
+        }
+        JarPattern::version(path)?.file_name()?.to_str()
+    }
+
+    /// Suggest matching version patterns only when both sample JARs
+    /// identify the same named target using a conventional build location.
+    #[must_use]
+    pub fn jar_siblings(base: &Path, head: &Path) -> Option<(PathBuf, PathBuf)> {
+        let (left, a) = JarPattern::sibling(base)?;
+        let (right, b) = JarPattern::sibling(head)?;
+        (left == right).then_some((a, b))
+    }
+
     /// Match the same immediate folder name under two JAR patterns. Probe
     /// the exact paths only, without reading or unpacking any archive.
     /// # Errors
     /// Rejects invalid placeholders, unreadable roots and unsafe child paths.
     pub fn jars(base: &Path, head: &Path) -> eyre::Result<ReviewPairsReport> {
+        let siblings = Self::jar_siblings(base, head);
+        let (base, head) = siblings
+            .as_ref()
+            .map_or((base, head), |(a, b)| (a.as_path(), b.as_path()));
         let base = JarPattern::parse(base).wrap_err("Base JAR pattern")?;
         let head = JarPattern::parse(head).wrap_err("Head JAR pattern")?;
         let before = base.names()?;

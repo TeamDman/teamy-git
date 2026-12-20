@@ -1,3 +1,4 @@
+use super::PickerList;
 use super::theme;
 use crate::operations::MatchedFolder;
 use crate::operations::ReviewPairsReport;
@@ -10,7 +11,6 @@ use eframe::egui::Layout;
 use eframe::egui::Modifiers;
 use eframe::egui::Response;
 use eframe::egui::ScrollArea;
-use eframe::egui::TextEdit;
 use eframe::egui::Ui;
 use eframe::egui::vec2;
 use std::collections::BTreeSet;
@@ -57,9 +57,26 @@ impl FolderPairPicker {
                 .file_name()
                 .map_or_else(|| path.to_owned(), |n| n.to_string_lossy().into_owned())
         };
-        let title = format!("{}   →   {}", name(&roots.base), name(&roots.head));
+        let (title, tip) = if let Some(files) = &self.report.jars {
+            (
+                format!(
+                    "{}   →   {}",
+                    files.base.file_name(),
+                    files.head.file_name()
+                ),
+                format!(
+                    "{}/*/{}\n{}/*/{}",
+                    roots.base, files.base, roots.head, files.head
+                ),
+            )
+        } else {
+            (
+                format!("{}   →   {}", name(&roots.base), name(&roots.head)),
+                format!("{}\n{}", roots.base, roots.head),
+            )
+        };
         ui.add(Label::new(theme::secondary(title)).truncate())
-            .on_hover_text(format!("{}\n{}", roots.base, roots.head));
+            .on_hover_text(tip);
         let before = self.report.base_only.len();
         let after = self.report.head_only.len();
         if before + after > 0 {
@@ -75,9 +92,11 @@ impl FolderPairPicker {
         }
     }
 
-    fn choose(ui: &mut Ui, pair: &MatchedFolder, confirm: bool) -> Option<String> {
+    fn choose(ui: &mut Ui, pair: &MatchedFolder, confirm: bool, jars: bool) -> Option<String> {
         let preferred = pair.source.as_ref().unwrap_or(&pair.name);
-        let label = if pair.source.is_some() {
+        let label = if jars {
+            "Use pair   →"
+        } else if pair.source.is_some() {
             "Use src   →"
         } else {
             "Use folder   →"
@@ -118,27 +137,50 @@ impl FolderPairPicker {
         } else {
             self.checked = keys
                 .iter()
-                .filter(|key| self.report.resolve(key).is_ok())
+                .filter(|key| {
+                    if self.report.jars.is_some() {
+                        self.report.require_jar(key).is_ok()
+                    } else {
+                        self.report.resolve(key).is_ok()
+                    }
+                })
                 .cloned()
                 .collect();
         }
         self
     }
 
-    fn selection_bar(ui: &mut Ui, matches: &[&MatchedFolder], checked: &mut BTreeSet<String>) {
+    fn selection_bar(
+        ui: &mut Ui,
+        matches: &[&MatchedFolder],
+        checked: &mut BTreeSet<String>,
+        jars: bool,
+    ) {
         let sources = matches
             .iter()
-            .filter_map(|pair| pair.source.as_ref())
+            .filter_map(|pair| {
+                if jars {
+                    Some(&pair.name)
+                } else {
+                    pair.source.as_ref()
+                }
+            })
             .collect::<Vec<_>>();
         ui.horizontal(|ui| {
             if ui
                 .add_enabled(
                     !sources.is_empty(),
-                    Button::new(format!("Select {} src", sources.len())),
+                    Button::new(if jars {
+                        format!("Select {} pairs", sources.len())
+                    } else {
+                        format!("Select {} src", sources.len())
+                    }),
                 )
-                .on_hover_text(
-                    "Add every visible src pair. Skips rows without a listed source directory.",
-                )
+                .on_hover_text(if jars {
+                    "Add every visible JAR pair to the selection."
+                } else {
+                    "Add every visible src pair. Skips rows without a listed source directory."
+                })
                 .clicked()
             {
                 checked.extend(sources.into_iter().cloned());
@@ -156,7 +198,9 @@ impl FolderPairPicker {
 
     fn checkbox(ui: &mut Ui, checked: &mut BTreeSet<String>, key: &str, label: &str) {
         let mut picked = checked.contains(key);
-        let tip = if label == "src" {
+        let tip = if label == "Select" {
+            format!("Compare the two JARs for {key}")
+        } else if label == "src" {
             format!("Compare {key} only")
         } else {
             format!("Compare everything under {key}, including ignored files")
@@ -177,9 +221,10 @@ impl FolderPairPicker {
         pair: &MatchedFolder,
         selected: bool,
         checked: &mut BTreeSet<String>,
+        jars: bool,
     ) -> Response {
         ui.horizontal(|ui| {
-            let width = (ui.available_width() - 198.).max(60.);
+            let width = (ui.available_width() - if jars { 90. } else { 198. }).max(60.);
             let (label, tip) = if let Some(pin) = &pair.base_git {
                 let tag = pin
                     .revision
@@ -210,6 +255,10 @@ impl FolderPairPicker {
             let clicked = ui
                 .add_sized([width, Self::HEIGHT], button)
                 .on_hover_text(tip);
+            if jars {
+                Self::checkbox(ui, checked, &pair.name, "Select");
+                return clicked;
+            }
             ui.allocate_ui_with_layout(
                 vec2(58., Self::HEIGHT),
                 Layout::left_to_right(Align::Center),
@@ -261,8 +310,9 @@ impl FolderPairPicker {
     )]
     pub fn show(&mut self, ui: &mut Ui, query: &mut String) -> Option<Vec<String>> {
         self.header(ui);
+        let jars = self.report.jars.is_some();
         let response = ui.add(
-            TextEdit::singleline(query)
+            PickerList::query_field(ui, query)
                 .hint_text(if self.tagged {
                     "Find a tag, folder or commit"
                 } else {
@@ -281,18 +331,18 @@ impl FolderPairPicker {
             .iter()
             .filter(|pair| pair.matches(query))
             .collect::<Vec<_>>();
-        Self::selection_bar(ui, &matches, &mut self.checked);
+        Self::selection_bar(ui, &matches, &mut self.checked, jars);
         let count = matches.len();
         if count == 0 {
-            ui.label(theme::secondary(
-                if self.tagged && self.report.pairs.is_empty() {
-                    "No tags match these folders. Check both prefixes and the local tags."
-                } else if self.report.pairs.is_empty() {
-                    "No shared subfolders. Go back to compare the two folders directly."
-                } else {
-                    "No matching folders. Try a shorter name."
-                },
-            ));
+            ui.label(theme::secondary(if jars && self.report.pairs.is_empty() {
+                "No matching builds. Check both filenames and the path below each * folder."
+            } else if self.tagged && self.report.pairs.is_empty() {
+                "No tags match these folders. Check both prefixes and the local tags."
+            } else if self.report.pairs.is_empty() {
+                "No shared subfolders. Go back to compare the two folders directly."
+            } else {
+                "No matching folders. Try a shorter name."
+            }));
             return if self.checked.is_empty() {
                 None
             } else {
@@ -344,6 +394,7 @@ impl FolderPairPicker {
                         matches[index],
                         index == self.selected,
                         &mut self.checked,
+                        jars,
                     );
                     if row.clicked() {
                         self.selected = index;
@@ -352,7 +403,7 @@ impl FolderPairPicker {
                 }
             });
         if self.checked.is_empty() {
-            Self::choose(ui, matches[self.selected], confirm).map(|key| vec![key])
+            Self::choose(ui, matches[self.selected], confirm, jars).map(|key| vec![key])
         } else {
             Self::confirm_checks(ui, &self.checked, confirm)
         }
@@ -417,14 +468,29 @@ fn enter_prefers_shared_source_even_after_scrolling_to_the_last_version() {
 
 #[test]
 fn checking_with_the_keyboard_survives_a_version_filter() {
+    check_then_filter(false, ["java-21/src", "java-8/src"]);
+}
+
+#[test]
+fn checking_jar_builds_with_the_keyboard_survives_a_version_filter() {
+    check_then_filter(true, ["java-21", "java-8"]);
+}
+
+#[cfg(test)]
+fn check_then_filter(jars: bool, expected: [&str; 2]) {
     use crate::domain::FolderPair;
+    use crate::domain::RepoRelativePath;
+    use crate::operations::JarPaths;
     use eframe::egui::Context;
     use eframe::egui::Event;
     use eframe::egui::RawInput;
     let ctx = Context::default();
     theme::configure(&ctx);
     let mut picker = FolderPairPicker::new(ReviewPairsReport {
-        jars: None,
+        jars: jars.then(|| JarPaths {
+            base: RepoRelativePath::parse("build/libs/base.jar").unwrap(),
+            head: RepoRelativePath::parse("build/libs/head.jar").unwrap(),
+        }),
         roots: FolderPair {
             base_git: None,
             base: "old".into(),
@@ -435,7 +501,7 @@ fn checking_with_the_keyboard_survives_a_version_filter() {
             .map(|name| MatchedFolder {
                 base_git: None,
                 name: name.into(),
-                source: Some(format!("{name}/src")),
+                source: (!jars).then(|| format!("{name}/src")),
             })
             .collect(),
         base_only: vec![],
@@ -475,8 +541,5 @@ fn checking_with_the_keyboard_survives_a_version_filter() {
         .clear();
     }
     assert_eq!(query, "21");
-    assert_eq!(
-        chosen,
-        Some(vec!["java-21/src".to_owned(), "java-8/src".to_owned()])
-    );
+    assert_eq!(chosen.unwrap(), expected);
 }

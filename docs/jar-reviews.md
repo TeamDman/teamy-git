@@ -23,7 +23,11 @@ Only changes are pinned in private Git objects in the application home. Reopenin
 
 ## Compare the same builds across versions
 
-Replace one directory name with `*` in each path. Use **literal filenames**. For example, `releases/*/build/libs/before.jar` matches `releases/mc-1.21.0/build/libs/before.jar`. It skips similarly named files and ignores links below the root. The two roots, subpaths and filenames may differ. The name in place of `*` must match on both sides.
+When both filenames come from the same version under `build/libs` or `target`, choose **Match versions**. Teamy Git uses those builds as examples. It checks sibling directories for the same filenames and shows the matching versions before reading either archive. **Compare JARs** still opens just the two samples unless you make a selection.
+
+Use Ctrl+Space to check a version and Enter to accept your selection. You can filter the list without losing checked versions. Choose **Clear** to return to the original sample. With multiple versions selected, Ctrl+Enter opens the results in the same window. Use Esc to cancel a scan before saving.
+
+For other layouts, replace one directory name with `*` in each path. Use **literal filenames**. For example, `releases/*/build/libs/before.jar` matches `releases/mc-1.21.0/build/libs/before.jar`. It skips similarly named files and ignores links below the root. The two roots, subpaths and filenames may differ. The name in place of `*` must match on both sides.
 
 ```powershell
 $base = 'releases/*/build/libs/before.jar'
@@ -44,6 +48,19 @@ teamy-git session compare @ids
 ```
 
 To review only some targets, replace `--all-jars` with `--jars --pair mc-1.20.1 --pair mc-1.21.0`. Batch mode needs at least two names. Discovery checks the paths without opening archives. A failed scan or cancellation before saving leaves no new reviews. Running the same batch reuses each identical pair, preserving its marks and drafts. New bytes in either archive produce a new review, even if a common resource changed identically on both sides.
+
+The CLI also accepts a pair of sample paths for matching. With an existing launcher and the paths above, preview, select and open in place.
+
+```powershell
+teamy-git window launcher --window $windowId --mode jars --base $base --head $head --picker pairs
+teamy-git window launcher --window $windowId --all-jars
+$comparison = teamy-git --output-format json window submit --window $windowId | ConvertFrom-Json
+$comparison.compare_picker.sessions
+```
+
+`--all-jars` selects every matching version, even if the picker has a filter. Use repeated `--pair` options on `window launcher` for a subset. The selection records the names at that moment. A newly built version will only join after you select it. Use `--clear-pair` to clear the selection. To cancel from another terminal, run `teamy-git window submit --window $windowId --cancel`.
+
+Choose a changed path with `window compare --window $windowId --path $path`. Inspect `compare_picker.targets` in the JSON reply. Open a target with `window compare --window $windowId --path $path --open $sessionId --if-revision $viewRevision`, using the target's `session_id` and `view_revision`.
 
 ## Read the evidence
 

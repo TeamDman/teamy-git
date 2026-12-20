@@ -133,7 +133,21 @@ impl SessionLauncherState {
         }
     }
 
+    pub(super) fn has_jar_patterns(&self) -> bool {
+        self.mode == LauncherMode::Jars
+            && (self.base_jar.contains('*') || self.head_jar.contains('*'))
+    }
+
     pub(super) fn can_match(&self) -> bool {
+        if self.mode == LauncherMode::Jars {
+            return self.ready()
+                && (self.has_jar_patterns()
+                    || ReviewPairsOperation::jar_siblings(
+                        Path::new(self.base_jar.trim()),
+                        Path::new(self.head_jar.trim()),
+                    )
+                    .is_some());
+        }
         self.mode == LauncherMode::Folders
             && !self.base_folder.trim().is_empty()
             && !self.head_folder.trim().is_empty()
@@ -142,6 +156,12 @@ impl SessionLauncherState {
     }
 
     pub(super) fn pairs(&self) -> eyre::Result<ReviewPairsReport> {
+        if self.mode == LauncherMode::Jars {
+            return ReviewPairsOperation::jars(
+                Path::new(self.base_jar.trim()),
+                Path::new(self.head_jar.trim()),
+            );
+        }
         eyre::ensure!(
             self.git_folder_base().is_none(),
             "Match two folders or use a tag prefix. Clear a single Git revision with --clear-base-commit."
@@ -154,6 +174,10 @@ impl SessionLauncherState {
     }
 
     pub(super) fn clear_pairs(&mut self) {
+        if self.mode == LauncherMode::Jars {
+            self.jar_pairs.clear();
+            return;
+        }
         self.folder_pairs.clear();
         if let FolderBaseline::Tags { selection, .. } = &mut self.folder_baseline {
             *selection = None;
@@ -165,6 +189,13 @@ impl SessionLauncherState {
         report: &ReviewPairsReport,
         keys: Vec<String>,
     ) -> eyre::Result<()> {
+        if self.mode == LauncherMode::Jars {
+            for key in &keys {
+                report.require_jar(key)?;
+            }
+            self.jar_pairs = keys;
+            return Ok(());
+        }
         if let Some(tags) = self.tag_matching()?
             && let FolderBaseline::Tags { selection, .. } = &mut self.folder_baseline
         {
@@ -174,25 +205,25 @@ impl SessionLauncherState {
         Ok(())
     }
 
-    pub(super) fn select_folders(
+    pub(super) fn select_pairs(
         &mut self,
         pair: Option<String>,
         batch: &[String],
-        all_sources: bool,
+        all: bool,
         clear: bool,
         shown: Option<&ReviewPairsReport>,
     ) -> eyre::Result<()> {
-        let many = all_sources || !batch.is_empty();
+        let many = all || !batch.is_empty();
         if !clear && pair.is_none() && !many {
             return Ok(());
         }
         eyre::ensure!(
-            self.mode == LauncherMode::Folders,
-            "--pair, --all-sources and --clear-pair require folder mode"
+            matches!(self.mode, LauncherMode::Folders | LauncherMode::Jars),
+            "Pair selection requires folder mode or JAR mode"
         );
         eyre::ensure!(
             !(clear && (many || pair.is_some()) || many && pair.is_some()),
-            "Choose --pair, --all-sources or --clear-pair."
+            "Choose specific pairs, all matches or --clear-pair."
         );
         if clear {
             self.clear_pairs();
@@ -207,11 +238,17 @@ impl SessionLauncherState {
             fresh = self.pairs()?;
             &fresh
         };
-        let keys = if let Some(key) = pair {
+        let keys = if self.mode == LauncherMode::Jars {
+            if let Some(key) = pair {
+                vec![key]
+            } else {
+                report.jar_keys(batch, all)?
+            }
+        } else if let Some(key) = pair {
             report.resolve(&key)?;
             vec![key.replace('\\', "/")]
         } else {
-            report.batch_keys(batch, all_sources)?
+            report.batch_keys(batch, all)?
         };
         self.accept_pairs(report, keys)
     }

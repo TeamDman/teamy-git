@@ -6,9 +6,11 @@ use super::theme;
 use crate::domain::LauncherMode;
 use crate::domain::LauncherPicker as Picker;
 use crate::operations::RepoBrowseOperation;
+use crate::operations::ReviewPairsOperation;
 use eframe::egui::Align;
 use eframe::egui::Button;
 use eframe::egui::Key;
+use eframe::egui::Label;
 use eframe::egui::Layout;
 use eframe::egui::Margin;
 use eframe::egui::Modifiers;
@@ -106,7 +108,9 @@ impl SessionLauncherState {
     }
 
     fn open_button(&self, ui: &mut Ui, action: &mut Option<Action>) {
-        let tip = if self.needs_match() {
+        let tip = if self.has_jar_patterns() {
+            "Enter both JAR paths with one * folder each"
+        } else if self.needs_match() {
             "Choose a repository and a head folder, then enter a tag prefix"
         } else if self.mode == LauncherMode::Github {
             "Enter a public pull request link"
@@ -120,11 +124,15 @@ impl SessionLauncherState {
             "Choose two source folders"
         };
         let action_name = if self.needs_match() {
-            "Match tags   →".to_owned()
+            if self.mode == LauncherMode::Jars {
+                "Match versions   →".into()
+            } else {
+                "Match tags   →".into()
+            }
+        } else if self.is_batch() {
+            format!("Compare {} pairs   →", self.selected_pairs().len())
         } else if self.mode == LauncherMode::Jars {
             "Compare JARs   →".to_owned()
-        } else if self.is_batch() {
-            format!("Compare {} pairs   →", self.folder_pairs.len())
         } else {
             "Open review   →".to_owned()
         };
@@ -138,29 +146,44 @@ impl SessionLauncherState {
     }
 
     fn jars(&mut self, ui: &mut Ui, action: &mut Option<Action>) {
-        Self::field(
+        let examples = !self.jar_pairs.is_empty() && !self.has_jar_patterns();
+        let base_edited = Self::field(
             ui,
-            "Base JAR",
+            if examples { "Base example" } else { "Base JAR" },
             &mut self.base_jar,
             "Earlier build",
             Picker::BaseJar,
             action,
         );
         ui.add_space(if Self::short_form(ui) { 4. } else { 12. });
-        Self::field(
+        let head_edited = Self::field(
             ui,
-            "Head JAR",
+            if examples { "Head example" } else { "Head JAR" },
             &mut self.head_jar,
             "Updated build",
             Picker::HeadJar,
             action,
         );
+        if base_edited || head_edited {
+            self.jar_pairs.clear();
+        }
         ui.add_space(2.);
-        ui.label(theme::secondary(if Self::short_form(ui) {
+        self.pair_summary(ui, false);
+        if !self.jar_pairs.is_empty() && Self::short_form(ui) {
+            return;
+        }
+        let hint = if examples {
+            "Compare these filenames in each selected version folder."
+        } else if self.has_jar_patterns() {
+            "Each * matches one folder name. Only the two named files are read."
+        } else if self.can_match() {
+            "Compare these builds or match the same filenames across version folders."
+        } else if Self::short_form(ui) {
             "Drop two JARs here. Neither archive will run."
         } else {
-            "Drop two JARs here or browse for each build. The review keeps a snapshot of the changed entries."
-        }));
+            "Drop two JARs or browse for each build. Use a * folder in both paths to compare versions."
+        };
+        ui.label(theme::secondary(hint));
     }
 
     fn commits(&mut self, ui: &mut Ui, action: &mut Option<Action>) {
@@ -195,7 +218,8 @@ impl SessionLauncherState {
     }
 
     fn needs_match(&self) -> bool {
-        self.tag_prefixes().is_some() && self.folder_pairs.is_empty()
+        (self.tag_prefixes().is_some() || self.has_jar_patterns())
+            && self.selected_pairs().is_empty()
     }
 
     fn primary_action(&self) -> Option<Action> {
@@ -218,7 +242,16 @@ impl SessionLauncherState {
         let name = ui
             .horizontal(|ui| {
                 let name = ui.label(theme::title(label, 15.));
-                if !revision && !value.is_empty() {
+                let path = Path::new(value.trim());
+                if matches!(target, Picker::BaseJar | Picker::HeadJar)
+                    && let Some(version) = ReviewPairsOperation::jar_version(path)
+                    && let Some(file) = path.file_name().and_then(|f| f.to_str())
+                {
+                    let caption =
+                        theme::secondary(format!("{version}   ·   {file}")).color(theme::ACCENT);
+                    ui.add(Label::new(caption).truncate())
+                        .on_hover_text(value.as_str());
+                } else if !revision && !value.is_empty() {
                     theme::path_tail(ui, value, 3);
                 }
                 name
@@ -298,6 +331,20 @@ impl SessionLauncherState {
                 {
                     self.advanced = !self.advanced;
                 }
+            }
+            if self.mode == LauncherMode::Jars
+                && self.can_match()
+                && !self.needs_match()
+                && ui
+                    .button(if self.jar_pairs.is_empty() {
+                        "Match versions"
+                    } else {
+                        "Edit selection"
+                    })
+                    .on_hover_text("Find these exact builds in matching sibling folders")
+                    .clicked()
+            {
+                *action = Some(Action::Pick(Picker::Pairs));
             }
             if self.mode == LauncherMode::Folders
                 && self.git_folder_base().is_none()
@@ -389,6 +436,7 @@ impl SessionLauncherState {
         }
         if jar(&first) {
             self.mode = LauncherMode::Jars;
+            self.jar_pairs.clear();
             if let Some(second) = second {
                 self.base_jar = first;
                 self.head_jar = second;

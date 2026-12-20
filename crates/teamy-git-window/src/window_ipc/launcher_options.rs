@@ -39,6 +39,8 @@ pub struct LauncherOptions {
     #[facet(default)]
     pub all_sources: bool,
     #[facet(default)]
+    pub all_jars: bool,
+    #[facet(default)]
     pub clear_pair: bool,
     pub picker: Option<LauncherPicker>,
     #[facet(default)]

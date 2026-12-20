@@ -543,3 +543,134 @@ fn methods_filter_keeps_original_numbers_and_guards_the_current_listing() {
     reject(&[]);
     close_window(gui, root, &win);
 }
+
+#[test]
+fn version_picker_holds_its_targets_across_rebuilds_and_matches_cli_pins() {
+    use teamy_git::operations::ReviewBatchReport;
+    let temp = TempDir::new().unwrap();
+    let root = temp.path();
+    let version = |target: &str| {
+        let libs = root.join(target).join("build/libs");
+        fs::create_dir_all(&libs).unwrap();
+        write_jars(&libs);
+    };
+    version("mc-1");
+    version("mc-2");
+    let (gui, win) = registered(root, empty_window(root));
+    let call = |cmd: &[&str]| {
+        json::<LiveWindowSnapshot>(root, &[&["window"][..], cmd, &["--window", &win]].concat())
+    };
+    let preview = call(&[
+        "launcher",
+        "--mode",
+        "jars",
+        "--base",
+        "mc-1/build/libs/base.jar",
+        "--head",
+        "mc-1/build/libs/head.jar",
+        "--picker",
+        "pairs",
+        "--query",
+        "mc-2",
+    ]);
+    assert_eq!(preview.matching_folder_pairs, Some(1));
+    assert_eq!(preview.folder_batch, Vec::<String>::new());
+    let picker = capture(root, &win, "choices.png");
+    version("mc-3");
+    // Matching was explicit. A new target may not join an already previewed set.
+    let selected = call(&["launcher", "--all-jars"]);
+    assert_eq!(selected.folder_batch, ["mc-1", "mc-2"]);
+    assert_ne!(picker.sha256, capture(root, &win, "batch.png").sha256);
+    reject_incompatible_jar_choices(root, &win, &selected.folder_batch, call);
+    let results = call(&["submit"]);
+    assert_eq!(
+        results.state,
+        WindowState::Launcher {
+            saved_session_count: 2
+        }
+    );
+    let compare = results.compare_picker.unwrap();
+    assert_eq!(compare.sessions.len(), 2);
+    assert_eq!(compare.total_paths, Some(3));
+    assert_eq!(compare.reviewed_changes, 0);
+    let cli: ReviewBatchReport = json(
+        root,
+        &[
+            "review",
+            "batch",
+            "--base",
+            "*/build/libs/base.jar",
+            "--head",
+            "*/build/libs/head.jar",
+            "--jars",
+            "--pair",
+            "mc-1",
+            "--pair",
+            "mc-2",
+        ],
+    );
+    assert!(cli.reviews.iter().all(|r| r.reused));
+    assert_eq!(cli.session_ids(), compare.sessions);
+    let selected = call(&["compare", "--path", "demo/Counter.class"])
+        .compare_picker
+        .unwrap();
+    let target = &selected.targets[0];
+    let opened = call(&[
+        "compare",
+        "--open",
+        target.session_id.as_str(),
+        "--path",
+        "demo/Counter.class",
+        "--if-revision",
+        &target.view_revision.value().to_string(),
+    ]);
+    assert_eq!(opened.window_id, preview.window_id);
+    assert_eq!(opened.jar.unwrap().kind, JarKind::Bytecode);
+    let single = call(&[
+        "launcher",
+        "--base",
+        "*/build/libs/base.jar",
+        "--head",
+        "*/build/libs/head.jar",
+        "--pair",
+        "mc-3",
+        "--session",
+        "single",
+    ]);
+    assert_eq!(single.folder_pair.as_deref(), Some("mc-3"));
+    assert_eq!(single.folder_batch, Vec::<String>::new());
+    assert_eq!(call(&["submit"]).jar_counts.unwrap().total(), 3);
+    let changed = call(&["launcher", "--base", "mc-2/build/libs/base.jar"]);
+    assert!(changed.folder_pair.is_none() && changed.folder_batch.is_empty());
+    close_window(gui, root, &win);
+}
+
+fn reject_incompatible_jar_choices(
+    root: &Path,
+    win: &str,
+    expected: &[String],
+    call: impl Fn(&[&str]) -> LiveWindowSnapshot,
+) {
+    for args in [
+        &["--pair", "../invalid"][..],
+        &["--all-sources"],
+        &["--all-jars", "--pair", "mc-1"],
+        &["--pair", "mc-1", "--pair", "mc-1"],
+        &["--all-jars", "--session", "ambiguous"],
+    ] {
+        assert!(
+            !run(
+                root,
+                &[&["window", "launcher", "--window", win][..], args].concat()
+            )
+            .status
+            .success()
+        );
+    }
+    assert_eq!(call(&["show"]).folder_batch, expected);
+    assert_eq!(
+        call(&["launcher", "--mode", "folders"]).folder_batch,
+        Vec::<String>::new()
+    );
+    assert_eq!(call(&["launcher", "--mode", "jars"]).folder_batch, expected);
+}
