@@ -1,0 +1,102 @@
+# Review two JAR builds
+
+Use this when you have two local JVM builds and want to know **which files and methods differ**. Teamy Git compares the entries and their uncompressed bytes. It never runs either input, loads a reviewed class into a JVM, builds the project or fetches dependencies. The bytecode reader works without Java.
+
+## Start from the launcher or PowerShell
+
+Choose **JARs**. Browse for the older build in **Base JAR** and the newer build in **Head JAR**, or drop both files and check their order. Use **Swap sides** if needed. Press Ctrl+Enter. During a large scan use **Cancel** or Esc before the review is saved.
+
+For an equivalent saved review, start in the directory containing the two builds.
+
+```powershell
+teamy-git repo browse --jars
+$review = teamy-git --output-format json review jars --base base.jar --head head.jar --session builds | ConvertFrom-Json
+$review.source.jars.inventory
+$review.source.jars.counts
+$changes = teamy-git --output-format json files list --session builds | ConvertFrom-Json
+$changes.files | Format-Table path, @{Name='Evidence'; Expression={$_.jar.kind}}, @{Name='Methods'; Expression={$_.jar.changed_methods}}
+```
+
+The inventory records both archive SHA-256 values, byte sizes and counts of entries. `unchanged`, `added`, `removed` and `modified` count file payloads. Directory records belong to packaging. When packaging also changed, one extra synthetic file explains it. Use `inventory.metadata_path` to find that report, even when the input already contains a file named `@archive/ZIP metadata.txt`.
+
+Only changes are pinned in private Git objects in the application home. Reopening with `teamy-git review gui --session builds` works after the builds move. Use a new session to compare a subsequent rebuild. Embedded archives remain ordinary resources. Refreshing a session does not scan the original inputs again.
+
+## Read the evidence
+
+The reader initially favors a class with changed instructions. Use the entry filter above **Changed files** or pass `--jar-kind` to `files list`, `files tree` or `window filter`. Keep the default filter for the complete review.
+
+| Filter | Meaning |
+| --- | --- |
+| `bytecode` | Changed instruction bytes or exception table in a method matched by JVM name and descriptor. Constant-pool reordering alone can change the operand bytes. |
+| `signature` | A class, field or method declaration or membership changed. A changed descriptor produces a removed and an added method. |
+| `line-numbers-only` | Every differing byte belongs to a validated two-byte [line number](https://docs.oracle.com/javase/specs/jvms/se25/html/jvms-4.html#jvms-4.7.12). The offsets, code and remaining bytes match. |
+| `unclassified` | Other byte differences or a class the reader could not parse. Inspect `jar.reason`, changed constant references and **Raw bytes**. |
+| `class-added` / `class-removed` | A parsed class is present only on one side. |
+| `resource` | Any other changed payload, including the manifest and signatures under `META-INF`. |
+| `archive-metadata` | A separate report of ZIP header, order, directory, comment or compression differences. |
+
+Each file has one primary category. A class with a new method and a changed method body appears under **Bytecode** with `signature_changed` set. Method rows retain the individual evidence. Equal printed instructions can still reference different constants or methods. The **Constant ref.** label calls out that case. Even matching generated Java does not establish that execution will be equivalent.
+
+Select a class in the tree. Use the method menu to focus on one overload. **Bytecode** shows offsets, instructions and their original bytes. **Raw bytes** compares the complete class in differing 16-byte blocks. Switch back to bytecode at any time. Ctrl+F searches the displayed text. Ctrl+Shift+S toggles split layout. Alt+Z wraps long lines. You can mark an entry reviewed. Draft anchors require original text from a resource and are unavailable on generated listings.
+
+The example paths and descriptors below match the generated test pair. Substitute a path and method from your own results. Quote descriptors in PowerShell, including the return type.
+
+```powershell
+$entry = 'demo/Counter.class'
+$diff = teamy-git --output-format json files diff --session builds --path $entry | ConvertFrom-Json
+$diff.class.methods | Format-Table name, descriptor, kind
+teamy-git files diff --session builds --path $entry --method value --descriptor '(I)I'
+teamy-git files diff --session builds --path $entry --class-view raw
+teamy-git files list --session builds --jar-kind line-numbers-only
+```
+
+## Optional Java source
+
+Set these variables **before starting the reader**. Use absolute paths to a trusted local Java runtime and the unmodified [Vineflower](https://vineflower.org/usage/) 1.12.0 artifact. Java 17 is the tested runtime. If `TEAMY_GIT_JAVA` is unset, the provider looks under `JAVA_HOME/bin`.
+
+```powershell
+$env:TEAMY_GIT_JAVA = (Get-Command java.exe).Source
+$env:TEAMY_GIT_VINEFLOWER = (Resolve-Path .\tools\vineflower-1.12.0.jar).Path
+$java = teamy-git --output-format json files diff --session builds --path $entry --class-view source --method value --descriptor '(I)I' --syntax --inline | ConvertFrom-Json
+$java.class.source
+$java.class.java_methods
+$java.lines.text
+```
+
+Select **Java** to generate text for that class only. A focused method uses the JVM name and descriptor, a declaration token from the provider and a checked Java syntax range. If the match is ambiguous or missing, the whole class stays visible with a reason. `class.java_methods` reports inclusive line ranges in the complete generated files. Focused diff line numbers start at 1. `class.source.provenance` records provider, input and full Java hashes, plus per-side diagnostics. Isolated classes can lack their enum helpers or anonymous classes. Look for a warning above the diff and consult the original bytecode.
+
+The window retains one result in memory so switching methods can reuse it. Returning through history never starts Java. A timeout, failure or cancellation leaves the prior view intact. Nothing is downloaded.
+
+## Control a running window
+
+Use the same app home and executable for both terminals. With the provider configured, start `teamy-git gui --headless` for [background screenshots](../README.md#capture-screenshots-in-the-background) or use the visible app. Choose the intended window ID from `window list`.
+
+```powershell
+$windows = (teamy-git --output-format json window list | ConvertFrom-Json).windows
+$windows | Format-Table window_id, pid, display, state
+$win = Read-Host 'Window ID'
+$w = teamy-git --output-format json window attach --window $win --session builds | ConvertFrom-Json
+$w = teamy-git --output-format json window select-file --window $win --path $entry --if-revision $w.view_revision | ConvertFrom-Json
+teamy-git window class --window $win --class-view source --method value --descriptor '(I)I' --if-revision $w.view_revision
+teamy-git window capture --window $win --no-tooltips --out method.png
+teamy-git window class --window $win --class-view bytecode --if-revision $w.view_revision
+```
+
+`window show` exposes `jar`, `jar_counts`, `class_selection`, `java_source` and `pending_operation`. Changing the class view is temporary. Other commands may advance the saved view revision. Use a fresh `window show` after changing the file, layout or reviewed state.
+
+To open a new pair from the same window, use `window launcher --window $win --mode jars --base $basePath --head $headPath` with absolute paths. Optional `--picker base-jar` or `--picker head-jar` browses candidates and `--swap` exchanges sides. Finish choosing files before `window submit --window $win`. A second terminal can use `window submit --window $win --cancel` during a scan or `window class --window $win --cancel` during Java preparation.
+
+## Bounds and repeatable checks
+
+- Single-volume ZIP32 with stored or deflated payloads. Each archive may contain up to 20,000 entries in a 128 MiB file. The central directory limit is 16 MiB. Expanded data is limited to 32 MiB per entry and 512 MiB per archive. Ambiguous names, conflicting headers, unsupported compression, encrypted entries, symlinks and incomplete payloads are rejected. No archive paths are extracted to disk.
+- Class analysis supports up to 8 MiB and 8,192 methods or fields per class. Listings stop at 32,768 rows or 2 MiB per side. See `class.truncated`. Selecting one changed method can reduce the output.
+- The optional provider must match SHA-256 `1dfcfe974395734fa467ce620661c7623d05ba83670de0529b1fbd63ff548b9d`. Only the verified tool goes on the classpath. Each side gets one class file of at most 1 MiB. The pair has a 12-second process deadline. Each process uses a 192 MiB Java heap, one decompiler thread and output limits of 2 MiB on stdout and 64 KiB on stderr. These limits do not isolate an untrusted runtime.
+- The fixture compares a line shift in `demo/Shifted.class`, an instruction change in `demo/Counter.value(I)I` with the other overload intact, and a changed JSON resource. The normal tests work without a JDK. The last two commands below explicitly use the configured provider and no native window.
+
+```powershell
+cargo test -p teamy-git-jar
+cargo test -p teamy-git --test folder_review -- jars::
+cargo test -p teamy-git --test gui_live_window -- live_jars::
+cargo test -p teamy-git --test folder_review -- --ignored jars::java_source_is_derived_from_pins_and_keeps_raw_evidence --exact
+cargo test -p teamy-git --test gui_live_window -- --ignored live_jars::live_java_matches_cli_and_preserves_evidence --exact
+```

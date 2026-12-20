@@ -1,10 +1,10 @@
 # Teamy Git
 
-Teamy Git reviews local commits, public GitHub pull requests and pairs of source folders. It reads pinned Git objects and saves drafts and view settings under the application home. It leaves the working tree, index and refs alone.
+Teamy Git reviews local commits, public GitHub pull requests, source folders and JVM builds. It reads pinned Git objects and saves drafts and view settings under the application home. It leaves the working tree, index and refs alone.
 
 Double-click `teamy-git.exe` or run `teamy-git` or `teamy-git gui` to reopen the most recently updated session. If there’s no saved session or it can’t reopen, the **New review** launcher opens. Press Ctrl+O in a review to return here.
 
-Choose **Commits** and drop a repository folder or use **Browse**. Choose a revision from the local branches, tags and commit history, or type one directly. Drop two folders to compare them. **More options** exposes session naming and optional commit metadata. Ctrl+Enter opens the review. Esc closes a picker.
+Choose **Commits** and drop a repository folder or use **Browse**. Choose a revision from the local branches, tags and commit history, or type one directly. Drop two folders or [two JAR builds](docs/jar-reviews.md) to compare them. **More options** exposes session naming and optional commit metadata. Ctrl+Enter opens the review. Esc closes a picker.
 
 ## Find a command
 
@@ -168,6 +168,19 @@ teamy-git source propose --repo-url https://github.com/TeamDman/teamy-docs.git -
 ```
 
 The locator’s `source propose` command accepts HTTPS, SSH and `git@host:owner/repo` addresses. It returns an encoded destination beneath the absolute root. It never connects, checks existence or creates a directory.
+
+## Compare JAR builds
+
+Choose **JARs** or drop two local builds into the launcher. Use the file tree and entry filters to review changed resources, class declarations, bytecode and line numbers. Choose a JVM method by name and descriptor. Packaging changes have a separate ZIP report. The comparison reads both inputs as data. No Java installation is needed.
+
+```powershell
+teamy-git repo browse --jars --path .\build\libs
+teamy-git review jars --base .\build\libs\base.jar --head .\build\libs\head.jar --session builds
+teamy-git files list --session builds --jar-kind bytecode
+teamy-git review gui --session builds
+```
+
+See [Review two JAR builds](docs/jar-reviews.md) for raw bytes, optional Java source with a local Vineflower provider, background captures, limits and reproducible checks.
 
 ## Compare generated source folders
 
@@ -859,7 +872,7 @@ teamy-git window capture --window $windowId --out review.png
 teamy-git window launcher --window $windowId
 ```
 
-`window launcher` can fill fields and open a picker without creating a session. Pass absolute paths when the window has a different working directory. `window show` reports `launcher_mode` and `launcher_picker`. To start a review from the CLI, create it with `review open` or `review folders`, then use `window attach`.
+`window launcher` can fill fields and open a picker without creating a session. Pass absolute paths when the window has a different working directory. `window show` reports `launcher_mode` and `launcher_picker`. To start a review from the CLI, create it with `review open`, `review github`, `review folders` or `review jars`, then use `window attach`.
 
 Use `window close --window $windowId` to close either screen. Unsaved edits open the same confirmation as the window’s close button. When `editor.confirming_close` is true, inspect the note and respond with `window close --window $windowId --decision cancel --if-edit $edit`, where `$edit` is the inspected `editor.revision`. Use `save` to save locally and close, or `discard` to close and lose the unsaved text. Esc keeps the editor open. A failed save leaves the window open.
 
@@ -879,9 +892,11 @@ Run the smallest suite that covers your change while iterating.
 | Window protocol and command dispatch | `cargo test -p teamy-git --test window_ipc_and_cli` |
 | Background window behavior and PNG captures | `cargo test -p teamy-git --test gui_live_window` |
 | CPU rasterization | `cargo test -p teamy-git-raster` |
-| Visible native startup and close | `cargo test -p teamy-git --test gui_live_window --test windows_launch -- --ignored --test-threads=1` |
+| Archive and class evidence | `cargo test -p teamy-git-jar -p teamy-git-vineflower` |
+| Live native review and close | `cargo test -p teamy-git --test gui_live_window -- --ignored native_ --test-threads=1` |
+| Standalone Windows startup | `cargo test -p teamy-git --test windows_launch -- --ignored --test-threads=1` |
 
-The regular suite uses offscreen windows. The last command explicitly opens visible windows and requires an interactive desktop. Live tests also need local IPC access.
+The regular suite uses offscreen windows. The last two commands open visible windows and require an interactive desktop. Live tests also need local IPC access.
 
 Run `cargo build --bin teamy-git` for the local executable. On Windows, run `.\check-all.ps1` to check the workspace. The dev profile keeps file and line numbers for backtraces. For local variables and parameters in a debugger, use `cargo --config 'profile.dev.debug="full"' build --bin teamy-git`. Both builds use the regular Cargo target directory.
 

@@ -73,9 +73,19 @@ The executable owns process startup, logging, build metadata and Windows resourc
 | `teamy-git-window` | Shared protocol, local IPC, authentication, discovery and PNG transport. |
 | `teamy-git-desktop` | Launcher, reader, overlays and the native or headless event loop. Each window owns its IPC endpoint across review changes. |
 | `teamy-git-raster` | CPU painting of clipped egui triangles and incremental font textures for offscreen captures. |
+| `teamy-git-jar` | Read-only ZIP comparison, JVM structural evidence and bounded instruction and raw byte listings. |
+| `teamy-git-vineflower` | Optional one-class Java subprocess, input and output limits, provider verification and source provenance. |
 
 ### Offscreen capture
 
 The native integration explicitly shows its window after painting the first frame. An initial visibility flag alone can still flash on a desktop. In headless mode we call the same `ReviewGuiApp` drawing function from `egui::Context::run_ui` without initializing a native event loop, graphics device or clipboard.
 
 Window IPC and worker completions wake the virtual viewport. It updates texture changes for each layout pass, tessellates the scene only on capture, and delivers an egui screenshot event to the shared PNG encoder. Its fixed pixel density is an input to layout as well as rasterization. The CPU renderer supports the app's clamped textures and premultiplied color meshes. Native callback rendering is unsupported and reports a capture error. Tests cover texture changes, triangle edges, scaled captures, the session lifecycle and close confirmation. Tests that interact with a real desktop are opt-in.
+
+### Reviewing builds
+
+[Review two JAR builds](jar-reviews.md) describes the workflow. The archive reader validates local records against the central directory before inflating a pair of entries. It compares raw uncompressed data first. The packaging report describes shared headers, order and compression separately. The gix snapshot uses archive entry names only as tree keys. It records changed payloads and the report, plus both complete archive hashes and inventory counts in the review. Rename detection stays off for these trees.
+
+The reader matches methods by name and JVM descriptor. It labels a class as having only line number changes when the two files have equal length, methods and line tables have matching offsets, and all bytes between the differing line number fields, including the tail, match exactly. It never infers that classification from printed code. The class and method classifiers retain separate evidence for instructions, exception tables, declaration changes and referenced constants.
+
+The review library generates display documents from pinned bytes. Their source coordinates describe listings, so they cannot become review anchors. The desktop and CLI request Java explicitly. The provider processes one selected class at a time. The review library joins its token map with Java syntax ranges and retains the class evidence when no range matches. The desktop uses the same cancellable worker lifecycle for a JAR scan and a Java request. Each request has its own cancellation command. A scan stops accepting cancellation before saving, and the window installs a Java result only when its file and revision still match.
