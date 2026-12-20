@@ -465,6 +465,8 @@ Repeat `--path` to mark several changed files together. A missing file or stale 
 
 The reader shows old and new line numbers side by side. Red rows show removals and green rows show additions. Select text on either side to copy it or leave a local draft. Code files always use source view. Switching back to a Markdown file restores the view’s Markdown preference. `window show` reports the effective mode.
 
+For Super Factory Manager programs (`.sfm` and `.sfml`), the built-in highlighter recognizes case-insensitive instructions, timer quantities, resource patterns, tags, comments and quoted strings. It colors incomplete programs without executing them. A resource expression such as `INPUT 12 WITH #forge:ingots FROM chest` shows the quantity and tag separately. Two dashes start a comment outside a quoted string. These are lexical hints, independent of the Minecraft target. If a line would exceed 4,096 ranges or a file would exceed 131,072 ranges, highlighting stops before that line. Text and draft anchors stay intact.
+
 Arborium highlights Java, JavaScript, JSON, Markdown source, Rust, TOML and TypeScript. The reader parses the base and head separately, including multiline comments. Use `files diff --syntax` to include the same tokens. Each `syntax` entry gives a `kind` and a half-open UTF-8 byte range relative to that row’s text. Unstyled rows omit the field.
 
 In SFM Java templates the reader distinguishes standalone control tags such as `{% if features.dev_core %}` from ordinary Java. The CLI marks the delimiters and control word with `template` and the expression with `template-argument`. The original indentation, text and line positions remain available for selection and comments. No template code runs.

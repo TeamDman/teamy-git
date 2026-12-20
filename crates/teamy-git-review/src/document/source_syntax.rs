@@ -1,4 +1,5 @@
 mod java;
+mod sfml;
 use super::SourceDiff;
 use super::SourceLineIndex;
 use crate::domain::ByteRange;
@@ -97,12 +98,18 @@ impl SourceDiff {
     }
 
     fn source_tokens(path: &RepoRelativePath, text: &str) -> Vec<Vec<SyntaxSpan>> {
-        let Some(language) = path.extension().and_then(SourceLanguage::for_extension) else {
-            return Vec::new();
-        };
         if text.is_empty() || u32::try_from(text.len()).is_err() {
             return Vec::new();
         }
+        let Some(extension) = path.extension() else {
+            return Vec::new();
+        };
+        if extension.eq_ignore_ascii_case("sfml") || extension.eq_ignore_ascii_case("sfm") {
+            return sfml::rows(path, text);
+        }
+        let Some(language) = SourceLanguage::for_extension(extension) else {
+            return Vec::new();
+        };
         let mut parser = Highlighter::with_store(Arc::clone(&GRAMMARS));
         if language == SourceLanguage::Java {
             let template = JavaTemplate::scan(path.as_str(), text);
