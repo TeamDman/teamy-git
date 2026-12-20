@@ -16,6 +16,10 @@ pub struct DefinitionPickerSnapshot {
     pub skipped_unchanged: usize,
     #[facet(default, skip_serializing_if = Option::is_none)]
     pub selected: Option<Box<DefinitionMatch>>,
+    #[facet(default)]
+    pub total_count: usize,
+    #[facet(default, skip_serializing_if = Option::is_none)]
+    pub outline_query: Option<String>,
     pub match_count: usize,
     pub selected_number: Option<usize>,
     #[facet(default)]

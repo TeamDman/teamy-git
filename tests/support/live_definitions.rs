@@ -144,3 +144,64 @@ fn pinned_definition_does_not_auto_follow_a_partial_result() {
     let _: LiveWindowSnapshot = json(root, &["window", "close", "--window", &win]);
     await_exit(gui, root, &win);
 }
+
+#[test]
+fn pinned_definition_outline_queries_are_reversible_and_picks_use_visible_numbers() {
+    let temp = TempDir::new().unwrap();
+    let root = temp.path();
+    setup(root, false);
+    let (gui, win) = launch(root, "code");
+    let call = |args: &[&str]| {
+        json::<LiveWindowSnapshot>(root, &[&["window"][..], args, &["--window", &win]].concat())
+    };
+    let initial = call(&["definition", "--outline", "--query", "method RU"]);
+    let rev = initial
+        .state
+        .review()
+        .unwrap()
+        .view_revision
+        .value()
+        .to_string();
+    let first = initial.definition_picker.unwrap();
+    assert_eq!(first.outline_query.as_deref(), Some("method RU"));
+    assert_eq!((first.match_count, first.total_count), (1, 2));
+    assert_eq!(first.selected.as_ref().unwrap().declaration.line, 2);
+    for bad in [
+        &["--query", "method"][..],
+        &["--pick", "2", "--if-revision", &rev],
+        &["--pick", "1", "--if-revision", "99"],
+        &["--outline", "--query", &"a".repeat(257)],
+    ] {
+        assert!(
+            !run(
+                root,
+                &[&["window", "definition", "--window", &win][..], bad].concat()
+            )
+            .status
+            .success()
+        );
+    }
+    assert_eq!(call(&["show"]).definition_picker.unwrap(), first);
+    let none = call(&["definition", "--outline", "--query", "nope"])
+        .definition_picker
+        .unwrap();
+    assert_eq!((none.match_count, none.total_count), (0, 2));
+    assert_eq!(none.selected_number, None);
+    assert!(none.selected.is_none());
+    let all = call(&["definition", "--outline"])
+        .definition_picker
+        .unwrap();
+    assert_eq!(all.match_count, 2);
+    assert_eq!(all.selected.unwrap().declaration.line, 1);
+    assert_eq!(
+        call(&["definition", "--outline", "--query", "method RU"])
+            .definition_picker
+            .unwrap(),
+        first
+    );
+    let jump = call(&["definition", "--pick", "1", "--if-revision", &rev]);
+    assert!(jump.definition_picker.is_none());
+    assert_eq!(jump.source_position.unwrap().head_line, Some(2));
+    call(&["close"]);
+    await_exit(gui, root, &win);
+}

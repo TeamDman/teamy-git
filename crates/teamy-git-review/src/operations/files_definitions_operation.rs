@@ -123,6 +123,8 @@ impl FilesDefinitionsOperation {
             searched_unchanged: false,
             skipped_unchanged: 0,
             recommendation: None,
+            total_count: 0,
+            outline_query: None,
             definitions: searched.into_iter().flatten().flatten().collect(),
             provenance: StateProvenance::Saved,
         };
@@ -133,6 +135,7 @@ impl FilesDefinitionsOperation {
         {
             Self::search_unchanged(&reader, &mut report, &excluded)?;
         }
+        report.total_count = report.definitions.len();
         Ok(report)
     }
 

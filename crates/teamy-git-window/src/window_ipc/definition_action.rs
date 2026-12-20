@@ -21,6 +21,9 @@ pub enum DefinitionAction {
         jump_if_unique: Option<Revision>,
     },
     Outline,
+    FilterOutline {
+        query: String,
+    },
     Rank,
     Pick {
         number: usize,

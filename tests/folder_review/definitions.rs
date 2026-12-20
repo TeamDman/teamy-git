@@ -267,4 +267,28 @@ fn template_matches_point_at_original_bytes_and_only_selected_syntax() {
     );
     assert_eq!(declaration.parameters.as_deref(), Some("()"));
     assert_eq!(declaration.template_branch, None);
+    let named = definitions(
+        root,
+        &["--path", "src/Panel.java", "--query", "method  Dra"],
+    );
+    assert_eq!(named.outline_query.as_deref(), Some("method  Dra"));
+    assert_eq!(named.total_count, 3);
+    assert_eq!(named.definitions, exact.definitions);
+    let alternate = definitions(root, &["--path", "src/Panel.java", "--query", "eLSE class"]);
+    assert_eq!(alternate.definitions, report.definitions[1..2]);
+    for args in [
+        &["--query", "term"][..],
+        &[
+            "--symbol",
+            "draw",
+            "--path",
+            "src/Panel.java",
+            "--query",
+            "draw",
+        ],
+        &["--path", "src/Panel.java", "--query", "a\nb"],
+        &["--path", "src/Panel.java", "--query", &"x".repeat(257)],
+    ] {
+        assert!(!run(root, &[FIND, args].concat()).status.success());
+    }
 }

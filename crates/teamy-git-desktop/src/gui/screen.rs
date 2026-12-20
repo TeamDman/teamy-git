@@ -1,6 +1,7 @@
 use super::CheckPicker;
 use super::ComparePicker;
 use super::ComparedMethods;
+use super::DefinitionPicker;
 use super::LauncherScreen;
 use super::LinkPicker;
 use super::PreparedJava;
@@ -12,7 +13,6 @@ use super::TreeBrowser;
 use super::VariantViewer;
 use crate::domain::Revision;
 use crate::operations::DraftExportReport;
-use crate::operations::FilesDefinitionsReport;
 
 #[derive(Debug)]
 pub(super) enum Screen {
@@ -29,5 +29,5 @@ pub(super) enum Screen {
     Variants(Box<VariantViewer>),
     Methods(Box<ComparedMethods>),
     Batch(Box<SessionLauncherState>, Box<ComparePicker>),
-    Definitions(Box<FilesDefinitionsReport>, Option<Revision>),
+    Definitions(Box<DefinitionPicker>, Option<Revision>),
 }

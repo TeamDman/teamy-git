@@ -3,6 +3,7 @@ use crate::domain::DefinitionScope;
 use crate::domain::RepoRelativePath;
 use crate::domain::SessionId;
 use crate::operations::FilesDefinitionsOperation;
+use crate::operations::FilesDefinitionsReport;
 use crate::paths::AppHome;
 use crate::store::SessionStore;
 use arbitrary::Arbitrary;
@@ -25,6 +26,9 @@ pub struct FilesDefinitionsArgs {
     /// Search just this path in the selected scope.
     #[facet(args::named)]
     pub path: Option<String>,
+    /// Filter a file outline by words from a name, kind, Java type list or template branch.
+    #[facet(args::named)]
+    pub query: Option<String>,
     /// Ask local teamy-llm for a suggestion among 2–20 matches.
     #[facet(args::named, default)]
     pub rank: bool,
@@ -51,14 +55,24 @@ impl FilesDefinitionsArgs {
                 );
             }
         };
+        if let Some(query) = &self.query {
+            eyre::ensure!(
+                self.path.is_some() && self.symbol.is_none(),
+                "Use --query with a file --path and no --symbol."
+            );
+            FilesDefinitionsReport::validate_query(query)?;
+        }
         let store = SessionStore::new(AppHome::resolve()?);
-        let report = FilesDefinitionsOperation::search(
+        let mut report = FilesDefinitionsOperation::search(
             &store,
             SessionId::parse(self.session)?,
             self.symbol,
             self.path.map(RepoRelativePath::parse).transpose()?,
             self.scope.unwrap_or_default(),
         )?;
+        if let Some(query) = self.query {
+            report.filter_outline(query)?;
+        }
         let report = match origin {
             Some((from, line)) => {
                 FilesDefinitionsOperation::rank(store, report, from, line).await?

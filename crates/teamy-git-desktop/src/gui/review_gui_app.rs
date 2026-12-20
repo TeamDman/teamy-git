@@ -921,9 +921,9 @@ impl ReviewGuiApp {
             Ok(Screen::Java(ready)) => self.finish_picker(pending.reply.is_none(), |active| {
                 active.state.finish_java(*ready)
             }),
-            Ok(Screen::Definitions(report, revision)) => self
+            Ok(Screen::Definitions(picker, revision)) => self
                 .finish_picker(pending.reply.is_none(), |active| {
-                    active.finish_definitions(*report, revision)
+                    active.finish_definitions(*picker, revision)
                 }),
             Ok(Screen::Browse(picker)) => self.finish_picker(pending.reply.is_none(), |active| {
                 active.finish_browser(picker)

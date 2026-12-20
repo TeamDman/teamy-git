@@ -747,12 +747,17 @@ For SFM-style Java templates, lookup parses standalone `if`, `elsif`, `else`, `c
 
 In the reader, press Ctrl+T to search or Ctrl+Shift+O for the current file’s outline. Ctrl+click a name in head text, or put the caret on it and press F12. **Changes first** follows the same policy as `--scope auto`. Choose **Changes only** to stay in the diff or **Pinned head** to include unchanged candidates. A single match opens immediately when no unchanged sources were skipped. For multiple matches, use ↑ and ↓ to choose, Enter to open and Esc to dismiss.
 
+Type in the file outline to filter it in place. Each word must occur in the name, containing type, Java parameter types, declaration kind or template branch. Case and word order do not matter. For example, `method openReview` and `class else` narrow a long Java template to a method or an alternate class header. Clear the field to restore all declarations. Use **Find symbol** for an exact search across files.
+
+Both `files definitions --session editor --path $path --query "method openReview"` and `window definition --window $windowId --outline --query "method openReview"` use this filter. `total_count` records the full size, and picks refer to the filtered rows starting at one. Reopen `--outline` without a query to clear it.
+
 A changed declaration opens in its diff. An unchanged one opens at the matching line in a read-only preview. Esc returns to the caller without changing the tabs, view revision or history. When you chose from a list, **Back to definitions** or Alt+Left restores the selected result.
 
 ```powershell
 $hits = teamy-git --output-format json window definition --window $windowId --symbol onInputStatementExecution | ConvertFrom-Json
 teamy-git window definition --window $windowId --pick 1 --if-revision $hits.view_revision
 teamy-git window definition --window $windowId --outline
+teamy-git window definition --window $windowId --outline --query "method openReview"
 teamy-git window definition --window $windowId --dismiss
 ```
 

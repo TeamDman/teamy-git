@@ -38,6 +38,9 @@ pub struct WindowDefinitionArgs {
     /// List named declarations in the selected changed file.
     #[facet(args::named, default)]
     pub outline: bool,
+    /// Narrow the file outline by words in a name, type list, category or template branch.
+    #[facet(args::named)]
+    pub query: Option<String>,
     /// Jump to a one-based result in the open picker.
     #[facet(args::named)]
     pub pick: Option<usize>,
@@ -55,6 +58,10 @@ impl WindowDefinitionArgs {
     pub async fn invoke(self) -> eyre::Result<CliOutput> {
         let client = WindowIpcClient::new(AppHome::resolve()?);
         let id = WindowId::parse(self.window)?;
+        eyre::ensure!(
+            self.query.is_none() || self.outline,
+            "Use --query with --outline."
+        );
         let revision = self.if_revision.map(Revision::new).transpose()?;
         eyre::ensure!(
             self.scope.is_none() || self.at_cursor || self.symbol.is_some(),
@@ -104,7 +111,11 @@ impl WindowDefinitionArgs {
                     symbol,
                     jump_if_unique,
                 },
-                (None, true, None, false, None) => DefinitionAction::Outline,
+                (None, true, None, false, None) => {
+                    self.query.map_or(DefinitionAction::Outline, |query| {
+                        DefinitionAction::FilterOutline { query }
+                    })
+                }
                 (None, false, Some(number), false, Some(expected_view_revision)) if number > 0 => {
                     DefinitionAction::Pick {
                         number,

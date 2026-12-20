@@ -67,6 +67,7 @@ impl AttachedReviewSession {
         ctx: &Context,
         action: Action,
     ) -> Result<Option<PendingScreen>, OperationError> {
+        let mut outline_query = String::new();
         let (symbol, path, revision, scope) = match action {
             Action::Prompt => {
                 self.picker = Some(ReviewPicker::Definitions(DefinitionPicker::prompt()));
@@ -93,12 +94,26 @@ impl AttachedReviewSession {
                 return self.pick_definition(ctx, number, expected_view_revision);
             }
             Action::Rank => return self.rank_declarations(ctx),
-            Action::Outline => {
+            Action::Outline | Action::FilterOutline { .. } => {
+                if let Action::FilterOutline { query } = action {
+                    FilesDefinitionsReport::validate_query(&query)?;
+                    outline_query = query;
+                }
                 let path = self.state.view.selected_file.clone().ok_or_else(|| {
                     OperationError::InvalidInput {
                         detail: "Select a changed source file to see its outline.".into(),
                     }
                 })?;
+                if let Some(ReviewPicker::Definitions(picker)) = &mut self.picker
+                    && picker.result.as_ref().is_some_and(|r| {
+                        r.path.as_ref() == Some(&path)
+                            && r.session_id == self.state.session.session_id
+                            && r.comparison == self.state.session.comparison
+                    })
+                {
+                    picker.apply_outline(outline_query);
+                    return Ok(None);
+                }
                 (None, Some(path), None, DefinitionScope::Changed)
             }
             Action::AtCursor {
@@ -145,7 +160,11 @@ impl AttachedReviewSession {
                 {
                     return PinnedDefinition::new(&report, hit).load(&store, revision, None);
                 }
-                Ok(Screen::Definitions(Box::new(report), revision))
+                let mut picker = DefinitionPicker::found(report);
+                if !outline_query.is_empty() {
+                    picker.apply_outline(outline_query);
+                }
+                Ok(Screen::Definitions(Box::new(picker), revision))
             },
         )))
     }
@@ -175,16 +194,20 @@ impl AttachedReviewSession {
             None,
             async move {
                 let ranked = FilesDefinitionsOperation::rank(store, report, path, line).await?;
-                Ok(Screen::Definitions(Box::new(ranked), None))
+                Ok(Screen::Definitions(
+                    Box::new(DefinitionPicker::found(ranked)),
+                    None,
+                ))
             },
         )))
     }
 
     pub(super) fn finish_definitions(
         &mut self,
-        report: FilesDefinitionsReport,
+        picker: DefinitionPicker,
         jump_if_unique: Option<Revision>,
     ) -> Result<(), OperationError> {
+        let report = picker.result.as_ref().ok_or_else(no_definitions)?;
         if report.session_id != self.state.session.session_id
             || report.comparison != self.state.session.comparison
         {
@@ -199,7 +222,7 @@ impl AttachedReviewSession {
         {
             self.visit_declaration(hit, revision)?;
         } else {
-            self.picker = Some(ReviewPicker::Definitions(DefinitionPicker::found(report)));
+            self.picker = Some(ReviewPicker::Definitions(picker));
         }
         Ok(())
     }
@@ -211,18 +234,17 @@ impl AttachedReviewSession {
         revision: Revision,
     ) -> Result<Option<PendingScreen>, OperationError> {
         self.state.require_view(revision)?;
-        let report = self
+        let picker = self
             .picker
             .as_ref()
             .and_then(ReviewPicker::definitions)
-            .and_then(|picker| picker.result.as_ref())
             .ok_or_else(|| OperationError::InvalidInput {
                 detail: "Search for a name or open the file outline before choosing a definition."
                     .into(),
             })?;
-        let hit = number
-            .checked_sub(1)
-            .and_then(|i| report.definitions.get(i))
+        let report = picker.result.as_ref().ok_or_else(no_definitions)?;
+        let hit = picker
+            .hit(number)
             .ok_or_else(|| OperationError::InvalidInput {
                 detail: format!("No definition at result {number}."),
             })?;
