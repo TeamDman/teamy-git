@@ -19,6 +19,9 @@ pub struct FilesSearchReport {
     pub path: Option<RepoRelativePath>,
     pub matching_files: usize,
     pub files_searched: usize,
+    /// Number of class listings limited by the byte or row budget.
+    #[facet(default)]
+    pub truncated_listings: usize,
     pub files_with_matches: usize,
     pub match_count: usize,
     pub offset: usize,

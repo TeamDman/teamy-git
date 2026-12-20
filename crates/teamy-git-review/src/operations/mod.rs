@@ -119,6 +119,7 @@ mod files_search_report;
 pub use files_search_report::FilesSearchReport;
 mod files_search_request;
 pub use files_search_request::FilesSearchRequest;
+mod search_document;
 mod search_match;
 pub use search_match::SearchMatch;
 mod review_check;

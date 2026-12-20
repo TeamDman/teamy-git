@@ -57,6 +57,8 @@ impl SearchPicker {
             files_searched: result.map_or(0, |r| r.files_searched),
             files_with_matches: result.map_or(0, |r| r.files_with_matches),
             offset: result.map_or(0, |r| r.offset),
+            listing: selected.and_then(|h| h.listing),
+            truncated_listings: result.map_or(0, |r| r.truncated_listings),
             visible_count: result.map_or(0, |r| r.matches.len()),
             selected_number: selected.map(|h| h.number),
             selected_path: selected.map(|h| h.path.clone()),
@@ -76,6 +78,7 @@ impl SearchPicker {
         revision: Revision,
         matching_files: usize,
         eol: EolMode,
+        jars: bool,
     ) -> Option<Action> {
         let frame = Frame::window(&ctx.global_style())
             .inner_margin(20.)
@@ -104,7 +107,7 @@ impl SearchPicker {
             if let Some(error) = &self.error {
                 ui.colored_label(theme::WARNING, error);
             }
-            self.results(ui, revision, action)
+            self.results(ui, revision, action, jars)
         });
         if modal.should_close() {
             Some(Action::Dismiss)
@@ -118,13 +121,24 @@ impl SearchPicker {
         ui: &mut Ui,
         revision: Revision,
         action: Option<Action>,
+        jars: bool,
     ) -> Option<Action> {
         let Some(result) = &self.result else {
-            ui.label(theme::secondary(
-                "Search literal text in pinned source, including Markdown and removed lines.",
-            ));
+            let help = if jars {
+                "Search resources, ZIP details and bytecode listings. Use Ctrl+F in the reader for generated Java."
+            } else {
+                "Search literal text in pinned source, including Markdown and removed lines."
+            };
+            ui.label(theme::secondary(help));
             return action;
         };
+        let limited = result.truncated_listings;
+        if limited > 0 {
+            ui.colored_label(
+                theme::WARNING,
+                format!("Some bytecode was omitted. Limited listings: {limited}"),
+            );
+        }
         let action = action.or_else(|| Self::summary(ui, result));
         if result.matches.is_empty() {
             ui.label(if result.match_count > 0 {
@@ -134,7 +148,7 @@ impl SearchPicker {
             });
             return action;
         }
-        let height = ui.ctx().viewport_rect().height() - 260.;
+        let height = ui.ctx().viewport_rect().height() - if limited == 0 { 260. } else { 290. };
         let pick = self.list.show(
             ui,
             result.matches.len(),
@@ -260,6 +274,11 @@ impl SearchPicker {
             Some((DiffSide::Base, n)) => format!("Base {n}"),
             Some((DiffSide::Head, n)) => format!("Head {n}"),
             None => return false,
+        };
+        let location = match hit.listing {
+            Some(kind) if kind.is_class() => format!("Listing   ·   {location}"),
+            Some(_) => format!("ZIP report   ·   {location}"),
+            None => location,
         };
         let (kind, tint) = match (hit.base_line, hit.head_line) {
             (Some(_), None) => ("Removed", theme::ERROR),

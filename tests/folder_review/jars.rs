@@ -7,13 +7,19 @@ use std::process::Command;
 use teamy_cancellation::CancellationToken;
 use teamy_git::domain::AnchorResolutionError;
 use teamy_git::domain::ByteRange;
+use teamy_git::domain::ClassView;
 use teamy_git::domain::DiffSide;
 use teamy_git::domain::FileChangeKind;
 use teamy_git::domain::JarKind;
+use teamy_git::domain::MethodKind;
 use teamy_git::domain::NonAnchorableReason;
+use teamy_git::gui::ReviewWindowState;
 use teamy_git::operations::DraftCreateOperation;
 use teamy_git::operations::DraftCreateRequest;
+use teamy_git::operations::FilesDiffReport;
 use teamy_git::operations::FilesListReport;
+use teamy_git::operations::FilesSearchReport;
+use teamy_git::operations::FilesTreeReport;
 use teamy_git::operations::JarStage;
 use teamy_git::operations::OperationError;
 use teamy_git::operations::RepoBrowseReport;
@@ -27,7 +33,6 @@ use teamy_git::store::SessionStore;
 use teamy_git_jar::fixtures::jar;
 use teamy_git_jar::fixtures::review_jar;
 use tempfile::TempDir;
-
 const OPEN: &[&str] = &[
     "review",
     "jars",
@@ -175,10 +180,6 @@ fn malformed_cancelled_and_conflicting_reviews_do_not_publish_snapshots() -> Res
     Ok(())
 }
 
-use teamy_git::domain::ClassView;
-use teamy_git::domain::MethodKind;
-use teamy_git::operations::FilesDiffReport;
-
 fn diff(root: &Path, path: &str, extra: &[&str]) -> FilesDiffReport {
     let mut args = vec!["files", "diff", "--session", "jars", "--path", path];
     args.extend_from_slice(extra);
@@ -296,10 +297,6 @@ fn zip_comments_are_a_separate_read_only_diff() -> Result<()> {
     );
     Ok(())
 }
-
-use teamy_git::gui::ReviewWindowState;
-use teamy_git::operations::FilesSearchReport;
-use teamy_git::operations::FilesTreeReport;
 
 #[test]
 fn filter_and_tree_preserve_the_primary_jar_category_in_both_readers() -> Result<()> {
@@ -543,5 +540,113 @@ fn java_source_is_derived_from_pins_and_keeps_raw_evidence() -> Result<()> {
     assert_eq!(line.jar.unwrap().kind, JarKind::LineNumbersOnly);
     assert!(line.lines.iter().all(|l| !l.is_change()));
     assert!(line.lines.iter().any(|l| l.text.contains("class Shifted")));
+    Ok(())
+}
+
+fn search_entries(root: &Path, args: &[&str]) -> FilesSearchReport {
+    facet_json::from_slice(&ok(
+        root,
+        &[&["files", "search", "--session", "jars"][..], args].concat(),
+    ))
+    .unwrap()
+}
+
+#[test]
+fn search_uses_listing_line_numbers_and_never_blob_offsets_for_bytecode() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let root = tmp.path();
+    open(root, &review_jar(false)?, &review_jar(true)?)?;
+    fs::write(root.join("base.jar"), b"replaced after pinning")?;
+    fs::write(root.join("head.jar"), b"unrelated new build")?;
+    let list = diff(root, "demo/Counter.class", &[]);
+    let results = search_entries(
+        root,
+        &[
+            "--text",
+            "iconst_",
+            "--jar-kind",
+            "bytecode",
+            "--changes-only",
+        ],
+    );
+    assert_eq!(results.matching_files, 1);
+    assert_eq!(results.files_searched, 1);
+    assert_eq!(results.match_count, 2);
+    assert_eq!(results.truncated_listings, 0);
+    for (hit, line) in results
+        .matches
+        .iter()
+        .zip(list.lines.iter().filter(|line| line.is_change()))
+    {
+        assert_eq!(hit.path, list.path);
+        assert_eq!(
+            (hit.head_line, hit.base_line),
+            (line.head_line, line.base_line)
+        );
+        assert_eq!(hit.listing, Some(JarKind::Bytecode));
+        assert!(hit.head_bytes.is_none() && hit.base_bytes.is_none());
+        assert_eq!(
+            &line.text[hit.line_bytes.start..hit.line_bytes.end],
+            "iconst_"
+        );
+    }
+    let head = search_entries(
+        root,
+        &[
+            "--text",
+            "iconst_",
+            "--jar-kind",
+            "bytecode",
+            "--side",
+            "head",
+        ],
+    );
+    assert_eq!(head.matches.len(), 1);
+    assert_eq!(head.matches[0].head_line, results.matches[1].head_line);
+    let second = search_entries(
+        root,
+        &[
+            "--text",
+            "iconst_",
+            "--jar-kind",
+            "bytecode",
+            "--offset",
+            "1",
+            "--limit",
+            "1",
+        ],
+    );
+    assert_eq!(second.matches, results.matches[1..]);
+    let all = search_entries(root, &["--text", "LineNumberTable"]);
+    assert_eq!(all.matching_files, 3);
+    assert_eq!(all.files_searched, 3);
+    assert_eq!(all.files_with_matches, 2);
+    let resource = search_entries(root, &["--text", "offset", "--side", "base"]);
+    assert!(resource.matches[0].base_bytes.is_some());
+    assert!(resource.matches[0].listing.is_none());
+    let none = search_entries(root, &["--text", "value", "--content", "equivalent"]);
+    assert_eq!(none.matching_files, 0);
+    Ok(())
+}
+
+#[test]
+fn zip_metadata_search_targets_the_generated_report() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let root = tmp.path();
+    let a = jar(&[("one", b"foo"), ("two", b"bar")])?;
+    let b = jar(&[("two", b"bar"), ("one", b"foo")])?;
+    let review = open(root, &a, &b)?;
+    let path = review.source.jars.unwrap().inventory.metadata_path.unwrap();
+    let result = search_entries(
+        root,
+        &["--text", "Local order", "--jar-kind", "archive-metadata"],
+    );
+    assert_eq!(result.files_searched, 1);
+    assert_eq!(result.match_count, 2);
+    for hit in result.matches {
+        assert_eq!(hit.path.as_str(), path);
+        assert_eq!(hit.listing, Some(JarKind::ArchiveMetadata));
+        assert!(hit.base_bytes.is_none() && hit.head_bytes.is_none());
+    }
     Ok(())
 }

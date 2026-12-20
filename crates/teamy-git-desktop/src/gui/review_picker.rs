@@ -90,6 +90,7 @@ impl ReviewPicker {
                     revision,
                     state.matching_files.len(),
                     state.view.diff.eol,
+                    state.jar_counts.is_some(),
                 )
                 .map(PickerAction::Search),
             Self::Checks(picker) => picker.show(ctx, revision).map(PickerAction::Checks),

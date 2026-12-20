@@ -95,6 +95,95 @@ fn class_selection_is_live_and_preserves_raw_bytes_and_method_identity() {
     close_window(gui, root, &win);
 }
 
+#[test]
+fn opening_a_listing_hit_restores_bytecode_then_back_returns_to_raw_bytes() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    let (gui, win) = attach_sample(root, empty_window(root));
+    let call = |cmd: &[&str]| {
+        json::<LiveWindowSnapshot>(root, &[&["window"][..], cmd, &["--window", &win]].concat())
+    };
+    let raw = call(&["class", "--class-view", "raw", "--if-revision", "1"]);
+    let search = call(&[
+        "search",
+        "--text",
+        "iconst_2",
+        "--changes-only",
+        "--side",
+        "head",
+    ]);
+    let picker = search.search_picker.unwrap();
+    assert_eq!(picker.files_searched, 3);
+    assert_eq!(picker.match_count, Some(1));
+    assert_eq!(picker.listing, Some(JarKind::Bytecode));
+    assert_eq!(picker.truncated_listings, 0);
+    let invalid = run(
+        root,
+        &[
+            "window",
+            "search",
+            "--window",
+            &win,
+            "--pick",
+            "1",
+            "--if-revision",
+            "9",
+        ],
+    );
+    assert!(!invalid.status.success());
+    assert_eq!(call(&["show"]).class_selection, raw.class_selection);
+    let selected = call(&["search", "--pick", "1", "--if-revision", "1"]);
+    assert_eq!(selected.class_selection, Some(ClassSelection::default()));
+    assert_eq!(selected.find.unwrap().match_count, 1);
+    assert_eq!(
+        selected.source_position.unwrap().head_line,
+        picker.head_line
+    );
+    let revision = selected
+        .state
+        .review()
+        .unwrap()
+        .view_revision
+        .value()
+        .to_string();
+    let back = call(&[
+        "navigate",
+        "--direction",
+        "back",
+        "--if-revision",
+        &revision,
+    ]);
+    assert_eq!(back.class_selection, raw.class_selection);
+    let revision = back
+        .state
+        .review()
+        .unwrap()
+        .view_revision
+        .value()
+        .to_string();
+    let shifted = call(&[
+        "select-file",
+        "--path",
+        "demo/Shifted.class",
+        "--if-revision",
+        &revision,
+    ]);
+    let revision = shifted
+        .state
+        .review()
+        .unwrap()
+        .view_revision
+        .value()
+        .to_string();
+    let results = call(&["search", "--text", "iconst_1", "--side", "base"]);
+    assert_eq!(results.search_picker.unwrap().match_count, Some(1));
+    let resumed = call(&["search", "--pick", "1", "--if-revision", &revision]);
+    assert_eq!(resumed.class_selection, Some(ClassSelection::default()));
+    assert!(resumed.source_position.unwrap().base_line.is_some());
+    assert_eq!(resumed.find.unwrap().match_count, 1);
+    close_window(gui, root, &win);
+}
+
 fn attach_sample(root: &Path, gui: Desktop) -> (Desktop, String) {
     write_jars(root);
     let (gui, win) = registered(root, gui);

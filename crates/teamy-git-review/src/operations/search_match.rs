@@ -2,6 +2,7 @@ use crate::document::FindHit;
 use crate::domain::ByteRange;
 use crate::domain::DiffLine;
 use crate::domain::DiffSide;
+use crate::domain::JarKind;
 use crate::domain::RepoRelativePath;
 use facet::Facet;
 use std::fmt;
@@ -10,6 +11,9 @@ use std::fmt;
 pub struct SearchMatch {
     pub number: usize,
     pub path: RepoRelativePath,
+    /// If present, lines refer to the default generated listing. Blob ranges are absent.
+    #[facet(default,skip_serializing_if=Option::is_none)]
+    pub listing: Option<JarKind>,
     pub base_line: Option<usize>,
     pub head_line: Option<usize>,
     pub column: usize,
@@ -51,6 +55,7 @@ impl SearchMatch {
     pub(super) fn new(
         number: usize,
         path: &RepoRelativePath,
+        listing: Option<JarKind>,
         line: &DiffLine,
         hit: FindHit,
     ) -> Self {
@@ -62,6 +67,7 @@ impl SearchMatch {
         Self {
             number,
             path: path.clone(),
+            listing,
             base_line: line.base_line,
             head_line: line.head_line,
             column: hit.column,

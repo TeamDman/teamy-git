@@ -1,4 +1,5 @@
 use crate::domain::DiffSide;
+use crate::domain::JarKind;
 use crate::domain::RepoRelativePath;
 use facet::Facet;
 
@@ -14,6 +15,11 @@ pub struct SearchPickerSnapshot {
     pub files_searched: usize,
     pub files_with_matches: usize,
     pub offset: usize,
+    #[facet(default)]
+    pub truncated_listings: usize,
+    /// Generated listing used for the selected occurrence, if any.
+    #[facet(default, skip_serializing_if=Option::is_none)]
+    pub listing: Option<JarKind>,
     pub visible_count: usize,
     pub selected_number: Option<usize>,
     pub selected_path: Option<RepoRelativePath>,

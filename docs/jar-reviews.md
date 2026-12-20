@@ -48,7 +48,10 @@ $diff.class.methods | Format-Table name, descriptor, kind
 teamy-git files diff --session builds --path $entry --method value --descriptor '(I)I'
 teamy-git files diff --session builds --path $entry --class-view raw
 teamy-git files list --session builds --jar-kind line-numbers-only
+teamy-git files search --session builds --jar-kind bytecode --text iconst_2 --changes-only
 ```
+
+Use **Ctrl+Shift+F** to search the filtered entries. Cross-file search uses the default class listing, resource text and the ZIP report. It never runs a decompiler. Opening a hit in the same class can switch from a method, Java or raw bytes back to the full bytecode listing. Alt+Left returns to your previous view. In the JSON report, `listing` identifies generated coordinates and `truncated_listings` counts incomplete listings.
 
 ## Optional Java source
 

@@ -519,7 +519,7 @@ impl GitReviewReader {
                 metadata: self.is_metadata(&file.path),
             })
         });
-        // No generated rows are valid raw byte anchors or search targets.
+        // Generated listings have their own coordinates and no raw byte anchors.
         let base = if self.is_class(&file.path) || self.is_metadata(&file.path) {
             Vec::new()
         } else {

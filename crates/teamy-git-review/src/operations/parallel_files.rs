@@ -21,17 +21,24 @@ impl FilesListOperation {
         process: impl Fn(ChangedFile, ChangeContent) -> T + Sync,
     ) -> Result<Vec<T>, OperationError> {
         let results = Self::map_files(reader, files, |reader, mut file| {
-            let content = reader.read_aligned(&mut file, eol)?;
-            if !filter.matches_jar(content.jar.as_ref())
-                || filter
-                    .content
-                    .is_some_and(|want| !content.matches(&file, want))
-            {
-                return Ok(None);
-            }
-            Ok(Some(process(file, content)))
+            Ok(Self::matching_content(reader, &mut file, filter, eol)?
+                .map(|content| process(file, content)))
         })?;
         Ok(results.into_iter().flatten().collect())
+    }
+
+    pub(super) fn matching_content(
+        reader: &GitReviewReader,
+        file: &mut ChangedFile,
+        filter: &FileFilter,
+        eol: EolMode,
+    ) -> Result<Option<ChangeContent>, OperationError> {
+        let content = reader.read_aligned(file, eol)?;
+        let matches = filter.matches_jar(content.jar.as_ref())
+            && filter
+                .content
+                .is_none_or(|want| content.matches(file, want));
+        Ok(matches.then_some(content))
     }
 
     /// Distribute blob reads across a bounded number of thread-local gix

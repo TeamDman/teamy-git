@@ -392,10 +392,21 @@ impl ReviewWindowState {
         let mode = (path.is_markdown() && self.view.render_mode != RenderMode::SplitMarkdown)
             .then_some(RenderMode::PlainSource);
         let switch = self.view.selected_file.as_ref() != Some(&path)
-            || mode.is_some_and(|m| m != self.view.render_mode);
+            || mode.is_some_and(|m| m != self.view.render_mode)
+            || self
+                .class_selection()
+                .is_some_and(|selection| selection != ClassSelection::default());
         let from = switch.then(|| self.location()).flatten();
         let view = self.select_view(path, revision, mode)?;
         self.replace_view(view)?;
+        // Cross-file targets use default listing coordinates. A cached tab
+        // can restore an individual method, Java or raw offsets instead.
+        if self
+            .class_selection()
+            .is_some_and(|selection| selection != ClassSelection::default())
+        {
+            self.select_class(&ClassSelection::default())?;
+        }
         self.jump_with_history(target, !switch)?;
         if switch {
             self.history.remember(from);

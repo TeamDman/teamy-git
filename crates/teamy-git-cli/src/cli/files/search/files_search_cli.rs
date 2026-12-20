@@ -14,7 +14,7 @@ use arbitrary::Arbitrary;
 use facet::Facet;
 use figue as args;
 
-/// Search literal text across the source rows of filtered files.
+/// Search literal text in filtered source and default JAR listings.
 #[derive(Arbitrary, Debug, Facet, PartialEq)]
 #[facet(rename_all = "kebab-case")]
 pub struct FilesSearchArgs {
