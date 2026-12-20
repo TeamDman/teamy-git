@@ -16,5 +16,4 @@ pub(super) enum LauncherAction {
     Choices(ChoiceRequest),
     Root(String),
     RemoveRoot(String),
-    More,
 }

@@ -1,14 +1,12 @@
-use super::LauncherAction;
-use super::theme;
-use eframe::egui::Align;
-use eframe::egui::Atom;
-use eframe::egui::Button;
-use eframe::egui::Key;
-use eframe::egui::Modifiers;
-use eframe::egui::ScrollArea;
-use eframe::egui::TextEdit;
-use eframe::egui::Ui;
-use eframe::egui::vec2;
+use super::ChoiceList;
+use crate::domain::ChoiceAction as Action;
+use crate::window_ipc::ChoiceKind;
+use crate::window_ipc::ChoiceRequest;
+use crate::window_ipc::ChoiceSnapshot;
+use crate::window_ipc::LauncherChoice;
+use crate::window_ipc::PullListSnapshot;
+use eyre::OptionExt;
+use eyre::ensure;
 use teamy_git_github::GithubApi;
 use teamy_git_github::GithubRepository;
 use teamy_git_github::PullRequestLink;
@@ -16,146 +14,151 @@ use teamy_git_github::PullSummary;
 
 #[derive(Clone, Debug)]
 pub(super) struct PullPicker {
-    repo: GithubRepository,
-    items: Vec<PullSummary>,
+    pub repo: GithubRepository,
+    pub items: Vec<PullSummary>,
+    pub list: ChoiceList,
+    pub more: bool,
     page: u32,
-    more: bool,
-    selected: usize,
-    focus: bool,
 }
 
 impl PullPicker {
-    pub fn load(repo: GithubRepository) -> eyre::Result<Self> {
-        let mut picker = Self {
+    pub fn load(repo: GithubRepository, input: &str) -> eyre::Result<Self> {
+        let mut picker = Self::new(repo);
+        picker.next_page()?;
+        if let Ok(pull) = PullRequestLink::parse(input) {
+            picker
+                .list
+                .focus_match(|i| picker.items[i].number == pull.number);
+        }
+        Ok(picker)
+    }
+
+    pub fn new(repo: GithubRepository) -> Self {
+        Self {
             repo,
             items: Vec::new(),
             page: 0,
             more: true,
-            selected: 0,
-            focus: true,
-        };
-        picker.next_page()?;
-        Ok(picker)
+            list: ChoiceList::new(0),
+        }
     }
 
     pub fn next_page(&mut self) -> eyre::Result<()> {
-        if self.more {
-            let page = self.page + 1;
-            let results = GithubApi::public()?.list(&self.repo, page)?;
-            self.more = results.len() == GithubApi::PAGE_SIZE;
-            self.page = page;
-            for item in results {
-                if !self.items.iter().any(|p| p.number == item.number) {
-                    self.items.push(item);
-                }
-            }
-        }
+        ensure!(self.more, "All available pull requests are loaded.");
+        let page = self.page.checked_add(1).ok_or_eyre("Page limit reached.")?;
+        self.append(GithubApi::public()?.list(&self.repo, page)?);
         Ok(())
     }
 
-    fn matches(&self, query: &str) -> Vec<&PullSummary> {
-        let needle = query.trim().to_lowercase();
-        self.items
-            .iter()
-            .filter(|p| {
-                if needle.is_empty() {
-                    return true;
+    pub fn append(&mut self, results: Vec<PullSummary>) {
+        let first = self.items.len();
+        self.more = results.len() == GithubApi::PAGE_SIZE;
+        self.page += 1;
+        for item in results {
+            if !self.items.iter().any(|p| p.number == item.number) {
+                self.items.push(item);
+            }
+        }
+        let former = self.list.current();
+        self.filter();
+        if !self.list.focus_match(|i| i >= first)
+            && let Some(old) = former
+        {
+            self.list.focus_match(|i| i == old);
+        }
+        self.list.focus = true;
+    }
+
+    pub fn filter(&mut self) {
+        let items = &self.items;
+        let needle = self.list.query.trim().to_lowercase();
+        let link = PullRequestLink::parse(&needle).ok();
+        self.list
+            .filter(items.iter().enumerate().filter_map(|(index, p)| {
+                if let Some(pull) = &link {
+                    return (pull
+                        .repository
+                        .to_string()
+                        .eq_ignore_ascii_case(&self.repo.to_string())
+                        && p.number == pull.number)
+                        .then_some(index);
                 }
                 let fields = format!(
                     "#{} {} {} {}",
                     p.number, p.title, p.head.label, p.base.label
                 )
                 .to_lowercase();
-                needle.split_whitespace().all(|word| fields.contains(word))
-            })
-            .collect()
-    }
-
-    pub fn count(&self, query: &str) -> usize {
-        self.matches(query).len()
-    }
-
-    pub fn show(
-        &mut self,
-        ui: &mut Ui,
-        query: &mut String,
-        action: &mut Option<LauncherAction>,
-    ) -> Option<String> {
-        ui.label(theme::secondary(format!(
-            "{}    ·    Open pull requests",
-            self.repo
-        )));
-        let input = ui.add(
-            TextEdit::singleline(query)
-                .margin(9)
-                .desired_width(f32::INFINITY)
-                .hint_text("Filter by number, title or branch"),
-        );
-        if self.focus {
-            input.request_focus();
-            self.focus = false;
-        }
-        let mut selected = if input.changed() { 0 } else { self.selected };
-        let matches = self.matches(query);
-        let count = matches.len();
-        let enter = ui.input_mut(|i| {
-            if i.consume_key(Modifiers::NONE, Key::ArrowDown) {
-                selected = selected.saturating_add(1);
-            }
-            if i.consume_key(Modifiers::NONE, Key::ArrowUp) {
-                selected = selected.saturating_sub(1);
-            }
-            i.consume_key(Modifiers::NONE, Key::Enter)
-        });
-        selected = selected.min(count.saturating_sub(1));
-        ui.add_space(6.);
-        if count == 0 {
-            ui.label(theme::secondary(if self.items.is_empty() {
-                "No open pull requests"
-            } else {
-                "No matches on the loaded pages"
+                needle
+                    .split_whitespace()
+                    .all(
+                        |word| match word.strip_prefix('#').and_then(|n| n.parse::<u64>().ok()) {
+                            Some(number) => number == p.number,
+                            None => fields.contains(word),
+                        },
+                    )
+                    .then_some(index)
             }));
+    }
+
+    pub fn current_link(&self) -> Option<PullRequestLink> {
+        self.list.current().map(|i| PullRequestLink {
+            repository: self.repo.clone(),
+            number: self.items[i].number,
+        })
+    }
+
+    pub fn snapshot(&self) -> ChoiceSnapshot {
+        let pull = self.list.current().map(|i| &self.items[i]);
+        ChoiceSnapshot {
+            query: self.list.query.clone(),
+            match_count: self.list.indices.len(),
+            selected_number: self.list.number(),
+            selected: self.current_link().map(|link| LauncherChoice {
+                key: link.number.to_string(),
+                value: link.url(),
+                kind: ChoiceKind::PullRequest,
+            }),
+            location: None,
+            pulls: Some(PullListSnapshot {
+                repository: self.repo.to_string(),
+                loaded: self.items.len(),
+                more: self.more,
+                title: pull.map(|p| p.title.clone()),
+                head: pull.map(|p| p.head.label.clone()),
+                base: pull.map(|p| p.base.label.clone()),
+                draft: pull.map(|p| p.draft),
+            }),
         }
-        let mut picked = None;
-        ScrollArea::vertical()
-            .id_salt("pulls")
-            .max_height((ui.available_height() - 64.).max(86.))
-            .show(ui, |ui| {
-                for (i, p) in matches.into_iter().enumerate() {
-                    let status = if p.draft { "Draft   " } else { "" };
-                    let label = format!(
-                        "#{number}   {status}{title}",
-                        number = p.number,
-                        title = p.title
-                    );
-                    let info = format!("{}   →   {}", p.head.label, p.base.label);
-                    let response = ui
-                        .add(
-                            Button::selectable(i == selected, (label, Atom::grow()))
-                                .min_size(vec2(ui.available_width(), 38.))
-                                .truncate(),
-                        )
-                        .on_hover_text(format!("{}\n{info}", p.title));
-                    if i == selected && self.selected != selected {
-                        response.scroll_to_me(Some(Align::Center));
-                    }
-                    if response.clicked() || (enter && i == selected) {
-                        picked = Some(
-                            PullRequestLink {
-                                repository: self.repo.clone(),
-                                number: p.number,
-                            }
-                            .url(),
-                        );
-                    }
-                    ui.label(theme::secondary(info));
-                    ui.add_space(6.);
-                }
-            });
-        self.selected = selected;
-        if self.more && ui.button("Load more").clicked() {
-            *action = Some(LauncherAction::More);
+    }
+
+    pub fn apply(&mut self, request: &ChoiceRequest) -> eyre::Result<()> {
+        ensure!(
+            request.path.is_none(),
+            "Use --path only when browsing a folder."
+        );
+        ensure!(
+            !matches!(request.action, Action::UseCurrent | Action::Up),
+            "Use --action open to review a pull request."
+        );
+        if let Some(query) = &request.query {
+            self.list.query.clone_from(query);
+            self.filter();
         }
-        picked
+        if let Some(key) = &request.to {
+            let number = key
+                .strip_prefix('#')
+                .unwrap_or(key)
+                .parse::<u64>()
+                .ok()
+                .filter(|&n| n > 0)
+                .ok_or_eyre("Use the pull request number with --to.")?;
+            ensure!(
+                self.list.focus_match(|i| self.items[i].number == number),
+                "PR #{number} is not in the filtered results. Clear the filter or load more."
+            );
+        }
+        self.list.navigate(request.action);
+        self.list.focus = true;
+        Ok(())
     }
 }

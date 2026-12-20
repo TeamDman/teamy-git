@@ -15,6 +15,7 @@ pub enum ChoiceKind {
     Folder,
     Repository,
     Jar,
+    PullRequest,
 }
 
 #[derive(Clone, Debug, Facet, PartialEq, Eq)]
@@ -41,10 +42,23 @@ pub struct ChoiceSnapshot {
     pub selected_number: Option<usize>,
     pub selected: Option<LauncherChoice>,
     pub location: Option<FolderLocation>,
+    #[facet(default,skip_serializing_if=Option::is_none)]
+    pub pulls: Option<PullListSnapshot>,
 }
 
 #[derive(Clone, Debug, Facet, PartialEq, Eq)]
 pub struct PathFormSnapshot {
     pub base: String,
     pub head: String,
+}
+
+#[derive(Clone, Debug, Facet, PartialEq, Eq)]
+pub struct PullListSnapshot {
+    pub repository: String,
+    pub loaded: usize,
+    pub more: bool,
+    pub title: Option<String>,
+    pub head: Option<String>,
+    pub base: Option<String>,
+    pub draft: Option<bool>,
 }

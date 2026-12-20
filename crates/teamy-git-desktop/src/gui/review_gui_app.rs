@@ -23,8 +23,10 @@ use super::SearchPicker;
 use super::SessionLauncherState;
 use super::WorkKind;
 use super::source_rows::SourceRows;
+use crate::domain::ChoiceAction;
 use crate::domain::DefinitionScope;
 use crate::domain::LauncherMode;
+use crate::domain::LauncherPicker;
 use crate::domain::SessionId;
 use crate::domain::StateProvenance;
 use crate::domain::ViewId;
@@ -895,6 +897,22 @@ impl ReviewGuiApp {
         navigation: LauncherAction,
         reply: Option<oneshot::Sender<Response>>,
     ) {
+        if let LauncherAction::Choices(request) = &navigation
+            && self.launcher.picker_kind() == Some(LauncherPicker::Pulls)
+            && matches!(request.action, ChoiceAction::Open | ChoiceAction::Choose)
+        {
+            match self.launcher.prepare_pull(request) {
+                Ok(()) => self.submit(reply),
+                Err(error) => {
+                    if let Some(reply) = reply {
+                        let _ = reply.send(Self::load_error(&error));
+                    } else {
+                        self.notice = Some(error.to_string());
+                    }
+                }
+            }
+            return;
+        }
         let launcher = self.launcher.clone();
         let store = self.store.clone();
         self.pending = Some(PendingScreen::start(

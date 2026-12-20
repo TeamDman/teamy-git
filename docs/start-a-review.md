@@ -93,7 +93,9 @@ if ($choice.first_parent) {
 
 ## Review a public GitHub pull request
 
-Choose **GitHub**. Paste a pull request link, or enter a repository and choose **Browse PRs**. Filter open pull requests by number, title or branch. Choose a result and press Ctrl+Enter to open the review in place. Typing a link validates its shape locally. Browsing and opening contact GitHub.
+Choose **GitHub** and paste a PR link. Press Enter or click **Open PR #4** for the example below. To browse instead, enter `TeamDman/teamy-docs` or the address of its pull request list and choose **Browse PRs**. The list shows open pull requests. GitHub web filters in the address are ignored.
+
+Filter by title, branch or number. Use `#4` for an exact number. Click anywhere on a result or move with ↑ and ↓ and press Enter. The review opens in the same window. If opening fails, you can retry from the list with your filter intact. Esc returns to the form. Typing validates the address locally. Browsing and opening contact GitHub.
 
 ```powershell
 $pr = 'https://github.com/TeamDman/teamy-docs/pull/4'
@@ -107,7 +109,13 @@ teamy-git review gui --session docs-pr-4
 To control the same launcher from a terminal, get its ID from `window list` and use the following commands.
 
 ```powershell
-teamy-git window launcher --window $windowId --mode github --url TeamDman/teamy-docs --picker pulls --query '4'
+teamy-git window launcher --window $windowId --mode github --url TeamDman/teamy-docs --picker pulls
+teamy-git window choices --window $windowId --query '#4' --to 4 --action open
+```
+
+`window show` reports the selected number in `choices.selected.key`, its address in `choices.selected.value` and the title, branches and pagination in `choices.pulls`. Use `window choices --window $windowId --action more` if another page is available. You can also open a PR directly from its address without browsing.
+
+```powershell
 teamy-git window launcher --window $windowId --mode github --url $pr
 teamy-git window submit --window $windowId
 ```

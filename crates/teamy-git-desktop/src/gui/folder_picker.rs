@@ -122,6 +122,7 @@ impl FolderPicker {
             match_count: self.list.indices.len(),
             selected_number: self.list.number(),
             selected: self.selected(),
+            pulls: None,
             location: Some(FolderLocation {
                 path: self.report.path.clone(),
                 parent: self.report.parent.clone(),

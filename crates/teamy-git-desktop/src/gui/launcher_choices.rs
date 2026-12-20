@@ -23,13 +23,20 @@ impl LauncherScreen {
             }
             return;
         }
+        if let SelectionList::Pulls(picker) = list {
+            if let Some(request) = picker.show(ui) {
+                *action = Some(Action::Choices(request));
+            }
+            return;
+        }
         let label = match list {
             SelectionList::Pairs(_) if self.form.mode == LauncherMode::Jars => "Match JAR builds",
             SelectionList::Pairs(_) if self.form.tag_prefixes().is_some() => "Match release tags",
             SelectionList::Pairs(_) => "Match subfolders",
-            SelectionList::Pulls(_) => "Choose a pull request",
             SelectionList::Projects(_) => "Find a repository",
-            SelectionList::Folders(_) | SelectionList::Revisions(_) => return,
+            SelectionList::Folders(_) | SelectionList::Revisions(_) | SelectionList::Pulls(_) => {
+                return;
+            }
         };
         if ui
             .button("←   Back")
@@ -53,14 +60,15 @@ impl LauncherScreen {
                 }
                 return;
             }
-            SelectionList::Pulls(picker) => picker.show(ui, &mut self.query, action),
             SelectionList::Projects(picker) => picker.show(
                 ui,
                 &mut self.query,
                 !self.form.workspace.roots.is_empty(),
                 action,
             ),
-            SelectionList::Folders(_) | SelectionList::Revisions(_) => return,
+            SelectionList::Folders(_) | SelectionList::Revisions(_) | SelectionList::Pulls(_) => {
+                return;
+            }
         };
         if let Some(value) = selection {
             let target = *target;

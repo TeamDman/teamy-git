@@ -37,6 +37,29 @@ impl GithubRepository {
         }
         Ok(Self(path.to_owned()))
     }
+
+    /// Accept a repository or the address of its pull request list.
+    /// Web filters belong to the browser. The picker lists open PRs.
+    ///
+    /// # Errors
+    /// Rejects other GitHub pages, arbitrary hosts and invalid repository names.
+    pub fn parse_pull_list(value: &str) -> eyre::Result<Self> {
+        let value = value.trim();
+        if let Some(url) = value.strip_prefix("https://github.com/") {
+            let path = url
+                .split(['?', '#'])
+                .next()
+                .unwrap_or_default()
+                .trim_end_matches('/');
+            if let Some(pair) = path.strip_suffix("/pulls")
+                && pair.contains('/')
+            {
+                return Self::parse(&format!("https://github.com/{pair}"));
+            }
+        }
+        Self::parse(value)
+    }
+
     #[must_use]
     pub fn url(&self) -> String {
         format!("https://github.com/{}", self.0)
@@ -46,5 +69,29 @@ impl GithubRepository {
 impl fmt::Display for GithubRepository {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
+    }
+}
+
+#[test]
+fn parses_github_pull_list_addresses_without_changing_repository_or_pr_validation() {
+    let expected = GithubRepository::parse("TeamDman/teamy-docs").unwrap();
+    for suffix in ["", "/pulls", "/pulls/", "/pulls?q=is%3Apr#anchor"] {
+        let url = format!("https://github.com/TeamDman/teamy-docs{suffix}");
+        assert_eq!(GithubRepository::parse_pull_list(&url).unwrap(), expected);
+    }
+    assert_eq!(
+        GithubRepository::parse_pull_list("https://github.com/a/pulls")
+            .unwrap()
+            .to_string(),
+        "a/pulls"
+    );
+    for bad in [
+        "https://github.com@bad.test/a/b/pulls",
+        "https://github.com/a/b/pulls/1",
+        "https://github.com/a/b/issues",
+        "a/b/pulls",
+        "https://github.com/a/b/pulls/../x",
+    ] {
+        assert!(GithubRepository::parse_pull_list(bad).is_err(), "{bad}");
     }
 }

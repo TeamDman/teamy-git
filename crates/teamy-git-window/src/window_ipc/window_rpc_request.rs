@@ -12,6 +12,7 @@ use super::PreviewAction;
 use super::ReviewAction;
 use super::RevisionPickerRequest;
 use super::SearchAction;
+use crate::domain::ChoiceAction;
 use crate::domain::SessionId;
 use crate::domain::ViewId;
 use crate::operations::ExplorerPage;
@@ -77,7 +78,11 @@ impl WindowRpcRequest {
     pub(super) const fn timeout(&self) -> Duration {
         match self {
             // Reading a large folder pair or fetching a PR can outlast a normal RPC.
-            Self::Submit => Duration::from_secs(300),
+            Self::Submit
+            | Self::Choices(ChoiceRequest {
+                action: ChoiceAction::Open | ChoiceAction::Choose,
+                ..
+            }) => Duration::from_secs(300),
             Self::Definition(DefinitionAction::Rank)
             | Self::Checks(_)
             | Self::Compare(_)

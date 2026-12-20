@@ -38,6 +38,9 @@ impl SessionLauncherState {
             ui.spacing_mut().item_spacing.y = 4.;
             ui.horizontal(|ui| {
                 ui.label(theme::title("New review", 25.));
+                if self.mode == LauncherMode::Github {
+                    return;
+                }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     self.open_button(ui, action);
                     if ui.available_width() > 96. {
@@ -59,6 +62,7 @@ impl SessionLauncherState {
             );
             ui.add_space(18.);
         }
+        let mut focus_github = false;
         let tab = (ui.available_width() - 3. * ui.spacing().item_spacing.x) / 4.;
         ui.horizontal(|ui| {
             for (mode, label, icon) in [
@@ -69,13 +73,14 @@ impl SessionLauncherState {
             ] {
                 if icon.tab(ui, label, tab, self.mode == mode).clicked() {
                     self.mode = mode;
+                    focus_github = mode == LauncherMode::Github;
                 }
             }
         });
         ui.add_space(if compact { 8. } else { 20. });
         let commits = self.mode == LauncherMode::Commits;
         if self.mode == LauncherMode::Github {
-            self.github(ui, action);
+            self.github(ui, action, focus_github);
         } else if self.mode == LauncherMode::Jars {
             self.jars(ui, action);
         } else if commits {
@@ -85,6 +90,9 @@ impl SessionLauncherState {
         }
         ui.add_space(if compact { 3. } else { 8. });
         self.options(ui, commits, action);
+        if self.mode == LauncherMode::Github {
+            return;
+        }
         if !compact {
             ui.add_space(12.);
             ui.separator();
@@ -112,8 +120,6 @@ impl SessionLauncherState {
             "Enter both JAR paths with one * folder each"
         } else if self.needs_match() {
             "Choose a repository and a head folder, then enter a tag prefix"
-        } else if self.mode == LauncherMode::Github {
-            "Enter a public pull request link"
         } else if self.mode == LauncherMode::Commits {
             "Choose a repository and two revisions"
         } else if self.mode == LauncherMode::Jars {

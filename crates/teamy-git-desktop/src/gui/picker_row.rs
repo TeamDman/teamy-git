@@ -15,6 +15,7 @@ use eframe::egui::text::LayoutJob;
 
 #[derive(Debug)]
 pub(super) struct PickerRow<'a> {
+    /// One-based rank, or zero for rows with their own ID.
     pub number: usize,
     pub kind: &'a str,
     pub title: &'a str,
@@ -76,7 +77,9 @@ impl PickerRow<'_> {
         };
         inner.set_min_height(height - 12.);
         inner.horizontal(|ui| {
-            ui.label(theme::secondary(format!("{number:>2}")).monospace());
+            if number != 0 {
+                ui.label(theme::secondary(format!("{number:>2}")).monospace());
+            }
             ui.label(theme::secondary(kind).color(kind_color));
             let title = Label::new(theme::title(title, 15.)).truncate();
             if single_line.is_some() {
@@ -87,7 +90,9 @@ impl PickerRow<'_> {
         });
         inner.horizontal(|ui| {
             if let Some(caption) = single_line {
-                ui.add_space(25.);
+                if number != 0 {
+                    ui.add_space(25.);
+                }
                 detail_and_location(ui, Label::new(caption).truncate(), location);
             } else {
                 let compact = ui.available_width() < 390.;

@@ -1,7 +1,7 @@
 use arbitrary::Arbitrary;
 use facet::Facet;
 
-/// Navigate a launcher's list without submitting the review form.
+/// Navigate the launcher's list and act on a visible result.
 #[derive(Arbitrary, Clone, Copy, Debug, Default, Facet, PartialEq, Eq)]
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
@@ -15,9 +15,9 @@ pub enum ChoiceAction {
     PageUp,
     PageDown,
     Last,
-    /// Enter the selected folder or accept the selected file.
+    /// Enter a folder, accept a file or open the selected GitHub review.
     Open,
-    /// Choose this result for the field being edited.
+    /// Fill a path field or open the selected GitHub review.
     Choose,
     /// Fill the field with the folder currently being browsed.
     UseCurrent,
@@ -27,4 +27,6 @@ pub enum ChoiceAction {
     Back,
     /// Return to the form without choosing.
     Dismiss,
+    /// Fetch the next page of pull requests.
+    More,
 }

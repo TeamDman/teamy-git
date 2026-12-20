@@ -216,6 +216,9 @@ impl FolderPicker {
                     ChoiceKind::Folder => ("Folder    ›", theme::MUTED),
                     ChoiceKind::Repository => ("Git    ›", theme::ACCENT),
                     ChoiceKind::Jar => ("JAR", theme::ACCENT),
+                    ChoiceKind::PullRequest => {
+                        unreachable!("folder listings contain only filesystem entries")
+                    }
                 };
                 let font = FontId::new(15., theme::heading_family());
                 let width = ui.available_width()

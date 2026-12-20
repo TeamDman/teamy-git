@@ -190,9 +190,12 @@ mod review_gui_launcher;
 pub use review_gui_launcher::ReviewGuiLauncher;
 
 mod launcher_github;
+mod pull_choices;
 mod pull_picker;
 use pull_picker::PullPicker;
 
+#[cfg(test)]
+mod launcher_input;
 #[cfg(test)]
 mod markdown_input;
 #[cfg(test)]

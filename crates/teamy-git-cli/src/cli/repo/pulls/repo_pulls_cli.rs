@@ -10,7 +10,7 @@ use tokio::task::spawn_blocking;
 #[derive(Arbitrary, Debug, Facet, PartialEq)]
 #[facet(rename_all = "kebab-case")]
 pub struct RepoPullsArgs {
-    /// GitHub repository URL or owner/repository.
+    /// GitHub repository URL, pull request list URL or owner/repository.
     #[facet(args::named)]
     pub repo: String,
     /// Page of up to 30 open pull requests, starting at 1.
@@ -22,7 +22,7 @@ impl RepoPullsArgs {
     /// # Errors
     /// Returns validation and operation errors.
     pub async fn invoke(self) -> eyre::Result<CliOutput> {
-        let repo = GithubRepository::parse(&self.repo)?;
+        let repo = GithubRepository::parse_pull_list(&self.repo)?;
         let pulls =
             spawn_blocking(move || GithubApi::public()?.list(&repo, self.page.unwrap_or(1)))
                 .await??;

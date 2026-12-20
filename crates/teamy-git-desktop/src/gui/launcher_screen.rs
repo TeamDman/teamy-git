@@ -134,6 +134,10 @@ impl LauncherScreen {
                 picker.page.query = query;
                 picker.page.filter();
             }
+            Some((_, SelectionList::Pulls(picker))) => {
+                picker.list.query = query;
+                picker.filter();
+            }
             Some((_, SelectionList::Folders(picker))) => {
                 picker.list.query = query;
                 picker.filter();
@@ -152,9 +156,9 @@ impl LauncherScreen {
                         .with_tags(form.tag_prefixes().is_some()),
                 )
             }
-            (LauncherMode::Github, LauncherPicker::Pulls) => {
-                SelectionList::Pulls(PullPicker::load(form.github_repository()?)?)
-            }
+            (LauncherMode::Github, LauncherPicker::Pulls) => SelectionList::Pulls(
+                PullPicker::load(form.github_repository()?, &form.github_url)?,
+            ),
             (_, LauncherPicker::Projects | LauncherPicker::Workspace) => {
                 let workspace = target == LauncherPicker::Workspace;
                 let roots = if workspace {
@@ -266,7 +270,7 @@ impl LauncherScreen {
 
     pub(super) fn matching_pull_requests(&self) -> Option<usize> {
         if let Some((_, SelectionList::Pulls(picker))) = &self.picker {
-            Some(picker.count(&self.query))
+            Some(picker.list.indices.len())
         } else {
             None
         }
@@ -316,11 +320,6 @@ impl LauncherScreen {
             LauncherAction::Pick(target) => self.pick(target)?,
             LauncherAction::Choices(request) => self.choose(store, request)?,
             LauncherAction::Revisions(request) => self.revise(request)?,
-            LauncherAction::More => {
-                if let Some((_, SelectionList::Pulls(picker))) = &mut self.picker {
-                    picker.next_page()?;
-                }
-            }
             _ => {
                 eyre::bail!("Expected a folder or history navigation action");
             }

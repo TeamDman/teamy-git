@@ -76,6 +76,7 @@ pub use choice_snapshot::ChoiceSnapshot;
 pub use choice_snapshot::FolderLocation;
 pub use choice_snapshot::LauncherChoice;
 pub use choice_snapshot::PathFormSnapshot;
+pub use choice_snapshot::PullListSnapshot;
 mod revision_picker_snapshot;
 pub use revision_picker_snapshot::CommitFormSnapshot;
 pub use revision_picker_snapshot::RevisionChoice;
