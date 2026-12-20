@@ -5,6 +5,7 @@ use super::ReviewIcon;
 use super::ReviewLabel;
 use super::UiAction;
 use super::markdown_panes;
+use super::reader_heading;
 use super::theme;
 use crate::domain::RepoRelativePath;
 use crate::domain::ReviewStatus;
@@ -21,45 +22,8 @@ use eframe::egui::RichText;
 use eframe::egui::ScrollArea;
 use eframe::egui::Ui;
 use eframe::egui::vec2;
-use std::path::Path;
 
 impl AttachedReviewSession {
-    fn source_title(&self) -> String {
-        let source = &self.state.session.source;
-        if let Some(jars) = &source.jars {
-            let (base, head) = jars.names();
-            return jars.target.as_ref().map_or_else(
-                || format!("{base}   →   {head}"),
-                |target| format!("{target}   ·   {base}   →   {head}"),
-            );
-        }
-        if let Some(pair) = &source.folders {
-            if let Some(pin) = &pair.base_git {
-                let label = ReviewLabel::new(&self.state.session.session_id, source);
-                return format!("{}   →   {}", pin.revision, label.title);
-            }
-            let before = Path::new(&pair.base);
-            let after = Path::new(&pair.head);
-            if let Some(common) = before.ancestors().find(|path| after.starts_with(path)) {
-                let short = |path: &Path| {
-                    let tail = path.strip_prefix(common).unwrap_or(path);
-                    if tail.as_os_str().is_empty() {
-                        ".".to_owned()
-                    } else {
-                        tail.display().to_string()
-                    }
-                };
-                return format!("{}   →   {}", short(before), short(after));
-            }
-            return format!("{}   →   {}", pair.base, pair.head);
-        }
-        let repo = source.repository_name();
-        match source.pr_number {
-            Some(n) => format!("{repo}   #{n}"),
-            None => repo,
-        }
-    }
-
     pub(super) fn toolbar(
         &mut self,
         ui: &mut Ui,
@@ -135,11 +99,8 @@ impl AttachedReviewSession {
                 {
                     self.start_comment(notice);
                 }
-                let title = self.source_title();
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    let source=&self.state.session.source;
-                    ui.add(Label::new(theme::title(&title, 17.)).truncate())
-                        .on_hover_text(if let Some(pair)=&source.jars{ReviewLabel::jar_tip(pair)}else{source.folders.as_ref().map_or(title,ReviewLabel::folder_tip)});
+                    reader_heading::show(ui, &self.state.session.session_id, &self.state.session.source);
                 });
             });
         });

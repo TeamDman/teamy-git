@@ -1,3 +1,4 @@
+use super::comparison_names::ComparisonNames;
 use crate::domain::FolderPair;
 use crate::domain::JarPair;
 use crate::domain::ReviewSource;
@@ -85,22 +86,9 @@ impl ReviewLabel {
     }
 
     fn shared_folder(pair: &FolderPair) -> Option<(String, String)> {
-        let mut base = Path::new(&pair.base);
-        let mut head = Path::new(&pair.head);
-        let mut name = head.file_name()?.to_str()?.to_owned();
-        if base.file_name()? != name.as_str() {
-            return None;
-        }
-        base = base.parent()?;
-        head = head.parent()?;
-        if name == "src" && base.file_name()? == head.file_name()? {
-            name = format!("{}/src", head.file_name()?.to_str()?);
-            base = base.parent()?;
-            head = head.parent()?;
-        }
-        let from = base.file_name()?.to_str()?;
-        let to = head.file_name()?.to_str()?;
-        (from != to).then(|| (name, format!("{from} → {to}")))
+        let names = ComparisonNames::paths(&pair.base, &pair.head);
+        (!names.target.is_empty())
+            .then(|| (names.target, format!("{} → {}", names.base, names.head)))
     }
 
     fn generated_token(id: &SessionId) -> Option<&str> {
