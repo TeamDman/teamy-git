@@ -368,6 +368,7 @@ fn enter_prefers_shared_source_even_after_scrolling_to_the_last_version() {
     let ctx = Context::default();
     theme::configure(&ctx);
     let mut picker = FolderPairPicker::new(ReviewPairsReport {
+        jars: None,
         roots: FolderPair {
             base_git: None,
             base: "before".into(),
@@ -423,6 +424,7 @@ fn checking_with_the_keyboard_survives_a_version_filter() {
     let ctx = Context::default();
     theme::configure(&ctx);
     let mut picker = FolderPairPicker::new(ReviewPairsReport {
+        jars: None,
         roots: FolderPair {
             base_git: None,
             base: "old".into(),

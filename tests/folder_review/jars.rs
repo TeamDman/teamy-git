@@ -161,6 +161,7 @@ fn malformed_cancelled_and_conflicting_reviews_do_not_publish_snapshots() -> Res
             ReviewJarsOperation::execute_with_scope(
                 &store,
                 ReviewJarsRequest {
+                    pair: None,
                     base,
                     head,
                     session_id: None,
@@ -390,6 +391,7 @@ fn cancellation_at_each_jar_checkpoint_leaves_no_saved_review_or_private_pack() 
     fs::write(&base, review_jar(false)?)?;
     fs::write(&head, review_jar(true)?)?;
     let request = ReviewJarsRequest {
+        pair: None,
         base,
         head,
         session_id: None,

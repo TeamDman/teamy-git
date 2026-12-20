@@ -1,9 +1,13 @@
 use super::ReviewBatchReport;
 use super::ReviewBatchRequest;
 use super::ReviewFoldersRequest;
+use super::ReviewJarsOperation;
+use super::ReviewJarsRequest;
+use super::ReviewPairsOperation;
 use super::TagMatching;
 use super::batch_item::BatchItem;
 use super::pair_plan::PairPlan;
+use super::prepared_review::PreparedReview;
 use crate::store::SessionStore;
 use eyre::WrapErr;
 use teamy_cancellation::CancellationScope;
@@ -41,26 +45,69 @@ impl ReviewBatchOperation {
         request: &ReviewBatchRequest,
         tags: Option<&TagMatching>,
         cancel: &CancellationScope,
-        mut progress: impl FnMut(usize, usize, Option<&str>),
+        progress: impl FnMut(usize, usize, Option<&str>),
     ) -> eyre::Result<ReviewBatchReport> {
         cancel.bail_if_cancelled()?;
         let plan = PairPlan::load(store, &request.base, &request.head, tags)?;
         let keys = plan
             .choices
             .batch_keys(&request.pairs, request.all_sources)?;
-        let total = keys.len();
-        let mut staged = Vec::with_capacity(total);
-        for (index, key) in keys.into_iter().enumerate() {
-            progress(index, total, Some(&key));
-            cancel.bail_if_cancelled()?;
+        Self::run(store, keys, cancel, progress, |key| {
             let pair = ReviewFoldersRequest {
                 base: request.base.clone(),
                 head: request.head.clone(),
                 session_id: None,
                 view_id: None,
             };
-            let item = plan
-                .stage(store, &key, pair, cancel)
+            plan.stage(store, key, pair, cancel)
+        })
+    }
+
+    /// Snapshot two exact JAR paths per matching child directory. Only open
+    /// the next pair after the previous archives and buffers have been dropped.
+    /// # Errors
+    /// Rejects unsafe paths, ambiguous selections and invalid archives.
+    #[tracing::instrument(name = "stage_jar_batch", level = "info", skip_all)]
+    pub fn execute_jars(
+        store: &SessionStore,
+        request: &ReviewBatchRequest,
+        all_jars: bool,
+        cancel: &CancellationScope,
+        progress: impl FnMut(usize, usize, Option<&str>),
+    ) -> eyre::Result<ReviewBatchReport> {
+        eyre::ensure!(
+            !request.all_sources,
+            "Use --all-jars instead of --all-sources for JARs."
+        );
+        cancel.bail_if_cancelled()?;
+        let plan = ReviewPairsOperation::jars(&request.base, &request.head)?;
+        let keys = plan.jar_keys(&request.pairs, all_jars)?;
+        Self::run(store, keys, cancel, progress, |key| {
+            let (base, head) = plan.jar_inputs(key)?;
+            let request = ReviewJarsRequest {
+                base,
+                head,
+                pair: Some(key.into()),
+                session_id: None,
+                view_id: None,
+            };
+            ReviewJarsOperation::stage(store, request, cancel, |_| {})
+        })
+    }
+
+    fn run(
+        store: &SessionStore,
+        keys: Vec<String>,
+        cancel: &CancellationScope,
+        mut progress: impl FnMut(usize, usize, Option<&str>),
+        mut prepare: impl FnMut(&str) -> eyre::Result<PreparedReview>,
+    ) -> eyre::Result<ReviewBatchReport> {
+        let total = keys.len();
+        let mut staged = Vec::with_capacity(total);
+        for (index, key) in keys.into_iter().enumerate() {
+            progress(index, total, Some(&key));
+            cancel.bail_if_cancelled()?;
+            let item = prepare(&key)
                 .and_then(|prepared| BatchItem::stage(store, &key, prepared))
                 .wrap_err_with(|| format!("Cannot prepare {key}"))?;
             staged.push((key, item));

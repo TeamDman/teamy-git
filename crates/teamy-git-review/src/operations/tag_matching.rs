@@ -141,6 +141,7 @@ impl TagMatching {
         pairs.sort_unstable_by(|a, b| a.name.cmp(&b.name));
         base_only.sort_unstable();
         Ok(ReviewPairsReport {
+            jars: None,
             roots: FolderPair {
                 base_git: None,
                 base: reader.repo_path().display().to_string(),

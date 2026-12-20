@@ -21,6 +21,30 @@ The inventory records both archive SHA-256 values, byte sizes and counts of entr
 
 Only changes are pinned in private Git objects in the application home. Reopening with `teamy-git review gui --session builds` works after the builds move. Use a new session to compare a subsequent rebuild. Embedded archives remain ordinary resources. Refreshing a session does not scan the original inputs again.
 
+## Compare the same builds across versions
+
+Replace one directory name with `*` in each path. Use **literal filenames**. For example, `releases/*/build/libs/before.jar` matches `releases/mc-1.21.0/build/libs/before.jar`. It skips similarly named files and ignores links below the root. The two roots, subpaths and filenames may differ. The name in place of `*` must match on both sides.
+
+```powershell
+$base = 'releases/*/build/libs/before.jar'
+$head = 'releases/*/build/libs/after.jar'
+$matchesFound = teamy-git --output-format json review pairs --jars --base $base --head $head | ConvertFrom-Json
+$matchesFound.pairs.name
+$matchesFound.base_only
+$matchesFound.head_only
+
+# Inspect one target.
+teamy-git review jars --base $base --head $head --pair mc-1.21.0
+
+# Save each matching pair, then group repeated changes across the reviews.
+$batch = teamy-git --output-format json review batch --base $base --head $head --all-jars | ConvertFrom-Json
+$batch.reviews | Format-Table pair, file_count, reused, session_id
+$ids = foreach ($review in $batch.reviews) { '--session'; $review.session_id }
+teamy-git session compare @ids
+```
+
+To review only some targets, replace `--all-jars` with `--jars --pair mc-1.20.1 --pair mc-1.21.0`. Batch mode needs at least two names. Discovery checks the paths without opening archives. A failed scan or cancellation before saving leaves no new reviews. Running the same batch reuses each identical pair, preserving its marks and drafts. New bytes in either archive produce a new review, even if a common resource changed identically on both sides.
+
 ## Read the evidence
 
 The reader initially favors a class with changed instructions. Use the entry filter above **Changed files** or pass `--jar-kind` to `files list`, `files tree` or `window filter`. Keep the default filter for the complete review.

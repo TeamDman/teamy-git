@@ -12,6 +12,9 @@ use teamy_git_jar::JarInventory;
 pub struct JarPair {
     pub base: String,
     pub head: String,
+    /// Matching folder name for reviews opened from a pair of patterns.
+    #[facet(default,skip_serializing_if=Option::is_none)]
+    pub target: Option<String>,
     pub inventory: JarInventory,
     pub counts: JarCounts,
     /// A changed class with concrete evidence takes priority over ZIP headers.
@@ -21,6 +24,14 @@ pub struct JarPair {
 
 impl JarPair {
     pub(super) fn validate(&self) -> Result<()> {
+        if let Some(name) = &self.target {
+            ensure!(
+                !name.is_empty()
+                    && !matches!(name.as_str(), "." | "..")
+                    && !name.contains(['/', '\\', '\0', '\r', '\n']),
+                "Invalid JAR target name"
+            );
+        }
         let entries = &self.inventory;
         if let Some(path) = &self.initial_path {
             RepoRelativePath::parse(path.as_str())?;

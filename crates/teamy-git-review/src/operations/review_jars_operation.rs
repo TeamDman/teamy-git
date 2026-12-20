@@ -1,6 +1,7 @@
 use super::ReviewFoldersOperation;
 use super::ReviewJarsRequest;
 use super::ReviewOpenReport;
+use super::ReviewPairsOperation;
 use super::prepared_review::PreparedReview;
 use super::prepared_review::SnapshotSource;
 use super::snapshot_pack::SnapshotPack;
@@ -65,6 +66,19 @@ impl ReviewJarsOperation {
         cancel: &CancellationScope,
         mut notify: impl FnMut(JarStage),
     ) -> Result<ReviewOpenReport> {
+        cancel.bail_if_cancelled()?;
+        let mut request = request;
+        if let Some(key) = request.pair.as_deref() {
+            let report = ReviewPairsOperation::jars(&request.base, &request.head)?;
+            (request.base, request.head) = report.jar_inputs(key)?;
+        } else {
+            ensure!(
+                ![&request.base, &request.head]
+                    .iter()
+                    .any(|path| path.to_string_lossy().contains('*')),
+                "Choose a matching folder with --pair or compare multiple JARs with review batch --all-jars."
+            );
+        }
         let prepared = Self::stage(store, request, cancel, &mut notify)?;
         notify(JarStage::Publishing);
         cancel.bail_if_cancelled()?;
@@ -135,6 +149,7 @@ impl ReviewJarsOperation {
                 .to_str()
                 .ok_or_else(|| eyre::eyre!("Head JAR path is not UTF-8"))?
                 .into(),
+            target: request.pair,
             inventory,
             counts,
             initial_path: initial.map(|(_, path)| path),

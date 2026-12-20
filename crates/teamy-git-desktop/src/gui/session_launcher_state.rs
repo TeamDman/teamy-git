@@ -168,6 +168,7 @@ impl SessionLauncherState {
     pub(super) fn jar_request(&self) -> eyre::Result<ReviewJarsRequest> {
         let session = self.session_id.trim();
         Ok(ReviewJarsRequest {
+            pair: None,
             base: self.base_jar.trim().into(),
             head: self.head_jar.trim().into(),
             session_id: (!session.is_empty())

@@ -20,6 +20,9 @@ pub struct ReviewJarsArgs {
     /// Newer JAR on disk.
     #[facet(args::named)]
     pub head: String,
+    /// Exact name from review pairs --jars, when both paths contain a * folder.
+    #[facet(args::named)]
+    pub pair: Option<String>,
     /// Optional ID for the saved comparison.
     #[facet(args::named)]
     pub session: Option<String>,
@@ -37,6 +40,7 @@ impl ReviewJarsArgs {
             ReviewJarsRequest {
                 base: self.base.into(),
                 head: self.head.into(),
+                pair: self.pair,
                 session_id: self.session.map(SessionId::parse).transpose()?,
                 view_id: self.view.map(ViewId::parse).transpose()?,
             },

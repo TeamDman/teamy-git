@@ -9,7 +9,7 @@ use facet::Facet;
 use figue as args;
 use teamy_cancellation::CancellationScope;
 
-/// Pin matching folder pairs as separate reviews and reuse identical batch snapshots.
+/// Pin matching folders or JARs as separate reviews and reuse identical batch snapshots.
 #[derive(Arbitrary, Debug, Facet, PartialEq)]
 #[facet(rename_all = "kebab-case")]
 pub struct ReviewBatchArgs {
@@ -24,6 +24,12 @@ pub struct ReviewBatchArgs {
     /// Exact child or shared src path from review pairs. Repeat for at least two pairs.
     #[facet(args::named, default)]
     pub pair: Vec<String>,
+    /// With --pair, match two JAR paths containing one * folder each.
+    #[facet(args::named, default)]
+    pub jars: bool,
+    /// Choose every matching JAR pair from review pairs --jars. Implies --jars.
+    #[facet(args::named, default)]
+    pub all_jars: bool,
     /// Choose every listed src path, skipping pairs without one.
     #[facet(args::named, default)]
     pub all_sources: bool,
@@ -40,12 +46,25 @@ impl ReviewBatchArgs {
             all_sources: self.all_sources,
         };
         let store = SessionStore::new(AppHome::resolve()?);
-        Ok(CliOutput::facet(ReviewBatchOperation::execute_with_tags(
-            &store,
-            &request,
-            self.tags.parse()?.as_ref(),
-            cancel,
-            |_, _, _| {},
-        )?))
+        let tags = self.tags.parse()?;
+        let result = if self.jars || self.all_jars {
+            eyre::ensure!(tags.is_none(), "Choose JARs or tag matching.");
+            ReviewBatchOperation::execute_jars(
+                &store,
+                &request,
+                self.all_jars,
+                cancel,
+                |_, _, _| {},
+            )?
+        } else {
+            ReviewBatchOperation::execute_with_tags(
+                &store,
+                &request,
+                tags.as_ref(),
+                cancel,
+                |_, _, _| {},
+            )?
+        };
+        Ok(CliOutput::facet(result))
     }
 }

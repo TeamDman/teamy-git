@@ -1,7 +1,9 @@
+use super::JarPaths;
 use super::MatchedFolder;
 use super::ReviewFoldersOperation;
 use super::ReviewPairsReport;
 use super::TagMatching;
+use super::jar_pattern::JarPattern;
 use crate::domain::FolderPair;
 use crate::git_review::GitReviewReader;
 use eyre::WrapErr;
@@ -67,11 +69,50 @@ impl ReviewPairsOperation {
             });
         }
         Ok(ReviewPairsReport {
+            jars: None,
             roots: FolderPair {
                 base_git: None,
                 base: base.display().to_string(),
                 head: head.display().to_string(),
             },
+            pairs,
+            base_only: before.difference(&after).cloned().collect(),
+            head_only: after.difference(&before).cloned().collect(),
+        })
+    }
+
+    /// Match the same immediate folder name under two JAR patterns. Probe
+    /// the exact paths only, without reading or unpacking any archive.
+    /// # Errors
+    /// Rejects invalid placeholders, unreadable roots and unsafe child paths.
+    pub fn jars(base: &Path, head: &Path) -> eyre::Result<ReviewPairsReport> {
+        let base = JarPattern::parse(base).wrap_err("Base JAR pattern")?;
+        let head = JarPattern::parse(head).wrap_err("Head JAR pattern")?;
+        let before = base.names()?;
+        let after = head.names()?;
+        let pairs = before
+            .intersection(&after)
+            .map(|name| MatchedFolder {
+                name: name.clone(),
+                base_git: None,
+                source: None,
+            })
+            .collect();
+        let name = |root: &Path| {
+            root.to_str()
+                .map(str::to_owned)
+                .ok_or_else(|| eyre::eyre!("JAR root is not UTF-8"))
+        };
+        Ok(ReviewPairsReport {
+            roots: FolderPair {
+                base_git: None,
+                base: name(&base.root)?,
+                head: name(&head.root)?,
+            },
+            jars: Some(JarPaths {
+                base: base.file,
+                head: head.file,
+            }),
             pairs,
             base_only: before.difference(&after).cloned().collect(),
             head_only: after.difference(&before).cloned().collect(),
@@ -125,10 +166,18 @@ impl ReviewPairsOperation {
         Ok(path)
     }
 
-    fn directory(path: &Path) -> eyre::Result<bool> {
+    pub(super) fn directory(path: &Path) -> eyre::Result<bool> {
+        Ok(Self::file_type(path)?.is_some_and(|kind| kind.is_dir()))
+    }
+
+    pub(super) fn regular_file(path: &Path) -> eyre::Result<bool> {
+        Ok(Self::file_type(path)?.is_some_and(|kind| kind.is_file()))
+    }
+
+    fn file_type(path: &Path) -> eyre::Result<Option<fs::FileType>> {
         let metadata = match fs::symlink_metadata(path) {
             Ok(meta) => meta,
-            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(false),
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
             Err(error) => {
                 return Err(error).wrap_err_with(|| format!("Cannot inspect {}", path.display()));
             }
@@ -138,9 +187,9 @@ impl ReviewPairsOperation {
             use std::os::windows::fs::MetadataExt;
             use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
             if metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0 {
-                return Ok(false);
+                return Ok(None);
             }
         }
-        Ok(metadata.is_dir())
+        Ok(Some(metadata.file_type()))
     }
 }
