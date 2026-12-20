@@ -104,9 +104,14 @@ Use one option per `view explorer set` action. Use `--visibility show` or `--vis
 
 Use the same options with `window explorer set` to update a running reader. `window show` includes the saved layout and expanded directories. `visible_tree_rows` counts the rows you can scroll through while the tree is showing.
 
+`window explorer rows --window $windowId` reads that window's attached review, including temporary filters. `saved_layout` preserves the tree setting while `layout` follows the actual list of matches. Add `--range viewport` to get only rows intersecting the scroll area, including partially visible rows. A hidden pane, empty result or fully clipped area has no viewport rows and reports `hidden`, `empty` or `clipped` respectively.
+
+Visible rows include `paint.display_label`, parent and badge text, the full rectangle and the visible portion. Coordinates are physical pixels from the upper left of the client area. Right and bottom edges are exclusive. `viewport.frame` identifies the measured layout pass. A later PNG is a separate frame and can differ if the window changes. Inspecting rows leaves the selection, tabs, filters and command palette alone and saves no image.
+
 ```powershell
 $live = teamy-git --output-format json window show --window $windowId | ConvertFrom-Json
 teamy-git window explorer set --window $windowId --if-revision $live.view_revision --reveal
+teamy-git window explorer rows --window $windowId --range viewport
 ```
 
 ## Review a public GitHub pull request

@@ -1,6 +1,8 @@
 use super::LiveWindowCapturePayload;
 use super::LiveWindowSnapshot;
 use super::WindowRpcErrorKind;
+use crate::domain::WindowId;
+use crate::operations::ExplorerRowsReport;
 use facet::Facet;
 
 #[derive(Clone, Debug, Facet, PartialEq)]
@@ -9,6 +11,11 @@ use facet::Facet;
 pub enum WindowRpcResponse {
     Snapshot(LiveWindowSnapshot),
     Capture(LiveWindowCapturePayload),
+    ExplorerRows {
+        window_id: WindowId,
+        pid: u32,
+        report: Box<ExplorerRowsReport>,
+    },
     Error {
         kind: WindowRpcErrorKind,
         message: String,

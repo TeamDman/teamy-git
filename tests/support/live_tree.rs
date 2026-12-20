@@ -173,3 +173,185 @@ fn saved_explorer_pages_follow_layout_and_expansion_without_writing() {
     assert_eq!(while_hidden.viewport_status, ViewportStatus::Hidden);
     assert_eq!(while_hidden.rows, all.rows);
 }
+
+fn read_rows(root: &Path, win: &str, extra: &[&str]) -> ExplorerRowsReport {
+    json(
+        root,
+        &[&["window", "explorer", "rows", "--window", win][..], extra].concat(),
+    )
+}
+
+#[test]
+fn live_rows_distinguish_expanded_tree_filtered_list_hidden_and_empty() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    fixture(root);
+    let (gui, win) = launch(root, "tree");
+    let viewport = || read_rows(root, &win, &["--range", "viewport"]);
+    let explorer = |extra: &[&str]| {
+        json::<LiveWindowSnapshot>(
+            root,
+            &[
+                &[
+                    "window",
+                    "explorer",
+                    "set",
+                    "--window",
+                    &win,
+                    "--if-revision",
+                ][..],
+                extra,
+            ]
+            .concat(),
+        )
+    };
+    let filter = |query: &str| {
+        json::<LiveWindowSnapshot>(
+            root,
+            &["window", "filter", "--window", &win, "--query", query],
+        )
+    };
+    let snapshot = explorer(&["1", "--expand", "dir/a"]);
+    let tree = viewport();
+    assert_eq!(tree.layout, ExplorerLayout::Tree);
+    assert_eq!(tree.provenance, snapshot.provenance);
+    assert_eq!(
+        tree.view_revision,
+        snapshot.state.review().unwrap().view_revision
+    );
+    assert_eq!(tree.viewport_status, ViewportStatus::Ready);
+    assert_eq!(tree.range_rows, 5);
+    let last = &tree.rows[4];
+    assert_eq!(last.icon, ExplorerIcon::FolderClosed);
+    let paint = last.paint.as_ref().unwrap();
+    assert_eq!(paint.display_label, "b/deep");
+    assert_eq!(paint.badge.as_deref(), Some("2"));
+    let page = read_rows(
+        root,
+        &win,
+        &["--range", "viewport", "--offset", "2", "--limit", "2"],
+    );
+    assert_eq!(page.rows, tree.rows[2..4]);
+    filter("C.java");
+    let filtered = viewport();
+    assert_eq!(filtered.layout, ExplorerLayout::List);
+    assert_eq!(filtered.saved_layout, ExplorerLayout::Tree);
+    assert_eq!(filtered.total_rows, 1);
+    assert_eq!(filtered.filter.query, "C.java");
+    let paint = filtered.rows[0].paint.as_ref().unwrap();
+    assert_eq!(paint.display_label, "C.java");
+    assert_eq!(paint.parent_label.as_deref(), Some("dir/b/deep"));
+    assert_eq!(paint.badge.as_deref(), Some("+1  −0"));
+    filter("nothing-here");
+    let empty = viewport();
+    assert_eq!(empty.viewport_status, ViewportStatus::Empty);
+    assert_eq!(empty.rows, []);
+    assert_eq!(empty.viewport, None);
+    filter("C.java");
+    explorer(&["2", "--visibility", "hide"]);
+    let hidden = viewport();
+    assert_eq!(hidden.viewport_status, ViewportStatus::Hidden);
+    assert_eq!(hidden.total_rows, 1);
+    assert_eq!(hidden.range_rows, 0);
+    assert_eq!(hidden.rows, []);
+    assert_eq!(hidden.viewport, None);
+    let logical = read_rows(root, &win, &[]);
+    assert_eq!(logical.rows.len(), 1);
+    assert_eq!(logical.rows[0].paint, None);
+    let with_palette: LiveWindowSnapshot = json(
+        root,
+        &["window", "commands", "--window", &win, "--query", "Ctrl+P"],
+    );
+    assert!(with_palette.command_palette.is_some());
+    assert_eq!(viewport(), hidden);
+    let after: LiveWindowSnapshot = json(root, &["window", "show", "--window", &win]);
+    assert_eq!(after.command_palette, with_palette.command_palette);
+    assert_eq!(after.state, with_palette.state);
+    let _: LiveWindowSnapshot = json(root, &["window", "close", "--window", &win]);
+    await_exit(gui, root, &win);
+}
+
+fn long_fixture(root: &Path) {
+    fs::create_dir(root.join("new")).unwrap();
+    for i in 0..40 {
+        fs::write(root.join(format!("new/file{i:02}.md")), format!("line {i}")).unwrap();
+    }
+    fixture(root);
+}
+
+#[test]
+fn explorer_clip_matches_the_headless_selection_at_fractional_scale() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    long_fixture(root);
+    let gui = Desktop(
+        cli(root)
+            .args([
+                "review",
+                "gui",
+                "--headless",
+                "--session",
+                "tree",
+                "--scale-percent",
+                "125",
+            ])
+            .spawn()
+            .unwrap(),
+    );
+    let (gui, win) = registered(root, gui);
+    check_resize(root, &win, "761", "463", "initial.png");
+    let selected: LiveWindowSnapshot = json(
+        root,
+        &[
+            "window",
+            "select-file",
+            "--window",
+            &win,
+            "--if-revision",
+            "1",
+            "--path",
+            "file20.md",
+        ],
+    );
+    let visible = read_rows(root, &win, &["--range", "viewport"]);
+    let view = visible.viewport.as_ref().unwrap();
+    assert_eq!(view.pixels_per_point, selected.pixels_per_point);
+    assert_eq!(visible.selected_file, selected.selected_file);
+    assert_eq!(visible.total_rows, 44);
+    assert!(view.first_number > 1);
+    assert_eq!(view.first_number, visible.rows[0].number);
+    assert_eq!(view.last_number, visible.rows.last().unwrap().number);
+    assert_eq!(view.first_path, visible.rows[0].item.path);
+    assert!(!view.first_is_folder);
+    assert_eq!(visible.range_rows, visible.rows.len());
+    let mut clipped = false;
+    for row in &visible.rows {
+        let paint = row.paint.as_ref().unwrap();
+        let b = paint.visible_bounds;
+        assert!(b.bottom > b.top && b.right > b.left);
+        assert_eq!(b.top, paint.bounds.top.max(view.clip.top));
+        assert_eq!(b.bottom, paint.bounds.bottom.min(view.clip.bottom));
+        clipped |= b != paint.bounds;
+    }
+    assert!(clipped, "{visible:?}");
+    let expanded = read_rows(root, &win, &[]);
+    assert_eq!(expanded.rows.len(), 44);
+    assert_eq!(
+        expanded.rows.iter().filter(|r| r.paint.is_some()).count(),
+        visible.rows.len()
+    );
+    let row = visible.rows.iter().find(|r| r.selected).unwrap();
+    assert_eq!(row.item.path.as_str(), "file20.md");
+    assert_eq!(row.paint.as_ref().unwrap().display_label, "file20.md");
+    let b = row.paint.as_ref().unwrap().visible_bounds;
+    let shot = capture(root, &win, "selection.png");
+    let png = image::open(root.join("selection.png")).unwrap().into_rgb8();
+    assert_eq!(shot.width_px, png.width());
+    let x = u32::try_from(b.left + 5).unwrap();
+    let y = u32::try_from(i32::midpoint(b.top, b.bottom)).unwrap();
+    assert_eq!(png.get_pixel(x, y).0, [24, 59, 59]);
+    assert_ne!(png.get_pixel(x - 8, y).0, [24, 59, 59]);
+    assert_ne!(png.get_pixel(x, y + 64).0, [24, 59, 59]);
+    let _: LiveWindowSnapshot = json(root, &["window", "close", "--window", &win]);
+    await_exit(gui, root, &win);
+}

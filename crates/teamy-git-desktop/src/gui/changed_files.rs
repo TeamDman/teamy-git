@@ -1,3 +1,5 @@
+use super::ExplorerProbe;
+use super::PaintedRow;
 use super::ReviewIcon;
 use super::ReviewWindowState;
 use super::compact_name;
@@ -20,6 +22,7 @@ use eframe::egui::Label;
 use eframe::egui::Layout;
 use eframe::egui::ProgressBar;
 use eframe::egui::Rect;
+use eframe::egui::Response;
 use eframe::egui::RichText;
 use eframe::egui::ScrollArea;
 use eframe::egui::Sense;
@@ -34,6 +37,7 @@ use eframe::egui::vec2;
 #[derive(Debug, Default)]
 pub(super) struct ChangedFiles {
     pub focus: bool,
+    pub(super) probe: Option<ExplorerProbe>,
     pub(super) revealed: Option<RepoRelativePath>,
     pub(super) previous_filter: FileFilter,
     pub(super) viewport_height: f32,
@@ -155,7 +159,7 @@ impl ChangedFiles {
             for i in rows {
                 let file = &state.files[state.matching_files[i]];
                 let selected = Some(&file.path) == state.view.selected_file.as_ref();
-                if Self::row(ui, file, selected) {
+                if self.row(ui, i, file, selected) {
                     chosen = Some(i);
                 }
             }
@@ -404,22 +408,23 @@ impl ChangedFiles {
         format!("+{}  −{}", file.added_line_count, file.deleted_line_count)
     }
 
-    fn row(ui: &mut Ui, file: &ChangedFileReport, selected: bool) -> bool {
+    pub(super) fn row_button(
+        ui: &mut Ui,
+        path: &RepoRelativePath,
+        selected: bool,
+        height: f32,
+        radius: f32,
+    ) -> (Rect, Response) {
         let (rect, response) =
-            ui.allocate_exact_size(vec2(ui.available_width(), Self::HEIGHT), Sense::click());
+            ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
         response.widget_info(|| {
-            WidgetInfo::selected(
-                WidgetType::Button,
-                ui.is_enabled(),
-                selected,
-                file.path.as_str(),
-            )
+            WidgetInfo::selected(WidgetType::Button, ui.is_enabled(), selected, path.as_str())
         });
         let painter = ui.painter();
         if selected || response.hovered() || response.has_focus() {
             painter.rect_filled(
                 rect,
-                6.,
+                radius,
                 if selected {
                     theme::SELECTED
                 } else {
@@ -427,6 +432,12 @@ impl ChangedFiles {
                 },
             );
         }
+        (rect, response)
+    }
+
+    fn row(&mut self, ui: &mut Ui, index: usize, file: &ChangedFileReport, selected: bool) -> bool {
+        let (rect, response) = Self::row_button(ui, &file.path, selected, Self::HEIGHT, 6.);
+        let painter = ui.painter();
         let (label, color) = Self::marker(file.change_kind);
         let top = rect.left_top();
         painter.text(
@@ -445,16 +456,21 @@ impl ChangedFiles {
         }
         let draw = |pos, text: &str, width: f32, font: FontId, tint: Color32| {
             if width < 36. {
-                return;
+                return None;
             }
             let text = compact_name::path(ui, text, &font, width - 3.).into_owned();
             let mut row = LayoutJob::simple_singleline(text, font, tint);
             row.wrap = TextWrapping::truncate_at_width(width.max(1.));
             let galley = ui.fonts_mut(|fonts| fonts.layout_job(row));
+            let label = self
+                .probe
+                .as_ref()
+                .and_then(|_| galley.rows.first().map(|row| row.text()));
             painter.galley(pos, galley, tint);
+            label
         };
         let width = rect.width() - 34.;
-        draw(
+        let label = draw(
             top + vec2(26., 3.),
             file.path.file_name(),
             width,
@@ -477,7 +493,7 @@ impl ChangedFiles {
         let stat_rect = painter.text(
             rect.right_bottom() - vec2(8., 5.),
             Align2::RIGHT_BOTTOM,
-            stats,
+            &stats,
             if file.jar.is_some() {
                 FontId::proportional(12.5)
             } else {
@@ -492,13 +508,28 @@ impl ChangedFiles {
             .as_str()
             .rsplit_once('/')
             .map_or("Root", |(dir, _)| dir);
-        draw(
+        let parent = draw(
             top + vec2(26., 24.),
             parent,
             width - stat_rect.width() - 8.,
             FontId::proportional(12.5),
             theme::MUTED,
         );
+        if let Some(probe) = &mut self.probe {
+            probe.record(
+                ui,
+                index,
+                PaintedRow {
+                    path: &file.path,
+                    folder: false,
+                    rect,
+                    focused: response.has_focus(),
+                    label: label.unwrap_or_default(),
+                    parent,
+                    badge: Some(stats),
+                },
+            );
+        }
         response.on_hover_text(Self::file_tip(file)).clicked()
     }
 

@@ -1,4 +1,6 @@
 use super::ExplorerRange;
+use super::ExplorerViewport;
+use super::RowPaint;
 use super::TreeEntry;
 use super::TreeRow;
 use crate::domain::ExplorerLayout;
@@ -49,6 +51,8 @@ pub struct ExplorerRow {
     pub icon: ExplorerIcon,
     pub selected: bool,
     pub focused: bool,
+    #[facet(default,skip_serializing_if=Option::is_none)]
+    pub paint: Option<RowPaint>,
 }
 
 #[derive(Clone, Copy, Debug, Facet, PartialEq, Eq)]
@@ -58,10 +62,11 @@ pub enum ViewportStatus {
     NoWindow,
     Hidden,
     Empty,
+    Clipped,
     Ready,
 }
 
-#[derive(Clone, Debug, Facet, PartialEq, Eq)]
+#[derive(Clone, Debug, Facet, PartialEq)]
 pub struct ExplorerRowsReport {
     pub session_id: SessionId,
     pub session_revision: Revision,
@@ -75,6 +80,7 @@ pub struct ExplorerRowsReport {
     pub filter: FileFilter,
     pub selected_file: Option<RepoRelativePath>,
     pub viewport_status: ViewportStatus,
+    pub viewport: Option<ExplorerViewport>,
     pub range: ExplorerRange,
     pub total_rows: usize,
     pub range_rows: usize,

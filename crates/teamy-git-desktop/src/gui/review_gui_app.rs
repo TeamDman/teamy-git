@@ -5,11 +5,13 @@ use super::CloseState;
 use super::CommandPalette;
 use super::CompareBrowser;
 use super::DefinitionPicker;
+use super::ExplorerProbe;
 use super::FindBar;
 use super::LauncherAction;
 use super::LauncherScreen;
 use super::LiveWindowCapture;
 use super::PaletteAction;
+use super::PendingExplorerPage;
 use super::PendingResize;
 use super::PendingScreen;
 use super::PendingWork;
@@ -62,6 +64,7 @@ pub struct ReviewGuiApp {
     previous: Option<(SessionId, ViewId)>,
     pending: Option<PendingScreen>,
     resize: Option<PendingResize>,
+    inspect: Option<PendingExplorerPage>,
     close: CloseState,
     commands: Option<CommandPalette>,
     compare: CompareBrowser,
@@ -107,6 +110,10 @@ impl ReviewGuiApp {
             ui.disable();
         }
         if let Some(active) = &mut self.active {
+            active.explorer.probe = self
+                .inspect
+                .as_ref()
+                .map(|_| ExplorerProbe::new(&active.state));
             let mut commands = false;
             let mut compare = false;
             let to_launcher = active.show_reader(ui, &mut self.notice, &mut commands, &mut compare)
@@ -152,6 +159,14 @@ impl ReviewGuiApp {
         );
         if self.omit_tooltips {
             LiveWindowCapture::omit_tooltips(&self.ctx);
+        }
+        if !self.ctx.will_discard()
+            && let Some(pending) = self.inspect.take()
+        {
+            pending.finish(self.active.as_mut(), self.server.window_id());
+            if !self.ipc_rx.is_empty() {
+                self.ctx.request_repaint();
+            }
         }
     }
 }
@@ -219,6 +234,7 @@ impl ReviewGuiApp {
             previous: None,
             pending: None,
             resize: None,
+            inspect: None,
             close: CloseState::default(),
             commands: None,
             compare: CompareBrowser::default(),
@@ -394,6 +410,7 @@ impl ReviewGuiApp {
             _ if self.resize.is_some() => Some("Window is resizing"),
             Request::Capture
             | Request::CaptureWithoutTooltips
+            | Request::ExplorerRows(_)
             | Request::CancelBatch
             | Request::CancelClass => None,
             _ if self.pending.is_some() => Some("A window operation is already in progress"),
@@ -449,6 +466,11 @@ impl ReviewGuiApp {
         {
             let response = match request {
                 Request::Show => Response::Snapshot(self.snapshot()),
+                Request::ExplorerRows(page) => {
+                    // Treat inspection as a frame boundary, just like capture.
+                    self.inspect = Some(PendingExplorerPage { page, reply });
+                    break;
+                }
                 Request::Capture | Request::CaptureWithoutTooltips => {
                     self.omit_tooltips = matches!(request, Request::CaptureWithoutTooltips);
                     LiveWindowCapture::request(&self.ctx, self.snapshot(), reply);

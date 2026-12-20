@@ -1,4 +1,5 @@
 use super::ChangedFiles;
+use super::PaintedRow;
 use super::ReviewIcon;
 use super::ReviewWindowState;
 use super::compact_name;
@@ -18,11 +19,8 @@ use eframe::egui::Painter;
 use eframe::egui::Pos2;
 use eframe::egui::Rect;
 use eframe::egui::ScrollArea;
-use eframe::egui::Sense;
 use eframe::egui::Stroke;
 use eframe::egui::Ui;
-use eframe::egui::WidgetInfo;
-use eframe::egui::WidgetType;
 use eframe::egui::text::LayoutJob;
 use eframe::egui::text::TextWrapping;
 use eframe::egui::vec2;
@@ -120,7 +118,7 @@ impl ChangedFiles {
             for i in visible {
                 let row = &rows[i];
                 let current = Some(&row.path) == selected && !row.is_folder();
-                if Self::tree_row(ui, row, current) {
+                if self.tree_row(ui, i, row, current) {
                     chosen = Some(i);
                 }
             }
@@ -154,31 +152,9 @@ impl ChangedFiles {
         clippy::cast_precision_loss,
         reason = "Indentation is capped to keep file names visible"
     )]
-    fn tree_row(ui: &mut Ui, row: &TreeRow, selected: bool) -> bool {
-        let (rect, response) = ui.allocate_exact_size(
-            vec2(ui.available_width(), Self::TREE_HEIGHT),
-            Sense::click(),
-        );
-        response.widget_info(|| {
-            WidgetInfo::selected(
-                WidgetType::Button,
-                ui.is_enabled(),
-                selected,
-                row.path.as_str(),
-            )
-        });
+    fn tree_row(&mut self, ui: &mut Ui, index: usize, row: &TreeRow, selected: bool) -> bool {
+        let (rect, response) = Self::row_button(ui, &row.path, selected, Self::TREE_HEIGHT, 5.);
         let painter = ui.painter();
-        if selected || response.hovered() || response.has_focus() {
-            painter.rect_filled(
-                rect,
-                5.,
-                if selected {
-                    theme::SELECTED
-                } else {
-                    theme::HOVER
-                },
-            );
-        }
         let indent = (row.depth as f32 * 11.).min(rect.width() * 0.23);
         let mut start = rect.left_center() + vec2(6. + indent, 0.);
         let mut end = rect.right() - 6.;
@@ -190,9 +166,12 @@ impl ChangedFiles {
         } else {
             theme::TEXT
         };
+        let mut badge = None;
         match row.entry {
             TreeEntry::Folder { expanded } => {
-                (start, end) = Self::draw_folder(painter, row, rect, start, expanded);
+                let count;
+                (start, end, count) = Self::draw_folder(painter, row, rect, start, expanded);
+                badge = Some(count);
                 text_color = theme::TEXT;
             }
             TreeEntry::File { change_kind } => {
@@ -214,10 +193,12 @@ impl ChangedFiles {
                     end -= 16.;
                 }
                 if let Some(jar) = &row.jar {
+                    let text = jar_filter::short(jar);
+                    badge = self.probe.as_ref().map(|_| text.to_owned());
                     let stats = painter.text(
                         egui::pos2(end, rect.center().y),
                         Align2::RIGHT_CENTER,
-                        jar_filter::short(jar),
+                        text,
                         FontId::proportional(12.),
                         jar_filter::tint(jar.kind),
                     );
@@ -235,6 +216,24 @@ impl ChangedFiles {
         let mut job = LayoutJob::simple_singleline(title.into_owned(), font, text_color);
         job.wrap = TextWrapping::truncate_at_width((end - start.x).max(1.));
         let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
+        if let Some(probe) = &mut self.probe {
+            probe.record(
+                ui,
+                index,
+                PaintedRow {
+                    path: &row.path,
+                    folder: row.is_folder(),
+                    rect,
+                    focused: response.has_focus(),
+                    label: galley
+                        .rows
+                        .first()
+                        .map_or_else(String::new, |line| line.text()),
+                    parent: None,
+                    badge,
+                },
+            );
+        }
         painter.galley(start - vec2(0., galley.size().y / 2.), galley, text_color);
         response.on_hover_text(Self::tree_tip(row)).clicked()
     }
@@ -264,7 +263,7 @@ impl ChangedFiles {
         rect: Rect,
         mut start: Pos2,
         expanded: bool,
-    ) -> (Pos2, f32) {
+    ) -> (Pos2, f32, String) {
         let reviewed = row.reviewed_count == row.file_count;
         let color = if reviewed {
             theme::ADDED
@@ -294,13 +293,13 @@ impl ChangedFiles {
         let stats = painter.text(
             rect.right_center() - vec2(5., 0.),
             Align2::RIGHT_CENTER,
-            count,
+            &count,
             FontId::monospace(12.),
             color,
         );
         let end = stats.left() - 6.;
 
-        (start, end)
+        (start, end, count)
     }
 
     pub(super) const fn marker(kind: FileChangeKind) -> (&'static str, Color32) {

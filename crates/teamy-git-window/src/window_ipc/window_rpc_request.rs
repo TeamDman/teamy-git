@@ -12,6 +12,7 @@ use super::ReviewAction;
 use super::SearchAction;
 use crate::domain::SessionId;
 use crate::domain::ViewId;
+use crate::operations::ExplorerPage;
 use facet::Facet;
 use std::time::Duration;
 
@@ -20,6 +21,7 @@ use std::time::Duration;
 #[repr(u8)]
 pub enum WindowRpcRequest {
     Show,
+    ExplorerRows(ExplorerPage),
     Commands {
         query: Option<String>,
     },
@@ -60,6 +62,7 @@ impl WindowRpcRequest {
         matches!(
             self,
             Self::Show
+                | Self::ExplorerRows(_)
                 | Self::Capture
                 | Self::CaptureWithoutTooltips
                 | Self::Resize { .. }

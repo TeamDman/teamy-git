@@ -39,6 +39,8 @@ use crate::domain::StateProvenance;
 use crate::domain::TabAction;
 use crate::domain::ViewId;
 use crate::domain::WindowId;
+use crate::operations::ExplorerPage;
+use crate::operations::ExplorerRowsReport;
 use crate::paths::AppHome;
 use sha2::Digest;
 use sha2::Sha256;
@@ -569,6 +571,29 @@ impl WindowIpcClient {
         )
         .await
     }
+    /// Inspect the live, possibly filtered Explorer without opening a file.
+    /// # Errors
+    /// Returns invalid pages, missing reviews, transport and identity errors.
+    pub async fn explorer_rows(
+        &self,
+        id: &WindowId,
+        page: ExplorerPage,
+    ) -> Result<ExplorerRowsReport, Error> {
+        page.validate().map_err(|error| Error::InvalidInput {
+            detail: error.to_string(),
+        })?;
+        match self.call(id, Request::ExplorerRows(page)).await? {
+            Response::ExplorerRows { report, .. }
+                if report.range == page.range
+                    && report.offset == page.offset
+                    && report.rows.len() <= page.limit =>
+            {
+                Ok(*report)
+            }
+            _ => Err(Error::transport("expected the requested Explorer page")),
+        }
+    }
+
     async fn snapshot(&self, id: &WindowId, request: Request) -> Result<LiveWindowSnapshot, Error> {
         match self.call(id, request).await? {
             Response::Snapshot(s) => Ok(s),
@@ -738,9 +763,17 @@ impl WindowIpcClient {
         })
         .await
         .map_err(Error::transport)??;
-        let s = match &response {
-            Response::Capture(payload) => &payload.snapshot,
-            Response::Snapshot(s) => s,
+        let (returned_id, pid, provenance) = match &response {
+            Response::Capture(payload) => {
+                let s = &payload.snapshot;
+                (&s.window_id, s.pid, &s.provenance)
+            }
+            Response::Snapshot(s) => (&s.window_id, s.pid, &s.provenance),
+            Response::ExplorerRows {
+                window_id,
+                pid,
+                report,
+            } => (window_id, *pid, &report.provenance),
             Response::Error {
                 kind,
                 message,
@@ -783,17 +816,17 @@ impl WindowIpcClient {
                 });
             }
         };
-        if s.window_id != *id {
+        if returned_id != id {
             return Err(Error::WindowMismatch {
                 expected: id.to_string(),
-                found: s.window_id.to_string(),
+                found: returned_id.to_string(),
             });
         }
-        if s.provenance
-            != (StateProvenance::Live {
+        if provenance
+            != &(StateProvenance::Live {
                 window_id: id.to_string(),
             })
-            || s.pid != marker.pid
+            || pid != marker.pid
         {
             return Err(Error::transport("inconsistent live window identity"));
         }
