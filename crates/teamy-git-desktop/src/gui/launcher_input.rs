@@ -66,13 +66,13 @@ impl Launcher {
         (output, action)
     }
 
-    fn text(&mut self, label: &str) -> Pos2 {
+    fn text(&mut self, label: &str, index: usize) -> Pos2 {
         self.frame(vec![]);
         self.frame(vec![])
             .0
             .shapes
             .iter()
-            .find_map(|s| {
+            .filter_map(|s| {
                 if let Shape::Text(text) = &s.shape
                     && text.galley.text().contains(label)
                 {
@@ -81,11 +81,16 @@ impl Launcher {
                 }
                 None
             })
+            .nth(index)
             .unwrap_or_else(|| panic!("missing visible {label:?} in {:?}", self.size))
     }
 
     fn click(&mut self, label: &str) -> Option<LauncherAction> {
-        let pos = self.text(label);
+        self.click_nth(label, 0)
+    }
+
+    fn click_nth(&mut self, label: &str, index: usize) -> Option<LauncherAction> {
+        let pos = self.text(label, index);
         let events = |pressed| {
             vec![
                 Event::PointerMoved(pos),
@@ -289,4 +294,111 @@ fn drive_buttons_send_a_root_path_without_accepting_either_side() {
         assert_eq!(request.action, ChoiceAction::Current);
         assert!(ui.screen.form.base_folder.is_empty() && ui.screen.form.head_folder.is_empty());
     }
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_folder_buttons_fill_only_the_chosen_side_and_cancel_preserves_state() {
+    use super::PathSelection;
+    use crate::paths::AppHome;
+    use crate::store::SessionStore;
+    use std::fs;
+
+    let dir = TempDir::new().unwrap();
+    let store = SessionStore::new(AppHome(dir.path().join("home")));
+    let base = dir.path().join("Original Ω");
+    let head = dir.path().join("Updated copy");
+    for path in [&base, &head] {
+        fs::create_dir(path).unwrap();
+        fs::write(path.join("Changed.txt"), path.display().to_string()).unwrap();
+    }
+    for size in [vec2(1180., 760.), vec2(760., 460.)] {
+        let mut ui = Launcher::new(LauncherMode::Commits, size);
+        assert!(ui.click("Folders").is_none());
+        ui.screen.form.folder_pairs = vec!["previous subfolder".into()];
+        for (i, (target, folder)) in [
+            (LauncherPicker::BaseFolder, &base),
+            (LauncherPicker::HeadFolder, &head),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            assert!(
+                matches!(ui.click_nth("Browse…", i), Some(LauncherAction::Browse(current)) if current == target)
+            );
+            assert!(
+                matches!(ui.click_nth("In app", i), Some(LauncherAction::Pick(current)) if current == target)
+            );
+            let before = ui.screen.path_form();
+            let old = ui.screen.form.folder_pairs.clone();
+            ui.screen.apply_path(&store, target, None).unwrap();
+            assert_eq!(ui.screen.path_form(), before);
+            assert_eq!(ui.screen.form.folder_pairs, old);
+            if i == 1 {
+                let selection = PathSelection::new(&ui.screen.form, target).unwrap();
+                assert_eq!(selection.start_dir().as_deref(), Some(dir.path()));
+                assert_eq!(
+                    selection.in_app().unwrap().report.path,
+                    dir.path().display().to_string()
+                );
+            }
+            ui.screen
+                .apply_path(&store, target, Some(folder.display().to_string()))
+                .unwrap();
+            assert_eq!(ui.screen.form.base_folder, base.display().to_string());
+            assert_eq!(ui.screen.form.folder_pairs.len(), 0);
+            assert_eq!(ui.screen.form.ready(), i == 1);
+        }
+        assert_eq!(ui.screen.form.head_folder, head.display().to_string());
+        assert!(matches!(
+            ui.click("Compare folders"),
+            Some(LauncherAction::Open)
+        ));
+        let review = ui.screen.form.open(&store).unwrap();
+        assert_eq!(review.file_count, 1);
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn both_pickers_are_reachable_for_repositories_and_archives() {
+    let mut ui = Launcher::new(LauncherMode::Commits, vec2(760., 460.));
+    assert!(matches!(
+        ui.click("+ Add folder"),
+        Some(LauncherAction::Browse(LauncherPicker::WorkspaceFolder))
+    ));
+    assert!(matches!(
+        ui.click("Browse…"),
+        Some(LauncherAction::Browse(LauncherPicker::Repository))
+    ));
+    assert!(matches!(
+        ui.click("In app"),
+        Some(LauncherAction::Pick(LauncherPicker::Repository))
+    ));
+    assert!(ui.click("JARs").is_none());
+    for (i, expected) in [LauncherPicker::BaseJar, LauncherPicker::HeadJar]
+        .into_iter()
+        .enumerate()
+    {
+        assert!(
+            matches!(ui.click_nth("Browse…", i), Some(LauncherAction::Browse(target)) if target == expected)
+        );
+        assert!(
+            matches!(ui.click_nth("In app", i), Some(LauncherAction::Pick(target)) if target == expected)
+        );
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn folder_input_accepts_a_typed_drive_and_an_explorer_copy_without_extra_slashes() {
+    let mut ui = Launcher::new(LauncherMode::Folders, vec2(1180., 760.));
+    ui.click("Paste a path or browse for the original");
+    for keys in ["D", ":", "\\", "Projects"] {
+        ui.frame(vec![Event::Text(keys.into())]);
+    }
+    ui.click("Paste a path or browse for the updated");
+    ui.frame(vec![Event::Paste(r#""G:\My projects\Changes""#.into())]);
+    assert_eq!(ui.screen.form.base_folder, r"D:\Projects");
+    assert_eq!(ui.screen.form.head_folder, r"G:\My projects\Changes");
 }

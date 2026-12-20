@@ -139,6 +139,8 @@ impl SessionLauncherState {
             format!("Compare {} pairs   →", self.selected_pairs().len())
         } else if self.mode == LauncherMode::Jars {
             "Compare JARs   →".to_owned()
+        } else if self.mode == LauncherMode::Folders && !self.has_git_base() {
+            "Compare folders   →".to_owned()
         } else {
             "Open review   →".to_owned()
         };
@@ -265,6 +267,25 @@ impl SessionLauncherState {
         }
     }
 
+    pub(super) fn path_buttons(ui: &mut Ui, target: Picker, action: &mut Option<Action>) {
+        #[cfg(windows)]
+        {
+            if theme::action(ui, "Browse…")
+                .on_hover_text("Choose with the Windows file dialog")
+                .clicked()
+            {
+                *action = Some(Action::Browse(target));
+            }
+        }
+        let caption = if cfg!(windows) { "In app" } else { "Browse" };
+        if theme::action(ui, caption)
+            .on_hover_text("Browse drives and filter names inside Teamy Git")
+            .clicked()
+        {
+            *action = Some(Action::Pick(target));
+        }
+    }
+
     pub(super) fn field(
         ui: &mut Ui,
         label: &str,
@@ -293,17 +314,33 @@ impl SessionLauncherState {
             })
             .inner;
         ui.horizontal(|ui| {
-            let width = (ui.available_width() - 82. - ui.spacing().item_spacing.x).max(50.);
+            let count = if cfg!(windows) && !revision { 2. } else { 1. };
+            let width =
+                (ui.available_width() - count * (82. + ui.spacing().item_spacing.x)).max(50.);
             let edit = TextEdit::singleline(value)
                 .margin(Margin::symmetric(11, 9))
                 .hint_text(hint);
             let response = ui.add_sized([width, 38.], edit).labelled_by(name.id);
             let changed = response.changed();
+            // Wait until a drive letter is submitted. Expanding the colon as
+            // it is typed inserts a second slash and moves the caret.
+            if !revision
+                && (changed && value.trim().ends_with('"')
+                    || value.trim().ends_with(':')
+                        && (response.lost_focus()
+                            || response.has_focus() && ui.input(|i| i.key_pressed(Key::Enter))))
+            {
+                *value = RepoBrowseOperation::input_path(value);
+            }
             if !value.is_empty() {
                 response.on_hover_text(value.as_str());
             }
-            if theme::action(ui, if revision { "Choose" } else { "Browse" }).clicked() {
-                *action = Some(Action::Pick(target));
+            if revision {
+                if theme::action(ui, "Choose").clicked() {
+                    *action = Some(Action::Pick(target));
+                }
+            } else {
+                Self::path_buttons(ui, target, action);
             }
             changed
         })
@@ -324,6 +361,14 @@ impl SessionLauncherState {
         left: Option<String>,
         right: Option<String>,
     ) -> eyre::Result<()> {
+        let paths = matches!(self.mode, LauncherMode::Folders | LauncherMode::Jars);
+        let normalize = |value: String| {
+            if paths {
+                RepoBrowseOperation::input_path(&value)
+            } else {
+                value
+            }
+        };
         let Some((base, head)) = self.sides() else {
             eyre::ensure!(
                 left.is_none() && right.is_none(),
@@ -332,10 +377,10 @@ impl SessionLauncherState {
             return Ok(());
         };
         if let Some(value) = left {
-            *base = value;
+            *base = normalize(value);
         }
         if let Some(value) = right {
-            *head = value;
+            *head = normalize(value);
         }
         Ok(())
     }
@@ -489,9 +534,7 @@ impl SessionLauncherState {
             self.mode = LauncherMode::Commits;
             self.repo_path = first;
         } else {
-            if self.tag_prefixes().is_some() {
-                self.clear_pairs();
-            }
+            self.clear_pairs();
             if self.base_folder.is_empty() {
                 self.base_folder = first;
             } else {

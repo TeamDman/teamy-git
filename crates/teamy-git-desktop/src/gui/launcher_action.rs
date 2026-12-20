@@ -12,6 +12,8 @@ pub(super) enum LauncherAction {
     Resume(SessionId),
     Back,
     Pick(LauncherPicker),
+    #[cfg(windows)]
+    Browse(LauncherPicker),
     Revisions(RevisionPickerRequest),
     Choices(ChoiceRequest),
     Root(String),

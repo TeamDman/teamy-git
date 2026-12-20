@@ -29,4 +29,6 @@ pub enum ChoiceAction {
     Dismiss,
     /// Fetch the next page of pull requests.
     More,
+    /// Show the Windows folder or JAR dialog for this picker.
+    Native,
 }

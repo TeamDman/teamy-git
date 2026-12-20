@@ -1,4 +1,10 @@
+mod path_selection;
+use path_selection::PathSelection;
 mod compared_methods;
+#[cfg(windows)]
+mod native_navigation;
+#[cfg(windows)]
+mod windows_picker;
 use compared_methods::ComparedMethods;
 mod method_groups;
 mod method_groups_view;

@@ -15,7 +15,9 @@ The PowerShell examples use `$windowId` from [window list](windows.md#inspect-a-
 
 ## Compare generated source folders
 
-Use two matching source roots to review generated code without making a commit in either project.
+Choose **Folders**. Use **Browse…** beside **Original folder** and **Updated folder**. On Windows this opens the system folder dialog, where you can switch drives under **This PC**. You can also drop two folders onto the launcher. Check their order and choose **Compare folders** or press Ctrl+Enter. The original folder is `--base` and the updated folder is `--head`. Neither folder needs to be a Git repository.
+
+To [choose paths in Teamy Git](start-a-review.md#browse-folders-and-jars), use **In app**. When one field is empty, its picker starts in the other folder’s parent so you can choose a sibling. To replace both paths, you can also paste paths copied from Explorer.
 
 ```powershell
 teamy-git review folders --base .\sfm-4.35.0\mc-1.21.1\src --head .\sfm-dev\mc-1.21.1\src --session projections
@@ -32,7 +34,7 @@ teamy-git review folders --base .\sfm-4.35.0 --head .\sfm-dev --pair mc-1.21.1/s
 
 `review pairs` lists matching child names, the shared `src` path where available, and folders found on only one side. Use `--query '1.21 src'` to filter. It skips links and `.git` inside the roots and reads no file contents. Pass an exact `source` value to limit the review to source code, or a `name` to include the entire child folder. An unknown key fails before a snapshot is created.
 
-In **Folders**, choose the two parent folders and click **Match subfolders**. Filter by version, use ↑ and ↓, then press Enter. When both sides have a `src` folder, Enter selects it. **Whole folder** includes that version’s build and run directories too. Check **Compare only** before opening. Returning to the launcher with Ctrl+O keeps the parent folders and selected pair. **Clear** removes the restriction.
+In **Folders**, choose the two parent folders and click **Match subfolders**. Filter by version, use ↑ and ↓, then press Enter. When both sides have a `src` folder, Enter selects it. **Whole folder** includes that version’s build and run directories too. Check **Compare only** before opening. Returning to the launcher with Ctrl+O keeps the parent folders and selected pair. **Clear** removes the restriction. Replacing a folder clears the previous pair selection.
 
 ```powershell
 $base = (Resolve-Path .\sfm-4.35.0).Path

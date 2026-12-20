@@ -53,7 +53,11 @@ impl LauncherScreen {
                     .add(Button::new(theme::secondary("+ Add folder")).frame_when_inactive(false))
                     .clicked()
                 {
-                    *action = Some(Action::Pick(Picker::WorkspaceFolder));
+                    #[cfg(windows)]
+                    let add = Action::Browse(Picker::WorkspaceFolder);
+                    #[cfg(not(windows))]
+                    let add = Action::Pick(Picker::WorkspaceFolder);
+                    *action = Some(add);
                 }
             });
         });

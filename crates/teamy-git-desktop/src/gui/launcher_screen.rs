@@ -1,7 +1,7 @@
 use super::FolderBaseline;
 use super::FolderPairPicker;
-use super::FolderPicker;
 use super::LauncherAction;
+use super::PathSelection;
 use super::ProjectPicker;
 use super::PullPicker;
 use super::RevisionPicker;
@@ -11,6 +11,7 @@ use super::SessionLauncherState;
 use crate::domain::FolderRevision;
 use crate::domain::LauncherMode;
 use crate::domain::LauncherPicker;
+use crate::operations::RepoBrowseOperation;
 use crate::operations::RepoInspectOperation;
 use crate::operations::WorkspaceOperation;
 use crate::store::SessionStore;
@@ -38,7 +39,7 @@ impl LauncherScreen {
         if let Some(mode) = options.mode {
             form.mode = mode;
         }
-        if (form.tag_prefixes().is_some() || form.mode == LauncherMode::Jars)
+        if matches!(form.mode, LauncherMode::Folders | LauncherMode::Jars)
             && (options.base.is_some() || options.head.is_some())
         {
             form.clear_pairs();
@@ -67,7 +68,7 @@ impl LauncherScreen {
                 form.mode == LauncherMode::Commits,
                 "Use --base and --head to compare folders or JARs"
             );
-            form.repo_path = path;
+            form.repo_path = RepoBrowseOperation::input_path(&path);
         }
         if let Some(url) = options.url {
             eyre::ensure!(
@@ -168,7 +169,6 @@ impl LauncherScreen {
                 };
                 SelectionList::Projects(ProjectPicker::load(roots)?)
             }
-            (_, LauncherPicker::WorkspaceFolder) => Self::folder_list(form.repo_path.trim())?,
             (
                 LauncherMode::Commits,
                 LauncherPicker::BaseRevision | LauncherPicker::HeadRevision,
@@ -191,31 +191,7 @@ impl LauncherScreen {
                 )?;
                 SelectionList::Revisions(Box::new(RevisionPicker::new(report)))
             }
-            (LauncherMode::Jars, LauncherPicker::BaseJar | LauncherPicker::HeadJar) => {
-                let (current, other) = if target == LauncherPicker::BaseJar {
-                    (&form.base_jar, &form.head_jar)
-                } else {
-                    (&form.head_jar, &form.base_jar)
-                };
-                let path = if current.trim().is_empty() {
-                    other.trim()
-                } else {
-                    current.trim()
-                };
-                Self::jar_list(path)?
-            }
-            (LauncherMode::Commits, LauncherPicker::Repository)
-            | (LauncherMode::Folders, LauncherPicker::BaseFolder | LauncherPicker::HeadFolder) => {
-                let path = match target {
-                    LauncherPicker::BaseFolder => &form.base_folder,
-                    LauncherPicker::HeadFolder => &form.head_folder,
-                    _ => &form.repo_path,
-                };
-                Self::folder_list(path.trim())?
-            }
-            _ => {
-                eyre::bail!("Choose a picker that matches the comparison mode");
-            }
+            _ => SelectionList::Folders(Box::new(PathSelection::new(form, target)?.in_app()?)),
         };
         self.picker = Some((target, list));
         self.query.clear();
@@ -276,29 +252,11 @@ impl LauncherScreen {
         }
     }
 
-    fn jar_list(path: &str) -> eyre::Result<SelectionList> {
-        let start = Path::new(path)
-            .ancestors()
-            .find(|p| !p.as_os_str().is_empty() && !p.to_string_lossy().contains('*'))
-            .unwrap_or(Path::new("."));
-        Ok(SelectionList::Folders(Box::new(FolderPicker::load(
-            start, true,
-        )?)))
-    }
-
     pub(super) fn matching_jars(&self) -> Option<usize> {
         let (_, SelectionList::Folders(picker)) = self.picker.as_ref()? else {
             return None;
         };
         picker.matching_jars()
-    }
-
-    fn folder_list(path: &str) -> eyre::Result<SelectionList> {
-        let path = if path.is_empty() { "." } else { path };
-        Ok(SelectionList::Folders(Box::new(FolderPicker::load(
-            Path::new(path),
-            false,
-        )?)))
     }
 
     pub fn navigate(
@@ -346,9 +304,7 @@ impl LauncherScreen {
                 }
             }
             LauncherPicker::BaseFolder | LauncherPicker::HeadFolder => {
-                if self.form.tag_prefixes().is_some() {
-                    self.form.clear_pairs();
-                }
+                self.form.clear_pairs();
                 if target == LauncherPicker::BaseFolder {
                     self.form.base_folder = value;
                 } else {

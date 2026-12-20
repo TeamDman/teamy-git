@@ -43,7 +43,9 @@ The commit limit applies **before** filtering. Pass the returned `next` ID to `-
 
 ### Browse folders and JARs
 
-Select **Browse** beside a path. Type a few words to filter names, then move with ↑, ↓, Page Up, Page Down, Ctrl+Home or Ctrl+End. The filter stays focused as you move.
+On Windows, **Browse…** opens the system dialog for that field. **+ Add folder** opens it for a workspace root. Cancel leaves the previous values intact. To choose a different drive, use **This PC** or select **In app** and click a drive letter above the filter.
+
+In the built-in picker, type a few words to filter names, then move with ↑, ↓, Page Up, Page Down, Ctrl+Home or Ctrl+End. The filter stays focused as you move. **Windows…** opens the system dialog in the displayed directory.
 
 | Goal | Keyboard | `window choices` |
 | --- | --- | --- |
@@ -56,6 +58,8 @@ Select **Browse** beside a path. Type a few words to filter names, then move wit
 | Enter a relative path or an absolute path | Ctrl+L or Alt+D, type, Enter | `--path <path>` |
 | Return to the name filter | Ctrl+F | `--query <words>` |
 | Cancel without choosing | Esc | `--action dismiss` |
+
+With a native Windows window and a path picker open, `window choices --window $windowId --action native` starts the system dialog and returns immediately. `window show` reports `pending_operation` until the dialog closes. Check the form for the selected path. Cancelling leaves the built-in picker open. Headless windows reject this action and support choosing paths with `--path` and `--to` without opening any system dialogs.
 
 In the **Add folder** picker, choosing a directory saves a workspace root. In the other pickers, choosing only fills the form. A JAR picker lists JARs first, then directories. Only a file can fill a JAR field.
 

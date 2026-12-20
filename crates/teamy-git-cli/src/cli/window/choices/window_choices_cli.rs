@@ -28,6 +28,8 @@ pub struct WindowChoicesArgs {
     /// Open enters a folder. Choose accepts a result. Use-current accepts the displayed folder.
     /// In the workspace folder picker, accepting a folder saves the root.
     /// For GitHub, open or choose opens the review in place. More loads another page.
+    /// Native opens the Windows dialog from a path picker, then returns immediately.
+    /// Use window show to check the result. Headless windows only support the in-app picker.
     #[facet(args::named)]
     pub action: Option<ChoiceAction>,
 }

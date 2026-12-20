@@ -8,6 +8,7 @@ use tokio::task;
 
 #[derive(Debug)]
 pub(super) struct PendingScreen {
+    pub modal: bool,
     pub label: &'static str,
     pub batch: Option<BatchTask>,
     pub work: Option<PendingWork>,
@@ -42,6 +43,7 @@ impl PendingScreen {
         });
         Self {
             label,
+            modal: false,
             batch: None,
             work: None,
             result,

@@ -23,6 +23,8 @@ use super::SearchPicker;
 use super::SessionLauncherState;
 use super::WorkKind;
 use super::source_rows::SourceRows;
+#[cfg(windows)]
+use super::windows_picker;
 use crate::domain::ChoiceAction;
 use crate::domain::DefinitionScope;
 use crate::domain::LauncherMode;
@@ -32,6 +34,8 @@ use crate::domain::StateProvenance;
 use crate::domain::ViewId;
 use crate::operations::OperationError;
 use crate::store::SessionStore;
+#[cfg(windows)]
+use crate::window_ipc::ChoiceRequest;
 use crate::window_ipc::CommandPaletteSnapshot;
 use crate::window_ipc::CompareAction;
 use crate::window_ipc::DefinitionAction;
@@ -52,12 +56,17 @@ use eframe::egui::Key;
 use eframe::egui::Modifiers;
 use eframe::egui::Panel;
 use eframe::egui::Ui;
+use eframe::egui::ViewportCommand;
+#[cfg(windows)]
+use std::num::NonZeroIsize;
 use std::process;
 use tokio::sync::mpsc;
 use tokio::sync::oneshot;
 
 #[derive(Debug)]
 pub struct ReviewGuiApp {
+    #[cfg(windows)]
+    owner: Option<NonZeroIsize>,
     server: WindowIpcServerHandle,
     ipc_rx: mpsc::Receiver<IncomingWindowRequest>,
     ctx: Context,
@@ -77,7 +86,13 @@ pub struct ReviewGuiApp {
 }
 
 impl eframe::App for ReviewGuiApp {
-    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
+        #[cfg(windows)]
+        if self.display == WindowDisplay::Native {
+            self.owner = windows_picker::owner(frame);
+        }
+        #[cfg(not(windows))]
+        let _ = frame;
         self.draw(ui);
     }
 }
@@ -155,6 +170,11 @@ impl ReviewGuiApp {
         } else {
             self.show_picker();
         }
+        if self.pending.as_ref().is_some_and(|p| p.modal)
+            && self.ctx.input(|i| i.viewport().close_requested())
+        {
+            self.ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+        }
         self.close.show(
             &self.ctx,
             self.active.as_mut().map(|a| &mut a.state),
@@ -224,6 +244,8 @@ impl ReviewGuiApp {
         ctx: Context,
     ) -> Self {
         Self {
+            #[cfg(windows)]
+            owner: None,
             active: active.map(|state| AttachedReviewSession::attach(state, &ctx)),
             store,
             launcher: LauncherScreen {
@@ -897,6 +919,36 @@ impl ReviewGuiApp {
         navigation: LauncherAction,
         reply: Option<oneshot::Sender<Response>>,
     ) {
+        #[cfg(windows)]
+        if matches!(
+            &navigation,
+            LauncherAction::Browse(_)
+                | LauncherAction::Choices(ChoiceRequest {
+                    action: ChoiceAction::Native,
+                    ..
+                })
+        ) {
+            let result =
+                self.launcher
+                    .start_dialog(&navigation, &self.ctx, self.owner, self.store.clone());
+            match result {
+                Ok(pending) => {
+                    self.pending = Some(pending);
+                    if let Some(reply) = reply {
+                        let _ = reply.send(Response::Snapshot(self.snapshot()));
+                    }
+                }
+                Err(error) => {
+                    if let Some(reply) = reply {
+                        let _ = reply.send(Self::load_error(&error));
+                    } else {
+                        self.notice = Some(error.to_string());
+                    }
+                }
+            }
+            self.ctx.request_repaint();
+            return;
+        }
         if let LauncherAction::Choices(request) = &navigation
             && self.launcher.picker_kind() == Some(LauncherPicker::Pulls)
             && matches!(request.action, ChoiceAction::Open | ChoiceAction::Choose)

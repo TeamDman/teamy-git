@@ -26,8 +26,8 @@ impl FolderPicker {
         let jars = self.report.jars.is_some();
         let title = match target {
             Target::Repository => "Choose a repository",
-            Target::BaseFolder => "Choose base folder",
-            Target::HeadFolder => "Choose head folder",
+            Target::BaseFolder => "Choose original folder",
+            Target::HeadFolder => "Choose updated folder",
             Target::BaseJar => "Choose base JAR",
             Target::HeadJar => "Choose head JAR",
             _ => "Add a workspace folder",
@@ -42,6 +42,14 @@ impl FolderPicker {
                 action = Some(Action::Dismiss);
             }
             ui.label(theme::title(title, if compact { 20. } else { 24. }));
+            #[cfg(windows)]
+            if ui
+                .button("Windows…")
+                .on_hover_text("Browse this folder in the Windows file dialog")
+                .clicked()
+            {
+                action = Some(Action::Native);
+            }
             theme::path_tail(ui, &self.report.path, 1);
         });
         ui.add_space(if compact { 2. } else { 10. });
@@ -234,7 +242,11 @@ impl FolderPicker {
                 };
                 ui.label(theme::title(message, 16.));
                 ui.label(theme::secondary(if self.list.query.is_empty() {
-                    "Move up one level or enter another path."
+                    if report.jars.is_some() {
+                        "Move up one level or enter another path."
+                    } else {
+                        "Use this folder to include its files, or browse to another path."
+                    }
                 } else {
                     "Try a different name or clear the filter."
                 }));

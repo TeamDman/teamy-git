@@ -71,6 +71,7 @@ fn browse_folders_restore_filters_and_fill_only_the_intended_field() {
         &["--to", "../projects"],
         &["--action", "up", "--to", "teamy-docs"],
         &["--action", "back"],
+        &["--action", "native"],
         &["--action", "use-current", "--to", "teamy-git"],
         &["--path", "does-not-exist"],
     ] {

@@ -67,6 +67,10 @@ impl LauncherScreen {
                 "Omit --to, --query and --path with --action dismiss, up or back."
             );
         }
+        ensure!(
+            request.action != ChoiceAction::Native,
+            "The Windows picker requires a native Teamy Git window. Use --path to browse here."
+        );
         if request.action == ChoiceAction::Dismiss {
             self.picker = None;
             return Ok(());
@@ -97,15 +101,27 @@ impl LauncherScreen {
             "Use --action choose with --to, or omit --to to accept the current folder."
         );
         let target = *target;
-        if let Some(value) = picker.apply(request)? {
-            if target == LauncherPicker::WorkspaceFolder {
-                self.form.workspace = WorkspaceOperation::add(store, &[value])?;
-                self.form.workspace_error = None;
-                self.picker = None;
-            } else {
-                self.accept(target, value);
-            }
+        let chosen = picker.apply(request)?;
+        self.apply_path(store, target, chosen)
+    }
+
+    pub(super) fn apply_path(
+        &mut self,
+        store: &SessionStore,
+        target: LauncherPicker,
+        chosen: Option<String>,
+    ) -> eyre::Result<()> {
+        let Some(value) = chosen else {
+            return Ok(());
+        };
+        if target == LauncherPicker::WorkspaceFolder {
+            self.form.workspace = WorkspaceOperation::add(store, &[value])?;
+            self.form.workspace_error = None;
+            self.picker = None;
+        } else {
+            self.accept(target, value);
         }
+        self.form.form_error = None;
         Ok(())
     }
 }

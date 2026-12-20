@@ -118,13 +118,13 @@ impl SessionLauncherState {
             if git {
                 "Base repository"
             } else {
-                "Base folder"
+                "Original folder"
             },
             &mut self.base_folder,
             if git {
                 "Local repository root"
             } else {
-                "Original source folder"
+                "Paste a path or browse for the original folder"
             },
             Picker::BaseFolder,
             action,
@@ -139,22 +139,22 @@ impl SessionLauncherState {
             if tags {
                 "Parent of version folders"
             } else {
-                "Head folder"
+                "Updated folder"
             },
             &mut self.head_folder,
             if tags {
                 "Folder containing one directory per version"
             } else {
-                "Updated source folder"
+                "Paste a path or browse for the updated folder"
             },
             Picker::HeadFolder,
             action,
         );
         if tags {
             ui.add_space(gap);
-            if self.tag_fields(ui) || base_changed || head_changed {
-                self.clear_pairs();
-            }
+        }
+        if (tags && self.tag_fields(ui)) || base_changed || head_changed {
+            self.clear_pairs();
         }
         ui.add_space(2.);
         self.pair_summary(ui, tags);
@@ -230,7 +230,7 @@ impl SessionLauncherState {
         } else if self.is_batch() {
             "Each pair gets a saved review. Matching snapshots keep your notes and progress."
         } else {
-            "Includes ignored files and skips .git metadata. Changes are saved locally."
+            "Compares files by relative path. Both folders stay unchanged. Includes ignored files and skips .git."
         };
         ui.label(theme::secondary(note).size(13.));
     }
