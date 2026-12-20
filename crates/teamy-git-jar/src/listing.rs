@@ -17,6 +17,7 @@ const MAX_ROWS: usize = 32_768;
 pub(super) struct Listing {
     pub text: String,
     pub truncated: bool,
+    pub reference_line: Option<usize>,
     rows: usize,
 }
 
@@ -73,7 +74,7 @@ impl Listing {
         }
     }
 
-    fn code(&mut self, pool: &Pool, code: &Code) -> Result<()> {
+    fn code(&mut self, pool: &Pool, code: &Code, focus: Option<usize>) -> Result<()> {
         self.line(format_args!(
             "  stack {}  ·  locals {}  ·  {} bytes",
             code.stack,
@@ -90,6 +91,9 @@ impl Listing {
             } else {
                 String::new()
             };
+            // Listing rows can contain embedded newlines. Count the actual
+            // output lines once, when this selected instruction is rendered.
+            let at_focus = (focus == Some(op.pc)).then_some(self.text.len());
             let mut chunks = op.bytes.chunks(12);
             let first = chunks.next().unwrap_or_default();
             self.line(format_args!(
@@ -98,6 +102,11 @@ impl Listing {
                 op.mnemonic(),
                 hex(first)
             ));
+            if let Some(offset) = at_focus
+                && !self.truncated
+            {
+                self.reference_line = Some(self.text[..offset].lines().count() + 1);
+            }
             for rest in chunks {
                 self.line(format_args!("                          {}", hex(rest)));
             }
@@ -149,6 +158,13 @@ impl Listing {
         selected: Option<(&str, &str)>,
     ) -> Result<Self> {
         let mut out = Self::default();
+        let focus = selected.and_then(|target| {
+            evidence
+                .methods
+                .iter()
+                .find(|m| (m.name.as_str(), m.descriptor.as_str()) == target)
+                .and_then(|m| m.code_changes.reference_pc())
+        });
         out.class(file, other);
         for (key, method) in &file.methods {
             if out.truncated {
@@ -163,7 +179,7 @@ impl Listing {
             ));
             out.declaration(&method.declaration);
             if let Some(code) = &method.code {
-                out.code(&file.pool, code)?;
+                out.code(&file.pool, code, focus)?;
             }
         }
         if selected.is_none()

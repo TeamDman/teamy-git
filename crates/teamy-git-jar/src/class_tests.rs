@@ -220,14 +220,9 @@ use crate::raw_class_diff;
 
 #[test]
 fn changed_literal_with_identical_opcodes_is_not_debug_only() -> Result<()> {
-    let mut a = counter(false);
-    let pos = a.windows(3).position(|w| w == [0x10, 42, 0xac]).unwrap();
-    a[pos..pos + 2].copy_from_slice(&[0x12, 16]); // ldc #16
-    let end = a.windows(12).position(|w| w == b"Counter.java").unwrap() + 12;
-    a[9] = 17;
-    a.splice(end..end, [3, 0, 0, 0, 42]); // #16 Integer
-    let mut b = a.clone();
-    b[end + 4] = 43;
+    use crate::fixtures::literal_counter;
+    let a = literal_counter(42, false);
+    let b = literal_counter(43, false);
     let change = bytecode_diff(Some(&a), Some(&b), None)?;
     assert_eq!(change.evidence.summary.kind, JarKind::Unclassified);
     assert_eq!(change.evidence.summary.bytecode_methods, 0);
@@ -240,6 +235,22 @@ fn changed_literal_with_identical_opcodes_is_not_debug_only() -> Result<()> {
     );
     assert!(change.base.unwrap().contains("#16  int 42"));
     assert!(change.head.unwrap().contains("#16  int 43"));
+    assert_eq!(
+        change.evidence.methods[0].code_changes.first_constant_pc,
+        Some(0)
+    );
+    assert_eq!(change.reference_head_line, None);
+    let focused = bytecode_diff(Some(&a), Some(&b), Some(("value", "()I")))?;
+    let line = focused.reference_head_line.unwrap();
+    assert!(
+        focused
+            .head
+            .unwrap()
+            .lines()
+            .nth(line - 1)
+            .unwrap()
+            .contains("#16  int 43")
+    );
     Ok(())
 }
 

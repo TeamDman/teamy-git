@@ -69,13 +69,17 @@ impl<'a> References<'a> {
         change
     }
 
-    pub fn touches(&self, code: &Code) -> bool {
-        !self.different.is_empty()
-            && instructions(code.instructions).any(|op| {
-                op.ok()
-                    .and_then(|instruction| instruction.reference())
-                    .is_some_and(|(index, _)| self.different[usize::from(index)])
-            })
+    /// Unchanged instructions may reference a changed pool entry at the
+    /// same slot. A changed link does not prove a different runtime value.
+    pub fn first_use(&self, code: &Code) -> Option<usize> {
+        if self.different.is_empty() {
+            return None;
+        }
+        instructions(code.instructions).find_map(|op| {
+            let op = op.ok()?;
+            let (index, _) = op.reference()?;
+            self.different[usize::from(index)].then_some(op.pc)
+        })
     }
 }
 

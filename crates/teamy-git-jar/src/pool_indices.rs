@@ -17,6 +17,10 @@ pub struct PoolIndexChanges {
     pub references: usize,
     pub changed_indices: usize,
     pub changed_symbols: usize,
+    /// First instruction that resolves to a different known symbol. Ignore
+    /// unresolved bootstrap references and equivalent reindexed operands.
+    #[facet(default,skip_serializing_if=Option::is_none)]
+    pub first_changed_symbol_pc: Option<usize>,
     pub unresolved_bootstraps: usize,
 }
 
@@ -103,6 +107,7 @@ impl<'a> PoolComparison<'a> {
                     proof.unresolved_bootstraps += 1;
                 } else if l != r {
                     proof.changed_symbols += 1;
+                    proof.first_changed_symbol_pc.get_or_insert(a.pc);
                 }
             }
         }

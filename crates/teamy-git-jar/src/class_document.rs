@@ -13,6 +13,9 @@ pub struct ClassDocument {
     pub base: Option<String>,
     pub head: Option<String>,
     pub truncated: bool,
+    /// One-based line in the selected method listing, never a blob offset.
+    #[facet(default,skip_serializing_if=Option::is_none)]
+    pub reference_head_line: Option<usize>,
 }
 
 /// Align the changed methods by descriptor. The instruction bytes are
@@ -116,6 +119,7 @@ fn document(
         base: base.map(|_| left.text),
         head: head.map(|_| right.text),
         truncated: left.truncated || right.truncated,
+        reference_head_line: right.reference_line,
     }
 }
 

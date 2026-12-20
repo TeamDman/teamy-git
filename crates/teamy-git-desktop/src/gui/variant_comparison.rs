@@ -4,6 +4,7 @@ use super::CompareResults;
 use super::PendingScreen;
 use super::Screen;
 use super::VariantViewer;
+use super::class_controls;
 use crate::domain::ClassSelection;
 use crate::domain::DiffLayout;
 use crate::domain::DiffSettings;
@@ -260,6 +261,9 @@ impl CompareResults {
                     summary.left.comparison == pins[0] && summary.right.comparison == pins[1],
                     "A saved comparison changed. Refresh Compare reviews with Ctrl+R."
                 );
+                let target = target.or_else(|| {
+                    class_controls::reference_target(loaded.class.as_deref(), Some(&loaded.diff))
+                });
                 let mut viewer = VariantViewer::new(loaded, settings);
                 if let Some(target) = target {
                     viewer.navigate(&Action::Jump(target))?;

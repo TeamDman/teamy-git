@@ -777,3 +777,84 @@ fn class_versions_share_evidence_with_cli_and_keep_method_picker_local() {
     assert_eq!(results.reviewed_changes, 0);
     close_window(gui, root, &win);
 }
+
+#[test]
+fn selected_symbol_lands_on_exact_listing_line_for_fixed_and_moved_slots() {
+    use teamy_git::operations::FilesDiffReport;
+    use teamy_git::operations::FilesVariantsReport;
+    use teamy_git_jar::fixtures::jar;
+    use teamy_git_jar::fixtures::literal_counter;
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    let path = "demo/Counter.class";
+    for (name, value, moved) in [("a", 42, false), ("b", 43, false), ("c", 44, true)] {
+        let archive = jar(&[(path, &literal_counter(value, moved))]).unwrap();
+        fs::write(root.join(format!("{name}.jar")), archive).unwrap();
+    }
+    for (id, head) in [("literal", "b.jar"), ("moved", "c.jar")] {
+        let _: ReviewOpenReport = json(
+            root,
+            &[
+                "review",
+                "jars",
+                "--base",
+                "a.jar",
+                "--head",
+                head,
+                "--session",
+                id,
+            ],
+        );
+    }
+    let method = ["--method", "value", "--descriptor", "()I"];
+    let evidence: FilesDiffReport = json(
+        root,
+        &[
+            &["files", "diff", "--session", "literal", "--path", path][..],
+            &method,
+        ]
+        .concat(),
+    );
+    let line = evidence.class.unwrap().reference_head_line.unwrap();
+    assert!(
+        evidence
+            .lines
+            .iter()
+            .any(|l| l.head_line == Some(line) && l.text.contains("#16  int 43"))
+    );
+    let (gui, win) = launch(root, "literal");
+    let call = |args: &[&str]| {
+        json::<LiveWindowSnapshot>(root, &[&["window"][..], args, &["--window", &win]].concat())
+    };
+    let picked = call(&[&["class", "--if-revision", "1"][..], &method].concat());
+    assert_eq!(picked.source_position.unwrap().head_line, Some(line));
+    let versions = ["--left", "literal", "--right", "moved", "--path", path];
+    let pair: FilesVariantsReport = json(
+        root,
+        &[&["files", "variants"][..], &versions, &method].concat(),
+    );
+    let address = pair.class.unwrap().reference_head_line.unwrap();
+    assert!(
+        pair.lines
+            .iter()
+            .any(|l| l.head_line == Some(address) && l.text.contains("#17  int 44"))
+    );
+    call(&[
+        "compare",
+        "--session",
+        "literal",
+        "--session",
+        "moved",
+        "--path",
+        path,
+    ]);
+    let displayed = call(&[&["variants"][..], &versions, &method].concat())
+        .compare_picker
+        .unwrap()
+        .variant_diff
+        .unwrap();
+    assert_eq!(displayed.position.head_line, Some(address));
+    assert!(displayed.position.column.is_some_and(|n| n > 1));
+    assert_eq!(displayed.summary, pair.summary);
+    close_window(gui, root, &win);
+}

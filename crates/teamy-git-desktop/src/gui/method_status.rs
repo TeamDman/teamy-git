@@ -50,10 +50,14 @@ pub(super) fn summary(method: &MethodEvidence) -> String {
         MethodKind::ReferencedConstant if catch.is_empty() => "Referenced constant changed",
         _ => method_label(method),
     };
-    if catch.is_empty() || label == catch {
-        label.into()
-    } else {
+    let show_catch = !catch.is_empty() && label != catch;
+    let label = code
+        .reference_pc()
+        .map_or_else(|| label.to_owned(), |pc| format!("{label}   ·   @{pc:04}"));
+    if show_catch {
         format!("{label}   ·   {catch}")
+    } else {
+        label
     }
 }
 

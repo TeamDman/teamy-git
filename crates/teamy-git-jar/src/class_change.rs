@@ -41,8 +41,22 @@ pub struct CodeChanges {
     #[facet(default,skip_serializing_if=Option::is_none)]
     pub catch_change: Option<CatchChange>,
     pub referenced_constant: bool,
+    /// First instruction with an unchanged index referencing a changed
+    /// pool entry when the instruction stream is byte-identical.
+    #[facet(default,skip_serializing_if=Option::is_none)]
+    pub first_constant_pc: Option<usize>,
     #[facet(default,skip_serializing_if=Option::is_none)]
     pub pool_indices_only: Option<PoolIndexChanges>,
+}
+
+impl CodeChanges {
+    #[must_use]
+    pub fn reference_pc(&self) -> Option<usize> {
+        self.pool_indices_only
+            .as_ref()
+            .and_then(|p| p.first_changed_symbol_pc)
+            .or(self.first_constant_pc)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Facet)]
@@ -229,13 +243,13 @@ impl MethodEvidence {
         let catch_change = references
             .zip(before.zip(after))
             .and_then(|(refs, (a, b))| refs.catches(a, b));
+        let first_constant_pc = match (references, before, after) {
+            (Some(refs), Some(code), Some(_)) if !instructions_changed => refs.first_use(code),
+            _ => None,
+        };
         let referenced_constant_changed = (!exception_table_changed
             && catch_change == Some(CatchChange::DifferentType))
-            || (!instructions_changed
-                && after.is_some()
-                && references
-                    .zip(before)
-                    .is_some_and(|(refs, code)| refs.touches(code)));
+            || first_constant_pc.is_some();
         if base.map(|m| m.raw) == head.map(|m| m.raw)
             && !referenced_constant_changed
             && !declaration_changed
@@ -276,6 +290,7 @@ impl MethodEvidence {
                 exception_table: exception_table_changed,
                 catch_change,
                 referenced_constant: referenced_constant_changed,
+                first_constant_pc,
                 pool_indices_only,
             },
             declaration_changed,

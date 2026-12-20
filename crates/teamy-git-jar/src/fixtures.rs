@@ -129,6 +129,32 @@ fn counter_with_iconst(op: u8) -> Vec<u8> {
     out
 }
 
+/// The zero-argument overload uses ldc with a pinned integer constant.
+/// Set reindex to insert an unrelated slot before the referenced one.
+/// # Panics
+/// If the shared Counter fixture loses its integer method or source attribute.
+#[must_use]
+pub fn literal_counter(literal: u8, reindex: bool) -> Vec<u8> {
+    let mut bytes = counter(false);
+    let pos = bytes
+        .windows(3)
+        .position(|w| w == [0x10, 42, 0xac])
+        .expect("value()");
+    let end = bytes
+        .windows(12)
+        .position(|w| w == b"Counter.java")
+        .expect("source")
+        + 12;
+    let index = 16 + u8::from(reindex);
+    bytes[pos..pos + 2].copy_from_slice(&[0x12, index]);
+    bytes[9] = index + 1;
+    bytes.splice(end..end, [3, 0, 0, 0, literal]);
+    if reindex {
+        bytes.splice(end..end, [3, 0, 0, 0, 255]);
+    }
+    bytes
+}
+
 /// # Errors
 /// Returns ZIP encoding errors while creating a fixture in memory.
 pub fn jar(entries: &[(&str, &[u8])]) -> Result<Vec<u8>> {

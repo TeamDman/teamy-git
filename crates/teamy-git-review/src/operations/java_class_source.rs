@@ -131,6 +131,7 @@ impl JavaClassSource {
             head: self.evidence.head.clone(),
             methods: self.evidence.methods.clone(),
             truncated: false,
+            reference_head_line: None,
             java_methods: self.ranges.clone(),
             source: Some(Box::new(JavaSourceStatus {
                 provenance: self.provenance.clone(),

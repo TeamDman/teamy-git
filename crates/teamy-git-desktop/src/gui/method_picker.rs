@@ -280,6 +280,7 @@ fn keyboard_search_chooses_exact_overload_and_escape_cancels() {
             exception_table: false,
             catch_change: None,
             referenced_constant: false,
+            first_constant_pc: None,
             pool_indices_only: None,
         },
         declaration_changed: false,
@@ -297,6 +298,7 @@ fn keyboard_search_chooses_exact_overload_and_escape_cancels() {
         head: None,
         methods: methods.into(),
         truncated: false,
+        reference_head_line: None,
         java_methods: Vec::new(),
         source: None,
     };

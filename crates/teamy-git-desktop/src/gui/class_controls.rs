@@ -3,12 +3,15 @@ use super::ReviewWindowState;
 use super::jar_filter;
 use super::method_status;
 use super::theme;
+use crate::document::SourceDiff;
 use crate::domain::ClassDisplay;
 use crate::domain::ClassSelection;
 use crate::domain::ClassView;
+use crate::domain::DiffSide;
 use crate::domain::JarChange;
 use crate::domain::JarKind;
 use crate::domain::JavaSourceStatus;
+use crate::domain::SourceTarget;
 use crate::git_review::GitReviewReader;
 use crate::operations::FilesDiffOperation;
 use crate::operations::OperationError;
@@ -44,7 +47,11 @@ impl ReviewWindowState {
         if let Some(diff) = doc.source_diff.as_mut() {
             diff.mark_inline_edits();
         }
+        let reference = reference_target(doc.class.as_deref(), doc.source_diff.as_ref());
         self.replace_document(Some(doc));
+        if let Some(target) = reference {
+            self.jump_with_history(target, false)?;
+        }
         Ok(())
     }
 
@@ -113,6 +120,23 @@ impl ReviewWindowState {
             (view != class.selection.view).then(|| self.class_view_action(view))
         }
     }
+}
+
+/// The opcode, index and symbolic name share a line. Aim at the final
+/// changed span so a long, wrapped descriptor is visible on a small screen.
+pub(super) fn reference_target(
+    class: Option<&ClassDisplay>,
+    diff: Option<&SourceDiff>,
+) -> Option<SourceTarget> {
+    let line = class?.reference_head_line?;
+    let row = diff?.lines.iter().find(|r| r.head_line == Some(line))?;
+    let column = row
+        .inline
+        .as_ref()
+        .and_then(|edits| edits.ranges.last())
+        .and_then(|range| row.text.get(..range.start))
+        .map(|prefix| prefix.chars().count() + 1);
+    Some(SourceTarget::line(DiffSide::Head, line, column))
 }
 
 fn java_note(ui: &mut Ui, source: &JavaSourceStatus, count: usize) {

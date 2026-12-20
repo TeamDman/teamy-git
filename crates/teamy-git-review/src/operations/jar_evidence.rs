@@ -135,6 +135,7 @@ impl ClassListing {
                 head: data.evidence.head,
                 methods: data.evidence.methods,
                 truncated: data.truncated,
+                reference_head_line: data.reference_head_line,
                 source: None,
                 java_methods: Vec::new(),
             }),

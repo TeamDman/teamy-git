@@ -27,6 +27,7 @@ fn reindexed_constructor_keeps_its_bytecode_evidence() -> Result<()> {
     assert!(method.code_changes.instructions);
     let indices = method.code_changes.pool_indices_only.as_ref().unwrap();
     assert!(indices.same_symbols());
+    assert_eq!(indices.first_changed_symbol_pc, None);
     assert_eq!(indices.references, 1);
     assert_eq!(indices.changed_indices, 1);
     assert!(diff.base.unwrap().contains("b7 00 01"));
@@ -41,6 +42,19 @@ fn reindexed_constructor_keeps_its_bytecode_evidence() -> Result<()> {
         .unwrap();
     assert!(!indices.same_symbols());
     assert_eq!(indices.changed_symbols, 1);
+    assert_eq!(indices.first_changed_symbol_pc, Some(1));
+    assert_eq!(other.reference_head_line, None);
+    let focused = bytecode_diff(Some(&a), Some(&b), Some(("<init>", "()V")))?;
+    let row = focused.reference_head_line.unwrap() - 1;
+    assert!(
+        focused
+            .head
+            .unwrap()
+            .lines()
+            .nth(row)
+            .unwrap()
+            .contains("0001  invokespecial")
+    );
     Ok(())
 }
 
@@ -64,6 +78,7 @@ fn unchanged_operands_also_participate_and_dynamic_references_are_unresolved() -
             references: 4,
             changed_indices: 2,
             changed_symbols: 1,
+            first_changed_symbol_pc: Some(2),
             unresolved_bootstraps: 2
         }
     );

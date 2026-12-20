@@ -12,6 +12,9 @@ pub struct ClassDisplay {
     pub head: Option<ClassInfo>,
     pub methods: Vec<MethodEvidence>,
     pub truncated: bool,
+    /// First changed reference in a focused method, in listing coordinates.
+    #[facet(default,skip_serializing_if=Option::is_none)]
+    pub reference_head_line: Option<usize>,
     #[facet(default,skip_serializing_if=Option::is_none)]
     pub source: Option<Box<JavaSourceStatus>>,
     #[facet(default,skip_serializing_if=Vec::is_empty)]
