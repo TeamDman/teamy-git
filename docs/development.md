@@ -24,6 +24,10 @@ The regular suite uses offscreen windows. The last two commands open visible win
 
 Run `cargo build --bin teamy-git` for the local executable. On Windows, run `.\check-all.ps1` to check the workspace. The dev profile keeps file and line numbers for backtraces. For local variables and parameters in a debugger, use `cargo --config 'profile.dev.debug="full"' build --bin teamy-git`. Both builds use the regular Cargo target directory.
 
+### Reproduce a CLI fuzz failure
+
+Run `cargo test -p teamy-git --test cli_fuzzing` for random coverage. To replay a failure with the same build, set `$env:TEAMY_GIT_FUZZ_SEED` to the decimal `root_seed` in the test output and repeat the command. Use `Remove-Item Env:TEAMY_GIT_FUZZ_SEED` to resume fresh samples.
+
 ### Time a review load
 
 Pass `--log-file` to the process doing the work. The file is created or truncated. In the GUI this records opening sessions and changing files. The CLI keeps the ordinary command result on stdout.

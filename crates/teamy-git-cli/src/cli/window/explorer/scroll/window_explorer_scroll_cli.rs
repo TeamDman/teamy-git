@@ -16,7 +16,7 @@ pub struct WindowExplorerScrollArgs {
     #[facet(args::named)]
     pub window: String,
     /// Choose one relative or absolute destination.
-    #[facet(flatten)]
+    #[facet(flatten, default)]
     pub options: ExplorerScrollOptions,
     /// Expected live view revision.
     #[facet(args::named)]

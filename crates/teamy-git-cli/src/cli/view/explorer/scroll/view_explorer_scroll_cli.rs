@@ -25,7 +25,7 @@ pub struct ViewExplorerScrollArgs {
     #[facet(args::named)]
     pub view: Option<String>,
     /// Choose one relative or absolute destination.
-    #[facet(flatten)]
+    #[facet(flatten, default)]
     pub options: ExplorerScrollOptions,
     /// Expected view revision.
     #[facet(args::named)]
@@ -55,7 +55,7 @@ impl ViewExplorerScrollArgs {
     }
 }
 
-#[derive(Arbitrary, Debug, Facet, PartialEq)]
+#[derive(Arbitrary, Debug, Default, Facet, PartialEq)]
 #[facet(rename_all = "kebab-case")]
 pub struct ExplorerScrollOptions {
     /// Move by a signed row count. Negative values move toward the start.

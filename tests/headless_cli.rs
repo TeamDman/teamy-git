@@ -68,6 +68,30 @@ fn help_has_no_side_effects() {
 }
 
 #[test]
+fn missing_scroll_destination_names_the_supported_flags() {
+    let temp = TempDir::new().unwrap();
+    for (target, flag) in [("view", "--session"), ("window", "--window")] {
+        let output = cli(temp.path())
+            .args([
+                target,
+                "explorer",
+                "scroll",
+                flag,
+                "A",
+                "--if-revision",
+                "1",
+            ])
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        let error = String::from_utf8_lossy(&output.stderr);
+        for option in ["--rows", "--to", "--folder"] {
+            assert!(error.contains(option), "{target} lost {option}: {error}");
+        }
+    }
+}
+
+#[test]
 fn revision_search_keeps_full_refs_and_pages_past_an_empty_result() {
     let temp = TempDir::new().unwrap();
     let root = temp.path();
