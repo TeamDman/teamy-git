@@ -1,3 +1,4 @@
+use super::CompareMethodsAction;
 use super::VariantAction;
 use crate::domain::CompareFilter;
 use crate::domain::RepoRelativePath;
@@ -25,5 +26,6 @@ pub enum CompareAction {
         expected_view_revision: Revision,
     },
     Variants(VariantAction),
+    Methods(CompareMethodsAction),
     Dismiss,
 }

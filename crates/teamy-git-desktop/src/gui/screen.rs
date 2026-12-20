@@ -1,5 +1,6 @@
 use super::CheckPicker;
 use super::ComparePicker;
+use super::ComparedMethods;
 use super::LauncherScreen;
 use super::LinkPicker;
 use super::PreparedJava;
@@ -26,6 +27,7 @@ pub(super) enum Screen {
     Browse(Box<TreeBrowser>),
     Compare(Box<ComparePicker>),
     Variants(Box<VariantViewer>),
+    Methods(Box<ComparedMethods>),
     Batch(Box<SessionLauncherState>, Box<ComparePicker>),
     Definitions(Box<FilesDefinitionsReport>, Option<Revision>),
 }

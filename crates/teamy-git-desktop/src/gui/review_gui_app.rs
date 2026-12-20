@@ -956,6 +956,10 @@ impl ReviewGuiApp {
                 self.install_comparison(picker)
             }
             Ok(Screen::Compare(picker)) => self.install_comparison(picker),
+            Ok(Screen::Methods(methods)) => match self.compare.install_methods(methods) {
+                Ok(()) => Response::Snapshot(self.snapshot()),
+                Err(error) => Self::load_error(&error),
+            },
             Ok(Screen::Variants(viewer)) => match self.compare.install_variants(viewer) {
                 Ok(()) => Response::Snapshot(self.snapshot()),
                 Err(error) => Self::load_error(&error),

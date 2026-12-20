@@ -4,6 +4,8 @@ use super::PendingScreen;
 use super::ReviewChoices;
 use super::ReviewWindowState;
 use super::Screen;
+use crate::domain::ClassSelection;
+use crate::domain::MethodKey;
 use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
 use crate::domain::SessionId;
@@ -64,6 +66,7 @@ impl CompareBrowser {
         self.error = None;
         Ok(Some(match action {
             Action::Resume => unreachable!("already resolved"),
+            Action::Methods(action) => return self.methods(ctx, store, action),
             Action::Variants(select) => return self.variants(ctx, store, select),
             Action::Dismiss => {
                 self.dismiss();
@@ -105,17 +108,18 @@ impl CompareBrowser {
                 session,
                 path,
                 expected_view_revision,
-            } => self.visit(ctx, store, &session, path, expected_view_revision)?,
+            } => self.visit(ctx, store, &session, path, expected_view_revision, None)?,
         }))
     }
 
-    fn visit(
+    pub(super) fn visit(
         &self,
         ctx: Context,
         store: SessionStore,
         session: &SessionId,
         path: RepoRelativePath,
         revision: Revision,
+        method: Option<MethodKey>,
     ) -> eyre::Result<PendingScreen> {
         let Some(ComparePicker::Results(results)) = self.picker.as_deref() else {
             eyre::bail!("Compare reviews before opening a version.");
@@ -132,6 +136,12 @@ impl CompareBrowser {
                     "The saved comparison changed. Refresh the results with Ctrl+R."
                 );
                 state.select_file(path, Some(revision))?;
+                if method.is_some() {
+                    state.select_class(&ClassSelection {
+                        method,
+                        ..ClassSelection::default()
+                    })?;
+                }
                 Ok(Screen::Review(Box::new(state)))
             },
         ))

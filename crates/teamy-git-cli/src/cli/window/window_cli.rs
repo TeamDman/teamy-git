@@ -7,6 +7,7 @@ use super::close::WindowCloseArgs;
 use super::commands::WindowCommandsArgs;
 use super::comment::WindowCommentArgs;
 use super::compare::WindowCompareArgs;
+use super::compare_methods::WindowCompareMethodsArgs;
 use super::definition::WindowDefinitionArgs;
 use super::diff::WindowDiffArgs;
 use super::drafts::WindowDraftsArgs;
@@ -50,6 +51,8 @@ pub struct WindowArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum WindowCommand {
+    /// Explore changes to a selected class across JAR reviews in this window.
+    CompareMethods(WindowCompareMethodsArgs),
     /// Find changed methods in the selected JVM class by name, descriptor or change type.
     Methods(WindowMethodsArgs),
     /// Inspect a changed JVM class or select one changed method by name and descriptor.
@@ -122,6 +125,7 @@ impl WindowArgs {
     /// Returns validation and live window errors.
     pub async fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
+            WindowCommand::CompareMethods(args) => args.invoke().await,
             WindowCommand::Methods(args) => args.invoke().await,
             WindowCommand::Class(args) => args.invoke().await,
             WindowCommand::Variants(args) => args.invoke().await,

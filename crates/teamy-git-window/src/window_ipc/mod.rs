@@ -1,3 +1,7 @@
+mod compare_methods_action;
+pub use compare_methods_action::CompareMethodsAction;
+mod compare_methods_snapshot;
+pub use compare_methods_snapshot::CompareMethodsSnapshot;
 mod method_action;
 pub use method_action::MethodAction;
 mod method_picker_snapshot;

@@ -46,6 +46,7 @@ impl ComparePicker {
                 ComparePickerSnapshot {
                     sessions: results.ids(),
                     variant_diff: results.viewer.as_ref().map(|v| Box::new(v.snapshot())),
+                    methods: results.methods.as_ref().map(|m| Box::new(m.snapshot())),
                     filter: report.filter.clone(),
                     total_paths: Some(report.total_paths),
                     differences: report.differences,
@@ -64,6 +65,13 @@ impl ComparePicker {
     pub fn show(&mut self, ctx: &Context, error: Option<&str>) -> Option<CompareAction> {
         if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::R)) {
             return Some(CompareAction::Resume);
+        }
+        if let Self::Results(results) = self
+            && let Some(methods) = results.methods.as_deref_mut()
+        {
+            return methods
+                .show(ctx, &results.titles, &results.targets, error)
+                .map(CompareAction::Methods);
         }
         if let Self::Results(results) = self
             && let Some(viewer) = results.viewer.as_deref_mut()

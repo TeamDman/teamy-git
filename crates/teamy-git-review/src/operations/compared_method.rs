@@ -9,6 +9,8 @@ use facet::Facet;
 pub struct ComparedMethod {
     #[facet(flatten)]
     pub method: MethodKey,
+    /// Short type names for display. Only method.descriptor is authoritative.
+    pub signature: String,
     pub coverage: MethodCoverage,
     pub changes: Vec<ComparedMethodChange>,
 }
@@ -23,7 +25,11 @@ impl ComparedMethod {
         if words.is_empty() {
             return true;
         }
-        let name = format!("{}{}", self.method.name, self.method.descriptor).to_lowercase();
+        let name = format!(
+            "{}{} {}",
+            self.method.name, self.method.descriptor, self.signature
+        )
+        .to_lowercase();
         let terms: Vec<_> = words
             .iter()
             .copied()

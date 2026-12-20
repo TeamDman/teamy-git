@@ -23,7 +23,7 @@ use crate::window_ipc::VariantAction as Action;
 use eframe::egui::Context;
 
 impl CompareBrowser {
-    fn results_mut(&mut self) -> eyre::Result<&mut CompareResults> {
+    pub(super) fn results_mut(&mut self) -> eyre::Result<&mut CompareResults> {
         let Some(ComparePicker::Results(results)) = self.picker.as_deref_mut() else {
             eyre::bail!("Select a path in Compare reviews first with window compare.");
         };
@@ -50,6 +50,10 @@ impl CompareBrowser {
         action: Action,
     ) -> eyre::Result<Option<PendingScreen>> {
         let results = self.results_mut()?;
+        eyre::ensure!(
+            results.methods.is_none(),
+            "Close the method comparison before opening a version diff."
+        );
         let viewer = results.viewer.as_deref();
         let current = viewer.map(|v| &v.info);
         let selection = || {

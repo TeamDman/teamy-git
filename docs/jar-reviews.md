@@ -79,6 +79,21 @@ The first rows cover the most reviews. `--coverage every` requires a change in *
 
 Each target retains its pins and its class classification. A target with no changed entry for this path has no `jar` value. The snapshot cannot tell an unchanged entry from a missing one. A changed class can also have no method evidence. Inspect its `jar.kind` and `jar.reason` and check raw bytes. To bound the result in memory, compare fewer reviews at a time if a single class exceeds 65,536 method changes or 32 MiB of unique names and descriptors.
 
+In **Compare reviews**, select a class and choose **Methods** or press Ctrl+Shift+O. Use the arrows to select a method. Compare its complete JVM descriptor and per-review evidence on the right. Choose a build to open it directly at that overload, or press Enter to open the first listed change. Esc returns to the selected path. The short `signature` with readable type names is for display only. Different Java packages can have the same short name.
+
+```powershell
+teamy-git window compare --window $windowId @ids --path $path
+$w = teamy-git --output-format json window compare-methods --window $windowId --path $path --query value | ConvertFrom-Json
+$picked = $w.compare_picker.methods.selected
+if ($picked) {
+    $id = $picked.changes[0].session_id
+    $target = $w.compare_picker.targets | Where-Object session_id -eq $id
+    teamy-git window compare-methods --window $windowId --path $path --method $picked.name --descriptor $picked.descriptor --open $id --if-revision $target.view_revision
+}
+```
+
+To select a different overload, pass `--method` and `--descriptor` without `--open`. `--query` and `--coverage` set the filters for that call. `window show` reads the current selection without changing it. Use `window compare-methods --window $windowId --dismiss` to return to the path list without opening a review.
+
 ## Compare two versions of a class
 
 When a class changed in two reviews, `files variants` compares the resulting classes directly. Pass `--side base` to compare the originals. Use the batch above and a shared path from `session compare`.

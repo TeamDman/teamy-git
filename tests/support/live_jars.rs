@@ -858,3 +858,101 @@ fn selected_symbol_lands_on_exact_listing_line_for_fixed_and_moved_slots() {
     assert_eq!(displayed.summary, pair.summary);
     close_window(gui, root, &win);
 }
+
+#[test]
+fn compare_methods_checks_overload_target_and_view_before_opening_in_place() {
+    use teamy_git::operations::SessionMethodsReport;
+    use teamy_git_jar::fixtures::jar;
+    use teamy_git_jar::fixtures::literal_counter;
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    let path = "demo/Counter.class";
+    write_jars(root);
+    let open = |id| {
+        let _: ReviewOpenReport = json(
+            root,
+            &[
+                "review",
+                "jars",
+                "--base",
+                "base.jar",
+                "--head",
+                "head.jar",
+                "--session",
+                id,
+            ],
+        );
+    };
+    open("input");
+    for (file, value) in [("base.jar", 42), ("head.jar", 43)] {
+        let archive = jar(&[(path, &literal_counter(value, false))]).unwrap();
+        fs::write(root.join(file), archive).unwrap();
+    }
+    open("literal");
+    let (gui, win) = registered(root, empty_window(root));
+    let sessions = ["--session", "input", "--session", "literal", "--path", path];
+    let cli: SessionMethodsReport = json(root, &[&["session", "methods"][..], &sessions].concat());
+    let all = ["window", "compare-methods", "--window", &win];
+    let invalid = |args: &[&str]| !run(root, &[&all[..], args].concat()).status.success();
+    assert!(invalid(&[]));
+    let before: LiveWindowSnapshot = json(
+        root,
+        &[&["window", "compare", "--window", &win][..], &sessions].concat(),
+    );
+    let shot = capture(root, &win, "entries.png");
+    let call = |args: &[&str]| json::<LiveWindowSnapshot>(root, &[&all[..], args].concat());
+    let methods = |args: &[&str]| call(args).compare_picker.unwrap().methods.unwrap();
+    let both = methods(&["--path", path]);
+    assert_eq!(both.total_methods, 2);
+    assert_eq!(both.every_count, 0);
+    assert_eq!(both.selected.as_ref(), cli.methods.first());
+    assert_ne!(capture(root, &win, "methods.png").sha256, shot.sha256);
+    assert_eq!(methods(&["--coverage", "every"]).matching_methods, 0);
+    let display = ["--method", "value", "--descriptor", "()I"];
+    let chosen = methods(
+        &[
+            &["--coverage", "subset", "--query", "CONSTANT"][..],
+            &display,
+        ]
+        .concat(),
+    );
+    assert_eq!(chosen.matching_methods, 1);
+    let selected = chosen.selected.as_ref().unwrap();
+    assert_eq!(selected.method.descriptor, "()I");
+    assert_eq!(selected.changes[0].session_id.as_str(), "literal");
+    let visit = ["--open", "literal", "--path", path, "--if-revision", "1"];
+    assert!(invalid(&visit));
+    assert!(invalid(
+        &[&visit[..], &["--method", "value", "--descriptor", "(I)I"]].concat()
+    ));
+    for (id, entry, rev) in [
+        ("input", path, "1"),
+        ("literal", path, "2"),
+        ("literal", "demo/Shifted.class", "1"),
+    ] {
+        assert!(invalid(
+            &[
+                &["--open", id, "--path", entry, "--if-revision", rev][..],
+                &display
+            ]
+            .concat()
+        ));
+    }
+    let state: LiveWindowSnapshot = json(root, &["window", "show", "--window", &win]);
+    assert_eq!(state.state, before.state);
+    assert_eq!(state.compare_picker.unwrap().methods.unwrap(), chosen);
+    let back = call(&["--dismiss"]).compare_picker.unwrap();
+    assert!(back.methods.is_none());
+    assert_eq!(back.selected, before.compare_picker.unwrap().selected);
+    methods(&display);
+    let after = call(&[&visit[..], &display].concat());
+    assert_eq!(after.window_id.as_str(), win);
+    assert!(after.compare_picker.is_none());
+    assert_eq!(after.jar.unwrap().kind, JarKind::Unclassified);
+    assert_eq!(
+        after.class_selection.unwrap().method.as_ref(),
+        Some(&selected.method)
+    );
+    assert!(after.source_position.unwrap().head_line.is_some());
+    close_window(gui, root, &win);
+}

@@ -7,6 +7,7 @@ pub mod close;
 pub mod commands;
 pub mod comment;
 pub mod compare;
+pub mod compare_methods;
 pub mod definition;
 pub mod diff;
 pub mod drafts;

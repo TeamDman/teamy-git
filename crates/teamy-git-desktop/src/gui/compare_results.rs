@@ -1,3 +1,4 @@
+use super::ComparedMethods;
 use super::ReviewLabel;
 use super::SessionLauncherState;
 use super::VariantViewer;
@@ -19,6 +20,8 @@ use std::collections::BTreeMap;
 #[derive(Debug)]
 pub(super) struct CompareResults {
     pub viewer: Option<Box<VariantViewer>>,
+    pub methods: Option<Box<ComparedMethods>>,
+    pub jar_reviews: bool,
     pub report: Box<SessionCompareReport>,
     pub targets: Vec<ReviewIdentity>,
     pub titles: BTreeMap<SessionId, ReviewLabel>,
@@ -43,6 +46,7 @@ impl CompareResults {
         let mut report = SessionCompareOperation::load(store, sessions)?;
         let mut targets = Vec::with_capacity(sessions.len());
         let mut titles = BTreeMap::new();
+        let mut jar_reviews = true;
         for session in &report.sessions {
             let id = &session.session_id;
             let view = match active.filter(|a| a.session_id == *id) {
@@ -51,6 +55,7 @@ impl CompareResults {
             };
             let saved = store.load_view(id, &view)?;
             let source = store.load_session(id)?.source;
+            jar_reviews &= source.jars.is_some();
             titles.insert(id.clone(), ReviewLabel::new(id, &source));
             targets.push(ReviewIdentity {
                 session_id: id.clone(),
@@ -69,6 +74,8 @@ impl CompareResults {
         report.filter = filter;
         Ok(Self {
             viewer: None,
+            methods: None,
+            jar_reviews,
             report: Box::new(report),
             targets,
             titles,

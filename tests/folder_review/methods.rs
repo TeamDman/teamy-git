@@ -83,6 +83,7 @@ fn groups_overloads_by_name_and_descriptor_preserving_original_changes() {
     let first = &report.methods[0];
     assert_eq!(first.method.name, "value");
     assert_eq!(first.method.descriptor, "(I)I");
+    assert_eq!(first.signature, "(int) → int");
     assert_eq!(first.coverage, MethodCoverage::Every);
     assert_eq!(first.changes.len(), 2);
     assert!(first.changes.iter().all(|c| c.kind == MethodKind::Bytecode));

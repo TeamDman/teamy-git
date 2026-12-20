@@ -39,6 +39,7 @@ pub use class_change::class_evidence;
 pub use comparison::EntryChange;
 pub use comparison::JarInventory;
 pub use comparison::compare_jars;
+pub use descriptor::readable_descriptor;
 pub use jar_change::JarChange;
 pub use jar_change::JarCounts;
 pub use jar_change::JarKind;

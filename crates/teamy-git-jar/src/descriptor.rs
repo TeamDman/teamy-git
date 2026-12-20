@@ -74,6 +74,66 @@ pub(super) fn member(name: &str, descriptor: &str, method: bool, is_static: bool
     Ok(())
 }
 
+/// Short Java type names for display. Distinct packages can have the same
+/// simple name, so matching and selection must still use the full descriptor.
+#[must_use]
+pub fn readable_descriptor(descriptor: &str) -> Option<String> {
+    member("display", descriptor, true, true).ok()?;
+    let mut tail = &descriptor[1..];
+    let mut args = Vec::new();
+    while !tail.starts_with(')') {
+        args.push(short_type(&mut tail)?);
+    }
+    tail = &tail[1..];
+    let result = if tail == "V" {
+        "void".to_owned()
+    } else {
+        short_type(&mut tail)?
+    };
+    Some(format!("({}) → {result}", args.join(", ")))
+}
+
+fn short_type(cursor: &mut &str) -> Option<String> {
+    let (_, rest) = field(cursor).ok()?;
+    let descriptor = &cursor[..cursor.len() - rest.len()];
+    let value = descriptor.trim_start_matches('[');
+    let name = match value {
+        "B" => "byte",
+        "C" => "char",
+        "D" => "double",
+        "F" => "float",
+        "I" => "int",
+        "J" => "long",
+        "S" => "short",
+        "Z" => "boolean",
+        _ => value
+            .strip_prefix('L')?
+            .strip_suffix(';')?
+            .rsplit('/')
+            .next()?,
+    };
+    let dimensions = descriptor.len() - value.len();
+    *cursor = rest;
+    Some(format!("{name}{}", "[]".repeat(dimensions)))
+}
+
+#[test]
+fn readable_signature_handles_arrays_objects_and_return_types() {
+    let pretty = readable_descriptor;
+    assert_eq!(
+        pretty("([[Ljava/lang/String;JI)[[D").as_deref(),
+        Some("(String[][], long, int) → double[][]")
+    );
+    assert_eq!(
+        pretty("([Ldemo/Thing$Part;)Z").as_deref(),
+        Some("(Thing$Part[]) → boolean")
+    );
+    assert_eq!(pretty("()V").as_deref(), Some("() → void"));
+    for bad in ["", "()VZ", "(V)V", "(Lfoo)I", "(L/;)Z", "(L;)Z"] {
+        assert!(pretty(bad).is_none());
+    }
+}
+
 #[test]
 fn requires_distinct_bounded_descriptors() -> Result<()> {
     member("sum", "([[Ljava/lang/String;JI)[[D", true, false)?;

@@ -1,3 +1,4 @@
+use super::CompareMethodsSnapshot;
 use super::ReviewIdentity;
 use super::VariantSnapshot;
 use crate::domain::CompareFilter;
@@ -23,4 +24,6 @@ pub struct ComparePickerSnapshot {
     pub targets: Vec<ReviewIdentity>,
     #[facet(default)]
     pub variant_diff: Option<Box<VariantSnapshot>>,
+    #[facet(default,skip_serializing_if=Option::is_none)]
+    pub methods: Option<Box<CompareMethodsSnapshot>>,
 }

@@ -11,6 +11,7 @@ use crate::domain::SessionId;
 use crate::operations::ChangeVariant;
 use crate::operations::ComparedPath;
 use crate::window_ipc::CompareAction as Action;
+use crate::window_ipc::CompareMethodsAction;
 use crate::window_ipc::VariantAction;
 use eframe::egui::Align;
 use eframe::egui::Atom;
@@ -27,6 +28,14 @@ use std::mem;
 
 impl CompareResults {
     pub fn show(&mut self, ui: &mut Ui, height: f32) -> Option<Action> {
+        if let Some(path) = self.selected()
+            && self.can_group(path)
+            && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::O))
+        {
+            return Some(Action::Methods(CompareMethodsAction::show(
+                path.path.clone(),
+            )));
+        }
         if self.selected().is_some_and(|p| p.variants.len() > 1)
             && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::D))
         {
@@ -270,23 +279,7 @@ impl CompareResults {
             .max_height(height)
             .min_scrolled_height(height)
             .show(ui, |ui| {
-                let mut action = None;
-                ui.horizontal(|ui| {
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if path.variants.len() > 1
-                            && ui
-                                .button("Diff versions")
-                                .on_hover_text("Compare this file across two reviews   Ctrl+D")
-                                .clicked()
-                        {
-                            action = Some(Action::Variants(VariantAction::default()));
-                        }
-                        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                            ui.add(Label::new(theme::title(path.path.file_name(), 17.)).truncate())
-                                .on_hover_text(path.path.as_str());
-                        });
-                    });
-                });
+                let mut action = self.version_heading(ui, path);
                 for (i, version) in path.variants.iter().enumerate() {
                     Self::heading(ui, version, i + 1);
                     ui.horizontal_wrapped(|ui| {
@@ -309,6 +302,49 @@ impl CompareResults {
                 action
             })
             .inner
+    }
+
+    fn can_group(&self, path: &ComparedPath) -> bool {
+        self.jar_reviews && path.path.as_str().strip_suffix(".class").is_some()
+    }
+
+    fn version_heading(&self, ui: &mut Ui, path: &ComparedPath) -> Option<Action> {
+        let group = self.can_group(path);
+        let separate = group && ui.available_width() < 420.;
+        let title = |ui: &mut Ui| {
+            ui.add(Label::new(theme::title(path.path.file_name(), 17.)).truncate())
+                .on_hover_text(path.path.as_str());
+        };
+        if separate {
+            title(ui);
+        }
+        let mut action = None;
+        ui.horizontal(|ui| {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if path.variants.len() > 1
+                    && ui
+                        .button("Diff versions")
+                        .on_hover_text("Compare this file across two reviews   Ctrl+D")
+                        .clicked()
+                {
+                    action = Some(Action::Variants(VariantAction::default()));
+                }
+                if group
+                    && ui
+                        .button("Methods")
+                        .on_hover_text("Group changed methods across reviews   Ctrl+Shift+O")
+                        .clicked()
+                {
+                    action = Some(Action::Methods(CompareMethodsAction::show(
+                        path.path.clone(),
+                    )));
+                }
+                if !separate {
+                    ui.with_layout(Layout::left_to_right(Align::Center), title);
+                }
+            });
+        });
+        action
     }
 
     fn heading(ui: &mut Ui, variant: &ChangeVariant, n: usize) {

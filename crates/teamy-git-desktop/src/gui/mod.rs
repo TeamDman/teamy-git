@@ -1,3 +1,7 @@
+mod compared_methods;
+use compared_methods::ComparedMethods;
+mod method_groups;
+mod method_groups_view;
 mod prepared_java;
 use pending_work::WorkKind;
 use prepared_java::PreparedJava;

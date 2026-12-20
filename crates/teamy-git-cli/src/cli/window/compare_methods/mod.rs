@@ -1,0 +1,2 @@
+mod window_compare_methods_cli;
+pub use window_compare_methods_cli::WindowCompareMethodsArgs;
