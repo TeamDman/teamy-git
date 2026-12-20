@@ -188,6 +188,8 @@ mod repo_inspect_operation;
 pub use repo_inspect_operation::RepoInspectOperation;
 mod repo_inspect_report;
 pub use repo_inspect_report::RepoInspectReport;
+mod revision_filter;
+pub use revision_filter::RevisionFilter;
 mod commit_summary;
 pub use commit_summary::CommitSummary;
 mod review_folders_operation;

@@ -68,6 +68,51 @@ fn help_has_no_side_effects() {
 }
 
 #[test]
+fn revision_search_keeps_full_refs_and_pages_past_an_empty_result() {
+    let temp = TempDir::new().unwrap();
+    let root = temp.path();
+    let repo = root.join("repo");
+    fs::create_dir(&repo).unwrap();
+    init(&repo);
+    fs::write(repo.join("a"), "before").unwrap();
+    let base = commit(&repo);
+    annotated_tag(&repo, "v4.34.0-1.21.1");
+    fs::write(repo.join("a"), "after").unwrap();
+    let head = commit(&repo);
+    let before = snapshot(&repo);
+    let inspect = |extra: &[&str]| {
+        json::<RepoInspectReport>(
+            root,
+            &[
+                &["repo", "inspect", "--repo", "repo", "--limit", "1"][..],
+                extra,
+            ]
+            .concat(),
+            None,
+        )
+    };
+    let tags = inspect(&["--kind", "tag", "--query", "1.21 v4.34"]);
+    assert_eq!(tags.references, ["refs/tags/v4.34.0-1.21.1"]);
+    assert_eq!(tags.commits, []);
+    assert_eq!(tags.next, None);
+    let main = inspect(&["--kind", "branch", "--query", "MAIN"]);
+    assert_eq!(main.references, ["refs/heads/main"]);
+    assert_eq!(main.commits, []);
+    let terms = format!("FIXTURE {}", base.to_uppercase());
+    let missed = inspect(&["--query", &terms]);
+    assert!(missed.commits.is_empty() && missed.references.is_empty());
+    let next = missed.next.unwrap();
+    assert_eq!(next.as_str(), base);
+    let found = inspect(&["--from", next.as_str(), "--query", &terms]);
+    assert_eq!(found.commits.len(), 1);
+    assert_eq!(found.commits[0].id.as_str(), base);
+    let latest = inspect(&["--kind", "commit"]);
+    assert_eq!(latest.commits[0].id.as_str(), head);
+    assert_eq!(latest.references, Vec::<String>::new());
+    assert_eq!(before, snapshot(&repo));
+}
+
+#[test]
 fn browse_history_and_pin_local_names_without_modifying_checkout() {
     let temp = TempDir::new().unwrap();
     let root = temp.path();

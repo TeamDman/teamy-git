@@ -37,6 +37,15 @@ teamy-git view show --session example
 teamy-git review gui --session example
 ```
 
+`repo inspect` lists local branches, tags, remote-tracking branches and a page of first-parent history. Restrict it with `--kind branch|tag|remote|commit`. In a query, every word must match the same full ref name or the same commit's ID, author and subject taken together. The search ignores case.
+
+```powershell
+teamy-git repo inspect --repo . --kind tag --query '1.21 4.34'
+teamy-git repo inspect --repo . --kind commit --from main --query 'TeamDman docs'
+```
+
+The commit limit applies **before** filtering. Pass the returned `next` ID to `--from` to search the next page, even when this page has no matches. Reference-only searches return all matching names in one call.
+
 New views open the first changed file. For mdBook reviews where the first file is `SUMMARY.md`, a changed Markdown chapter in that book opens first if available. The file list keeps its original order. Reopening a saved view restores your selection.
 
 Select text within one passage or table cell and choose **Comment** or press Ctrl+Enter. A green bar marks added passages. Inline shading marks additions within a passage. Click a red deletion marker to open **Both** at the original line. Select the removed text to comment on it. Alt+Left returns to your reading position. For an ambiguous selection, choose **Source** and select the exact characters.
