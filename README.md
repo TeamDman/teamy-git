@@ -98,6 +98,8 @@ teamy-git files tree --session example --kind modified --status pending
 
 `files tree` pages through visible rows and defaults to 100 per page. The limit ranges from 1 to 1,000. `--all` expands folders temporarily. The `--query`, `--kind`, `--status` and `--content` filters also reveal matching branches and recalculate their counts. These reports leave the view untouched.
 
+Use `view explorer rows --session example` to inspect the saved Explorer in its actual list or tree layout. Use `--view` for another view. The default `--range expanded` excludes descendants of collapsed folders and still works when the pane is hidden. The pair `kind` and `path` identifies a row even when a directory replaces a file. `number` is one-based in the expanded sequence. `--offset` skips rows in the requested range and `--limit` defaults to 100 (1–1,000). A saved `--range viewport` returns no rows and reports `no-window` or `hidden`.
+
 Use one option per `view explorer set` action. Use `--visibility show` or `--visibility hide` to toggle the sidebar. Use `--layout list` or `--layout tree` to show a layout. Folder actions include `--expand path`, `--collapse path`, `--expand-all`, `--collapse-all` and `--reveal`. Each shows the tree. Read the current view revision before each change. Use `--view` to target a named view.
 
 Use the same options with `window explorer set` to update a running reader. `window show` includes the saved layout and expanded directories. `visible_tree_rows` counts the rows you can scroll through while the tree is showing.

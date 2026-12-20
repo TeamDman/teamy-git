@@ -1,3 +1,4 @@
+use super::rows::ViewExplorerRowsArgs;
 use super::set::ViewExplorerSetArgs;
 use crate::cli::output::CliOutput;
 use arbitrary::Arbitrary;
@@ -17,6 +18,8 @@ pub struct ViewExplorerArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum ViewExplorerCommand {
+    /// Read saved rows in display order.
+    Rows(ViewExplorerRowsArgs),
     /// Choose visibility, layout or a folder to expand or collapse.
     Set(ViewExplorerSetArgs),
 }
@@ -26,6 +29,7 @@ impl ViewExplorerArgs {
     /// Returns an error if the command fails.
     pub fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
+            ViewExplorerCommand::Rows(args) => args.invoke(),
             ViewExplorerCommand::Set(args) => args.invoke(),
         }
     }

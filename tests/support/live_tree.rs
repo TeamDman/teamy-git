@@ -112,3 +112,64 @@ fn saved_tree_tracks_selection_and_survives_live_filter_and_reload() {
     let _: LiveWindowSnapshot = json(root, &["window", "close", "--window", &win]);
     await_exit(gui, root, &win);
 }
+
+#[test]
+fn saved_explorer_pages_follow_layout_and_expansion_without_writing() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    fixture(root);
+    let base = ["view", "explorer", "rows", "--session", "tree"];
+    let rows = |extra: &[&str]| json::<ExplorerRowsReport>(root, &[&base[..], extra].concat());
+    let list = rows(&[]);
+    assert_eq!(list.layout, ExplorerLayout::List);
+    assert_eq!(list.total_rows, 4);
+    assert_eq!(list.range_rows, 4);
+    assert_eq!(list.rows[0].icon, ExplorerIcon::Added);
+    assert!(list.rows.iter().all(|r| r.item.depth == 0 && !r.focused));
+    let viewport = rows(&["--range", "viewport"]);
+    assert_eq!(viewport.viewport_status, ViewportStatus::NoWindow);
+    assert_eq!(viewport.rows, []);
+    for bad_limit in ["0", "1001"] {
+        assert!(
+            !run(root, &[&base[..], &["--limit", bad_limit]].concat())
+                .status
+                .success()
+        );
+    }
+    let change = |extra: &[&str]| {
+        json::<ViewShowReport>(
+            root,
+            &[
+                &[
+                    "view",
+                    "explorer",
+                    "set",
+                    "--session",
+                    "tree",
+                    "--if-revision",
+                ][..],
+                extra,
+            ]
+            .concat(),
+        )
+    };
+    let saved = change(&["1", "--expand", "dir/a"]);
+    let all = rows(&[]);
+    assert_eq!(all.view_revision, saved.view_revision);
+    assert_eq!(all.layout, ExplorerLayout::Tree);
+    assert_eq!(all.rows.len(), 5);
+    let page = rows(&["--offset", "3", "--limit", "2"]);
+    assert_eq!(page.rows, all.rows[3..]);
+    assert_eq!(page.rows[0].number, 4);
+    assert_eq!(page.rows[0].item.label, "A.java");
+    assert_eq!(page.rows[0].item.depth, 2);
+    assert_eq!(page.rows[1].item.label, "b/deep");
+    assert_eq!(page.rows[1].icon, ExplorerIcon::FolderClosed);
+    assert_eq!(page.rows[1].item.file_count, 2);
+    assert_eq!(rows(&["--offset", &usize::MAX.to_string()]).rows, []);
+    let hidden = change(&["2", "--visibility", "hide"]);
+    let while_hidden = rows(&[]);
+    assert_eq!(while_hidden.view_revision, hidden.view_revision);
+    assert_eq!(while_hidden.viewport_status, ViewportStatus::Hidden);
+    assert_eq!(while_hidden.rows, all.rows);
+}

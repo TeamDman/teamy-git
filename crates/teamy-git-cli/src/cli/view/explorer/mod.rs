@@ -1,3 +1,4 @@
+pub mod rows;
 pub mod set;
 mod view_explorer_cli;
 
