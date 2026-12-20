@@ -20,15 +20,23 @@ pub(super) fn markdown_change(
     original: Option<&str>,
     source: &str,
 ) -> (TempDir, ReviewWindowState) {
+    source_change(original, source, ["a.md", "b.md"])
+}
+
+pub(super) fn source_change(
+    original: Option<&str>,
+    source: &str,
+    names: [&str; 2],
+) -> (TempDir, ReviewWindowState) {
     let dir = TempDir::new().unwrap();
     let repo = dir.path().join("repo");
     fs::create_dir(&repo).unwrap();
     fixtures::init(&repo);
     if let Some(text) = original {
-        fs::write(repo.join("a.md"), text).unwrap();
+        fs::write(repo.join(names[0]), text).unwrap();
     }
     let base = GitObjectId::parse(fixtures::commit(&repo)).unwrap();
-    for name in ["a.md", "b.md"] {
+    for name in names {
         fs::write(repo.join(name), source).unwrap();
     }
     let head = GitObjectId::parse(fixtures::commit(&repo)).unwrap();

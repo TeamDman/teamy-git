@@ -50,6 +50,7 @@ mod display_row;
 mod explorer_tree;
 mod source_grid;
 mod source_rows;
+mod tab_syntax;
 mod tree_view;
 mod wrapped_rows;
 mod wrapped_source;

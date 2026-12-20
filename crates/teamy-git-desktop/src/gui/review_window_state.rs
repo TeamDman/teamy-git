@@ -6,6 +6,7 @@ use super::MarkdownPosition;
 use super::NavigationHistory;
 use super::SourceNavigator;
 use super::source_rows::SourceRows;
+use super::tab_syntax::TabSyntax;
 use crate::document::DocumentContentState;
 use crate::document::ReviewDocument;
 use crate::domain::ClassSelection;
@@ -81,6 +82,7 @@ pub struct ReviewWindowState {
     pub document: Option<ReviewDocument>,
     pub(super) java_source: Option<Arc<JavaClassSource>>,
     pub(super) source_rows: SourceRows,
+    pub(super) tab_syntax: TabSyntax,
     pub(super) history: NavigationHistory,
     pub(super) navigator: SourceNavigator,
     pub(super) markdown_position: MarkdownPosition,
@@ -112,10 +114,12 @@ impl ReviewWindowState {
         )?;
         let draft_groups = DraftPreview::grouped(&snapshot);
         let session = snapshot.session;
-        let document = Self::read_document(&session, &view, &files)?;
+        let mut tab_syntax = TabSyntax::default();
+        let document = Self::read_document(&session, &view, &files, &mut tab_syntax)?;
         let mut state = Self {
             tree: None,
             source_rows: SourceRows::default(),
+            tab_syntax,
             tree_rows: Vec::new(),
             reveal_tree: true,
             store,
@@ -144,30 +148,39 @@ impl ReviewWindowState {
         Ok(state)
     }
 
-    #[tracing::instrument(name = "open_selected_file", level = "info", skip_all)]
+    #[tracing::instrument(
+        name = "open_selected_file",
+        level = "info",
+        skip_all,
+        fields(reused_syntax = false)
+    )]
     fn read_document(
         session: &SessionShowReport,
         view: &ViewShowReport,
         files: &[ChangedFileReport],
+        tab_syntax: &mut TabSyntax,
     ) -> Result<Option<ReviewDocument>, OperationError> {
         let Some(path) = &view.selected_file else {
             return Ok(None);
         };
-        let reader = GitReviewReader::open_source(&session.source)?;
-        let Some(file) = files.iter().find(|file| file.path == *path) else {
+        let Ok(index) = files.binary_search_by(|file| file.path.cmp(path)) else {
             return Ok(None);
         };
-        let mut doc = FilesDiffOperation::aligned_document(
-            &reader,
-            file.entry(),
-            if path.is_markdown() {
-                view.render_mode
-            } else {
-                RenderMode::PlainSource
-            },
-            true,
-            view.diff.eol,
-        )?;
+        let reader = GitReviewReader::open_source(&session.source)?;
+        let file = &files[index];
+        let mut doc = tab_syntax.read(file, view.diff.eol, |syntax| {
+            FilesDiffOperation::aligned_document(
+                &reader,
+                file.entry(),
+                if path.is_markdown() {
+                    view.render_mode
+                } else {
+                    RenderMode::PlainSource
+                },
+                syntax,
+                view.diff.eol,
+            )
+        })?;
         if let Some(diff) = doc.source_diff.as_mut() {
             diff.mark_inline_edits();
         }
@@ -200,7 +213,9 @@ impl ReviewWindowState {
         let session = &snapshot.session;
         let comparison_changed = changed_files.is_some();
         if let Some(files) = changed_files {
-            let document = Self::read_document(session, &self.view, &files)?;
+            let mut tab_syntax = TabSyntax::default();
+            let document = Self::read_document(session, &self.view, &files, &mut tab_syntax)?;
+            self.tab_syntax = tab_syntax;
             self.history = NavigationHistory::default();
             self.java_source = None;
             self.files = files;
@@ -279,7 +294,7 @@ impl ReviewWindowState {
 
     pub(super) fn replace_view(&mut self, view: ViewShowReport) -> Result<(), OperationError> {
         let doc = if self.needs_document(&view) {
-            Self::read_document(&self.session, &view, &self.files)?
+            Self::read_document(&self.session, &view, &self.files, &mut self.tab_syntax)?
         } else {
             None
         };
@@ -292,10 +307,16 @@ impl ReviewWindowState {
         // session revision than the data actually loaded by this window.
         view.session_revision = self.session.session_revision;
         let switching = view.selected_file != self.view.selected_file;
+        if self.view.open_tabs != view.open_tabs || self.view.diff.eol != view.diff.eol {
+            self.tab_syntax.retain(&view);
+        }
         let mut destination = None;
         if self.needs_document(&view) {
             if switching {
                 destination = self.history.switch_tab(self.location(), &self.view, &view);
+                if let Some(previous) = &mut self.document {
+                    self.tab_syntax.park(previous, self.view.diff.eol, &view);
+                }
             } else if self.view.diff.eol != view.diff.eol {
                 destination = self.location();
             }
@@ -337,7 +358,7 @@ impl ReviewWindowState {
 
         let mut next = self.view.clone();
         next.render_mode = RenderMode::SplitMarkdown;
-        let doc = Self::read_document(&self.session, &next, &self.files)?;
+        let doc = Self::read_document(&self.session, &next, &self.files, &mut self.tab_syntax)?;
         let Some((page, diff)) = doc
             .as_ref()
             .and_then(|d| Some((d, d.source_diff.as_ref()?)))

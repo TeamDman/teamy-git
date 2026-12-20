@@ -43,6 +43,8 @@ Select text within one passage or table cell and choose **Comment** or press Ctr
 
 Ctrl+Tab and Ctrl+Shift+Tab cycle through open files. Each open tab in the live window remembers its source line, column, Markdown heading and reading position. Closing a tab or replacing the pinned comparison clears its saved position. Close a tab with its ×, a middle click, or Ctrl+W. Right-click a tab to keep only that file. Ctrl+Shift+W closes all file tabs. These commands leave local drafts untouched. Ctrl+P reopens a file after closing the last tab.
 
+When you switch files, the window keeps highlighting ranges for up to eight other open tabs within an 8 MiB budget. Returning to a tab still reads the pinned blobs. Closing a tab releases its ranges. Changing the line-ending comparison or the pinned revisions clears this cache.
+
 ```powershell
 teamy-git window tab --window $windowId --action next --if-revision 4
 teamy-git view tab --session example --action close --path README.md --if-revision 5
