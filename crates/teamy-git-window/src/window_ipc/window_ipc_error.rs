@@ -23,6 +23,7 @@ pub enum WindowIpcError {
         found: String,
     },
     RevisionConflict {
+        detail: String,
         expected: Revision,
         actual: Revision,
     },
@@ -76,8 +77,16 @@ impl fmt::Display for WindowIpcError {
             Self::WindowMismatch { expected, found } => {
                 write!(f, "window mismatch: expected {expected}, found {found}")
             }
-            Self::RevisionConflict { expected, actual } => {
-                write!(f, "revision conflict: expected {expected}, actual {actual}")
+            Self::RevisionConflict {
+                expected,
+                actual,
+                detail,
+            } => {
+                write!(f, "revision conflict: expected {expected}, actual {actual}")?;
+                if !detail.is_empty() {
+                    write!(f, ". {detail}")?;
+                }
+                Ok(())
             }
             Self::OutputAlreadyExists { path } => write!(f, "output already exists: {path}"),
             Self::InvalidInput { detail } => write!(f, "invalid input: {detail}"),

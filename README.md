@@ -845,6 +845,8 @@ Set `$draftId` to the ID from the list. Verified draft reports include `lines` w
 
 To comment in the reader, select text in a source line or rendered passage and press Ctrl+Enter. A removed line in a unified diff or any selection in the left pane of a split diff uses the base blob. A shared line in a unified diff uses head. Opening a saved base comment on Markdown shows the source alongside the preview.
 
+For `--if-revision`, use `session_revision` to start a comment, mark a file or copy an export. Use `view_revision` to change the layout, show the drafts panel or select a file. Opening a different review from a comparison uses the destination’s `view_revision` in `compare_picker.targets`. After a conflict, run `window show` again and inspect the changes before retrying.
+
 To start a comment from the CLI, select the file first. Use the same side, blob and byte offsets as `draft create`. Use `window comment --side base` for a removed passage. `files list` reports `base_anchorable` and `anchorable` for base and head. The editor snapshot includes the chosen `side`. Omit the body to start typing in the window. Ctrl+S saves the draft locally.
 
 ```powershell

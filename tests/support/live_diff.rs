@@ -64,7 +64,13 @@ fn split_keeps_line_targets_through_hidden_context_and_history() {
         "--window",
         &win,
     ];
-    assert!(!run(root, &args).status.success());
+    let rejected = run(root, &args);
+    assert!(!rejected.status.success());
+    let message = String::from_utf8_lossy(&rejected.stderr);
+    assert!(
+        message.contains("view_revision") && message.contains("window show"),
+        "{message}"
+    );
     let changed = call(&["diff", "set", "--context", "0", "--if-revision", "2"]);
     assert_eq!(changed.displayed_source_rows, Some(5));
     assert_eq!(changed.hidden_context_lines, Some(118));

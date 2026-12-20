@@ -291,7 +291,7 @@ fn respond_to_review(state: &mut LiveWindowSnapshot, request: ReviewAction) -> R
     if expected != identity.view_revision {
         return Response::Error {
             kind: Kind::RevisionConflict,
-            message: "conflict".into(),
+            message: "Check view_revision.".into(),
             expected_revision: Some(expected.value()),
             actual_revision: Some(identity.view_revision.value()),
         };
@@ -404,7 +404,12 @@ async fn independent_windows() {
         "2",
     ];
     assert!(!ok::<LiveWindowSnapshot>(&dir, &hide).await.explorer_visible);
-    fails(&dir, &hide, "revision conflict").await;
+    fails(
+        &dir,
+        &hide,
+        "revision conflict: expected 2, actual 3. Check view_revision.",
+    )
+    .await;
     let changed: LiveWindowSnapshot = ok(
         &dir,
         &[

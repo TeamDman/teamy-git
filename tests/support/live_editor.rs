@@ -24,7 +24,14 @@ fn begin(root: &Path, win: &str, blob: &str) -> String {
     assert!(!run(root, &wrong).status.success());
     let mut old_revision = args;
     old_revision[5] = "1";
-    assert!(!run(root, &old_revision).status.success());
+    let rejected = run(root, &old_revision);
+    assert!(!rejected.status.success());
+    let message = String::from_utf8_lossy(&rejected.stderr);
+    assert!(
+        message.contains("session_revision") && message.contains("window show"),
+        "{message}"
+    );
+    assert!(!message.contains("Local note"));
     let result = run(root, &args);
     assert!(
         result.status.success(),

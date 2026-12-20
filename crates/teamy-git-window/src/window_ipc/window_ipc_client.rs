@@ -765,6 +765,7 @@ impl WindowIpcClient {
                                 .ok_or_else(|| Error::transport("missing conflict revision"))
                         };
                         Error::RevisionConflict {
+                            detail: message.clone(),
                             expected: revision(*expected_revision)?,
                             actual: revision(*actual_revision)?,
                         }

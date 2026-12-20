@@ -839,6 +839,17 @@ impl ReviewWindowState {
         WindowRpcResponse::Error {
             kind,
             message: match e {
+                OperationError::Store(StoreError::RevisionConflict { entity, id, .. }) => {
+                    match entity.as_str() {
+                        "session" => format!(
+                            "Check session_revision for session {id} in window show before retrying."
+                        ),
+                        "view" => format!(
+                            "Check view_revision for view {id} in window show or compare_picker.targets."
+                        ),
+                        _ => e.to_string(),
+                    }
+                }
                 OperationError::InvalidInput { detail } => detail.clone(),
                 _ => e.to_string(),
             },

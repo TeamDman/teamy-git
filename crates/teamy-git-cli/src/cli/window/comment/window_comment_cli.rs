@@ -45,7 +45,7 @@ pub struct WindowCommentArgs {
     /// Prefill an unsaved edit with UTF-8 text from stdin.
     #[facet(args::named, default)]
     pub body_stdin: bool,
-    /// Session revision from window show.
+    /// Use `session_revision` from `window show`. This tracks drafts and review progress.
     #[facet(args::named)]
     pub if_revision: u64,
 }
