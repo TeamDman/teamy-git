@@ -232,8 +232,12 @@ impl ChangedFiles {
             FontId::proportional(14.)
         };
         let width = end - start.x;
-        let title = compact_name::path(ui, &row.label, &font, width - 2.);
-        let mut job = LayoutJob::simple_singleline(title.into_owned(), font, text_color);
+        let title = if row.is_folder() {
+            compact_name::path(ui, &row.label, &font, width - 2.).into_owned()
+        } else {
+            self.names.file(ui, &row.path, &font, width - 2.)
+        };
+        let mut job = LayoutJob::simple_singleline(title, font, text_color);
         job.wrap = TextWrapping::truncate_at_width((end - start.x).max(1.));
         let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
         if let Some(probe) = &mut self.probe {

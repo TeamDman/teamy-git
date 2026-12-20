@@ -1,4 +1,6 @@
 use super::*;
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use teamy_git::domain::ExplorerLayout;
 
 #[test]
@@ -678,6 +680,96 @@ fn explorer_clip_matches_the_headless_selection_at_fractional_scale() {
     assert_eq!(png.get_pixel(x, y).0, [24, 59, 59]);
     assert_ne!(png.get_pixel(x - 8, y).0, [24, 59, 59]);
     assert_ne!(png.get_pixel(x, y + 64).0, [24, 59, 59]);
+    let _: LiveWindowSnapshot = json(root, &["window", "close", "--window", &win]);
+    await_exit(gui, root, &win);
+}
+
+#[test]
+fn compact_sibling_names_survive_filters_and_resizing_in_both_layouts() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    let names = [
+        "SFMClientManagerMenuScreen.java",
+        "SFMClientProgramSigningMenuScreen.java",
+        "SFMClientSigningKeysMenuScreen.java",
+    ];
+    fs::create_dir_all(root.join("new/screens")).unwrap();
+    for name in names {
+        fs::write(root.join("new/screens").join(name), name).unwrap();
+    }
+    fixture(root);
+    let (gui, win) = launch(root, "tree");
+    let resize = |width: &str| {
+        json::<LiveWindowSnapshot>(
+            root,
+            &[
+                "window", "resize", "--window", &win, "--width", width, "--height", "850",
+            ],
+        )
+    };
+    let inspect = || {
+        let visible = read_rows(root, &win, &["--range", "viewport"]);
+        let labels = visible
+            .rows
+            .iter()
+            .filter(|r| r.item.path.as_str().starts_with("screens/"))
+            .map(|r| {
+                assert_eq!(r.item.label, r.item.path.file_name());
+                (
+                    r.item.label.clone(),
+                    r.paint.as_ref().unwrap().display_label.clone(),
+                )
+            })
+            .collect::<BTreeMap<_, _>>();
+        assert_eq!(
+            labels.values().collect::<BTreeSet<_>>().len(),
+            labels.len(),
+            "{labels:?}"
+        );
+        (visible.layout, labels)
+    };
+    resize("760");
+    let (layout, list) = inspect();
+    assert_eq!(layout, ExplorerLayout::List);
+    assert_eq!(list.len(), 3);
+    let _: LiveWindowSnapshot = json(
+        root,
+        &[
+            "window",
+            "explorer",
+            "set",
+            "--window",
+            &win,
+            "--expand",
+            "screens",
+            "--if-revision",
+            "1",
+        ],
+    );
+    let (layout, tree) = inspect();
+    assert_eq!(layout, ExplorerLayout::Tree);
+    assert_eq!(tree.len(), 3);
+    assert!(tree[names[0]].contains("Manager"), "{tree:?}");
+    resize("1800");
+    let (_, wide) = inspect();
+    assert_eq!(wide[names[1]], names[1]);
+    resize("760");
+    assert_eq!(tree, inspect().1);
+    let _: LiveWindowSnapshot = json(
+        root,
+        &[
+            "window",
+            "filter",
+            "--window",
+            &win,
+            "--query",
+            "ProgramSigning",
+        ],
+    );
+    let (layout, filtered) = inspect();
+    assert_eq!(layout, ExplorerLayout::List);
+    assert_eq!(filtered.len(), 1);
+    assert_eq!(filtered[names[1]], list[names[1]]);
     let _: LiveWindowSnapshot = json(root, &["window", "close", "--window", &win]);
     await_exit(gui, root, &win);
 }

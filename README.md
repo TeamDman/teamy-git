@@ -108,6 +108,8 @@ Use the same options with `window explorer set` to update a running reader. `win
 
 Visible rows include `paint.display_label`, parent and badge text, the full rectangle and the visible portion. Coordinates are physical pixels from the upper left of the client area. Right and bottom edges are exclusive. `viewport.frame` identifies the measured layout pass. A later PNG is a separate frame and can differ if the window changes. Inspecting rows leaves the selection, tabs, filters and command palette alone and saves no image.
 
+When files in a folder would have the same shortened name, the Explorer looks for words that distinguish them. For example, two rows that would both read `Client…Screen.java` can show `…Manager…` and `…SigningKeys…`. Hover for the full path. For scripts, use `path` and `label` for the original path and name. Only `paint.display_label` changes with the pane width.
+
 ```powershell
 $live = teamy-git --output-format json window show --window $windowId | ConvertFrom-Json
 teamy-git window explorer set --window $windowId --if-revision $live.view_revision --reveal

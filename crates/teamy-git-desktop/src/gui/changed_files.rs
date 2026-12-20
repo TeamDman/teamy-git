@@ -1,3 +1,4 @@
+use super::ExplorerNames;
 use super::ExplorerProbe;
 use super::PaintedRow;
 use super::ReviewIcon;
@@ -42,6 +43,7 @@ use eframe::egui::vec2;
 #[derive(Debug, Default)]
 pub(super) struct ChangedFiles {
     pub focus: bool,
+    pub(super) names: ExplorerNames,
     pub(super) first: Option<usize>,
     pub(super) focused_index: Option<usize>,
     pub(super) reveal_cursor: bool,
@@ -141,6 +143,7 @@ impl ChangedFiles {
         }
         ui.spacing_mut().item_spacing.y = 2.;
         self.first = None;
+        self.names.prepare(&state.session.comparison, &state.files);
         self.keyboard(ui, state, notice);
         if state.show_tree() {
             self.tree(ui, state, notice, open_first);
@@ -535,11 +538,10 @@ impl ChangedFiles {
                 theme::ACCENT,
             );
         }
-        let draw = |pos, text: &str, width: f32, font: FontId, tint: Color32| {
+        let draw = |pos, text: String, width: f32, font: FontId, tint: Color32| {
             if width < 36. {
                 return None;
             }
-            let text = compact_name::path(ui, text, &font, width - 3.).into_owned();
             let mut row = LayoutJob::simple_singleline(text, font, tint);
             row.wrap = TextWrapping::truncate_at_width(width.max(1.));
             let galley = ui.fonts_mut(|fonts| fonts.layout_job(row));
@@ -551,11 +553,13 @@ impl ChangedFiles {
             label
         };
         let width = rect.width() - 34.;
+        let font = FontId::new(14., theme::heading_family());
+        let title = self.names.file(ui, &file.path, &font, width - 3.);
         let label = draw(
             top + vec2(26., 3.),
-            file.path.file_name(),
+            title,
             width,
-            FontId::new(14., theme::heading_family()),
+            font,
             if selected {
                 theme::ACCENT
             } else if file.status == ReviewStatus::Reviewed {
@@ -589,13 +593,10 @@ impl ChangedFiles {
             .as_str()
             .rsplit_once('/')
             .map_or("Root", |(dir, _)| dir);
-        let parent = draw(
-            top + vec2(26., 24.),
-            parent,
-            width - stat_rect.width() - 8.,
-            FontId::proportional(12.5),
-            theme::MUTED,
-        );
+        let room = width - stat_rect.width() - 8.;
+        let font = FontId::proportional(12.5);
+        let parent = compact_name::path(ui, parent, &font, room - 3.).into_owned();
+        let parent = draw(top + vec2(26., 24.), parent, room, font, theme::MUTED);
         if let Some(probe) = &mut self.probe {
             probe.record(
                 ui,

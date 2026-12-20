@@ -113,6 +113,8 @@ mod attached_review_session;
 mod changed_files;
 mod explorer_cursor;
 mod explorer_keys;
+mod explorer_names;
+use explorer_names::ExplorerNames;
 mod explorer_probe;
 use explorer_cursor::ExplorerCursor;
 use explorer_probe::ExplorerProbe;
