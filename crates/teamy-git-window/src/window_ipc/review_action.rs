@@ -3,6 +3,7 @@ use super::FindAction;
 use crate::domain::ClassSelection;
 use crate::domain::DiffUpdate;
 use crate::domain::ExplorerAction;
+use crate::domain::ExplorerFocus;
 use crate::domain::FileFilter;
 use crate::domain::LayoutUpdate;
 use crate::domain::RenderMode;
@@ -60,6 +61,10 @@ pub enum ReviewAction {
     },
     SelectFile {
         path: RepoRelativePath,
+        expected_view_revision: Revision,
+    },
+    FocusExplorer {
+        focus: ExplorerFocus,
         expected_view_revision: Revision,
     },
     Explorer {

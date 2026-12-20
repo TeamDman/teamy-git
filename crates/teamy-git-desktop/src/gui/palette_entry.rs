@@ -182,22 +182,35 @@ impl PaletteEntry {
         )
     }
 
+    fn bound(
+        binding: &Keybinding,
+        section: &'static str,
+        title: &'static str,
+        cli: &'static str,
+    ) -> Self {
+        Self::new(
+            Action::Reader(binding.action),
+            section,
+            title,
+            binding.label,
+            cli,
+        )
+    }
+
     fn for_binding(state: &ReviewWindowState, binding: &Keybinding) -> Self {
         use UiAction as A;
-        let item = |section, title, cli| {
-            Self::new(
-                Action::Reader(binding.action),
-                section,
-                title,
-                binding.label,
-                cli,
-            )
-        };
+        let item = |section, title, cli| Self::bound(binding, section, title, cli);
         let selected = state.view.selected_file.is_some();
         let file =
             |section, title, cli| item(section, title, cli).unless(selected, "Open a file first");
         match binding.action {
             A::BrowseHead => item("Files", "Browse pinned files", "window browse --resume"),
+            A::FocusExplorer => item(
+                "Files",
+                "Focus Explorer rows",
+                "window explorer focus --action current",
+            )
+            .unless(!state.matching_files.is_empty(), "No matching files"),
             A::FindFile => item("Files", "Find a changed file", "window filter --query"),
             A::SearchFiles => item("Search", "Search across changed files", "window search"),
             A::FindText => file("Search", "Find text in file", "window find"),

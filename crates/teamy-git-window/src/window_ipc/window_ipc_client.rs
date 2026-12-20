@@ -27,6 +27,7 @@ use super::WindowRpcResponse as Response;
 use crate::domain::ClassSelection;
 use crate::domain::DiffUpdate;
 use crate::domain::ExplorerAction;
+use crate::domain::ExplorerFocus;
 use crate::domain::FileFilter;
 use crate::domain::LayoutUpdate;
 use crate::domain::RenderMode;
@@ -571,6 +572,25 @@ impl WindowIpcClient {
         )
         .await
     }
+    /// Move keyboard focus without selecting a new file until opened.
+    /// # Errors
+    /// Rejects unavailable windows, stale view revisions and invalid rows.
+    pub async fn focus_explorer(
+        &self,
+        id: &WindowId,
+        focus: ExplorerFocus,
+        expected_view_revision: Revision,
+    ) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(
+            id,
+            Request::Review(ReviewAction::FocusExplorer {
+                focus,
+                expected_view_revision,
+            }),
+        )
+        .await
+    }
+
     /// Inspect the live, possibly filtered Explorer without opening a file.
     /// # Errors
     /// Returns invalid pages, missing reviews, transport and identity errors.

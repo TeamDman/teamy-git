@@ -81,6 +81,8 @@ pub struct LiveWindowSnapshot {
     pub explorer_layout: Option<ExplorerLayout>,
     #[facet(default,skip_serializing_if=Option::is_none)]
     pub explorer_anchor: Option<ExplorerAnchor>,
+    #[facet(default,skip_serializing_if=Option::is_none)]
+    pub explorer_focus: Option<ExplorerAnchor>,
     #[facet(default)]
     pub expanded_dirs: Vec<RepoRelativePath>,
     #[facet(default)]

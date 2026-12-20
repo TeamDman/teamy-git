@@ -78,6 +78,10 @@ impl ReviewWindowState {
 
     pub(super) fn take_explorer_target(&mut self) -> Option<usize> {
         let anchor = self.explorer_target.take()?;
+        self.explorer_index(&anchor)
+    }
+
+    pub(super) fn explorer_index(&self, anchor: &ExplorerAnchor) -> Option<usize> {
         if self.show_tree() {
             self.tree_rows
                 .iter()
@@ -100,11 +104,8 @@ impl ReviewWindowState {
             });
         }
         let first = self.explorer_first.unwrap_or_default();
+        let from = self.explorer_row(first);
         let target = if self.show_tree() {
-            let from = self.tree_rows.get(first).map(|row| ExplorerAnchor {
-                path: row.path.clone(),
-                folder: row.is_folder(),
-            });
             scroll.resolve(
                 self.tree_rows
                     .iter()
@@ -112,10 +113,6 @@ impl ReviewWindowState {
                 from.as_ref(),
             )
         } else {
-            let from = self.matching_files.get(first).map(|&i| ExplorerAnchor {
-                path: self.files[i].path.clone(),
-                folder: false,
-            });
             scroll.resolve(
                 self.matching_files
                     .iter()

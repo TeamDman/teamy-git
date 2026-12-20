@@ -1,6 +1,162 @@
 use super::*;
 use teamy_git::domain::ExplorerLayout;
 
+#[test]
+fn live_cursor_traverses_folders_opens_only_on_activation_and_reports_focus() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    fixture(root);
+    let (gui, win) = launch(root, "tree");
+    let collapsed: LiveWindowSnapshot = json(
+        root,
+        &[
+            "window",
+            "explorer",
+            "set",
+            "--window",
+            &win,
+            "--if-revision",
+            "1",
+            "--collapse-all",
+        ],
+    );
+    let args = [
+        "window",
+        "explorer",
+        "focus",
+        "--window",
+        &win,
+        "--if-revision",
+    ];
+    let focus = |extra: &[&str]| json::<LiveWindowSnapshot>(root, &[&args[..], extra].concat());
+    let step = |rev: &str, action: &str| focus(&[rev, "--action", action]);
+    let cursor = |path: &str, folder: bool| {
+        let visible = read_rows(root, &win, &["--range", "viewport"]);
+        let mut focused = visible.rows.iter().filter(|r| r.focused);
+        let row = focused.next().unwrap();
+        assert_eq!(row.item.path.as_str(), path);
+        assert_eq!(row.item.is_folder(), folder);
+        assert!(row.paint.is_some());
+        assert_eq!(focused.next(), None);
+    };
+    for extra in [
+        &["2", "--action", "open"][..],
+        &["2", "--to", "dir/a/A.java"],
+        &["1", "--folder", "dir"],
+        &["2", "--action", "next", "--to", "a.md"],
+    ] {
+        assert!(!run(root, &[&args[..], extra].concat()).status.success());
+    }
+    let active = focus(&["2", "--folder", "dir"]);
+    assert_eq!(active.explorer_focus.unwrap().path.as_str(), "dir");
+    assert_eq!(active.state, collapsed.state);
+    cursor("dir", true);
+    let parent = step("2", "right");
+    assert_eq!(parent.visible_tree_rows, Some(4));
+    step("3", "right");
+    cursor("dir/a", true);
+    step("3", "next");
+    cursor("dir/b/deep", true);
+    step("3", "left");
+    cursor("dir", true);
+    step("3", "right");
+    step("3", "open");
+    step("4", "right");
+    cursor("dir/a/A.java", false);
+    let before: LiveWindowSnapshot = json(root, &["window", "show", "--window", &win]);
+    assert_eq!(before.open_tabs, collapsed.open_tabs);
+    assert_eq!(before.selected_file, collapsed.selected_file);
+    let opened = step("4", "open");
+    assert_eq!(opened.selected_file.unwrap().as_str(), "dir/a/A.java");
+    assert_eq!(opened.open_tabs.len(), 2);
+    cursor("dir/a/A.java", false);
+    let clear = step("5", "clear");
+    assert_eq!(clear.explorer_focus, None);
+    assert!(read_rows(root, &win, &[]).rows.iter().all(|r| !r.focused));
+    let _: LiveWindowSnapshot = json(root, &["window", "close", "--window", &win]);
+    await_exit(gui, root, &win);
+}
+
+#[test]
+fn live_explorer_cursor_pages_and_follows_filters_without_saving() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    long_fixture(root);
+    let (gui, win) = launch(root, "tree");
+    let args = [
+        "window",
+        "explorer",
+        "focus",
+        "--window",
+        &win,
+        "--if-revision",
+        "1",
+    ];
+    let focus = |extra: &[&str]| json::<LiveWindowSnapshot>(root, &[&args[..], extra].concat());
+    let visible = || read_rows(root, &win, &["--range", "viewport"]);
+    let current = focus(&[]);
+    assert_eq!(
+        current.explorer_focus.as_ref().map(|row| &row.path),
+        current.selected_file.as_ref()
+    );
+    let next = focus(&["--action", "page-down"]);
+    assert_ne!(next.explorer_focus, current.explorer_focus);
+    let previous = focus(&["--action", "page-up"]);
+    assert_eq!(previous.explorer_focus, current.explorer_focus);
+    focus(&["--action", "last"]);
+    let page = visible();
+    let last = page.rows.last().unwrap();
+    assert!(last.focused);
+    assert_eq!(last.number, 44);
+    let paint = last.paint.as_ref().unwrap();
+    assert_eq!(paint.bounds, paint.visible_bounds);
+    focus(&["--action", "previous"]);
+    let page = visible();
+    assert_eq!(page.rows.iter().find(|r| r.focused).unwrap().number, 43);
+    focus(&["--to", "file10.md"]);
+    assert_eq!(
+        visible()
+            .rows
+            .iter()
+            .find(|r| r.focused)
+            .unwrap()
+            .item
+            .label,
+        "file10.md"
+    );
+    let filtered: LiveWindowSnapshot = json(
+        root,
+        &["window", "filter", "--window", &win, "--query", "file3"],
+    );
+    assert_eq!(filtered.explorer_focus, None);
+    let first = focus(&["--action", "first"]);
+    assert_eq!(first.explorer_focus.unwrap().path.as_str(), "file30.md");
+    assert_eq!(current.state, first.state);
+    assert_eq!(current.open_tabs, first.open_tabs);
+    let _: LiveWindowSnapshot = json(root, &["window", "filter", "--window", &win]);
+    focus(&["--action", "last"]);
+    let _: LiveWindowSnapshot = json(
+        root,
+        &[
+            "window",
+            "explorer",
+            "scroll",
+            "--window",
+            &win,
+            "--if-revision",
+            "1",
+            "--to",
+            "a.md",
+        ],
+    );
+    assert!(!visible().rows.iter().any(|row| row.focused));
+    let all = read_rows(root, &win, &[]);
+    let offscreen = all.rows.last().unwrap();
+    assert!(offscreen.focused && offscreen.paint.is_none());
+    let _: LiveWindowSnapshot = json(root, &["window", "close", "--window", &win]);
+    await_exit(gui, root, &win);
+}
+
 fn fixture(root: &Path) {
     fs::create_dir(root.join("old")).unwrap();
     for path in [

@@ -56,7 +56,6 @@ pub(super) struct PaintedRow<'a> {
     pub path: &'a RepoRelativePath,
     pub folder: bool,
     pub rect: Rect,
-    pub focused: bool,
     pub label: String,
     pub parent: Option<String>,
     pub badge: Option<String>,
@@ -98,6 +97,12 @@ impl ExplorerProbe {
         }
     }
 
+    // A scroll can leave focus on an offscreen row. Expanded reports must
+    // still identify it even though no rectangle was painted for that row.
+    pub(super) fn focus(&mut self, focused: Option<usize>) {
+        self.measurement.focused = focused;
+    }
+
     pub(super) fn visible_bounds(ui: &Ui, rect: Rect) -> Option<ExplorerBounds> {
         let intersection = rect
             .intersect(ui.clip_rect())
@@ -126,9 +131,6 @@ impl ExplorerProbe {
                 last_number: number,
             });
         viewport.last_number = number;
-        if row.focused {
-            self.measurement.focused = Some(index);
-        }
         self.measurement.rows.insert(
             index,
             RowPaint {
@@ -153,5 +155,63 @@ fn bounds(rect: Rect, scale: f32) -> ExplorerBounds {
         top: pixel(rect.top()),
         right: pixel(rect.right()),
         bottom: pixel(rect.bottom()),
+    }
+}
+
+#[test]
+fn moving_focus_at_fractional_scales_keeps_the_whole_row_inside_the_clip() {
+    use super::ChangedFiles;
+    use super::test_review::markdown_fixture;
+    use super::theme;
+    use crate::domain::ExplorerFocus;
+    use crate::operations::ChangedFileReport;
+    use eframe::egui::Context;
+    use eframe::egui::Pos2;
+    use eframe::egui::RawInput;
+    use eframe::egui::ViewportId;
+    use eframe::egui::vec2;
+    let (_dir, mut state) = markdown_fixture("Sample");
+    state.files = (0..1955)
+        .map(|i| ChangedFileReport {
+            path: RepoRelativePath::parse(format!("files/{i:04}.md")).unwrap(),
+            ..state.files[0].clone()
+        })
+        .collect();
+    state
+        .session
+        .reviewed_files
+        .push(state.files[1].path.clone());
+    state.rebuild_matches();
+    for scale in [1.0, 1.25, 1.5, 1.75, 2.0] {
+        let ctx = Context::default();
+        theme::configure(&ctx);
+        let mut explorer = ChangedFiles::default();
+        for i in [1452, 1453, 1447, 1301, 47, 48, 1740, 88, 500] {
+            let row = state.explorer_row(i).unwrap();
+            state
+                .focus_explorer(ExplorerFocus::Row(row), state.view.view_revision)
+                .unwrap();
+            let size = Rect::from_min_size(Pos2::ZERO, vec2(196., 510.));
+            let mut input = RawInput {
+                screen_rect: Some(size),
+                ..RawInput::default()
+            };
+            input
+                .viewports
+                .entry(ViewportId::ROOT)
+                .or_default()
+                .native_pixels_per_point = Some(scale);
+            ctx.run_ui(input, |ui| {
+                ui.add_space(3.5);
+                explorer.probe = Some(ExplorerProbe::new(&state));
+                explorer.show(ui, &mut state, &mut None);
+            })
+            .textures_delta
+            .clear();
+            let measured = explorer.probe.take().unwrap().measurement;
+            assert_eq!(measured.focused, Some(i));
+            let paint = &measured.rows[&i];
+            assert_eq!(paint.bounds, paint.visible_bounds, "index {i} at {scale}");
+        }
     }
 }

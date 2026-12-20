@@ -14,6 +14,8 @@ use super::markdown_panes;
 use super::theme;
 use crate::domain::DiffSide;
 use crate::domain::ExplorerAction;
+use crate::domain::ExplorerFocus;
+use crate::domain::ExplorerRowAction;
 use crate::domain::JarKind;
 use crate::domain::LayoutUpdate;
 use crate::domain::RenderMode;
@@ -21,6 +23,7 @@ use crate::domain::RepoRelativePath;
 use crate::domain::SourceTarget;
 use crate::domain::TabAction;
 use crate::operations::DefinitionCache;
+use crate::operations::OperationError;
 use crate::window_ipc::BrowseAction;
 use crate::window_ipc::CheckAction;
 use crate::window_ipc::DefinitionAction;
@@ -307,13 +310,11 @@ impl AttachedReviewSession {
             UiAction::PreviousChange => {
                 state.reveal_source(SourceTarget::Previous, state.view.view_revision)
             }
-            UiAction::FindFile => {
-                self.explorer.focus = true;
-                if state.view.explorer_visible {
-                    return;
-                }
-                state.set_explorer_visible(true, None)
-            }
+            UiAction::FocusExplorer => state.focus_explorer(
+                ExplorerFocus::Action(ExplorerRowAction::Current),
+                state.view.view_revision,
+            ),
+            UiAction::FindFile => self.find_file(),
             UiAction::ToggleTree => state.configure_explorer(
                 ExplorerAction::Layout(state.view.explorer_layout.toggled()),
                 state.view.view_revision,
@@ -349,6 +350,15 @@ impl AttachedReviewSession {
             *notice = Some(e.to_string());
         }
     }
+    fn find_file(&mut self) -> Result<(), OperationError> {
+        self.state.cursor.clear();
+        if !self.state.view.explorer_visible {
+            self.state.set_explorer_visible(true, None)?;
+        }
+        self.explorer.focus = true;
+        Ok(())
+    }
+
     fn open_picker(&self, action: UiAction) -> PickerAction {
         match action {
             UiAction::BrowseHead => PickerAction::Browse(BrowseAction::Resume),

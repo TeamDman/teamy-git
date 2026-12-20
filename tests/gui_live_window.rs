@@ -876,6 +876,7 @@ fn rejected_in_launcher(root: &Path, win: &str) {
         "select-file --path test.md --if-revision 1",
         "explorer set --visibility hide --if-revision 1",
         "explorer rows --range viewport",
+        "explorer focus --if-revision 1",
         "layout set --source-percent 45 --if-revision 1",
         "render-mode set --mode plain-source --if-revision 1",
     ] {

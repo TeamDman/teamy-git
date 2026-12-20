@@ -117,6 +117,7 @@ impl KeybindingTable {
                 "Shift+F3",
             ),
             Keybinding::new(Action::BrowseHead, Global, Key::U, true, false, "Ctrl+U"),
+            Keybinding::new(Action::FocusExplorer, Global, Key::E, true, false, "Ctrl+E"),
             Keybinding::new(Action::FindFile, Global, Key::P, true, false, "Ctrl+P"),
             Keybinding::new(
                 Action::ToggleTree,
@@ -214,6 +215,7 @@ fn focus_scopes() {
             (Key::ArrowLeft, Modifiers::ALT, UiAction::Back),
             (Key::ArrowRight, Modifiers::ALT, UiAction::Forward),
             (Key::Z, Modifiers::ALT, UiAction::ToggleWrap),
+            (Key::E, Modifiers::CTRL, UiAction::FocusExplorer),
             (Key::F, Modifiers::CTRL, UiAction::FindText),
             (
                 Key::F,

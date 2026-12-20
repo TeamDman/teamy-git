@@ -292,6 +292,7 @@ impl ReviewGuiApp {
             displayed_source_rows: rows.map(SourceRows::len),
             hidden_context_lines: rows.map(|r| r.hidden),
             explorer_layout: active.map(|r| r.view.explorer_layout),
+            explorer_focus: active.and_then(|r| r.cursor.row.clone()),
             explorer_anchor: active.and_then(|r| r.view.explorer_anchor.clone()),
             expanded_dirs: active.map_or_else(Vec::new, |r| r.view.expanded_dirs.clone()),
             visible_tree_rows: active
@@ -425,6 +426,11 @@ impl ReviewGuiApp {
                 Some(
                     "The clipboard is unavailable in headless mode. Use draft export --out to save Markdown.",
                 )
+            }
+            Request::Review(ReviewAction::FocusExplorer { .. })
+                if self.active.as_ref().is_some_and(|a| a.picker.is_some()) =>
+            {
+                Some("Close the open picker before moving Explorer focus.")
             }
             Request::Compare(_) | Request::Resize { .. } => None,
             _ if self.compare.picker.is_some() => {

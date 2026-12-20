@@ -1,6 +1,7 @@
 use super::DraftEditorState;
 use super::DraftGroups;
 use super::DraftPreview;
+use super::ExplorerCursor;
 use super::FindBar;
 use super::MarkdownPosition;
 use super::NavigationHistory;
@@ -76,6 +77,7 @@ pub struct ReviewWindowState {
     pub(super) tree: Option<FileTree>,
     pub(super) tree_rows: Vec<TreeRow>,
     pub(super) reveal_tree: bool,
+    pub(super) cursor: ExplorerCursor,
     pub(super) explorer_target: Option<ExplorerAnchor>,
     pub(super) explorer_first: Option<usize>,
     pub(super) file_filter: FileFilter,
@@ -125,6 +127,7 @@ impl ReviewWindowState {
             tab_syntax,
             tree_rows: Vec::new(),
             reveal_tree: true,
+            cursor: ExplorerCursor::default(),
             explorer_target: None,
             explorer_first: None,
             store,
@@ -339,6 +342,10 @@ impl ReviewWindowState {
             || rebuild
             || switching
             || self.view.explorer_visible != view.explorer_visible;
+        if switching || !view.explorer_visible || self.view.explorer_layout != view.explorer_layout
+        {
+            self.cursor.clear();
+        }
         if restore {
             self.explorer_first = None;
             if self.file_filter.is_empty() {
@@ -540,6 +547,7 @@ impl ReviewWindowState {
     }
 
     pub(super) fn rebuild_matches(&mut self) {
+        self.cursor.clear();
         self.explorer_first = None;
         self.explorer_target = if self.file_filter.is_empty() {
             self.view.explorer_anchor.clone()
@@ -819,6 +827,10 @@ impl ReviewWindowState {
                 path,
                 expected_view_revision,
             } => self.select_file(path, Some(expected_view_revision)),
+            ReviewAction::FocusExplorer {
+                focus,
+                expected_view_revision,
+            } => self.focus_explorer(focus, expected_view_revision),
             ReviewAction::Explorer {
                 action,
                 expected_view_revision,

@@ -1,3 +1,4 @@
+use super::focus::WindowExplorerFocusArgs;
 use super::rows::WindowExplorerRowsArgs;
 use super::scroll::WindowExplorerScrollArgs;
 use super::set::WindowExplorerSetArgs;
@@ -17,6 +18,8 @@ pub struct WindowExplorerArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum WindowExplorerCommand {
+    /// Move keyboard focus, open a file or toggle a folder.
+    Focus(WindowExplorerFocusArgs),
     /// Read live rows in display order, with viewport geometry.
     Rows(WindowExplorerRowsArgs),
     /// Scroll by a signed row count or target a file or folder.
@@ -29,6 +32,7 @@ impl WindowExplorerArgs {
     /// Returns validation and live window errors.
     pub async fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
+            WindowExplorerCommand::Focus(args) => args.invoke().await,
             WindowExplorerCommand::Scroll(args) => args.invoke().await,
             WindowExplorerCommand::Rows(args) => args.invoke().await,
             WindowExplorerCommand::Set(args) => args.invoke().await,

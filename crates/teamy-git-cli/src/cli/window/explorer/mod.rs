@@ -1,3 +1,4 @@
+pub mod focus;
 pub mod rows;
 pub mod scroll;
 pub mod set;

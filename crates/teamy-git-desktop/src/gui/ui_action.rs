@@ -18,6 +18,7 @@ pub enum UiAction {
     NextMatch,
     PreviousMatch,
     FindFile,
+    FocusExplorer,
     BrowseHead,
     ReviewChecks,
     FindSymbol,

@@ -126,6 +126,24 @@ teamy-git window explorer set --window $windowId --reveal-path README.md --if-re
 
 Scrolling requires a visible pane and a row in the current layout. `--reveal-path` takes a changed file, shows the tree and opens its ancestors. It keeps the current selection, tabs and reading position. Use `--reveal` to return to the selected file. Both reveal actions clear the live filter. Explicit unfiltered scroll destinations are saved by path and kind in that view. Scrolling filtered matches is temporary.
 
+### Move through files with the keyboard
+
+Press Ctrl+E to focus the current file, or press Ctrl+P, type a filter and press Down to focus the first match. A thin teal outline marks keyboard focus. The filled row marks the open file.
+
+- Up and Down move one row. Home, End, Page Up and Page Down move farther.
+- Right expands a folder or enters its first child. Left folds an open folder or moves to the parent.
+- Enter or Space opens a file or toggles a folder. Escape clears row focus.
+
+Use `window explorer focus` to perform the same actions. `--to` addresses a changed file and `--folder` addresses a folder in the current rows. `--action` accepts `current`, `first`, `last`, `next`, `previous`, `page-up`, `page-down`, `left`, `right`, `open` and `clear`. Moving focus in an open pane leaves the saved view alone. Showing a hidden pane, changing a folder or opening a new file updates the view revision.
+
+```powershell
+$w = teamy-git --output-format json window show --window $windowId | ConvertFrom-Json
+$w = teamy-git --output-format json window explorer focus --window $windowId --action next --if-revision $w.view_revision | ConvertFrom-Json
+$w.explorer_focus
+teamy-git window explorer rows --window $windowId --range viewport
+teamy-git window explorer focus --window $windowId --action open --if-revision $w.view_revision
+```
+
 ## Review a public GitHub pull request
 
 Choose **GitHub**. Paste a pull request link, or enter a repository and choose **Browse PRs**. Filter open pull requests by number, title or branch. Choose a result and press Ctrl+Enter to open the review in place. Typing a link validates its shape locally. Browsing and opening contact GitHub.

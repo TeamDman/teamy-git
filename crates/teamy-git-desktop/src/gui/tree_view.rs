@@ -91,6 +91,7 @@ impl ChangedFiles {
         notice: &mut Option<String>,
         open_first: bool,
     ) {
+        let pos = self.cursor_offset(ui, state, Self::TREE_HEIGHT, state.tree_rows.len());
         let target = state.take_explorer_target();
         let rows = &state.tree_rows;
         let selected = state.view.selected_file.as_ref();
@@ -110,7 +111,9 @@ impl ChangedFiles {
                 && height < self.viewport_height
                 && chosen_index()
                     .is_some_and(|index| self.clipped(ui, index, height, Self::TREE_HEIGHT)));
-        if let Some(index) = target {
+        if let Some(offset) = pos {
+            scroll = scroll.vertical_scroll_offset(offset);
+        } else if let Some(index) = target {
             scroll = scroll.vertical_scroll_offset(Self::anchored_offset(
                 ui,
                 Self::TREE_HEIGHT,
@@ -167,7 +170,9 @@ impl ChangedFiles {
         reason = "Indentation is capped to keep file names visible"
     )]
     fn tree_row(&mut self, ui: &mut Ui, index: usize, row: &TreeRow, selected: bool) -> bool {
-        let (rect, response) = Self::row_button(ui, &row.path, selected, Self::TREE_HEIGHT, 5.);
+        let focused = self.focused_index == Some(index);
+        let (rect, response) =
+            Self::row_button(ui, &row.path, selected, focused, Self::TREE_HEIGHT, 5.);
         self.track_first(ui, index, rect);
         let painter = ui.painter();
         let indent = (row.depth as f32 * 11.).min(rect.width() * 0.23);
@@ -239,7 +244,6 @@ impl ChangedFiles {
                     path: &row.path,
                     folder: row.is_folder(),
                     rect,
-                    focused: response.has_focus(),
                     label: galley
                         .rows
                         .first()

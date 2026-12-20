@@ -5,6 +5,8 @@ use super::ReviewWindowState;
 use super::compact_name;
 use super::jar_filter;
 use super::theme;
+use crate::domain::ExplorerFocus;
+use crate::domain::ExplorerRowAction;
 use crate::domain::FileChangeKind;
 use crate::domain::FileFilter;
 use crate::domain::GitFileMode;
@@ -20,12 +22,15 @@ use eframe::egui::FontId;
 use eframe::egui::Key;
 use eframe::egui::Label;
 use eframe::egui::Layout;
+use eframe::egui::Modifiers;
 use eframe::egui::ProgressBar;
 use eframe::egui::Rect;
 use eframe::egui::Response;
 use eframe::egui::RichText;
 use eframe::egui::ScrollArea;
 use eframe::egui::Sense;
+use eframe::egui::Stroke;
+use eframe::egui::StrokeKind;
 use eframe::egui::TextEdit;
 use eframe::egui::Ui;
 use eframe::egui::WidgetInfo;
@@ -38,6 +43,8 @@ use eframe::egui::vec2;
 pub(super) struct ChangedFiles {
     pub focus: bool,
     pub(super) first: Option<usize>,
+    pub(super) focused_index: Option<usize>,
+    pub(super) reveal_cursor: bool,
     pub(super) probe: Option<ExplorerProbe>,
     pub(super) revealed: Option<RepoRelativePath>,
     pub(super) previous_filter: FileFilter,
@@ -115,7 +122,7 @@ impl ChangedFiles {
             .inner;
         Self::progress(ui, state);
         ui.add_space(3.);
-        let open_first = self.filter(ui, state);
+        let open_first = self.filter(ui, state, notice);
         ui.separator();
         if state.matching_files.is_empty() {
             if Self::explain_hidden(ui, state) {
@@ -134,10 +141,22 @@ impl ChangedFiles {
         }
         ui.spacing_mut().item_spacing.y = 2.;
         self.first = None;
+        self.keyboard(ui, state, notice);
         if state.show_tree() {
             self.tree(ui, state, notice, open_first);
-            return search;
+        } else {
+            self.list(ui, state, notice, open_first);
         }
+        search
+    }
+
+    fn list(
+        &mut self,
+        ui: &mut Ui,
+        state: &mut ReviewWindowState,
+        notice: &mut Option<String>,
+        open_first: bool,
+    ) {
         let mut scroll = ScrollArea::vertical()
             .id_salt("changed-files")
             .animated(false)
@@ -162,6 +181,11 @@ impl ChangedFiles {
             let offset = Self::anchored_offset(ui, Self::HEIGHT, index, state.matching_files.len());
             scroll = scroll.vertical_scroll_offset(offset);
         }
+        if let Some(offset) =
+            self.cursor_offset(ui, state, Self::HEIGHT, state.matching_files.len())
+        {
+            scroll = scroll.vertical_scroll_offset(offset);
+        }
         let mut chosen = open_first.then_some(0);
         let shown = scroll.show_rows(ui, Self::HEIGHT, state.matching_files.len(), |ui, rows| {
             for i in rows {
@@ -182,7 +206,6 @@ impl ChangedFiles {
                 *notice = Some(error.to_string());
             }
         }
-        search
     }
 
     /// Align the preferred row to the top, with a full last page if possible.
@@ -242,7 +265,16 @@ impl ChangedFiles {
         }
     }
 
-    fn filter(&mut self, ui: &mut Ui, state: &mut ReviewWindowState) -> bool {
+    fn filter(
+        &mut self,
+        ui: &mut Ui,
+        state: &mut ReviewWindowState,
+        notice: &mut Option<String>,
+    ) -> bool {
+        let input_id = ui.make_persistent_id("changed-file-filter");
+        let step_in = ui.is_enabled()
+            && ui.memory(|m| m.has_focus(input_id))
+            && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::ArrowDown));
         let mut filter = state.file_filter.clone();
         let hint = if ui.available_width() < 156. {
             "Find a file"
@@ -251,6 +283,7 @@ impl ChangedFiles {
         };
         let response = ui.add(
             TextEdit::singleline(&mut filter.query)
+                .id(input_id)
                 .desired_width(f32::INFINITY)
                 .margin(8)
                 .hint_text(hint),
@@ -274,6 +307,15 @@ impl ChangedFiles {
             state.rebuild_matches();
         }
         Self::totals(ui, state);
+        if step_in
+            && !state.matching_files.is_empty()
+            && let Err(error) = state.focus_explorer(
+                ExplorerFocus::Action(ExplorerRowAction::First),
+                state.view.view_revision,
+            )
+        {
+            *notice = Some(error.to_string());
+        }
         if !state.file_filter.is_empty()
             && state.view.selected_file.is_some()
             && state.file_position().is_none()
@@ -439,16 +481,17 @@ impl ChangedFiles {
         ui: &mut Ui,
         path: &RepoRelativePath,
         selected: bool,
+        focused: bool,
         height: f32,
         radius: f32,
     ) -> (Rect, Response) {
         let (rect, response) =
-            ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
+            ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::CLICK);
         response.widget_info(|| {
             WidgetInfo::selected(WidgetType::Button, ui.is_enabled(), selected, path.as_str())
         });
         let painter = ui.painter();
-        if selected || response.hovered() || response.has_focus() {
+        if selected || response.hovered() || focused {
             painter.rect_filled(
                 rect,
                 radius,
@@ -459,11 +502,21 @@ impl ChangedFiles {
                 },
             );
         }
+        if focused {
+            painter.rect_stroke(
+                rect,
+                radius,
+                Stroke::new(1.5, theme::ACCENT),
+                StrokeKind::Inside,
+            );
+        }
         (rect, response)
     }
 
     fn row(&mut self, ui: &mut Ui, index: usize, file: &ChangedFileReport, selected: bool) -> bool {
-        let (rect, response) = Self::row_button(ui, &file.path, selected, Self::HEIGHT, 6.);
+        let focused = self.focused_index == Some(index);
+        let (rect, response) =
+            Self::row_button(ui, &file.path, selected, focused, Self::HEIGHT, 6.);
         self.track_first(ui, index, rect);
         let painter = ui.painter();
         let (label, color) = Self::marker(file.change_kind);
@@ -551,7 +604,6 @@ impl ChangedFiles {
                     path: &file.path,
                     folder: false,
                     rect,
-                    focused: response.has_focus(),
                     label: label.unwrap_or_default(),
                     parent,
                     badge: Some(stats),

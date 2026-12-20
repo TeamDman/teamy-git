@@ -65,6 +65,7 @@ fn launcher_snapshot_has_no_review_identity() {
         },
         explorer_layout: None,
         explorer_anchor: None,
+        explorer_focus: None,
         expanded_dirs: Vec::new(),
         visible_tree_rows: None,
         explorer_visible: false,
@@ -202,6 +203,7 @@ fn host(dir: &TempDir) -> (WindowIpcServerHandle, Arc<AtomicUsize>) {
         }),
         explorer_layout: None,
         explorer_anchor: None,
+        explorer_focus: None,
         expanded_dirs: Vec::new(),
         visible_tree_rows: None,
         explorer_visible: true,
@@ -310,6 +312,7 @@ fn respond_to_review(state: &mut LiveWindowSnapshot, request: ReviewAction) -> R
         }
         ReviewAction::SelectFile { path, .. } => state.selected_file = Some(path),
         ReviewAction::Filter(_)
+        | ReviewAction::FocusExplorer { .. }
         | ReviewAction::Mark { .. }
         | ReviewAction::Editor(_)
         | ReviewAction::Find(_)
@@ -586,6 +589,10 @@ fn expected_view_revision(request: &ReviewAction) -> Option<Revision> {
             ..
         }
         | ReviewAction::SetDiff {
+            expected_view_revision,
+            ..
+        }
+        | ReviewAction::FocusExplorer {
             expected_view_revision,
             ..
         }
