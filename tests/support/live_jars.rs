@@ -95,6 +95,147 @@ fn class_selection_is_live_and_preserves_raw_bytes_and_method_identity() {
     close_window(gui, root, &win);
 }
 
+fn attach_sample(root: &Path, gui: Desktop) -> (Desktop, String) {
+    write_jars(root);
+    let (gui, win) = registered(root, gui);
+    let _: LiveWindowSnapshot = json(
+        root,
+        &[
+            "window",
+            "launcher",
+            "--window",
+            &win,
+            "--mode",
+            "jars",
+            "--base",
+            "base.jar",
+            "--head",
+            "head.jar",
+            "--session",
+            "sample",
+        ],
+    );
+    let opened: LiveWindowSnapshot = json(root, &["window", "submit", "--window", &win]);
+    assert_eq!(opened.class_selection, Some(ClassSelection::default()));
+    assert!(opened.java_source.is_none());
+    (gui, win)
+}
+
+#[test]
+fn missing_provider_and_bad_requests_leave_the_current_class_intact() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    let gui = Desktop(
+        cli(root)
+            .env_remove("TEAMY_GIT_VINEFLOWER")
+            .args(["gui", "--headless"])
+            .spawn()
+            .unwrap(),
+    );
+    let (gui, win) = attach_sample(root, gui);
+    for (args, message) in [
+        (
+            &["--class-view", "source", "--if-revision", "1"][..],
+            "TEAMY_GIT_VINEFLOWER",
+        ),
+        (&["--class-view", "source"], "--if-revision"),
+        (&["--cancel", "--if-revision", "1"], "Use --cancel"),
+        (&["--cancel", "--class-view", "source"], "Use --cancel"),
+        (&["--cancel"], "No Java source request"),
+    ] {
+        let result = run(
+            root,
+            &[&["window", "class", "--window", &win][..], args].concat(),
+        );
+        assert!(!result.status.success());
+        let error = String::from_utf8_lossy(&result.stderr);
+        assert!(error.contains(message), "{args:?} {error}");
+        let state: LiveWindowSnapshot = json(root, &["window", "show", "--window", &win]);
+        assert_eq!(state.class_selection, Some(ClassSelection::default()));
+        assert_eq!(state.jar.unwrap().kind, JarKind::Bytecode);
+        assert!(state.java_source.is_none() && state.pending_operation.is_none());
+    }
+    close_window(gui, root, &win);
+}
+
+#[test]
+#[ignore = "requires explicitly configured local Vineflower 1.12.0 and Java 17+"]
+fn live_java_matches_cli_and_preserves_evidence() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    let (gui, win) = attach_sample(root, empty_window(root));
+    let call = |cmd: &[&str]| {
+        json::<LiveWindowSnapshot>(root, &[&["window"][..], cmd, &["--window", &win]].concat())
+    };
+    let focused = [
+        "--class-view",
+        "source",
+        "--method",
+        "value",
+        "--descriptor",
+        "(I)I",
+    ];
+    let listing = capture(root, &win, "listing.png");
+    let java = call(&[&["class"][..], &focused, &["--if-revision", "1"]].concat());
+    let diff: FilesDiffReport = json(
+        root,
+        &[
+            &[
+                "files",
+                "diff",
+                "--session",
+                "sample",
+                "--path",
+                "demo/Counter.class",
+            ][..],
+            &focused,
+        ]
+        .concat(),
+    );
+    let class = diff.class.unwrap();
+    assert_eq!(java.jar, diff.jar);
+    assert_eq!(java.class_selection.as_ref(), Some(&class.selection));
+    assert_eq!(java.java_source, class.source);
+    let source = java.java_source.as_ref().unwrap();
+    assert!(source.method_focused && !source.identical_text && source.fallback.is_none());
+    assert_eq!(source.mapped_methods, 1);
+    let shot = capture(root, &win, "java.png");
+    assert_ne!(listing.sha256, shot.sha256);
+    let invalid = run(
+        root,
+        &[
+            "window",
+            "class",
+            "--window",
+            &win,
+            "--class-view",
+            "source",
+            "--method",
+            "value",
+            "--descriptor",
+            "()I",
+            "--if-revision",
+            "1",
+        ],
+    );
+    assert!(!invalid.status.success());
+    assert_eq!(call(&["show"]).class_selection, java.class_selection);
+    let raw = call(&["class", "--class-view", "raw", "--if-revision", "1"]);
+    assert!(raw.java_source.is_none());
+    assert_eq!(java.jar, raw.jar);
+    let all = call(&["class", "--class-view", "source", "--if-revision", "1"]);
+    let cached = all.java_source.unwrap();
+    assert_eq!(cached.provenance, source.provenance);
+    assert!(!cached.method_focused);
+    let find = call(&["find", "--text", "return var0 + 2"]);
+    assert_eq!(find.find.unwrap().match_count, 1);
+    let bytecode = call(&["class", "--if-revision", "1"]);
+    assert!(bytecode.java_source.is_none() && bytecode.find.is_none());
+    assert_eq!(bytecode.jar, java.jar);
+    assert_eq!(bytecode.class_selection, Some(ClassSelection::default()));
+    close_window(gui, root, &win);
+}
+
 fn check_method_selection(root: &Path, win: &str, call: impl Fn(&[&str]) -> LiveWindowSnapshot) {
     let method = call(&[
         "class",

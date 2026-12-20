@@ -1,3 +1,6 @@
+mod prepared_java;
+use pending_work::WorkKind;
+use prepared_java::PreparedJava;
 mod pending_work;
 use pending_work::PendingWork;
 mod class_controls;

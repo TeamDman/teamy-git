@@ -2,6 +2,7 @@ use super::CheckPicker;
 use super::ComparePicker;
 use super::LauncherScreen;
 use super::LinkPicker;
+use super::PreparedJava;
 use super::ReferenceViewer;
 use super::ReviewWindowState;
 use super::SearchPicker;
@@ -15,6 +16,7 @@ use crate::operations::FilesDefinitionsReport;
 #[derive(Debug)]
 pub(super) enum Screen {
     Launcher(Box<LauncherScreen>),
+    Java(Box<PreparedJava>),
     Review(Box<ReviewWindowState>),
     Checks(Box<CheckPicker>),
     Search(Box<SearchPicker>),

@@ -19,6 +19,7 @@ use super::ReviewWindowState;
 use super::Screen;
 use super::SearchPicker;
 use super::SessionLauncherState;
+use super::WorkKind;
 use super::source_rows::SourceRows;
 use crate::domain::LauncherMode;
 use crate::domain::SessionId;
@@ -288,6 +289,7 @@ impl ReviewGuiApp {
             jar_counts: active.and_then(|r| r.jar_counts.clone()),
             jar: active.and_then(|r| r.current_file()?.jar.clone()),
             class_selection: active.and_then(ReviewWindowState::class_selection),
+            java_source: active.and_then(ReviewWindowState::java_status),
             definition_picker: picker
                 .and_then(ReviewPicker::definitions)
                 .map(DefinitionPicker::snapshot),
@@ -390,7 +392,10 @@ impl ReviewGuiApp {
             Request::Show => None,
             _ if self.close.busy() => Some("Window is closing"),
             _ if self.resize.is_some() => Some("Window is resizing"),
-            Request::Capture | Request::CaptureWithoutTooltips | Request::CancelBatch => None,
+            Request::Capture
+            | Request::CaptureWithoutTooltips
+            | Request::CancelBatch
+            | Request::CancelClass => None,
             _ if self.pending.is_some() => Some("A window operation is already in progress"),
             Request::Close(_) => None,
             _ if matches!(self.close, CloseState::Confirm) => {
@@ -455,7 +460,8 @@ impl ReviewGuiApp {
                     self.reload(reply);
                     continue;
                 }
-                Request::CancelBatch => self.cancel_batch(),
+                Request::CancelBatch => self.cancel_work(WorkKind::Comparison),
+                Request::CancelClass => self.cancel_work(WorkKind::Class),
                 Request::Submit => {
                     if let Some(reason) = self.cannot_submit() {
                         Response::error(Kind::InvalidInput, reason)
@@ -507,25 +513,34 @@ impl ReviewGuiApp {
                     self.picker_action(PickerAction::Checks(action), Some(reply));
                     continue;
                 }
-                Request::Review(action) => self.review_action(action),
+                Request::Review(action) => {
+                    self.review_action(action, reply);
+                    continue;
+                }
             };
             let _ = reply.send(response);
         }
     }
 
-    fn cancel_batch(&self) -> Response {
-        if self.current_batch().is_some_and(BatchTask::stop)
+    fn cancel_work(&self, kind: WorkKind) -> Response {
+        if kind == WorkKind::Class && self.active.is_none() {
+            return Response::error(Kind::NoReviewAttached, "no review attached");
+        }
+        if kind == WorkKind::Comparison && self.current_batch().is_some_and(BatchTask::stop)
             || self
                 .pending
                 .as_ref()
                 .and_then(|task| task.work.as_ref())
-                .is_some_and(PendingWork::stop)
+                .is_some_and(|work| work.kind == kind && work.stop())
         {
             Response::Snapshot(self.snapshot())
         } else {
             Response::error(
                 Kind::InvalidInput,
-                "No folder or JAR comparison is available to cancel.",
+                match kind {
+                    WorkKind::Comparison => "No folder or JAR comparison is available to cancel.",
+                    WorkKind::Class => "No Java source request is available to cancel.",
+                },
             )
         }
     }
@@ -540,14 +555,26 @@ impl ReviewGuiApp {
         }
     }
 
-    fn review_action(&mut self, action: ReviewAction) -> Response {
-        match &mut self.active {
+    fn review_action(&mut self, action: ReviewAction, reply: oneshot::Sender<Response>) {
+        if let ReviewAction::Class {
+            selection,
+            expected_view_revision,
+        } = action
+        {
+            self.picker_action(
+                PickerAction::Class(selection, expected_view_revision),
+                Some(reply),
+            );
+            return;
+        }
+        let response = match &mut self.active {
             None => Response::error(Kind::NoReviewAttached, "no review attached"),
             Some(active) => match active.update_state(|state| state.apply_action(action)) {
                 Ok(()) => Response::Snapshot(self.snapshot()),
                 Err(error) => ReviewWindowState::rpc_error(&error),
             },
-        }
+        };
+        let _ = reply.send(response);
     }
 
     fn configure_commands(&mut self, query: Option<String>) -> Response {
@@ -867,6 +894,9 @@ impl ReviewGuiApp {
             Err(error) => Err(error.into()),
         };
         let response = match result {
+            Ok(Screen::Java(ready)) => self.finish_picker(pending.reply.is_none(), |active| {
+                active.state.finish_java(*ready)
+            }),
             Ok(Screen::Definitions(report, revision)) => self
                 .finish_picker(pending.reply.is_none(), |active| {
                     active.finish_definitions(*report, revision)

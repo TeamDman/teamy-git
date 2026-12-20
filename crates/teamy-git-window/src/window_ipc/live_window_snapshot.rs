@@ -20,6 +20,7 @@ use crate::domain::FileFilter;
 use crate::domain::FolderRevision;
 use crate::domain::JarChange;
 use crate::domain::JarCounts;
+use crate::domain::JavaSourceStatus;
 use crate::domain::LauncherMode;
 use crate::domain::LauncherPicker;
 use crate::domain::RenderMode;
@@ -93,6 +94,8 @@ pub struct LiveWindowSnapshot {
     pub jar: Option<JarChange>,
     #[facet(default,skip_serializing_if=Option::is_none)]
     pub class_selection: Option<ClassSelection>,
+    #[facet(default,skip_serializing_if=Option::is_none)]
+    pub java_source: Option<Box<JavaSourceStatus>>,
     #[facet(default)]
     pub progress: Option<ReviewProgress>,
     #[facet(default)]

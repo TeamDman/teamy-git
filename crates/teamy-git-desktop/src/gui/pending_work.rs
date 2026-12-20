@@ -14,8 +14,15 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::MutexGuard;
 use std::sync::PoisonError;
+use teamy_cancellation::CancellationScope;
 use teamy_cancellation::CancellationToken;
 use tokio::sync::oneshot;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum WorkKind {
+    Class,
+    Comparison,
+}
 
 #[derive(Debug, Clone, Copy)]
 enum Phase {
@@ -29,6 +36,7 @@ enum Phase {
 #[derive(Debug, Clone)]
 pub(super) struct PendingWork {
     phase: Arc<Mutex<Phase>>,
+    pub kind: WorkKind,
     token: CancellationToken,
     ctx: Context,
 }
@@ -38,6 +46,7 @@ impl PendingWork {
         Self {
             phase: Arc::new(Mutex::new(Phase::Running(label))),
             token: CancellationToken::new(),
+            kind: WorkKind::Comparison,
             ctx: ctx.clone(),
         }
     }
@@ -80,6 +89,27 @@ impl PendingWork {
                 report.session_id,
                 report.view_id,
             )?)))
+        });
+        pending.work = Some(task);
+        pending
+    }
+
+    pub fn java(
+        ctx: &Context,
+        label: &'static str,
+        prepare: impl FnOnce(&CancellationScope) -> eyre::Result<Screen> + Send + 'static,
+    ) -> PendingScreen {
+        let mut task = Self::new(ctx, label);
+        task.kind = WorkKind::Class;
+        let worker = task.clone();
+        let mut pending = PendingScreen::start(ctx.clone(), label, None, move || {
+            let result = worker.token.with_scope(|scope| prepare(&scope));
+            worker.change(Phase::Committing("Opening Java diff…"));
+            eyre::ensure!(
+                !worker.token.is_cancelled(),
+                "Java source cancelled. The current view is unchanged."
+            );
+            result
         });
         pending.work = Some(task);
         pending

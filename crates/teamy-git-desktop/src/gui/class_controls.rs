@@ -6,6 +6,7 @@ use crate::domain::ClassSelection;
 use crate::domain::ClassView;
 use crate::domain::JarChange;
 use crate::domain::JarKind;
+use crate::domain::JavaSourceStatus;
 use crate::domain::MethodKey;
 use crate::domain::MethodKind;
 use crate::git_review::GitReviewReader;
@@ -32,8 +33,16 @@ impl ReviewWindowState {
             .ok_or_else(|| OperationError::InvalidInput {
                 detail: "Choose a changed .class entry in a JAR review.".into(),
             })?;
-        let reader = GitReviewReader::open_source(&self.session.source)?;
-        let mut doc = FilesDiffOperation::class_document(&reader, file.entry(), selection)?;
+        let mut doc = if selection.view == ClassView::Source {
+            self.cached_java()
+                .ok_or_else(|| OperationError::InvalidInput {
+                    detail: "Request Java from the current class view.".into(),
+                })?
+                .document(selection, true)?
+        } else {
+            let reader = GitReviewReader::open_source(&self.session.source)?;
+            FilesDiffOperation::class_document(&reader, file.entry(), selection)?
+        };
         if let Some(diff) = doc.source_diff.as_mut() {
             diff.mark_inline_edits();
         }
@@ -41,11 +50,9 @@ impl ReviewWindowState {
         Ok(())
     }
 
-    pub(super) fn class_controls(&mut self, ui: &mut Ui, notice: &mut Option<String>) {
-        let Some(doc) = &self.document else { return };
-        let (Some(class), Some(jar)) = (&doc.class, &doc.jar) else {
-            return;
-        };
+    pub(super) fn class_controls(&self, ui: &mut Ui) -> Option<ClassSelection> {
+        let doc = self.document.as_ref()?;
+        let (class, jar) = (doc.class.as_ref()?, doc.jar.as_ref()?);
         let mut next = class.selection.clone();
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.;
@@ -55,6 +62,12 @@ impl ReviewWindowState {
                 .clicked()
             {
                 next.view = ClassView::Bytecode;
+            }
+            if ui
+                .selectable_label(next.view == ClassView::Source, "Java")
+                .on_hover_text("Decompile this class with a local Vineflower 1.12.0 provider. Configure TEAMY_GIT_VINEFLOWER and TEAMY_GIT_JAVA or JAVA_HOME.")
+                .clicked() {
+                next.view = ClassView::Source;
             }
             if ui
                 .selectable_label(next.view == ClassView::Raw, "Raw bytes")
@@ -79,12 +92,66 @@ impl ReviewWindowState {
                 "Output limited. Select a specific method for more detail.",
             );
         }
-        if next != class.selection
-            && let Err(e) = self.select_class(&next)
-        {
-            *notice = Some(e.to_string());
+        if let Some(source) = &class.source {
+            java_note(ui, source, class.methods.len());
+        }
+        (next != class.selection).then_some(next)
+    }
+}
+
+fn java_note(ui: &mut Ui, source: &JavaSourceStatus, count: usize) {
+    let info = &source.provenance;
+    let messages = info
+        .base
+        .iter()
+        .chain(info.head.iter())
+        .any(|record| !record.diagnostics.is_empty());
+    let issues = messages || source.syntax_errors;
+    let mut notes = Vec::new();
+    if let Some(reason) = &source.fallback {
+        notes.push(reason.clone());
+    }
+    if source.identical_text {
+        notes.push("Java matches. Class bytes differ.".into());
+    }
+    if messages {
+        notes.push("Unresolved enum switch".into());
+    }
+    if source.syntax_errors {
+        notes.push("Generated Java has syntax errors".into());
+    }
+    if !source.method_focused && count != 0 {
+        notes.push(format!(
+            "{} of {count} changed methods mapped",
+            source.mapped_methods
+        ));
+    }
+    let version = format!("Vineflower {}", info.version);
+    notes.push(version);
+    let color = if issues || source.fallback.is_some() {
+        theme::WARNING
+    } else {
+        theme::MUTED
+    };
+    let text = notes.join("   ·   ");
+    let mut help = format!(
+        "{text}\nGenerated from the selected class only. Check bytecode for exact evidence.\nProvider SHA-256   {}",
+        info.provider_sha256
+    );
+    for (side, record) in [("Base", &info.base), ("Head", &info.head)] {
+        if let Some(record) = record {
+            help.push('\n');
+            help.push_str(side);
+            help.push_str(" class SHA-256   ");
+            help.push_str(&record.class_sha256);
+            for message in &record.diagnostics {
+                help.push('\n');
+                help.push_str(message);
+            }
         }
     }
+    ui.add(Label::new(theme::secondary(text).size(13.).color(color)).truncate())
+        .on_hover_text(help);
 }
 
 fn summary(ui: &mut Ui, class: &ClassDisplay, jar: &JarChange) {

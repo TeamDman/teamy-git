@@ -475,6 +475,11 @@ impl WindowIpcClient {
     }
     /// # Errors
     /// Fails if the target is stale, communication fails or the window rejects the request.
+    pub async fn cancel_class(&self, window_id: &WindowId) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(window_id, Request::CancelClass).await
+    }
+    /// # Errors
+    /// Returns a validation, provider or window error.
     pub async fn select_class(
         &self,
         window_id: &WindowId,

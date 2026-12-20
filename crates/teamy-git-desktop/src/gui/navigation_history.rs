@@ -1,6 +1,7 @@
 use super::NavigationPoint;
 use super::ReviewWindowState;
 use super::SourceNavigator;
+use crate::domain::ClassView;
 use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
 use crate::operations::OperationError;
@@ -116,6 +117,16 @@ impl ReviewWindowState {
 
     pub(super) fn restore_location(&mut self, destination: &NavigationPoint) {
         // Raw offsets, listing rows and rows in one method are different coordinates.
+        if destination
+            .class
+            .as_ref()
+            .is_some_and(|c| c.view == ClassView::Source)
+            && self.cached_java().is_none()
+        {
+            // History never starts a provider. After a different class took
+            // the single cache slot, use the default listing and its own cursor.
+            return;
+        }
         if let Some(selection) = &destination.class
             && self
                 .document

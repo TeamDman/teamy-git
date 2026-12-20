@@ -1,5 +1,7 @@
 use super::AttachedReviewSession;
 use super::PendingScreen;
+use crate::domain::ClassSelection;
+use crate::domain::Revision;
 use crate::operations::OperationError;
 use crate::window_ipc::BrowseAction;
 use crate::window_ipc::CheckAction;
@@ -19,6 +21,7 @@ pub(super) enum PickerAction {
     Links(LinkAction),
     Preview(PreviewAction),
     Browse(BrowseAction),
+    Class(ClassSelection, Revision),
 }
 
 impl AttachedReviewSession {
@@ -28,6 +31,14 @@ impl AttachedReviewSession {
         action: PickerAction,
     ) -> Result<Option<PendingScreen>, OperationError> {
         match action {
+            PickerAction::Class(selection, revision) => {
+                if self.picker.is_some() {
+                    return Err(OperationError::InvalidInput {
+                        detail: "Close the current picker before switching class views.".into(),
+                    });
+                }
+                self.state.class_action(ctx, selection, revision)
+            }
             PickerAction::Definition(action) => self.definition(ctx, action),
             PickerAction::Browse(action) => self.browse(ctx, action),
             PickerAction::Preview(action) => self.preview(ctx, action),

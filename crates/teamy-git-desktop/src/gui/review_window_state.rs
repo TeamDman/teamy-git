@@ -37,6 +37,7 @@ use crate::operations::DraftUpdateOperation;
 use crate::operations::DraftUpdateRequest;
 use crate::operations::FileTree;
 use crate::operations::FilesDiffOperation;
+use crate::operations::JavaClassSource;
 use crate::operations::OperationError;
 use crate::operations::ReviewSnapshot;
 use crate::operations::SessionShowReport;
@@ -62,6 +63,7 @@ use crate::window_ipc::ReviewAction;
 use crate::window_ipc::ReviewIdentity;
 use crate::window_ipc::WindowRpcErrorKind;
 use crate::window_ipc::WindowRpcResponse;
+use std::sync::Arc;
 
 #[derive(Debug)]
 pub struct ReviewWindowState {
@@ -77,6 +79,7 @@ pub struct ReviewWindowState {
     pub(super) content_counts: ContentCounts,
     pub(super) jar_counts: Option<JarCounts>,
     pub document: Option<ReviewDocument>,
+    pub(super) java_source: Option<Arc<JavaClassSource>>,
     pub(super) source_rows: SourceRows,
     pub(super) history: NavigationHistory,
     pub(super) navigator: SourceNavigator,
@@ -124,6 +127,7 @@ impl ReviewWindowState {
             jar_counts: None,
             files,
             document,
+            java_source: None,
             history: NavigationHistory::default(),
             navigator: SourceNavigator::default(),
             markdown_position: MarkdownPosition::default(),
@@ -198,6 +202,7 @@ impl ReviewWindowState {
         if let Some(files) = changed_files {
             let document = Self::read_document(session, &self.view, &files)?;
             self.history = NavigationHistory::default();
+            self.java_source = None;
             self.files = files;
             self.rebuild_matches();
             self.reset_tree();

@@ -115,7 +115,12 @@ impl AttachedReviewSession {
             )
             .show(ui, |ui| {
                 self.tabs(ui, notice);
-                self.state.class_controls(ui, notice);
+                if let Some(selection) = self.state.class_controls(ui) {
+                    self.picker_action = Some(PickerAction::Class(
+                        selection,
+                        self.state.view.view_revision,
+                    ));
+                }
             });
         let click = CentralPanel::default()
             .frame(

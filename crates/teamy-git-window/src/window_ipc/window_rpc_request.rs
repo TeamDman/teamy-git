@@ -36,6 +36,7 @@ pub enum WindowRpcRequest {
     CaptureWithoutTooltips,
     Submit,
     CancelBatch,
+    CancelClass,
     Resize {
         width: u16,
         height: u16,
