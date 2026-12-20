@@ -91,6 +91,7 @@ impl ChangedFiles {
         notice: &mut Option<String>,
         open_first: bool,
     ) {
+        let target = state.take_explorer_target();
         let rows = &state.tree_rows;
         let selected = state.view.selected_file.as_ref();
         let mut chosen = None;
@@ -99,14 +100,25 @@ impl ChangedFiles {
             .auto_shrink([false, false])
             .animated(false);
         let height = ui.available_height();
+        let chosen_index = || {
+            rows.iter()
+                .position(|row| !row.is_folder() && Some(&row.path) == selected)
+        };
         let reveal = mem::take(&mut state.reveal_tree)
             || !self.previous_filter.is_empty()
-            || height < self.viewport_height;
-        if reveal {
-            let index = rows
-                .iter()
-                .position(|row| !row.is_folder() && Some(&row.path) == selected)
-                .unwrap_or(0);
+            || (state.view.explorer_anchor.is_none()
+                && height < self.viewport_height
+                && chosen_index()
+                    .is_some_and(|index| self.clipped(ui, index, height, Self::TREE_HEIGHT)));
+        if let Some(index) = target {
+            scroll = scroll.vertical_scroll_offset(Self::anchored_offset(
+                ui,
+                Self::TREE_HEIGHT,
+                index,
+                rows.len(),
+            ));
+        } else if reveal {
+            let index = chosen_index().unwrap_or(0);
             let stride = Self::TREE_HEIGHT + ui.spacing().item_spacing.y;
             scroll = scroll
                 .vertical_scroll_offset(((index as f32 + 0.5) * stride - height * 0.5).max(0.));
@@ -114,7 +126,7 @@ impl ChangedFiles {
         self.viewport_height = height;
         self.previous_filter.clone_from(&state.file_filter);
         self.revealed = None;
-        scroll.show_rows(ui, Self::TREE_HEIGHT, rows.len(), |ui, visible| {
+        let shown = scroll.show_rows(ui, Self::TREE_HEIGHT, rows.len(), |ui, visible| {
             for i in visible {
                 let row = &rows[i];
                 let current = Some(&row.path) == selected && !row.is_folder();
@@ -123,6 +135,8 @@ impl ChangedFiles {
                 }
             }
         });
+        self.scroll_y = shown.state.offset.y;
+        state.explorer_first = self.first;
         let result = if let Some(i) = chosen {
             let row = &rows[i];
             let path = row.path.clone();
@@ -154,6 +168,7 @@ impl ChangedFiles {
     )]
     fn tree_row(&mut self, ui: &mut Ui, index: usize, row: &TreeRow, selected: bool) -> bool {
         let (rect, response) = Self::row_button(ui, &row.path, selected, Self::TREE_HEIGHT, 5.);
+        self.track_first(ui, index, rect);
         let painter = ui.painter();
         let indent = (row.depth as f32 * 11.).min(rect.width() * 0.23);
         let mut start = rect.left_center() + vec2(6. + indent, 0.);

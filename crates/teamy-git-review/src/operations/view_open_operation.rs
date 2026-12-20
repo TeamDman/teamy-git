@@ -84,6 +84,7 @@ impl ViewOpenOperation {
             selected_file,
             render_mode,
             scroll_anchor: None,
+            explorer_anchor: None,
             split_ratios: ViewSplitRatios::default(),
         }
     }

@@ -6,7 +6,9 @@ use super::TreeRow;
 use super::ViewExplorerRequest;
 use super::ViewShowReport;
 use crate::domain::ExplorerAction as Action;
+use crate::domain::ExplorerAnchor;
 use crate::domain::ExplorerLayout;
+use crate::domain::ExplorerScroll;
 use crate::domain::Revision;
 use crate::store::SessionStore;
 use crate::store::StoreError;
@@ -25,7 +27,11 @@ impl ViewExplorerOperation {
     ) -> Result<ViewShowReport, OperationError> {
         let session = store.load_session(&request.session_id)?;
         let tree = match request.action {
-            Action::Expand(_) | Action::Collapse(_) | Action::ExpandAll => {
+            Action::Expand(_)
+            | Action::Collapse(_)
+            | Action::ExpandAll
+            | Action::RevealPath(_)
+            | Action::Scroll(_) => {
                 let (_, files) = FilesListOperation::changes(&session)?;
                 FileTree::build(
                     files
@@ -82,9 +88,30 @@ impl ViewExplorerOperation {
                 return Ok(());
             }
             Action::Layout(layout) => {
+                if *layout != view.explorer_layout {
+                    view.explorer_anchor = None;
+                }
                 view.explorer_layout = *layout;
                 view.explorer_visible = true;
                 return Ok(());
+            }
+            Action::Scroll(scroll) => {
+                return Self::scroll(view, tree, scroll);
+            }
+            Action::RevealPath(path) => {
+                if !tree.order(None).any(|(file, _)| file == path) {
+                    return Err(StoreError::NotFound {
+                        entity: "changed file".into(),
+                        id: path.to_string(),
+                    });
+                }
+                view.expanded_dirs.extend(path.parent_dirs());
+                view.expanded_dirs.sort();
+                view.expanded_dirs.dedup();
+                view.explorer_anchor = Some(ExplorerAnchor {
+                    path: path.clone(),
+                    folder: false,
+                });
             }
             Action::Expand(path) | Action::Collapse(path) => {
                 let directory = tree.directory(path).ok_or_else(|| StoreError::NotFound {
@@ -98,10 +125,21 @@ impl ViewExplorerOperation {
                     view.expanded_dirs.dedup();
                 } else {
                     view.expanded_dirs.retain(|dir| !dir.at_or_below(path));
+                    if view.explorer_anchor.as_ref().is_some_and(|anchor| {
+                        anchor.path != *directory && anchor.path.at_or_below(directory)
+                    }) {
+                        view.explorer_anchor = Some(ExplorerAnchor {
+                            path: directory.clone(),
+                            folder: true,
+                        });
+                    }
                 }
             }
             Action::ExpandAll => view.expanded_dirs = tree.directories(),
-            Action::CollapseAll => view.expanded_dirs.clear(),
+            Action::CollapseAll => {
+                view.expanded_dirs.clear();
+                view.explorer_anchor = None;
+            }
             Action::Reveal => {
                 if view.selected_file.is_none() {
                     return Err(StoreError::Validation {
@@ -113,6 +151,26 @@ impl ViewExplorerOperation {
         }
         view.explorer_visible = true;
         view.explorer_layout = ExplorerLayout::Tree;
+        Ok(())
+    }
+
+    fn scroll(
+        view: &mut StoredView,
+        tree: &FileTree,
+        scroll: &ExplorerScroll,
+    ) -> Result<(), StoreError> {
+        if !view.explorer_visible {
+            return Err(StoreError::Validation {
+                detail: "Show the Explorer before scrolling.".into(),
+            });
+        }
+        let expanded =
+            (view.explorer_layout == ExplorerLayout::Tree).then_some(view.expanded_dirs.as_slice());
+        let target = scroll.resolve(tree.order(expanded), view.explorer_anchor.as_ref())
+            .ok_or_else(|| StoreError::Validation {
+                detail: "No matching Explorer row. Check the current layout and expand its parents or use --reveal-path.".into()
+            })?;
+        view.explorer_anchor = Some(target);
         Ok(())
     }
 }

@@ -74,26 +74,44 @@ impl FileTree {
     /// Pass None to inspect every row without changing the saved expansion.
     #[must_use]
     pub fn visible(&self, expanded: Option<&[RepoRelativePath]>) -> Vec<TreeRow> {
+        self.walk(expanded)
+            .map(|(entry, closed)| {
+                let mut row = entry.clone();
+                if closed {
+                    row.entry = TreeEntry::Folder { expanded: false };
+                }
+                row
+            })
+            .collect()
+    }
+
+    /// Resolve movement without cloning the tree or its evidence.
+    pub(super) fn order<'a>(
+        &'a self,
+        expanded: Option<&'a [RepoRelativePath]>,
+    ) -> impl Iterator<Item = (&'a RepoRelativePath, bool)> {
+        self.walk(expanded)
+            .filter(move |(row, _)| expanded.is_some() || !row.is_folder())
+            .map(|(row, _)| (&row.path, row.is_folder()))
+    }
+
+    fn walk<'a>(
+        &'a self,
+        expanded: Option<&'a [RepoRelativePath]>,
+    ) -> impl Iterator<Item = (&'a TreeRow, bool)> {
         let expanded = expanded.map(|dirs| dirs.iter().collect::<BTreeSet<_>>());
         let mut closed_at = None;
-        let mut rows = Vec::new();
-        for entry in &self.rows {
+        self.rows.iter().filter_map(move |entry| {
             if closed_at.is_some_and(|depth| entry.depth > depth) {
-                continue;
+                return None;
             }
-            closed_at = None;
-            let mut row = entry.clone();
-            if row.is_folder()
+            let closed = entry.is_folder()
                 && expanded
                     .as_ref()
-                    .is_some_and(|dirs| !dirs.contains(&entry.path))
-            {
-                row.entry = TreeEntry::Folder { expanded: false };
-                closed_at = Some(row.depth);
-            }
-            rows.push(row);
-        }
-        rows
+                    .is_some_and(|dirs| !dirs.contains(&entry.path));
+            closed_at = closed.then_some(entry.depth);
+            Some((entry, closed))
+        })
     }
 
     /// A prefix inside a compacted chain names the same visible folder.

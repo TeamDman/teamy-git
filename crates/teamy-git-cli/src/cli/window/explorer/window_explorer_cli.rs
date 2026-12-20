@@ -1,4 +1,5 @@
 use super::rows::WindowExplorerRowsArgs;
+use super::scroll::WindowExplorerScrollArgs;
 use super::set::WindowExplorerSetArgs;
 use crate::cli::output::CliOutput;
 use arbitrary::Arbitrary;
@@ -18,6 +19,8 @@ pub struct WindowExplorerArgs {
 pub enum WindowExplorerCommand {
     /// Read live rows in display order, with viewport geometry.
     Rows(WindowExplorerRowsArgs),
+    /// Scroll by a signed row count or target a file or folder.
+    Scroll(WindowExplorerScrollArgs),
     /// Choose visibility, layout or a folder to expand or collapse.
     Set(WindowExplorerSetArgs),
 }
@@ -26,6 +29,7 @@ impl WindowExplorerArgs {
     /// Returns validation and live window errors.
     pub async fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
+            WindowExplorerCommand::Scroll(args) => args.invoke().await,
             WindowExplorerCommand::Rows(args) => args.invoke().await,
             WindowExplorerCommand::Set(args) => args.invoke().await,
         }

@@ -3,6 +3,7 @@ use super::ScrollAnchor;
 use super::StoreError;
 use super::ViewSplitRatios;
 use crate::domain::DiffSettings;
+use crate::domain::ExplorerAnchor;
 use crate::domain::ExplorerLayout;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
@@ -24,6 +25,8 @@ pub struct StoredView {
     pub drafts_visible: bool,
     #[facet(default, skip_serializing_if = ExplorerLayout::is_list)]
     pub explorer_layout: ExplorerLayout,
+    #[facet(default,skip_serializing_if=Option::is_none)]
+    pub explorer_anchor: Option<ExplorerAnchor>,
     pub expanded_dirs: Vec<RepoRelativePath>,
     pub selected_file: Option<RepoRelativePath>,
     pub open_tabs: Vec<RepoRelativePath>,
@@ -36,6 +39,7 @@ pub struct StoredView {
 
 impl StoredView {
     pub(crate) fn reveal_selection(&mut self) {
+        self.explorer_anchor = None;
         if let Some(path) = &self.selected_file {
             self.expanded_dirs.extend(path.parent_dirs());
             self.expanded_dirs.sort();
@@ -53,6 +57,7 @@ impl StoredView {
             .iter()
             .chain(&self.open_tabs)
             .chain(&self.selected_file)
+            .chain(self.explorer_anchor.iter().map(|anchor| &anchor.path))
         {
             RepoRelativePath::parse(path.as_str()).map_err(StoreError::invalid)?;
         }

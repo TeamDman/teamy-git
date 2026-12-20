@@ -12,6 +12,7 @@ use crate::document::ReviewDocument;
 use crate::domain::ClassSelection;
 use crate::domain::DraftId;
 use crate::domain::DraftStaleness;
+use crate::domain::ExplorerAnchor;
 use crate::domain::FileFilter;
 use crate::domain::JarCounts;
 use crate::domain::LayoutUpdate;
@@ -75,6 +76,8 @@ pub struct ReviewWindowState {
     pub(super) tree: Option<FileTree>,
     pub(super) tree_rows: Vec<TreeRow>,
     pub(super) reveal_tree: bool,
+    pub(super) explorer_target: Option<ExplorerAnchor>,
+    pub(super) explorer_first: Option<usize>,
     pub(super) file_filter: FileFilter,
     pub(super) matching_files: Vec<usize>,
     pub(super) content_counts: ContentCounts,
@@ -122,6 +125,8 @@ impl ReviewWindowState {
             tab_syntax,
             tree_rows: Vec::new(),
             reveal_tree: true,
+            explorer_target: None,
+            explorer_first: None,
             store,
             session,
             view,
@@ -330,6 +335,16 @@ impl ReviewWindowState {
         self.reveal_tree |= self.view.selected_file != view.selected_file
             || self.view.explorer_layout != view.explorer_layout
             || self.view.explorer_visible != view.explorer_visible;
+        let restore = self.view.explorer_anchor != view.explorer_anchor
+            || rebuild
+            || switching
+            || self.view.explorer_visible != view.explorer_visible;
+        if restore {
+            self.explorer_first = None;
+            if self.file_filter.is_empty() {
+                self.explorer_target.clone_from(&view.explorer_anchor);
+            }
+        }
         let relayout = self.view.diff != view.diff;
         self.view = view;
         if relayout {
@@ -525,6 +540,12 @@ impl ReviewWindowState {
     }
 
     pub(super) fn rebuild_matches(&mut self) {
+        self.explorer_first = None;
+        self.explorer_target = if self.file_filter.is_empty() {
+            self.view.explorer_anchor.clone()
+        } else {
+            None
+        };
         self.matching_files.clear();
         self.content_counts = ContentCounts::default();
         self.jar_counts = self

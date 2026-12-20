@@ -3,6 +3,7 @@ use super::ExplorerViewport;
 use super::RowPaint;
 use super::TreeEntry;
 use super::TreeRow;
+use crate::domain::ExplorerAnchor;
 use crate::domain::ExplorerLayout;
 use crate::domain::FileChangeKind;
 use crate::domain::FileFilter;
@@ -79,6 +80,8 @@ pub struct ExplorerRowsReport {
     pub layout: ExplorerLayout,
     pub filter: FileFilter,
     pub selected_file: Option<RepoRelativePath>,
+    #[facet(default,skip_serializing_if=Option::is_none)]
+    pub explorer_anchor: Option<ExplorerAnchor>,
     pub viewport_status: ViewportStatus,
     pub viewport: Option<ExplorerViewport>,
     pub range: ExplorerRange,

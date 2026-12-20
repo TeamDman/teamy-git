@@ -1,4 +1,5 @@
 pub mod rows;
+pub mod scroll;
 pub mod set;
 mod view_explorer_cli;
 

@@ -114,6 +114,176 @@ fn saved_tree_tracks_selection_and_survives_live_filter_and_reload() {
 }
 
 #[test]
+fn live_explorer_scroll_uses_the_rendered_top_and_restores_anchors() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    long_fixture(root);
+    let (gui, win) = launch(root, "tree");
+    let rows = || read_rows(root, &win, &["--range", "viewport"]);
+    let args = |action| {
+        [
+            "window",
+            "explorer",
+            action,
+            "--window",
+            win.as_str(),
+            "--if-revision",
+        ]
+    };
+    let scroll =
+        |extra: &[&str]| json::<LiveWindowSnapshot>(root, &[&args("scroll")[..], extra].concat());
+    let set =
+        |extra: &[&str]| json::<LiveWindowSnapshot>(root, &[&args("set")[..], extra].concat());
+    let first = || rows().viewport.unwrap().first_path.to_string();
+    let filter = |query: &str| {
+        json::<LiveWindowSnapshot>(
+            root,
+            &["window", "filter", "--window", &win, "--query", query],
+        )
+    };
+    let start = rows();
+    let anchored = scroll(&["1", "--to", "file10.md"]);
+    assert_eq!(first(), "file10.md");
+    assert_eq!(anchored.selected_file, start.selected_file);
+    assert_eq!(anchored.open_tabs.len(), 1);
+    let next = scroll(&["2", "--rows", "7"]);
+    assert_eq!(next.open_tabs, anchored.open_tabs);
+    assert_eq!(first(), "file17.md");
+    assert!(
+        !run(root, &[&args("scroll")[..], &["2", "--rows", "4"]].concat())
+            .status
+            .success()
+    );
+    assert_eq!(first(), "file17.md");
+    scroll(&["3", "--rows", "99999"]);
+    let end = rows().viewport.unwrap();
+    assert_eq!(end.last_number, 44);
+    assert!(end.first_number < 44);
+    scroll(&["4", "--rows", "-2"]);
+    assert_eq!(rows().viewport.unwrap().first_number, end.first_number - 2);
+    let tree = set(&["5", "--reveal-path", "file12.md"]);
+    assert_eq!(tree.open_tabs, anchored.open_tabs);
+    assert_eq!(tree.selected_file, start.selected_file);
+    assert_eq!(first(), "file12.md");
+    filter("file");
+    let temporary = scroll(&["6", "--to", "file01.md"]);
+    assert_eq!(temporary.explorer_anchor, tree.explorer_anchor);
+    assert_eq!(temporary.state, tree.state);
+    assert_eq!(first(), "file01.md");
+    filter("");
+    assert_eq!(first(), "file12.md");
+    set(&["6", "--visibility", "hide"]);
+    assert!(
+        !run(root, &[&args("scroll")[..], &["7", "--rows", "1"]].concat())
+            .status
+            .success()
+    );
+    set(&["7", "--visibility", "show"]);
+    assert_eq!(first(), "file12.md");
+    let _: LiveWindowSnapshot = json(root, &["window", "close", "--window", &win]);
+    await_exit(gui, root, &win);
+
+    let (gui, reopened) = launch(root, "tree");
+    let viewport = read_rows(root, &reopened, &["--range", "viewport"]);
+    assert_eq!(viewport.viewport.unwrap().first_path.as_str(), "file12.md");
+    check_resize(root, &reopened, "830", "502", "smaller.png");
+    let narrow = read_rows(root, &reopened, &["--range", "viewport"]);
+    assert_eq!(narrow.viewport.unwrap().first_path.as_str(), "file12.md");
+    let _: LiveWindowSnapshot = json(
+        root,
+        &[
+            "window",
+            "explorer",
+            "set",
+            "--window",
+            &reopened,
+            "--if-revision",
+            "8",
+            "--reveal",
+        ],
+    );
+    let revealed = read_rows(root, &reopened, &["--range", "viewport"]);
+    assert!(revealed.rows.iter().any(|row| row.selected));
+    assert_eq!(revealed.explorer_anchor, None);
+    let _: LiveWindowSnapshot = json(root, &["window", "close", "--window", &reopened]);
+    await_exit(gui, root, &reopened);
+}
+
+#[test]
+fn saved_explorer_anchor_is_checked_relative_and_local_to_one_view() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    fixture(root);
+    let named: ViewShowReport = json(
+        root,
+        &["view", "open", "--session", "tree", "--view", "other"],
+    );
+    let args = |action| {
+        [
+            "view",
+            "explorer",
+            action,
+            "--session",
+            "tree",
+            "--if-revision",
+        ]
+    };
+    let scroll =
+        |extra: &[&str]| json::<ViewShowReport>(root, &[&args("scroll")[..], extra].concat());
+    let set = |extra: &[&str]| json::<ViewShowReport>(root, &[&args("set")[..], extra].concat());
+    let last = scroll(&["1", "--rows", "2147483647"]);
+    assert_eq!(
+        last.explorer_anchor.unwrap().path.as_str(),
+        "dir/b/deep/C.java"
+    );
+    let first = scroll(&["2", "--rows=-2147483648"]);
+    assert_eq!(first.explorer_anchor.unwrap().path.as_str(), "a.md");
+    let collapsed = set(&["3", "--collapse-all"]);
+    let row = scroll(&["4", "--folder", "dir"]);
+    let anchor = row.explorer_anchor.as_ref().unwrap();
+    assert!(anchor.folder);
+    assert_eq!(anchor.path.as_str(), "dir");
+    for invalid in [
+        &["4", "--rows", "1"][..],
+        &["5", "--rows", "0"],
+        &["5", "--rows", "1", "--to", "a.md"],
+        &["5", "--to", "dir"],
+        &["5", "--to", "dir/a/A.java"],
+        &["5", "--folder", "a.md"],
+    ] {
+        assert!(
+            !run(root, &[&args("scroll")[..], invalid].concat())
+                .status
+                .success()
+        );
+    }
+    assert!(
+        !run(
+            root,
+            &[&args("set")[..], &["5", "--reveal-path", "../missing"]].concat()
+        )
+        .status
+        .success()
+    );
+    let reveal = set(&["5", "--reveal-path", "dir/a/A.java"]);
+    assert_eq!(reveal.open_tabs, collapsed.open_tabs);
+    assert_eq!(reveal.selected_file, collapsed.selected_file);
+    assert!(reveal.expanded_dirs.iter().any(|p| p.as_str() == "dir/a"));
+    let saved: ExplorerRowsReport = json(root, &["view", "explorer", "rows", "--session", "tree"]);
+    assert_eq!(reveal.explorer_anchor, saved.explorer_anchor);
+    assert_eq!(saved.explorer_anchor.unwrap().path.as_str(), "dir/a/A.java");
+    let fold = set(&["6", "--collapse", "dir/a"]);
+    let top = fold.explorer_anchor.unwrap();
+    assert!(top.folder);
+    assert_eq!(top.path.as_str(), "dir/a");
+    let other: ViewShowReport = json(
+        root,
+        &["view", "show", "--session", "tree", "--view", "other"],
+    );
+    assert_eq!(named, other);
+}
+
+#[test]
 fn saved_explorer_pages_follow_layout_and_expansion_without_writing() {
     let tmp = TempDir::new().unwrap();
     let root = tmp.path();

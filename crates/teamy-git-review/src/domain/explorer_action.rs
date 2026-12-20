@@ -1,4 +1,5 @@
 use super::ExplorerLayout;
+use super::ExplorerScroll;
 use super::RepoRelativePath;
 use facet::Facet;
 
@@ -14,4 +15,6 @@ pub enum ExplorerAction {
     ExpandAll,
     CollapseAll,
     Reveal,
+    RevealPath(RepoRelativePath),
+    Scroll(ExplorerScroll),
 }

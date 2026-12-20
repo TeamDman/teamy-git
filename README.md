@@ -114,6 +114,18 @@ teamy-git window explorer set --window $windowId --if-revision $live.view_revisi
 teamy-git window explorer rows --window $windowId --range viewport
 ```
 
+### Scroll and reveal without opening a tab
+
+Use `window explorer scroll` or `view explorer scroll` with one of `--rows -12`, `--to path/to/file` or `--folder path/to/directory`. Read the view revision first. Live movement starts at the first intersecting row. Saved movement starts at `explorer_anchor` or the beginning. At the bottom, the window keeps the last page full. The actual first row can be earlier than the requested anchor.
+
+```powershell
+$rows = teamy-git --output-format json window explorer rows --window $windowId | ConvertFrom-Json
+$next = teamy-git --output-format json window explorer scroll --window $windowId --rows 12 --if-revision $rows.view_revision | ConvertFrom-Json
+teamy-git window explorer set --window $windowId --reveal-path README.md --if-revision $next.view_revision
+```
+
+Scrolling requires a visible pane and a row in the current layout. `--reveal-path` takes a changed file, shows the tree and opens its ancestors. It keeps the current selection, tabs and reading position. Use `--reveal` to return to the selected file. Both reveal actions clear the live filter. Explicit unfiltered scroll destinations are saved by path and kind in that view. Scrolling filtered matches is temporary.
+
 ## Review a public GitHub pull request
 
 Choose **GitHub**. Paste a pull request link, or enter a repository and choose **Browse PRs**. Filter open pull requests by number, title or branch. Choose a result and press Ctrl+Enter to open the review in place. Typing a link validates its shape locally. Browsing and opening contact GitHub.

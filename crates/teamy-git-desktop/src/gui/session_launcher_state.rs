@@ -320,6 +320,7 @@ mod tests {
             open_tabs: vec![],
             render_mode: RenderMode::PlainSource,
             scroll_anchor: None,
+            explorer_anchor: None,
             split_ratios: ViewSplitRatios::default(),
         };
         store.create_session(&session, &view).unwrap();

@@ -1,4 +1,5 @@
 use crate::domain::DiffSettings;
+use crate::domain::ExplorerAnchor;
 use crate::domain::ExplorerLayout;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
@@ -23,6 +24,8 @@ pub struct ViewShowReport {
     pub drafts_visible: bool,
     #[facet(default)]
     pub explorer_layout: ExplorerLayout,
+    #[facet(default,skip_serializing_if=Option::is_none)]
+    pub explorer_anchor: Option<ExplorerAnchor>,
     pub expanded_dirs: Vec<RepoRelativePath>,
     pub selected_file: Option<RepoRelativePath>,
     pub open_tabs: Vec<RepoRelativePath>,
@@ -45,6 +48,7 @@ impl ViewShowReport {
             drafts_visible: view.drafts_visible,
             explorer_layout: view.explorer_layout,
             expanded_dirs: view.expanded_dirs,
+            explorer_anchor: view.explorer_anchor,
             selected_file: view.selected_file,
             open_tabs: view.open_tabs,
             render_mode: view.render_mode,

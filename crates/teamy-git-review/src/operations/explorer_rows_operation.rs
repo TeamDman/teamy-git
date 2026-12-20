@@ -132,6 +132,7 @@ impl ExplorerRowsOperation {
             },
             filter: filter.clone(),
             selected_file: view.selected_file.clone(),
+            explorer_anchor: view.explorer_anchor.clone(),
             viewport_status,
             viewport: measurement.viewport.as_ref().filter(|_| ready).cloned(),
             range: page.range,

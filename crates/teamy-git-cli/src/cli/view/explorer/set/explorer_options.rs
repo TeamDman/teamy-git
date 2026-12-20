@@ -31,6 +31,9 @@ pub struct ExplorerOptions {
     /// Reveal the selected file in the tree.
     #[facet(args::named, default)]
     pub reveal: bool,
+    /// Show a changed file in the tree without selecting it or opening a tab.
+    #[facet(args::named)]
+    pub reveal_path: Option<String>,
 }
 
 impl ExplorerOptions {
@@ -52,12 +55,16 @@ impl ExplorerOptions {
             self.expand_all.then_some(ExplorerAction::ExpandAll),
             self.collapse_all.then_some(ExplorerAction::CollapseAll),
             self.reveal.then_some(ExplorerAction::Reveal),
+            self.reveal_path
+                .map(RepoRelativePath::parse)
+                .transpose()?
+                .map(ExplorerAction::RevealPath),
         ]
         .into_iter()
         .flatten();
         let (Some(action), None) = (choices.next(), choices.next()) else {
             eyre::bail!(
-                "Choose one of --visibility, --layout, --expand, --collapse, --expand-all, --collapse-all or --reveal."
+                "Choose one of --visibility, --layout, --expand, --collapse, --expand-all, --collapse-all, --reveal or --reveal-path."
             );
         };
         Ok(action)

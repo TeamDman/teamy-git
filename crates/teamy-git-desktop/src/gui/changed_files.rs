@@ -37,11 +37,12 @@ use eframe::egui::vec2;
 #[derive(Debug, Default)]
 pub(super) struct ChangedFiles {
     pub focus: bool,
+    pub(super) first: Option<usize>,
     pub(super) probe: Option<ExplorerProbe>,
     pub(super) revealed: Option<RepoRelativePath>,
     pub(super) previous_filter: FileFilter,
     pub(super) viewport_height: f32,
-    scroll_y: f32,
+    pub(super) scroll_y: f32,
 }
 
 impl ChangedFiles {
@@ -132,18 +133,21 @@ impl ChangedFiles {
             return search;
         }
         ui.spacing_mut().item_spacing.y = 2.;
+        self.first = None;
         if state.show_tree() {
             self.tree(ui, state, notice, open_first);
             return search;
         }
         let mut scroll = ScrollArea::vertical()
             .id_salt("changed-files")
+            .animated(false)
             .auto_shrink([false, false]);
         let height = ui.available_height();
-        let clipped = height < self.viewport_height
+        let clipped = state.view.explorer_anchor.is_none()
+            && height < self.viewport_height
             && state
                 .file_position()
-                .is_some_and(|i| self.clipped(ui, i, height));
+                .is_some_and(|i| self.clipped(ui, i, height, Self::HEIGHT));
         self.viewport_height = height;
         if clipped
             || self.previous_filter != state.file_filter
@@ -152,6 +156,10 @@ impl ChangedFiles {
             self.previous_filter.clone_from(&state.file_filter);
             self.revealed.clone_from(&state.view.selected_file);
             let offset = Self::offset(ui, state.file_position().unwrap_or(0));
+            scroll = scroll.vertical_scroll_offset(offset);
+        }
+        if let Some(index) = state.take_explorer_target() {
+            let offset = Self::anchored_offset(ui, Self::HEIGHT, index, state.matching_files.len());
             scroll = scroll.vertical_scroll_offset(offset);
         }
         let mut chosen = open_first.then_some(0);
@@ -165,6 +173,7 @@ impl ChangedFiles {
             }
         });
         self.scroll_y = shown.state.offset.y;
+        state.explorer_first = self.first;
         if let Some(i) = chosen {
             let path = &state.files[state.matching_files[i]].path;
             if Some(path) != state.view.selected_file.as_ref()
@@ -176,14 +185,32 @@ impl ChangedFiles {
         search
     }
 
+    /// Align the preferred row to the top, with a full last page if possible.
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "Offsets are measured in egui points"
+    )]
+    pub(super) fn anchored_offset(ui: &Ui, height: f32, index: usize, count: usize) -> f32 {
+        let gap = ui.spacing().item_spacing.y;
+        let pitch = height + gap;
+        let end = (count as f32 * pitch - gap - ui.available_height()).max(0.);
+        (index as f32 * pitch).min(end)
+    }
+
+    pub(super) fn track_first(&mut self, ui: &Ui, index: usize, rect: Rect) {
+        if self.first.is_none() && ExplorerProbe::visible_bounds(ui, rect).is_some() {
+            self.first = Some(index);
+        }
+    }
+
     #[expect(
         clippy::cast_precision_loss,
         reason = "Only visible scroll coordinates are measured in points"
     )]
-    fn clipped(&self, ui: &Ui, index: usize, height: f32) -> bool {
-        let top = index as f32 * (Self::HEIGHT + ui.spacing().item_spacing.y) - self.scroll_y;
-        let center = top + Self::HEIGHT * 0.5;
-        (0. ..self.viewport_height).contains(&center) && top + Self::HEIGHT > height
+    pub(super) fn clipped(&self, ui: &Ui, index: usize, height: f32, row: f32) -> bool {
+        let top = index as f32 * (row + ui.spacing().item_spacing.y) - self.scroll_y;
+        let center = top + row * 0.5;
+        (0. ..self.viewport_height).contains(&center) && top + row > height
     }
 
     #[expect(
@@ -437,6 +464,7 @@ impl ChangedFiles {
 
     fn row(&mut self, ui: &mut Ui, index: usize, file: &ChangedFileReport, selected: bool) -> bool {
         let (rect, response) = Self::row_button(ui, &file.path, selected, Self::HEIGHT, 6.);
+        self.track_first(ui, index, rect);
         let painter = ui.painter();
         let (label, color) = Self::marker(file.change_kind);
         let top = rect.left_top();

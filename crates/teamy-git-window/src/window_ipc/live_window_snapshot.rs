@@ -16,6 +16,7 @@ use super::WindowDisplay;
 use super::WindowState;
 use crate::domain::ClassSelection;
 use crate::domain::DiffSettings;
+use crate::domain::ExplorerAnchor;
 use crate::domain::ExplorerLayout;
 use crate::domain::FileFilter;
 use crate::domain::FolderRevision;
@@ -78,6 +79,8 @@ pub struct LiveWindowSnapshot {
     pub explorer_visible: bool,
     #[facet(default)]
     pub explorer_layout: Option<ExplorerLayout>,
+    #[facet(default,skip_serializing_if=Option::is_none)]
+    pub explorer_anchor: Option<ExplorerAnchor>,
     #[facet(default)]
     pub expanded_dirs: Vec<RepoRelativePath>,
     #[facet(default)]

@@ -164,9 +164,6 @@ impl ReviewGuiApp {
             && let Some(pending) = self.inspect.take()
         {
             pending.finish(self.active.as_mut(), self.server.window_id());
-            if !self.ipc_rx.is_empty() {
-                self.ctx.request_repaint();
-            }
         }
     }
 }
@@ -203,6 +200,9 @@ impl ReviewGuiApp {
             self.resize = resize.poll(&self.ctx, || self.snapshot());
         }
         self.dispatch();
+        if !self.ipc_rx.is_empty() {
+            self.ctx.request_repaint();
+        }
     }
 
     pub(super) const DIRTY_HINT: &str = "Save or discard draft edits before switching sessions";
@@ -292,6 +292,7 @@ impl ReviewGuiApp {
             displayed_source_rows: rows.map(SourceRows::len),
             hidden_context_lines: rows.map(|r| r.hidden),
             explorer_layout: active.map(|r| r.view.explorer_layout),
+            explorer_anchor: active.and_then(|r| r.view.explorer_anchor.clone()),
             expanded_dirs: active.map_or_else(Vec::new, |r| r.view.expanded_dirs.clone()),
             visible_tree_rows: active
                 .filter(|r| r.show_tree() && r.view.explorer_visible)
@@ -555,7 +556,8 @@ impl ReviewGuiApp {
                 }
                 Request::Review(action) => {
                     self.review_action(action, reply);
-                    continue;
+                    // Relative scrolling must see the result of the previous command.
+                    break;
                 }
             };
             let _ = reply.send(response);

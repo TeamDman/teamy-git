@@ -98,19 +98,20 @@ impl ExplorerProbe {
         }
     }
 
+    pub(super) fn visible_bounds(ui: &Ui, rect: Rect) -> Option<ExplorerBounds> {
+        let intersection = rect
+            .intersect(ui.clip_rect())
+            .intersect(ui.ctx().viewport_rect());
+        let pixels = bounds(intersection, ui.ctx().pixels_per_point());
+        (pixels.left < pixels.right && pixels.top < pixels.bottom).then_some(pixels)
+    }
+
     pub(super) fn record(&mut self, ui: &Ui, index: usize, row: PaintedRow<'_>) {
+        let Some(visible_bounds) = Self::visible_bounds(ui, row.rect) else {
+            return;
+        };
         let scale = ui.ctx().pixels_per_point();
         let clip = ui.clip_rect().intersect(ui.ctx().viewport_rect());
-        let visible = row.rect.intersect(clip);
-        if !visible.is_positive() {
-            return;
-        }
-        let visible_bounds = bounds(visible, scale);
-        if visible_bounds.left >= visible_bounds.right
-            || visible_bounds.top >= visible_bounds.bottom
-        {
-            return;
-        }
         let number = index + 1;
         let viewport = self
             .measurement
