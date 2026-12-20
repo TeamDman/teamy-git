@@ -131,3 +131,21 @@ fn different_signatures_at_one_source_location_are_not_combined() {
     assert_eq!(rows[0].parameters, None);
     assert_eq!(rows[0].template_branch, None);
 }
+
+#[test]
+fn highlighting_preserves_offsets_and_all_alternatives_without_a_target() {
+    let input = "\u{feff}{% project_file_if feature %}\r\n  {% if 漢字 %}\r\nclass A {}\r\n{% else %}\nclass Foo {}\n{% endif %}";
+    let plan = JavaTemplate::scan("Screen.java", input).unwrap();
+    let masked = plan.highlighting_input().unwrap();
+    assert_eq!(masked.len(), input.len());
+    assert_eq!(input.find("class A"), masked.find("class A"));
+    assert_eq!(input.find("class Foo"), masked.find("class Foo"));
+    for (left, right) in input.bytes().zip(masked.bytes()) {
+        if matches!(left, b'\r' | b'\n') {
+            assert_eq!(left, right);
+        }
+    }
+    assert!(!masked.contains("{%"));
+    let lines: Vec<_> = plan.directives().map(|(line, _)| line).collect();
+    assert_eq!(lines, [0, 1, 3, 5]);
+}

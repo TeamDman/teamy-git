@@ -13,6 +13,10 @@ pub enum SyntaxKind {
     Number,
     Field,
     Heading,
+    /// Delimiters and control word of a standalone Java template directive.
+    Template,
+    /// The expression or value following that word. Never evaluated.
+    TemplateArgument,
 }
 
 impl SyntaxKind {

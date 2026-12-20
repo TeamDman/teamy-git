@@ -427,6 +427,8 @@ fn color(kind: SyntaxKind) -> Color32 {
         SyntaxKind::Literal => Color32::from_rgb(199, 226, 148),
         SyntaxKind::Number => Color32::from_rgb(255, 175, 145),
         SyntaxKind::Field => Color32::from_rgb(175, 204, 250),
+        SyntaxKind::Template => Color32::from_rgb(245, 182, 115),
+        SyntaxKind::TemplateArgument => Color32::from_rgb(198, 187, 173),
     }
 }
 

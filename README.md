@@ -465,6 +465,8 @@ The reader shows old and new line numbers side by side. Red rows show removals a
 
 Arborium highlights Java, JavaScript, JSON, Markdown source, Rust, TOML and TypeScript. The reader parses the base and head separately, including multiline comments. Use `files diff --syntax` to include the same tokens. Each `syntax` entry gives a `kind` and a half-open UTF-8 byte range relative to that row’s text. Unstyled rows omit the field.
 
+In SFM Java templates the reader distinguishes standalone control tags such as `{% if features.dev_core %}` from ordinary Java. The CLI marks the delimiters and control word with `template` and the expression with `template-argument`. The original indentation, text and line positions remain available for selection and comments. No template code runs.
+
 Press F7 or Shift+F7 to move between runs of changes. Ctrl+G accepts a head line (`190`), a base line (`-337`) or a change number (`#8`). Use `190:8` or `-337:12` for a particular column. Columns count Unicode scalar values from one, including the position just after the line’s last character. Both line numbers stay visible during horizontal scrolling. Within a source diff, navigation wraps without changing the saved view revision. From a rendered Markdown preview, Ctrl+G, F7 and Shift+F7 open **Both** at the target. From the CLI, pass `--if-revision` to do the same. This saves one layout change. An invalid target leaves the preview as it was. `window show` includes the last target in `source_position`.
 
 ```powershell

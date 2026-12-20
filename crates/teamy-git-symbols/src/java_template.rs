@@ -181,6 +181,28 @@ impl<'a> JavaTemplate<'a> {
         for (index, arm) in self.arms.iter().enumerate().skip(1) {
             active[index] = active[arm.parent] && (arm.first..arm.end).contains(&pass);
         }
+        self.java_where(|index| active[index])
+    }
+
+    /// Preserve code in all alternatives and replace only directive lines
+    /// with whitespace. Highlighting can then use a single best-effort parse.
+    ///
+    /// # Errors
+    /// Returns an error if the byte-preserving projection is not UTF-8.
+    pub fn highlighting_input(&self) -> Result<String> {
+        self.java_where(|_| true)
+    }
+
+    /// Zero-based lines of validated template directives, without line endings.
+    pub fn directives(&self) -> impl Iterator<Item = (usize, &'a str)> {
+        self.source.lines().enumerate().filter(|(_, line)| {
+            line.trim_start_matches('\u{feff}')
+                .trim_start()
+                .starts_with("{%")
+        })
+    }
+
+    fn java_where(&self, include: impl Fn(usize) -> bool) -> Result<String> {
         let mut bytes: Vec<_> = self
             .source
             .bytes()
@@ -190,7 +212,7 @@ impl<'a> JavaTemplate<'a> {
             })
             .collect();
         for (range, index) in &self.parts {
-            if active[*index] {
+            if include(*index) {
                 bytes[range.clone()].copy_from_slice(&self.source.as_bytes()[range.clone()]);
             }
         }

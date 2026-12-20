@@ -272,7 +272,7 @@ impl FilesDiffOperation {
                 LoadedBlobContent::Utf8Text { text, .. } => Some(text.as_str()),
                 LoadedBlobContent::NonAnchorable { .. } => None,
             };
-            diff.highlight(&file.path, before, head);
+            diff.highlight_paths(&file.path, file.old_path.as_ref(), before, head);
         }
         source_diff
     }
