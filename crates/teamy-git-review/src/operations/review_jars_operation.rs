@@ -1,7 +1,8 @@
 use super::ReviewFoldersOperation;
 use super::ReviewJarsRequest;
-use super::ReviewOpenOperation;
 use super::ReviewOpenReport;
+use super::prepared_review::PreparedReview;
+use super::prepared_review::SnapshotSource;
 use super::snapshot_pack::SnapshotPack;
 use crate::domain::JarPair;
 use crate::domain::RepoRelativePath;
@@ -58,13 +59,25 @@ impl ReviewJarsOperation {
     /// Report stage changes without requiring an observer for each entry.
     /// # Errors
     /// Returns archive, comparison, cancellation or persistence errors.
-    #[tracing::instrument(name = "stage_jar_review", level = "info", skip_all)]
     pub fn execute_with_progress(
         store: &SessionStore,
         request: ReviewJarsRequest,
         cancel: &CancellationScope,
         mut notify: impl FnMut(JarStage),
     ) -> Result<ReviewOpenReport> {
+        let prepared = Self::stage(store, request, cancel, &mut notify)?;
+        notify(JarStage::Publishing);
+        cancel.bail_if_cancelled()?;
+        prepared.publish(store)
+    }
+
+    #[tracing::instrument(name = "stage_jar_review", level = "info", skip_all)]
+    pub(super) fn stage(
+        store: &SessionStore,
+        request: ReviewJarsRequest,
+        cancel: &CancellationScope,
+        mut notify: impl FnMut(JarStage),
+    ) -> Result<PreparedReview> {
         let mut stage = |step| {
             notify(step);
             cancel.bail_if_cancelled()
@@ -126,16 +139,17 @@ impl ReviewJarsOperation {
             counts,
             initial_path: initial.map(|(_, path)| path),
         };
-        stage(JarStage::Publishing)?;
-        let result = ReviewOpenOperation::open(store, open, None, Some(Box::new(pair)))?;
-        let _saved_path = snapshot.keep();
         tracing::debug!(
-            changed = result.file_count,
+            changed = pair.counts.total(),
             read_ms,
             total_ms = started.elapsed().as_millis(),
-            "Pinned JAR comparison"
+            "Staged JAR comparison"
         );
-        Ok(result)
+        Ok(PreparedReview {
+            snapshot,
+            source: SnapshotSource::Jars(Box::new(pair)),
+            request: open,
+        })
     }
 
     fn input(path: &Path) -> Result<PathBuf> {

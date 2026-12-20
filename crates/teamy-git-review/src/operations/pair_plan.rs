@@ -3,7 +3,7 @@ use super::ReviewFoldersRequest;
 use super::ReviewPairsOperation;
 use super::ReviewPairsReport;
 use super::TagMatching;
-use super::prepared_folder_review::PreparedFolderReview;
+use super::prepared_review::PreparedReview;
 use crate::git_review::GitReviewReader;
 use crate::store::SessionStore;
 use std::path::Path;
@@ -45,7 +45,7 @@ impl PairPlan {
         key: &str,
         mut request: ReviewFoldersRequest,
         cancel: &CancellationScope,
-    ) -> eyre::Result<PreparedFolderReview> {
+    ) -> eyre::Result<PreparedReview> {
         cancel.bail_if_cancelled()?;
         let pin = self.choices.resolve(key)?.base_git;
         let key = key.replace('\\', "/");

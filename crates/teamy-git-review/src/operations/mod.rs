@@ -26,7 +26,7 @@ mod review_batch_report;
 pub use review_batch_report::ReviewBatchReport;
 mod review_batch_request;
 pub use review_batch_request::ReviewBatchRequest;
-mod prepared_folder_review;
+mod prepared_review;
 mod view_layout_operation;
 pub use view_layout_operation::ViewLayoutOperation;
 mod view_layout_request;

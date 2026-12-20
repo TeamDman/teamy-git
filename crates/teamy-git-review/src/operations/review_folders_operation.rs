@@ -2,7 +2,8 @@ use super::ReviewFoldersRequest;
 use super::ReviewOpenReport;
 use super::TagMatching;
 use super::pair_plan::PairPlan;
-use super::prepared_folder_review::PreparedFolderReview;
+use super::prepared_review::PreparedReview;
+use super::prepared_review::SnapshotSource;
 use super::snapshot_base::Entries;
 use super::snapshot_base::SnapshotBase;
 use super::snapshot_pack::SnapshotPack;
@@ -112,7 +113,7 @@ impl ReviewFoldersOperation {
         request: ReviewFoldersRequest,
         git: Option<(&GitReviewReader, FolderRevision)>,
         cancel: &CancellationScope,
-    ) -> eyre::Result<PreparedFolderReview> {
+    ) -> eyre::Result<PreparedReview> {
         cancel.bail_if_cancelled()?;
         let started = Instant::now();
         let base = if let Some((reader, _)) = &git {
@@ -152,9 +153,9 @@ impl ReviewFoldersOperation {
             total_ms = started.elapsed().as_millis(),
             "Staged folder comparison"
         );
-        Ok(PreparedFolderReview {
+        Ok(PreparedReview {
             snapshot,
-            pair,
+            source: SnapshotSource::Folders(pair),
             request,
         })
     }

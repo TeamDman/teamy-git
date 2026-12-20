@@ -2,8 +2,7 @@ use super::OperationError;
 use super::ReviewOpenReport;
 use super::ReviewOpenRequest;
 use super::ViewOpenOperation;
-use crate::domain::FolderPair;
-use crate::domain::JarPair;
+use super::prepared_review::SnapshotSource;
 use crate::domain::ReviewSource;
 use crate::domain::Revision;
 use crate::domain::SessionId;
@@ -24,14 +23,18 @@ impl ReviewOpenOperation {
         store: &SessionStore,
         request: ReviewOpenRequest,
     ) -> Result<ReviewOpenReport, OperationError> {
-        Self::open(store, request, None, None)
+        Self::open(store, request, None)
     }
     pub(super) fn open(
         store: &SessionStore,
         request: ReviewOpenRequest,
-        folders: Option<FolderPair>,
-        jars: Option<Box<JarPair>>,
+        snapshot: Option<SnapshotSource>,
     ) -> Result<ReviewOpenReport, OperationError> {
+        let (folders, jars) = match snapshot {
+            Some(SnapshotSource::Folders(pair)) => (Some(pair), None),
+            Some(SnapshotSource::Jars(pair)) => (None, Some(pair)),
+            None => (None, None),
+        };
         let reader = GitReviewReader::open(&request.repo_path)?.for_jars(jars.as_deref());
         let source = ReviewSource {
             repo_path: reader
