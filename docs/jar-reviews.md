@@ -76,6 +76,19 @@ teamy-git files variants @versions --path $path --method value --descriptor '(I)
 
 `jar` describes differences **between the two selected versions**. A method listed in one review may be unchanged across versions. Check `class.methods` in the version diff for exact method names and descriptors. `same_entry` checks the whole class even when viewing one method or a truncated listing. A missing class and a zero-length payload remain distinct. The left and right line counts refer to the generated listing. Its rows carry no blob byte ranges. Java source is available within a single saved review.
 
+In **Compare reviews**, select a class and press Ctrl+D. Change the versions with the two selectors. **Heads** compares the results and **Bases** compares the originals. Ctrl+Shift+O lets you search for a changed method. **Swap** preserves the method. Choosing another pair or switching between bases and heads resets the method filter because the changes can differ.
+
+```powershell
+teamy-git window compare --window $windowId @ids --path $path
+teamy-git window variants --window $windowId @versions --path $path
+teamy-git window variants --window $windowId --methods --query value
+teamy-git window variants --window $windowId --method value --descriptor '(I)I'
+teamy-git window variants --window $windowId --class-view raw
+teamy-git window variants --window $windowId --dismiss
+```
+
+`window show` reports the current pair at `compare_picker.variant_diff`. Check `jar`, `class_selection`, `class_truncated` and `method_picker` there. Use `--class-view bytecode` with no method to return to the default listing. Esc or `window variants --dismiss` closes the method picker first, then the diff. These actions leave progress in both reviews untouched.
+
 ## Read the evidence
 
 The reader initially favors a class with changed instructions. Use the entry filter above **Changed files** or pass `--jar-kind` to `files list`, `files tree` or `window filter`. Keep the default filter for the complete review.

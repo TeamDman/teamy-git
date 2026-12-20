@@ -175,7 +175,7 @@ fn java_note(ui: &mut Ui, source: &JavaSourceStatus, count: usize) {
         .on_hover_text(help);
 }
 
-fn summary(ui: &mut Ui, class: &ClassDisplay, jar: &JarChange) {
+pub(super) fn summary(ui: &mut Ui, class: &ClassDisplay, jar: &JarChange) {
     let mut detail = jar_filter::detail(jar);
     let label = if class.selection.view == ClassView::Raw {
         format!(
@@ -226,7 +226,7 @@ fn code_label(instructions: bool, exceptions: bool) -> String {
     .into()
 }
 
-fn method_button(ui: &mut Ui, class: &ClassDisplay) -> bool {
+pub(super) fn method_button(ui: &mut Ui, class: &ClassDisplay) -> bool {
     let next = &class.selection;
     let n = class.methods.len();
     let all = if n == 1 {

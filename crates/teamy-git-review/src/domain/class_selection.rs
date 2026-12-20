@@ -1,7 +1,7 @@
 use arbitrary::Arbitrary;
 use facet::Facet;
 
-#[derive(Arbitrary, Clone, Copy, Debug, Default, PartialEq, Eq, Facet)]
+#[derive(Arbitrary, Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Facet)]
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum ClassView {
@@ -14,13 +14,13 @@ pub enum ClassView {
     Source,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Facet)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Facet)]
 pub struct MethodKey {
     pub name: String,
     pub descriptor: String,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Facet)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Facet)]
 pub struct ClassSelection {
     pub view: ClassView,
     pub method: Option<MethodKey>,

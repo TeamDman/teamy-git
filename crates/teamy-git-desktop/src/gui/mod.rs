@@ -8,6 +8,7 @@ mod method_picker;
 mod method_status;
 use method_picker::MethodPicker;
 mod method_navigation;
+mod variant_class;
 mod variant_view;
 mod variant_viewer;
 use variant_viewer::VariantViewer;

@@ -674,3 +674,106 @@ fn reject_incompatible_jar_choices(
     );
     assert_eq!(call(&["launcher", "--mode", "jars"]).folder_batch, expected);
 }
+
+#[test]
+fn class_versions_share_evidence_with_cli_and_keep_method_picker_local() {
+    use teamy_git::domain::DiffSide;
+    use teamy_git::operations::FilesVariantsReport;
+    use teamy_git_jar::fixtures::variant_jar;
+    let temp = TempDir::new().unwrap();
+    let root = temp.path();
+    write_jars(root);
+    fs::write(root.join("third.jar"), variant_jar().unwrap()).unwrap();
+    for (id, file) in [("left", "head.jar"), ("right", "third.jar")] {
+        let _: ReviewOpenReport = json(
+            root,
+            &[
+                "review",
+                "jars",
+                "--session",
+                id,
+                "--base",
+                "base.jar",
+                "--head",
+                file,
+            ],
+        );
+    }
+    let (gui, win) = registered(root, empty_window(root));
+    let path = "demo/Counter.class";
+    let pinned = ["--left", "left", "--right", "right", "--path", path];
+    let cli: FilesVariantsReport = json(root, &[&["files", "variants"][..], &pinned].concat());
+    let compare: LiveWindowSnapshot = json(
+        root,
+        &[
+            "window",
+            "compare",
+            "--window",
+            &win,
+            "--session",
+            "left",
+            "--session",
+            "right",
+            "--path",
+            path,
+        ],
+    );
+    let cmd = ["window", "variants", "--window", &win];
+    let call = |extra: &[&str]| {
+        let state: LiveWindowSnapshot = json(root, &[&cmd[..], extra].concat());
+        assert_eq!(state.state, compare.state);
+        assert_eq!(state.window_id.as_str(), win);
+        state.compare_picker.unwrap()
+    };
+    let diff = |flags: &[&str]| call(flags).variant_diff.unwrap();
+    let first = diff(&pinned);
+    assert_eq!(first.summary, cli.summary);
+    assert_eq!(first.class_selection, Some(ClassSelection::default()));
+    assert!(!first.class_truncated);
+    let listing = capture(root, &win, "versions.png");
+    let picker = diff(&["--methods", "--query", "(I)I"]);
+    let matched = picker.method_picker.unwrap();
+    assert_eq!(matched.visible_count, 1);
+    assert_eq!(matched.selected.unwrap().name, "value");
+    assert_ne!(listing.sha256, capture(root, &win, "overloads.png").sha256);
+    assert_eq!(
+        diff(&["--query", "()I"])
+            .method_picker
+            .unwrap()
+            .visible_count,
+        0
+    );
+    assert!(diff(&["--dismiss"]).method_picker.is_none());
+    let focused = diff(&["--method", "value", "--descriptor", "(I)I"]);
+    let selected = focused.class_selection.unwrap();
+    assert_eq!(selected.method.as_ref().unwrap().name, "value");
+    let swapped = diff(&["--swap"]);
+    assert_eq!(swapped.summary.left.session_id.as_str(), "right");
+    assert_eq!(swapped.class_selection.as_ref(), Some(&selected));
+    assert_eq!(
+        diff(&["--eol", "ignore-crlf"]).class_selection,
+        Some(selected)
+    );
+    let raw = diff(&["--class-view", "raw"]);
+    assert_eq!(raw.class_selection.unwrap().view, ClassView::Raw);
+    assert_ne!(listing.sha256, capture(root, &win, "block-diff.png").sha256);
+    let bases = diff(&["--side", "base"]);
+    assert!(bases.same_entry);
+    assert_eq!(bases.summary.side, DiffSide::Base);
+    assert_eq!(bases.summary.jar.unwrap().kind, JarKind::Unchanged);
+    assert_eq!(diff(&["--class-view", "raw"]).summary.side, DiffSide::Base);
+    for flags in [
+        &["--query", "value"][..],
+        &["--method", "value", "--descriptor", "(I)I"],
+        &["--class-view", "source"],
+        &["--methods", "--class-view", "raw"],
+        &["--class-view", "bytecode", "--path", "demo/Shifted.class"],
+    ] {
+        assert!(!run(root, &[&cmd[..], flags].concat()).status.success());
+    }
+    assert!(diff(&[]).same_entry);
+    let results = call(&["--dismiss"]);
+    assert!(results.variant_diff.is_none());
+    assert_eq!(results.reviewed_changes, 0);
+    close_window(gui, root, &win);
+}

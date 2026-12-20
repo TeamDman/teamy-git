@@ -1,3 +1,4 @@
+use crate::cli::files::ClassSelectionArgs;
 use crate::cli::output::CliOutput;
 use crate::cli::view::diff::set::DiffSettingsArgs;
 use crate::domain::DiffSide;
@@ -32,6 +33,15 @@ pub struct WindowVariantsArgs {
     /// Compare both heads or both merge bases.
     #[facet(args::named)]
     pub side: Option<DiffSide>,
+    /// Choose bytecode, a method or raw bytes for a pair of JAR entries.
+    #[facet(flatten, default)]
+    pub evidence: ClassSelectionArgs,
+    /// Show changed methods for the current pair of classes.
+    #[facet(args::named, default)]
+    pub methods: bool,
+    /// Filter the changed method picker by name, descriptor or type of change.
+    #[facet(args::named)]
+    pub query: Option<String>,
     /// Exchange the two versions.
     #[facet(args::named, default)]
     pub swap: bool,
@@ -53,7 +63,7 @@ pub struct WindowVariantsArgs {
     /// Adjust the transient diff layout.
     #[facet(flatten)]
     pub options: DiffSettingsArgs,
-    /// Return to the same filtered results and path.
+    /// Close the method picker or return to the same filtered results and path.
     #[facet(args::named, default)]
     pub dismiss: bool,
 }
@@ -64,7 +74,9 @@ impl WindowVariantsArgs {
     pub async fn invoke(self) -> eyre::Result<CliOutput> {
         let client = WindowIpcClient::new(AppHome::resolve()?);
         let id = WindowId::parse(self.window)?;
-        let choose = self.path.is_some()
+        let class = self.evidence.parse()?;
+        let choose = class.is_some()
+            || self.path.is_some()
             || self.left.is_some()
             || self.right.is_some()
             || self.side.is_some();
@@ -75,6 +87,7 @@ impl WindowVariantsArgs {
             || self.options.full;
         let ops = [
             choose,
+            self.methods || self.query.is_some(),
             settings,
             self.swap,
             self.left_line.is_some(),
@@ -85,7 +98,7 @@ impl WindowVariantsArgs {
         ];
         eyre::ensure!(
             ops.into_iter().filter(|v| *v).count() <= 1,
-            "Choose only one of version selection, swap, navigation, expansion, settings or dismissal."
+            "Choose only one of version selection, methods, swap, navigation, expansion, settings or dismissal."
         );
         eyre::ensure!(
             self.column.is_none() || self.left_line.is_some() || self.right_line.is_some(),
@@ -93,6 +106,10 @@ impl WindowVariantsArgs {
         );
         let action = if settings {
             Action::Set(self.options.update()?)
+        } else if self.methods || self.query.is_some() {
+            Action::Methods {
+                query: self.query.unwrap_or_default(),
+            }
         } else if self.dismiss {
             Action::Dismiss
         } else if self.swap {
@@ -115,6 +132,7 @@ impl WindowVariantsArgs {
                 left: self.left.map(SessionId::parse).transpose()?,
                 right: self.right.map(SessionId::parse).transpose()?,
                 side: self.side,
+                class,
             }
         };
         Ok(CliOutput::facet(

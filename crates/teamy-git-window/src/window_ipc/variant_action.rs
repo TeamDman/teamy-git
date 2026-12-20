@@ -1,3 +1,4 @@
+use crate::domain::ClassSelection;
 use crate::domain::DiffSide;
 use crate::domain::DiffUpdate;
 use crate::domain::RepoRelativePath;
@@ -15,6 +16,11 @@ pub enum VariantAction {
         left: Option<SessionId>,
         right: Option<SessionId>,
         side: Option<DiffSide>,
+        #[facet(default,skip_serializing_if=Option::is_none)]
+        class: Option<ClassSelection>,
+    },
+    Methods {
+        query: String,
     },
     Swap,
     Set(DiffUpdate),
@@ -32,6 +38,7 @@ impl Default for VariantAction {
             left: None,
             right: None,
             side: None,
+            class: None,
         }
     }
 }

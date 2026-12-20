@@ -32,6 +32,9 @@ impl VariantViewer {
         titles: &BTreeMap<SessionId, ReviewLabel>,
         error: Option<&str>,
     ) -> Option<CompareAction> {
+        if self.methods.is_some() {
+            return self.show_methods(ctx, error).map(CompareAction::Variants);
+        }
         let frame = Frame::window(&ctx.global_style())
             .inner_margin(if ctx.viewport_rect().height() < 560. {
                 12.
@@ -59,6 +62,8 @@ impl VariantViewer {
             });
             let pair = self.choose_pair(ui, path, titles);
             action = action.or(pair);
+            let class_action = self.class_controls(ui);
+            action = action.or(class_action);
             let navigation = self.controls(ui);
             if action.is_none() {
                 action = navigation;
@@ -73,6 +78,7 @@ impl VariantViewer {
                 &self.info.left.session_id,
                 &self.info.right.session_id,
                 self.info.side,
+                self.class.as_ref().map(|class| class.selection.clone()),
             );
             ui.push_id(salt, |ui| {
                 ReviewBody::variants(
@@ -159,6 +165,7 @@ impl VariantViewer {
                 left: Some(left),
                 right: Some(right),
                 side: Some(side),
+                class: None,
             })
     }
 
@@ -216,6 +223,12 @@ impl VariantViewer {
                     "Absent in both versions"
                 } else if summary.aligned_crlf_lines > 0 {
                     "CRLF and LF aligned"
+                } else if self.class.is_some() {
+                    if summary.same_entry() {
+                        "Identical class bytes"
+                    } else {
+                        "Same listing · Different class bytes"
+                    }
                 } else if summary.same_entry() {
                     "Same text and file mode"
                 } else {
