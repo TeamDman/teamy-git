@@ -2,7 +2,6 @@ use super::FilesDiffOperation;
 use super::OperationError as Error;
 use crate::document::ReviewDocument;
 use crate::document::SourceDiff;
-use crate::domain::BlobId;
 use crate::domain::ChangedFile;
 use crate::domain::ClassDisplay;
 use crate::domain::ClassSelection;
@@ -33,10 +32,8 @@ impl FilesDiffOperation {
             ));
         }
         selection.validate().map_err(Error::invalid)?;
-        let read =
-            |id: &Option<BlobId>| id.as_ref().map(|id| reader.read_blob_bytes(id)).transpose();
-        let before = read(&file.base_blob_id)?;
-        let after = read(&file.head_blob_id)?;
+        let pair = reader.read_blob_pair(&file)?;
+        let (before, after) = (pair.base, pair.head);
         let method = selection
             .method
             .as_ref()
@@ -72,10 +69,9 @@ impl FilesDiffOperation {
         reader: &GitReviewReader,
         file: ChangedFile,
     ) -> Result<ReviewDocument, Error> {
-        let read =
-            |id: &Option<BlobId>| id.as_ref().map(|id| reader.read_blob_bytes(id)).transpose();
-        let before = read(&file.base_blob_id)?.unwrap_or_default();
-        let after = read(&file.head_blob_id)?.unwrap_or_default();
+        let pair = reader.read_blob_pair(&file)?;
+        let before = pair.base.unwrap_or_default();
+        let after = pair.head.unwrap_or_default();
         let change = JarChange::classify(&EntryChange {
             path: file.path.as_str(),
             base: Some(&before),
@@ -98,12 +94,7 @@ impl FilesDiffOperation {
         base: &str,
         head: &str,
     ) -> Result<ReviewDocument, Error> {
-        let hunks = FileHunkSummary::compare(base.as_bytes(), head.as_bytes())?;
-        let mut diff =
-            SourceDiff::from_hunks(base, head, &hunks.added_lines, &hunks.deletions, false);
-        for line in &mut diff.lines {
-            line.head_bytes = None;
-        }
+        let diff = Self::generated_diff(base, head)?;
         let mut doc = ReviewDocument::non_anchorable(
             file.path,
             file.old_path,
@@ -115,5 +106,15 @@ impl FilesDiffOperation {
         doc.jar = Some(change);
         doc.source_diff = Some(diff);
         Ok(doc)
+    }
+
+    pub(super) fn generated_diff(base: &str, head: &str) -> Result<SourceDiff, Error> {
+        let hunks = FileHunkSummary::compare(base.as_bytes(), head.as_bytes())?;
+        let mut diff =
+            SourceDiff::from_hunks(base, head, &hunks.added_lines, &hunks.deletions, false);
+        for line in &mut diff.lines {
+            line.head_bytes = None;
+        }
+        Ok(diff)
     }
 }

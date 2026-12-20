@@ -40,6 +40,7 @@ pub use jar_change::JarKind;
 #[cfg(test)]
 mod class_tests;
 
+pub use class_document::ClassComparison;
 pub use class_document::ClassDocument;
 pub use class_document::bytecode_diff;
 pub use class_document::raw_class_diff;

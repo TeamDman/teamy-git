@@ -464,6 +464,22 @@ impl GitReviewReader {
         Ok(files)
     }
 
+    pub(crate) fn read_blob_pair(&self, file: &ChangedFile) -> Result<BlobPair, Error> {
+        // A gitlink names another repository's commit. Only read local blobs.
+        let read = |side| {
+            if file.mode(side) == Some(GitFileMode::Submodule) {
+                return Ok(None);
+            }
+            file.blob_id(side)
+                .map(|id| self.read_blob_bytes(id))
+                .transpose()
+        };
+        Ok(BlobPair {
+            base: read(DiffSide::Base)?,
+            head: read(DiffSide::Head)?,
+        })
+    }
+
     /// Populate line ranges and keep the already decoded head for the next
     /// consumer. Reopening each object a second time is costly for loose blobs.
     fn populate_hunks(&self, file: &mut ChangedFile, eol: EolMode) -> Result<BlobPair, Error> {
@@ -480,14 +496,7 @@ impl GitReviewReader {
             }
             return Ok(pair);
         }
-        let read = |id: &Option<BlobId>| id.as_ref().map(|id| self.read_blob_bytes(id)).transpose();
-        // A gitlink names another repository’s commit. Only read local blobs.
-        let base = if file.base_mode == Some(GitFileMode::Submodule) {
-            None
-        } else {
-            read(&file.base_blob_id)?
-        };
-        let head = read(&file.head_blob_id)?;
+        let BlobPair { base, head } = self.read_blob_pair(file)?;
         if self.is_class(&file.path) || self.is_metadata(&file.path) {
             return Ok(BlobPair { base, head });
         }

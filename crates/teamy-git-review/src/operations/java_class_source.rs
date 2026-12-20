@@ -2,7 +2,6 @@ use super::FilesDiffOperation;
 use super::OperationError;
 use super::java_method_map::JavaMethodMap;
 use crate::document::ReviewDocument;
-use crate::domain::BlobId;
 use crate::domain::ChangedFile;
 use crate::domain::ClassDisplay;
 use crate::domain::ClassInfo;
@@ -55,10 +54,8 @@ impl JavaClassSource {
             reader.is_class(&file.path),
             "Choose a changed .class entry in a JAR review."
         );
-        let read =
-            |id: &Option<BlobId>| id.as_ref().map(|id| reader.read_blob_bytes(id)).transpose();
-        let before = read(&file.base_blob_id)?;
-        let after = read(&file.head_blob_id)?;
+        let pair = reader.read_blob_pair(&file)?;
+        let (before, after) = (pair.base, pair.head);
         let evidence = class_evidence(before.as_deref(), after.as_deref());
         validate(&evidence, selection)?;
         let left = input(evidence.base.as_ref(), before.as_deref())?;

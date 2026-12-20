@@ -3,7 +3,7 @@ mod file_hunk_summary;
 mod pinned_listing;
 pub(crate) use change_content::ChangeContent;
 mod blob_pair;
-use blob_pair::BlobPair;
+pub(crate) use blob_pair::BlobPair;
 mod git_review_error;
 mod git_review_reader;
 mod loaded_blob_content;

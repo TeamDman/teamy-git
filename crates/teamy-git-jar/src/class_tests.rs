@@ -67,6 +67,9 @@ fn bytecode_selects_exact_overload_and_retains_instruction_bytes() -> Result<()>
     let a = counter(false);
     let b = counter(true);
     let doc = bytecode_diff(Some(&a), Some(&b), None)?;
+    let prepared = crate::ClassComparison::new(Some(&a), Some(&b));
+    assert_eq!(prepared.evidence(), &doc.evidence);
+    assert_eq!(prepared.bytecode(None)?, doc);
     assert_eq!(doc.evidence.summary.kind, JarKind::Bytecode);
     assert_eq!(doc.evidence.summary.bytecode_methods, 1);
     assert_eq!(doc.evidence.methods.len(), 1);

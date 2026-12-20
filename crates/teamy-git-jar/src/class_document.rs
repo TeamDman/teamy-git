@@ -26,33 +26,73 @@ pub fn bytecode_diff(
     head: Option<&[u8]>,
     method: Option<(&str, &str)>,
 ) -> Result<ClassDocument> {
-    let pair = Pair::parse(base, head);
-    let evidence = pair.evidence();
-    if let Some((name, descriptor)) = method {
-        ensure!(
-            evidence
-                .methods
-                .iter()
-                .any(|m| m.name == name && m.descriptor == descriptor),
-            "No changed method with this name and descriptor"
-        );
-    }
-    let mut left = Listing::default();
-    let mut right = Listing::default();
-    if pair.issue.is_none() {
-        if let Some(a) = &pair.base {
-            left = Listing::render(a, pair.head.as_ref(), &evidence, method)?;
+    ClassComparison::new(base, head).bytecode(method)
+}
+
+/// Parsed sides and the change classification. Filtering before formatting
+/// avoids building a full disassembly for every rejected class.
+#[derive(Debug)]
+pub struct ClassComparison<'a> {
+    base: Option<&'a [u8]>,
+    head: Option<&'a [u8]>,
+    pair: Pair<'a>,
+    evidence: ClassEvidence,
+}
+
+impl<'a> ClassComparison<'a> {
+    #[must_use]
+    pub fn new(base: Option<&'a [u8]>, head: Option<&'a [u8]>) -> Self {
+        let pair = Pair::parse(base, head);
+        let evidence = pair.evidence();
+        Self {
+            base,
+            head,
+            pair,
+            evidence,
         }
-        if let Some(b) = &pair.head {
-            right = Listing::render(b, pair.base.as_ref(), &evidence, method)?;
+    }
+
+    #[must_use]
+    pub fn evidence(&self) -> &ClassEvidence {
+        &self.evidence
+    }
+
+    /// Render a listing using the already parsed classes.
+    /// # Errors
+    /// Rejects unknown methods or an inconsistent class.
+    pub fn bytecode(self, method: Option<(&str, &str)>) -> Result<ClassDocument> {
+        let Self {
+            base,
+            head,
+            pair,
+            evidence,
+        } = self;
+        if let Some((name, descriptor)) = method {
+            ensure!(
+                evidence
+                    .methods
+                    .iter()
+                    .any(|m| m.name == name && m.descriptor == descriptor),
+                "No changed method with this name and descriptor"
+            );
         }
+        let mut left = Listing::default();
+        let mut right = Listing::default();
+        if pair.issue.is_none() {
+            if let Some(a) = &pair.base {
+                left = Listing::render(a, pair.head.as_ref(), &evidence, method)?;
+            }
+            if let Some(b) = &pair.head {
+                right = Listing::render(b, pair.base.as_ref(), &evidence, method)?;
+            }
+        }
+        if pair.issue.is_some()
+            || (evidence.summary.kind == JarKind::Unclassified && left.text == right.text)
+        {
+            raw_rows(&mut left, &mut right, base, head);
+        }
+        Ok(document(evidence, base, head, left, right))
     }
-    if pair.issue.is_some()
-        || (evidence.summary.kind == JarKind::Unclassified && left.text == right.text)
-    {
-        raw_rows(&mut left, &mut right, base, head);
-    }
-    Ok(document(evidence, base, head, left, right))
 }
 
 /// Compare the original class payloads in differing 16-byte blocks.

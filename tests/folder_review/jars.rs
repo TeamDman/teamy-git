@@ -30,6 +30,7 @@ use teamy_git::operations::SessionUpdateComparisonOperation;
 use teamy_git::operations::SessionUpdateComparisonRequest;
 use teamy_git::paths::AppHome;
 use teamy_git::store::SessionStore;
+use teamy_git_jar::fixtures::counter;
 use teamy_git_jar::fixtures::jar;
 use teamy_git_jar::fixtures::review_jar;
 use tempfile::TempDir;
@@ -647,6 +648,29 @@ fn zip_metadata_search_targets_the_generated_report() -> Result<()> {
         assert_eq!(hit.path.as_str(), path);
         assert_eq!(hit.listing, Some(JarKind::ArchiveMetadata));
         assert!(hit.base_bytes.is_none() && hit.head_bytes.is_none());
+    }
+    Ok(())
+}
+
+#[test]
+fn class_filters_keep_malformed_additions_and_removals_unclassified() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let root = tmp.path();
+    let a = jar(&[("old.class", &counter(false)), ("bad-old.class", b"?")])?;
+    let b = jar(&[("new.class", &counter(true)), ("bad-new.class", b"!")])?;
+    open(root, &a, &b)?;
+    for (category, expected) in [
+        ("unclassified", 2),
+        ("class-added", 1),
+        ("class-removed", 1),
+        ("signature", 0),
+        ("bytecode", 0),
+        ("line-numbers-only", 0),
+    ] {
+        let result = search_entries(root, &["--text", "class", "--jar-kind", category]);
+        assert_eq!(result.files_searched, expected, "{category}");
+        assert_eq!(result.files_with_matches, expected, "{category}");
+        assert_eq!(result.matching_files, expected, "{category}");
     }
     Ok(())
 }
