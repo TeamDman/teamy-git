@@ -1,4 +1,5 @@
 use crate::cli::output::CliOutput;
+use crate::domain::DefinitionScope;
 use crate::domain::Revision;
 use crate::domain::WindowId;
 use crate::paths::AppHome;
@@ -22,6 +23,12 @@ pub struct WindowDefinitionArgs {
     /// Exact identifier. Add --if-revision to follow a unique match.
     #[facet(args::named)]
     pub symbol: Option<String>,
+    /// auto (changes first), changed or head. Use with --symbol or --at-cursor.
+    #[facet(args::named)]
+    pub scope: Option<DefinitionScope>,
+    /// Return from a pinned preview to the selected definition.
+    #[facet(args::named, default)]
+    pub resume: bool,
     /// Look up the head identifier at the current selection or line and column.
     #[facet(args::named, default)]
     pub at_cursor: bool,
@@ -49,16 +56,34 @@ impl WindowDefinitionArgs {
         let client = WindowIpcClient::new(AppHome::resolve()?);
         let id = WindowId::parse(self.window)?;
         let revision = self.if_revision.map(Revision::new).transpose()?;
-        let action = if self.at_cursor {
+        eyre::ensure!(
+            self.scope.is_none() || self.at_cursor || self.symbol.is_some(),
+            "Choose --scope with --symbol or --at-cursor."
+        );
+        let scope = self.scope.unwrap_or_default();
+        let action = if self.resume {
+            eyre::ensure!(
+                self.symbol.is_none()
+                    && !self.at_cursor
+                    && !self.outline
+                    && !self.rank
+                    && self.pick.is_none()
+                    && !self.dismiss
+                    && revision.is_none(),
+                "Use --resume alone to return from a pinned declaration."
+            );
+            DefinitionAction::Resume
+        } else if self.at_cursor {
             eyre::ensure!(
                 self.symbol.is_none()
                     && !self.outline
                     && self.pick.is_none()
                     && !self.dismiss
                     && !self.rank,
-                "Use --at-cursor alone or with --if-revision to follow a unique match."
+                "Use --at-cursor with optional --scope and --if-revision."
             );
             DefinitionAction::AtCursor {
+                scope,
                 jump_if_unique: revision,
             }
         } else if self.rank {
@@ -75,6 +100,7 @@ impl WindowDefinitionArgs {
             match (self.symbol, self.outline, self.pick, self.dismiss, revision) {
                 (None, false, None, false, None) => DefinitionAction::Prompt,
                 (Some(symbol), false, None, false, jump_if_unique) => DefinitionAction::Search {
+                    scope,
                     symbol,
                     jump_if_unique,
                 },

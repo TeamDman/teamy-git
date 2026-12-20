@@ -82,7 +82,12 @@ impl ReviewPicker {
         let revision = state.view.view_revision;
         match self {
             Self::Definitions(picker) => picker
-                .show(ctx, revision, state.call_site())
+                .show(
+                    ctx,
+                    revision,
+                    state.call_site(),
+                    !state.session.source.changed_paths_only(),
+                )
                 .map(PickerAction::Definition),
             Self::Export(preview) => preview.show(ctx).map(PickerAction::Export),
             Self::Links(picker) => picker.show(ctx, state).map(PickerAction::Links),

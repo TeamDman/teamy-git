@@ -22,6 +22,7 @@ use crate::window_ipc::LinkAction as Action;
 use crate::window_ipc::MarkdownSnapshot;
 use crate::window_ipc::PreviewAction;
 use eframe::egui::Context;
+use std::mem;
 use std::path::Path;
 use std::path::PathBuf;
 
@@ -375,6 +376,13 @@ impl AttachedReviewSession {
                 && let Some(nav) = state.markdown()
             {
                 viewer.links = Some(Self::link_list(&mut self.picker, nav, number, false));
+            }
+            if let Some(number) = viewer.definition_number {
+                let Some(ReviewPicker::Definitions(picker)) = &mut self.picker else {
+                    return Err(invalid("Search for the definition again."));
+                };
+                picker.reveal(number);
+                viewer.definitions = Some(Box::new(mem::take(picker)));
             }
             self.remember_browser();
             self.picker = Some(ReviewPicker::Preview(viewer));

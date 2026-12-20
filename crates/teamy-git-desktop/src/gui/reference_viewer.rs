@@ -1,3 +1,4 @@
+use super::DefinitionPicker;
 use super::LinkPicker;
 use super::MarkdownPosition;
 use super::PickerAction;
@@ -15,6 +16,7 @@ use crate::domain::WordWrap;
 use crate::operations::FilesPreviewReport;
 use crate::operations::OperationError;
 use crate::window_ipc::BrowseAction;
+use crate::window_ipc::DefinitionAction;
 use crate::window_ipc::LinkAction;
 use crate::window_ipc::PreviewAction;
 use crate::window_ipc::PreviewSnapshot;
@@ -36,6 +38,8 @@ use eframe::egui::vec2;
 pub(super) struct ReferenceViewer {
     pub report: FilesPreviewReport,
     pub links: Option<Box<LinkPicker>>,
+    pub definition_number: Option<usize>,
+    pub definitions: Option<Box<DefinitionPicker>>,
     document: Option<ReviewDocument>,
     position: MarkdownPosition,
     mode: RenderMode,
@@ -82,6 +86,8 @@ impl ReferenceViewer {
             jump: ReferenceJump::default(),
             report,
             links: None,
+            definition_number: None,
+            definitions: None,
             viewport: None,
             error: None,
         }
@@ -205,6 +211,7 @@ impl ReferenceViewer {
     pub fn snapshot(&self) -> PreviewSnapshot {
         PreviewSnapshot {
             link: self.report.link,
+            definition_number: self.definition_number,
             commit: self.report.commit.clone(),
             path: self.report.path.clone(),
             mode: self.mode,
@@ -259,7 +266,9 @@ impl ReferenceViewer {
                 WordWrap::On
             })
         });
-        let mut return_to = None;
+        let mut return_to = (self.definitions.is_some()
+            && ctx.input_mut(|i| i.consume_key(Modifiers::ALT, Key::ArrowLeft)))
+        .then_some(PickerAction::Definition(DefinitionAction::Resume));
         let modal = theme::modal("pinned-reference")
             .frame(frame)
             .show(ctx, |ui| {
@@ -287,7 +296,15 @@ impl ReferenceViewer {
                 ui.horizontal_wrapped(|ui| {
                     let lines = self.report.line_count;
                     ui.label(theme::secondary(format!("{lines} lines   ·   Read only")));
-                    if self.report.link.is_none() {
+                    if self.definitions.is_some() {
+                        if ui
+                            .button("Back to definitions")
+                            .on_hover_text("Return to the results   Alt+Left")
+                            .clicked()
+                        {
+                            return_to = Some(PickerAction::Definition(DefinitionAction::Resume));
+                        }
+                    } else if self.report.link.is_none() {
                         if ui.button("Browse files").clicked() {
                             return_to = Some(PickerAction::Browse(BrowseAction::Resume));
                         }

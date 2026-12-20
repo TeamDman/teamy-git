@@ -99,6 +99,7 @@ mod definition_picker;
 use definition_picker::DefinitionPicker;
 mod definition_navigation;
 mod draft_preview;
+mod pinned_definition;
 mod review_progress;
 use draft_preview::DraftGroups;
 use draft_preview::DraftPreview;

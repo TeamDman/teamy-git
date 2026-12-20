@@ -8,6 +8,9 @@ use facet::Facet;
 #[derive(Clone, Debug, Facet, PartialEq, Eq)]
 pub struct PreviewSnapshot {
     pub link: Option<usize>,
+    /// One-based result to return to with window definition --resume.
+    #[facet(default, skip_serializing_if = Option::is_none)]
+    pub definition_number: Option<usize>,
     pub commit: GitObjectId,
     pub path: RepoRelativePath,
     pub mode: RenderMode,

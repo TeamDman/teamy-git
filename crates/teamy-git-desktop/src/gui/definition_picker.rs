@@ -1,6 +1,7 @@
 use super::PickerList;
 use super::PickerRow;
 use super::theme;
+use crate::domain::DefinitionScope;
 use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
 use crate::operations::DefinitionMatch;
@@ -22,6 +23,7 @@ use eframe::egui::vec2;
 #[derive(Debug, Default)]
 pub(super) struct DefinitionPicker {
     query: String,
+    scope: DefinitionScope,
     pub result: Option<FilesDefinitionsReport>,
     list: PickerList,
     focus: bool,
@@ -46,9 +48,15 @@ impl DefinitionPicker {
                     .map_or(0, |n| n.saturating_sub(1)),
             ),
             query: report.symbol.clone().unwrap_or_default(),
+            scope: report.scope,
             result: Some(report),
             ..Self::default()
         }
+    }
+
+    pub fn reveal(&mut self, number: usize) {
+        self.list = PickerList::at(number.saturating_sub(1));
+        self.error = None;
     }
 
     pub fn snapshot(&self) -> DefinitionPickerSnapshot {
@@ -58,6 +66,13 @@ impl DefinitionPicker {
             symbol: result.and_then(|r| r.symbol.clone()),
             path: result.and_then(|r| r.path.clone()),
             files_searched: result.map_or(0, |r| r.files_searched),
+            scope: self.scope,
+            searched_unchanged: result.is_some_and(|r| r.searched_unchanged),
+            skipped_unchanged: result.map_or(0, |r| r.skipped_unchanged),
+            selected: result
+                .and_then(|r| r.definitions.get(self.list.selected))
+                .cloned()
+                .map(Box::new),
             match_count,
             suggested_number: result
                 .and_then(|r| r.recommendation.as_ref())
@@ -72,6 +87,7 @@ impl DefinitionPicker {
         ctx: &Context,
         revision: Revision,
         site: Option<(&RepoRelativePath, usize)>,
+        full_head: bool,
     ) -> Option<Action> {
         let modal = theme::modal("definition-search")
             .frame(Frame::window(&ctx.global_style()).inner_margin(20.).fill(theme::CANVAS))
@@ -87,6 +103,14 @@ impl DefinitionPicker {
                 });
                 ui.add_space(5.);
                 let mut action = self.input(ui);
+                if full_head && self.result.as_ref().is_none_or(|r| r.path.is_none())
+                    && self.scope_controls(ui) {
+                    self.result = None;
+                    self.error = None;
+                    if !self.query.trim().is_empty() {
+                        action = Some(self.search());
+                    }
+                }
                 if let Some(error) = &self.error {
                     ui.colored_label(theme::WARNING, error);
                 }
@@ -96,12 +120,21 @@ impl DefinitionPicker {
                         action = Some(request);
                     }
                     if count == 0 {
-                        ui.label("No declarations found in these head files. The definition may be unchanged or in a dependency.");
+                        ui.label(theme::secondary(if !full_head {
+                            "No declaration in the saved changes. This snapshot contains changed paths only."
+                        } else if result.scope == DefinitionScope::Changed && result.path.is_none() {
+                            "No declaration in the changes. Try Pinned head to include unchanged files."
+                        } else {
+                            "No matching declaration in these files. Check the spelling or look in a dependency."
+                        }));
                     } else if let Some(number) = self.results(ui) {
                         action = Some(Action::Pick { number, expected_view_revision: revision });
                     }
                 } else {
-                    ui.label(theme::secondary("Enter an exact name to search changed Java, Rust, JavaScript and TypeScript files."));
+                    ui.label(theme::secondary("Enter an exact Java, Rust, JavaScript or TypeScript name. Case matters."));
+                    if !full_head {
+                        ui.label(theme::secondary("This snapshot contains changed paths only."));
+                    }
                 }
                 action
             });
@@ -109,6 +142,41 @@ impl DefinitionPicker {
             Some(Action::Dismiss)
         } else {
             modal.inner
+        }
+    }
+
+    fn scope_controls(&mut self, ui: &mut Ui) -> bool {
+        let before = self.scope;
+        ui.horizontal(|ui| {
+            for (value, label, tip) in [
+                (
+                    DefinitionScope::Auto,
+                    "Changes first",
+                    "Try the changes, then unchanged files if there are no matches.",
+                ),
+                (
+                    DefinitionScope::Changed,
+                    "Changes only",
+                    "Search changed head files only.",
+                ),
+                (
+                    DefinitionScope::Head,
+                    "Pinned head",
+                    "Include unchanged files even when there is a match in the diff.",
+                ),
+            ] {
+                ui.selectable_value(&mut self.scope, value, label)
+                    .on_hover_text(tip);
+            }
+        });
+        self.scope != before
+    }
+
+    fn search(&self) -> Action {
+        Action::Search {
+            scope: self.scope,
+            symbol: self.query.trim().into(),
+            jump_if_unique: None,
         }
     }
 
@@ -120,7 +188,19 @@ impl DefinitionPicker {
         let mut action = None;
         let count = result.definitions.len();
         let scope = result.path.as_ref().map_or_else(
-            || format!("{} changed source files", result.files_searched),
+            || {
+                let kind = if result.searched_unchanged {
+                    "pinned"
+                } else {
+                    "changed"
+                };
+                let label = format!("{} {kind} source files", result.files_searched);
+                if result.skipped_unchanged > 0 {
+                    format!("{label}  ·  {} skipped", result.skipped_unchanged)
+                } else {
+                    label
+                }
+            },
             |p| p.as_str().to_owned(),
         );
         ui.horizontal(|ui| {
@@ -178,10 +258,7 @@ impl DefinitionPicker {
                     && !self.query.trim().is_empty()
                     && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)))
             {
-                action = Some(Action::Search {
-                    symbol: self.query.trim().into(),
-                    jump_if_unique: None,
-                });
+                action = Some(self.search());
             }
             if ui
                 .add(Button::new("File outline").min_size(vec2(104., 34.)))
@@ -200,7 +277,7 @@ impl DefinitionPicker {
             .show(
                 ui,
                 hits.len(),
-                ui.ctx().viewport_rect().height() - 230.,
+                ui.ctx().viewport_rect().height() - 265.,
                 true,
                 |ui, i, selected| Self::row(ui, &hits[i], i + 1, selected),
             )
@@ -210,12 +287,29 @@ impl DefinitionPicker {
     fn row(ui: &mut Ui, hit: &DefinitionMatch, number: usize, selected: bool) -> bool {
         let decl = &hit.declaration;
         let title = decl.qualified_name();
+        let kind = if hit.template {
+            format!("{} · template", decl.kind.label())
+        } else {
+            decl.kind.label().to_owned()
+        };
+        let position = if hit.unchanged {
+            format!("Unchanged   ·   Line {}", decl.line)
+        } else {
+            format!("Line {}", decl.line)
+        };
+        let path = hit.path.as_str();
+        let start = path.char_indices().rev().nth(51).map_or(0, |(i, _)| i);
+        let detail = if start == 0 {
+            path.to_owned()
+        } else {
+            format!("…{}", &path[start..])
+        };
         PickerRow {
             number,
-            kind: decl.kind.label(),
+            kind: &kind,
             title: &title,
-            detail: hit.path.as_str(),
-            location: &format!("Line {}", decl.line),
+            detail: &detail,
+            location: &position,
             tip: &format!("{}\n{}:{}:{}", title, hit.path, decl.line, decl.column),
         }
         .show(ui, selected)
@@ -250,7 +344,7 @@ fn typing_a_symbol_and_pressing_enter_submits_once() {
                 ..RawInput::default()
             },
             |_| {
-                if let Some(action) = picker.show(&ctx, revision, None) {
+                if let Some(action) = picker.show(&ctx, revision, None, true) {
                     actions.push(action);
                 }
             },
@@ -261,6 +355,7 @@ fn typing_a_symbol_and_pressing_enter_submits_once() {
     assert_eq!(
         actions,
         [Action::Search {
+            scope: DefinitionScope::Auto,
             symbol: "load".into(),
             jump_if_unique: None
         }]
@@ -271,7 +366,6 @@ fn typing_a_symbol_and_pressing_enter_submits_once() {
 fn declaration_cards_have_a_fixed_height_and_arrows_wrap_to_the_last_row() {
     use crate::domain::BlobId;
     use crate::domain::ComparisonIdentity;
-    use crate::domain::DefinitionScope;
     use crate::domain::GitObjectId;
     use crate::domain::RepoRelativePath;
     use crate::domain::SessionId;
@@ -345,7 +439,7 @@ fn declaration_cards_have_a_fixed_height_and_arrows_wrap_to_the_last_row() {
                 ..RawInput::default()
             },
             |_| {
-                if let Some(result) = picker.show(&ctx, Revision::INITIAL, None) {
+                if let Some(result) = picker.show(&ctx, Revision::INITIAL, None, true) {
                     action = Some(result);
                 }
             },

@@ -21,6 +21,7 @@ use super::SearchPicker;
 use super::SessionLauncherState;
 use super::WorkKind;
 use super::source_rows::SourceRows;
+use crate::domain::DefinitionScope;
 use crate::domain::LauncherMode;
 use crate::domain::SessionId;
 use crate::domain::StateProvenance;
@@ -727,6 +728,7 @@ impl ReviewGuiApp {
                     .take()
                     .map(|symbol| {
                         PickerAction::Definition(DefinitionAction::Search {
+                            scope: DefinitionScope::Auto,
                             symbol,
                             jump_if_unique: Some(revision),
                         })

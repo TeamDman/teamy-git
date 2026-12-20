@@ -745,7 +745,9 @@ Arborium finds named declarations in regular UTF-8 Java, Rust, JavaScript and Ty
 
 For SFM-style Java templates, lookup parses standalone `if`, `elsif`, `else`, `case` and `when` alternatives separately. The parser keeps original line endings and byte positions. Repeated headers have separate line numbers. A shared method appears once. Matches marked `template` are candidates across branches. Teamy Git never evaluates a condition or chooses a target. For a target-specific answer, review that target's generated sources. Recognition requires a directory ending in `liquid-template` or a leading `project_file_` directive. Unsupported blocks, inputs above 2 MiB and layouts needing more than 16 parser passes fall back to ordinary Java parsing.
 
-In the reader, press Ctrl+T to search or Ctrl+Shift+O for the current file’s outline. Ctrl+click a name in head text, or put the caret on it and press F12. A single match opens immediately. For multiple matches, use ↑ and ↓ to choose, Enter to open and Esc to dismiss.
+In the reader, press Ctrl+T to search or Ctrl+Shift+O for the current file’s outline. Ctrl+click a name in head text, or put the caret on it and press F12. **Changes first** follows the same policy as `--scope auto`. Choose **Changes only** to stay in the diff or **Pinned head** to include unchanged candidates. A single match opens immediately when no unchanged sources were skipped. For multiple matches, use ↑ and ↓ to choose, Enter to open and Esc to dismiss.
+
+A changed declaration opens in its diff. An unchanged one opens at the matching line in a read-only preview. Esc returns to the caller without changing the tabs, view revision or history. When you chose from a list, **Back to definitions** or Alt+Left restores the selected result.
 
 ```powershell
 $hits = teamy-git --output-format json window definition --window $windowId --symbol onInputStatementExecution | ConvertFrom-Json
@@ -754,7 +756,9 @@ teamy-git window definition --window $windowId --outline
 teamy-git window definition --window $windowId --dismiss
 ```
 
-`window show` includes the open `definition_picker` and the selected result number. Numbers follow the order from `files definitions` and start at one. Supply `--if-revision` with `--symbol` to jump if there is exactly one match. Use `window definition --window $windowId` alone for the search prompt. To look up the head identifier at a selection or after jumping to a column, use `window definition --window $windowId --at-cursor`. This also takes `--if-revision` to follow a unique result.
+Use `window definition --window $windowId --symbol NAME --scope head` to include unchanged results. You can also supply `--scope` with `--at-cursor`. When `preview.definition_number` is present, `window definition --window $windowId --resume` returns to the results. `window preview --window $windowId --dismiss` closes the preview.
+
+`window show` includes the open `definition_picker`, selected declaration and result number. Numbers follow the order from `files definitions` and start at one. Supply `--if-revision` with `--symbol` to jump if there is exactly one match. Use `window definition --window $windowId` alone for the search prompt. To look up the head identifier at a selection or after jumping to a column, use `window definition --window $windowId --at-cursor`. This also takes `--if-revision` to follow a unique result.
 
 ### Compare possible definitions locally
 

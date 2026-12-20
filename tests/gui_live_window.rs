@@ -5,6 +5,8 @@ mod live_browse;
 mod live_compare;
 #[path = "support/live_content.rs"]
 mod live_content;
+#[path = "support/live_definitions.rs"]
+mod live_definitions;
 #[path = "support/live_diff.rs"]
 mod live_diff;
 #[path = "support/live_editor.rs"]

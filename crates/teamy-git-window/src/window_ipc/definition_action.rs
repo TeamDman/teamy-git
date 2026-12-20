@@ -1,3 +1,4 @@
+use crate::domain::DefinitionScope;
 use crate::domain::Revision;
 use facet::Facet;
 
@@ -6,10 +7,15 @@ use facet::Facet;
 #[repr(u8)]
 pub enum DefinitionAction {
     Prompt,
+    Resume,
     AtCursor {
+        #[facet(default)]
+        scope: DefinitionScope,
         jump_if_unique: Option<Revision>,
     },
     Search {
+        #[facet(default)]
+        scope: DefinitionScope,
         symbol: String,
         /// Follow the only match if a caller supplied its view revision.
         jump_if_unique: Option<Revision>,

@@ -4,11 +4,13 @@ use super::PendingScreen;
 use super::ReviewPicker;
 use super::ReviewWindowState;
 use super::Screen;
+use super::pinned_definition::PinnedDefinition;
 use crate::domain::DefinitionScope;
 use crate::domain::DiffSide;
 use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
 use crate::domain::SourceTarget;
+use crate::operations::DefinitionMatch;
 use crate::operations::FilesDefinitionsOperation;
 use crate::operations::FilesDefinitionsReport;
 use crate::operations::OperationError;
@@ -52,6 +54,7 @@ impl ReviewWindowState {
     pub(super) fn current_definition(&self) -> Action {
         self.current_symbol()
             .map_or(Action::Prompt, |symbol| Action::Search {
+                scope: DefinitionScope::Auto,
                 symbol,
                 jump_if_unique: Some(self.view.view_revision),
             })
@@ -64,9 +67,17 @@ impl AttachedReviewSession {
         ctx: &Context,
         action: Action,
     ) -> Result<Option<PendingScreen>, OperationError> {
-        let (symbol, path, revision) = match action {
+        let (symbol, path, revision, scope) = match action {
             Action::Prompt => {
                 self.picker = Some(ReviewPicker::Definitions(DefinitionPicker::prompt()));
+                return Ok(None);
+            }
+            Action::Resume => {
+                let Some(ReviewPicker::Preview(viewer)) = &mut self.picker else {
+                    return Err(no_definitions());
+                };
+                let picker = viewer.definitions.take().ok_or_else(no_definitions)?;
+                self.picker = Some(ReviewPicker::Definitions(*picker));
                 return Ok(None);
             }
             Action::Dismiss => {
@@ -79,48 +90,21 @@ impl AttachedReviewSession {
                 number,
                 expected_view_revision,
             } => {
-                self.pick_definition(number, expected_view_revision)?;
-                return Ok(None);
+                return self.pick_definition(ctx, number, expected_view_revision);
             }
-            Action::Rank => {
-                let report = self
-                    .picker
-                    .as_ref()
-                    .and_then(ReviewPicker::definitions)
-                    .and_then(|d| d.result.as_ref())
-                    .ok_or_else(|| OperationError::InvalidInput {
-                        detail: "Look up a name before requesting a local suggestion.".into(),
-                    })?;
-                FilesDefinitionsOperation::can_rank(report)?;
-                let (path, line) =
-                    self.state
-                        .call_site()
-                        .ok_or_else(|| OperationError::InvalidInput {
-                            detail: "Select a head line containing the name to rank.".into(),
-                        })?;
-                let report = report.clone();
-                let path = path.clone();
-                let store = self.state.store.clone();
-                return Ok(Some(PendingScreen::start_async(
-                    ctx.clone(),
-                    "Asking local Julia to compare declarations…",
-                    None,
-                    async move {
-                        let ranked =
-                            FilesDefinitionsOperation::rank(store, report, path, line).await?;
-                        Ok(Screen::Definitions(Box::new(ranked), None))
-                    },
-                )));
-            }
+            Action::Rank => return self.rank_declarations(ctx),
             Action::Outline => {
                 let path = self.state.view.selected_file.clone().ok_or_else(|| {
                     OperationError::InvalidInput {
                         detail: "Select a changed source file to see its outline.".into(),
                     }
                 })?;
-                (None, Some(path), None)
+                (None, Some(path), None, DefinitionScope::Changed)
             }
-            Action::AtCursor { jump_if_unique } => {
+            Action::AtCursor {
+                scope,
+                jump_if_unique,
+            } => {
                 let symbol =
                     self.state
                         .current_symbol()
@@ -129,28 +113,69 @@ impl AttachedReviewSession {
                                 "Use window jump --line LINE --column COLUMN on a head identifier."
                                     .into(),
                         })?;
-                (Some(symbol), None, jump_if_unique)
+                (Some(symbol), None, jump_if_unique, scope)
             }
             Action::Search {
+                scope,
                 symbol,
                 jump_if_unique,
-            } => (Some(symbol), None, jump_if_unique),
+            } => (Some(symbol), None, jump_if_unique, scope),
         };
+        if let Some(revision) = revision {
+            self.state.require_view(revision)?;
+        }
+        let comparison = self.state.session.comparison.clone();
         let store = self.state.store.clone();
         let session = self.state.session.session_id.clone();
         Ok(Some(PendingScreen::start(
             ctx.clone(),
-            "Searching changed source files…",
+            "Searching pinned source files…",
             None,
             move || {
-                let report = FilesDefinitionsOperation::search(
-                    &store,
-                    session,
-                    symbol,
-                    path,
-                    DefinitionScope::Changed,
-                )?;
+                let report =
+                    FilesDefinitionsOperation::search(&store, session, symbol, path, scope)?;
+                eyre::ensure!(
+                    comparison == report.comparison,
+                    "The comparison changed. Search again."
+                );
+                if let Some(revision) = revision
+                    && let [hit] = report.definitions.as_slice()
+                    && hit.unchanged
+                    && report.skipped_unchanged == 0
+                {
+                    return PinnedDefinition::new(&report, hit).load(&store, revision, None);
+                }
                 Ok(Screen::Definitions(Box::new(report), revision))
+            },
+        )))
+    }
+
+    fn rank_declarations(&self, ctx: &Context) -> Result<Option<PendingScreen>, OperationError> {
+        let report = self
+            .picker
+            .as_ref()
+            .and_then(ReviewPicker::definitions)
+            .and_then(|d| d.result.as_ref())
+            .ok_or_else(|| OperationError::InvalidInput {
+                detail: "Look up a name before requesting a local suggestion.".into(),
+            })?;
+        FilesDefinitionsOperation::can_rank(report)?;
+        let (path, line) = self
+            .state
+            .call_site()
+            .ok_or_else(|| OperationError::InvalidInput {
+                detail: "Select a head line containing the name to rank.".into(),
+            })?;
+        let report = report.clone();
+        let path = path.clone();
+        let store = self.state.store.clone();
+        Ok(Some(PendingScreen::start_async(
+            ctx.clone(),
+            "Asking local Julia to compare declarations…",
+            None,
+            async move {
+                let ranked = FilesDefinitionsOperation::rank(store, report, path, line).await?;
+                Ok(Screen::Definitions(Box::new(ranked), None))
             },
         )))
     }
@@ -167,15 +192,25 @@ impl AttachedReviewSession {
                 detail: "The comparison changed. Search again.".into(),
             });
         }
-        let unique = report.definitions.len() == 1;
-        self.picker = Some(ReviewPicker::Definitions(DefinitionPicker::found(report)));
-        if unique && let Some(revision) = jump_if_unique {
-            self.pick_definition(1, revision)?;
+        if let Some(revision) = jump_if_unique
+            && let [hit] = report.definitions.as_slice()
+            && !hit.unchanged
+            && report.skipped_unchanged == 0
+        {
+            self.visit_declaration(hit, revision)?;
+        } else {
+            self.picker = Some(ReviewPicker::Definitions(DefinitionPicker::found(report)));
         }
         Ok(())
     }
 
-    fn pick_definition(&mut self, number: usize, revision: Revision) -> Result<(), OperationError> {
+    fn pick_definition(
+        &mut self,
+        ctx: &Context,
+        number: usize,
+        revision: Revision,
+    ) -> Result<Option<PendingScreen>, OperationError> {
+        self.state.require_view(revision)?;
         let report = self
             .picker
             .as_ref()
@@ -193,9 +228,36 @@ impl AttachedReviewSession {
             })?;
         if report.session_id != self.state.session.session_id
             || report.comparison != self.state.session.comparison
-            || !self.state.files.iter().any(|file| {
-                file.path == hit.path && file.head_blob_id.as_ref() == Some(&hit.blob_id)
-            })
+        {
+            return Err(OperationError::InvalidInput {
+                detail: "The comparison changed. Search again.".into(),
+            });
+        }
+        if hit.unchanged {
+            let target = PinnedDefinition::new(report, hit);
+            let store = self.state.store.clone();
+            return Ok(Some(PendingScreen::start(
+                ctx.clone(),
+                "Opening the pinned declaration…",
+                None,
+                move || target.load(&store, revision, Some(number)),
+            )));
+        }
+        let hit = hit.clone();
+        self.visit_declaration(&hit, revision)?;
+        Ok(None)
+    }
+
+    fn visit_declaration(
+        &mut self,
+        hit: &DefinitionMatch,
+        revision: Revision,
+    ) -> Result<(), OperationError> {
+        if !self
+            .state
+            .files
+            .iter()
+            .any(|file| file.path == hit.path && file.head_blob_id.as_ref() == Some(&hit.blob_id))
         {
             return Err(OperationError::InvalidInput {
                 detail: "The comparison changed. Search again.".into(),
@@ -212,5 +274,11 @@ impl AttachedReviewSession {
         )?;
         self.picker = None;
         Ok(())
+    }
+}
+
+fn no_definitions() -> OperationError {
+    OperationError::InvalidInput {
+        detail: "Open a declaration from the results before resuming definitions.".into(),
     }
 }
