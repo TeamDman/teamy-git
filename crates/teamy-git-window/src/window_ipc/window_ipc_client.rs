@@ -1,5 +1,6 @@
 use super::BrowseAction;
 use super::CheckAction;
+use super::ChoiceRequest;
 use super::CloseAction;
 use super::CompareAction;
 use super::CurrentUserSecurity;
@@ -175,6 +176,16 @@ impl WindowIpcClient {
         self.configure_launcher(window_id, LauncherOptions::default())
             .await
     }
+    /// # Errors
+    /// Returns invalid selections, folder and IPC errors.
+    pub async fn choices(
+        &self,
+        window_id: &WindowId,
+        request: ChoiceRequest,
+    ) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(window_id, Request::Choices(request)).await
+    }
+
     /// # Errors
     /// Returns invalid choices, history and IPC errors.
     pub async fn revisions(

@@ -1,6 +1,8 @@
 use teamy_git::window_ipc::WindowDisplay;
 #[path = "support/live_browse.rs"]
 mod live_browse;
+#[path = "support/live_choices.rs"]
+mod live_choices;
 #[path = "support/live_compare.rs"]
 mod live_compare;
 #[path = "support/live_content.rs"]

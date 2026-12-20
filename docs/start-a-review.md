@@ -7,6 +7,8 @@ Use the launcher or PowerShell to select a repository, branch, commit or pull re
 The PowerShell examples use `$windowId` from [window list](windows.md#inspect-a-live-window).
 
 - [Open a review](#open-a-review)
+- [Browse folders and JARs](#browse-folders-and-jars)
+- [Choose a revision in the launcher](#choose-a-revision-in-the-launcher)
 - [Review a public GitHub pull request](#review-a-public-github-pull-request)
 - [Find local projects](#find-local-projects)
 - [Propose a checkout path](#propose-a-checkout-path)
@@ -38,6 +40,36 @@ teamy-git repo inspect --repo . --kind commit --from main --query 'TeamDman docs
 ```
 
 The commit limit applies **before** filtering. Pass the returned `next` ID to `--from` to search the next page, even when this page has no matches. Reference-only searches return all matching names in one call.
+
+### Browse folders and JARs
+
+Select **Browse** beside a path. Type a few words to filter names, then move with ↑, ↓, Page Up, Page Down, Ctrl+Home or Ctrl+End. The filter stays focused as you move.
+
+| Goal | Keyboard | `window choices` |
+| --- | --- | --- |
+| Enter a folder or choose a JAR | Enter or double click | `--action open` |
+| Fill the field with the highlighted result | Shift+Enter | `--action choose` |
+| Use the directory currently displayed | Ctrl+Enter in a folder picker | `--action use-current` |
+| Browse the parent and highlight the folder you left | Alt+↑ | `--action up` |
+| Restore the previous folder, filter and selection | Alt+Left | `--action back` |
+| Enter a path relative to this directory or an absolute path | Ctrl+L, type, Enter | `--path <path>` |
+| Return to the name filter | Ctrl+F | `--query <words>` |
+| Cancel without choosing | Esc | `--action dismiss` |
+
+In the **Add folder** picker, choosing a directory saves a workspace root. In the other pickers, choosing only fills the form. A JAR picker lists JARs first, then directories. Only a file can fill a JAR field.
+
+This example starts in the parent of your current checkout and selects the checkout by name. It leaves the comparison unopened.
+
+```powershell
+$repo = Get-Item .
+teamy-git window launcher --window $windowId --mode commits --repo $repo.Parent.FullName --picker repository
+$state = teamy-git --output-format json window choices --window $windowId --query $repo.Name --to $repo.Name | ConvertFrom-Json
+$state.choices.selected
+teamy-git window choices --window $windowId --action open
+teamy-git window choices --window $windowId --action use-current
+```
+
+Other path pickers are `base-folder`, `head-folder`, `base-jar`, `head-jar` and `workspace-folder`. A path change comes before filtering. `--to` requires an exact visible name in the filtered list. Move with `--action first|previous|next|last|page-up|page-down`. Omit the action to inspect the current choice. Use `window show` to read `choices`, including the location and selected number, and `commit_form` or `path_form` to check the field values.
 
 ### Choose a revision in the launcher
 

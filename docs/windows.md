@@ -67,7 +67,7 @@ teamy-git window capture --window $windowId --out review.png
 teamy-git window launcher --window $windowId
 ```
 
-`window launcher` can fill fields and open a picker without creating a session. Pass absolute paths when the window has a different working directory. `window show` reports `launcher_mode` and `launcher_picker`. For local revisions, [browse history](start-a-review.md#choose-a-revision-in-the-launcher) and inspect `revision_picker` and `commit_form` before submitting. To start a review from the CLI, create it with `review open`, `review github`, `review folders` or `review jars`, then use `window attach`.
+`window launcher` can fill fields and open a picker without creating a session. Pass absolute paths when the window has a different working directory. `window show` reports `launcher_mode` and `launcher_picker`. For directories or JARs, [browse and choose a path](start-a-review.md#browse-folders-and-jars) with `window choices`. For local revisions, [browse history](start-a-review.md#choose-a-revision-in-the-launcher) and inspect `revision_picker` and `commit_form` before submitting. To start a review from the CLI, create it with `review open`, `review github`, `review folders` or `review jars`, then use `window attach`.
 
 Use `window close --window $windowId` to close either screen. Unsaved edits open the same confirmation as the window’s close button. When `editor.confirming_close` is true, inspect the note and respond with `window close --window $windowId --decision cancel --if-edit $edit`, where `$edit` is the inspected `editor.revision`. Use `save` to save locally and close, or `discard` to close and lose the unsaved text. Esc keeps the editor open. A failed save leaves the window open.
 

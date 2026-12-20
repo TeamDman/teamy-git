@@ -1,5 +1,6 @@
 use super::BrowseAction;
 use super::CheckAction;
+use super::ChoiceRequest;
 use super::CloseAction;
 use super::CompareAction;
 use super::DefinitionAction;
@@ -52,6 +53,7 @@ pub enum WindowRpcRequest {
     },
     Launcher(LauncherOptions),
     Revisions(RevisionPickerRequest),
+    Choices(ChoiceRequest),
     LauncherBatch(LauncherOptions),
     LauncherJarBatch(LauncherOptions),
     Review(ReviewAction),

@@ -30,6 +30,7 @@ use crate::domain::StateProvenance;
 use crate::domain::ViewId;
 use crate::operations::OperationError;
 use crate::store::SessionStore;
+use crate::window_ipc::CommandPaletteSnapshot;
 use crate::window_ipc::CompareAction;
 use crate::window_ipc::DefinitionAction;
 use crate::window_ipc::ExportAction;
@@ -259,10 +260,7 @@ impl ReviewGuiApp {
         let size = self.ctx.viewport_rect().size() * scale;
         LiveWindowSnapshot {
             compare_picker: self.compare.snapshot(),
-            command_palette: self
-                .commands
-                .as_ref()
-                .map(|palette| palette.snapshot(&self.launcher.form, active)),
+            command_palette: self.command_snapshot(active),
             window_id: window_id.clone(),
             pid: process::id(),
             display: self.display,
@@ -289,6 +287,8 @@ impl ReviewGuiApp {
             launcher_picker: launcher.and_then(LauncherScreen::picker_kind),
             commit_form: launcher.and_then(LauncherScreen::commit_form),
             revision_picker: launcher.and_then(LauncherScreen::revision_snapshot),
+            choices: launcher.and_then(LauncherScreen::choice_snapshot),
+            path_form: launcher.and_then(LauncherScreen::path_form),
             diff: active.map(|r| r.view.diff),
             displayed_source_rows: rows.map(SourceRows::len),
             hidden_context_lines: rows.map(|r| r.hidden),
@@ -349,6 +349,15 @@ impl ReviewGuiApp {
             viewport_height_px: size.y.round() as u32,
             pixels_per_point: scale,
         }
+    }
+
+    fn command_snapshot(
+        &self,
+        active: Option<&ReviewWindowState>,
+    ) -> Option<CommandPaletteSnapshot> {
+        self.commands
+            .as_ref()
+            .map(|palette| palette.snapshot(&self.launcher.form, active))
     }
 
     fn window_state(&self) -> WindowState {
@@ -438,6 +447,9 @@ impl ReviewGuiApp {
                 Some("Close the comparison first with window compare --dismiss")
             }
             Request::Submit => self.cannot_submit(),
+            Request::Choices(_) if self.active.is_some() => {
+                Some("Open the launcher before choosing a source.")
+            }
             Request::Revisions(_) if self.active.is_some() => {
                 Some("Open the launcher before choosing revisions.")
             }
@@ -476,8 +488,11 @@ impl ReviewGuiApp {
             delivered,
         }) = self.next_request()
         {
-            let response = match request {
-                Request::Show => Response::Snapshot(self.snapshot()),
+            let picker = match request {
+                Request::Show => {
+                    let _ = reply.send(Response::Snapshot(self.snapshot()));
+                    continue;
+                }
                 Request::ExplorerRows(page) => {
                     // Treat inspection as a frame boundary, just like capture.
                     self.inspect = Some(PendingExplorerPage { page, reply });
@@ -489,25 +504,38 @@ impl ReviewGuiApp {
                     // Render this surface before applying further queued changes.
                     break;
                 }
-                Request::Close(action) => match self.close.handle(
-                    action,
-                    self.active.as_mut().map(|a| &mut a.state),
-                    delivered,
-                ) {
-                    Ok(()) => Response::Snapshot(self.snapshot()),
-                    Err(error) => ReviewWindowState::rpc_error(&error),
-                },
+                Request::Close(action) => {
+                    let response = match self.close.handle(
+                        action,
+                        self.active.as_mut().map(|a| &mut a.state),
+                        delivered,
+                    ) {
+                        Ok(()) => Response::Snapshot(self.snapshot()),
+                        Err(error) => ReviewWindowState::rpc_error(&error),
+                    };
+                    let _ = reply.send(response);
+                    continue;
+                }
                 Request::Compare(action) => {
                     self.compare_action(action, Some(reply));
                     continue;
                 }
-                Request::Commands { query } => self.configure_commands(query),
+                Request::Commands { query } => {
+                    let _ = reply.send(self.configure_commands(query));
+                    continue;
+                }
                 Request::Reload => {
                     self.reload(reply);
                     continue;
                 }
-                Request::CancelBatch => self.cancel_work(WorkKind::Comparison),
-                Request::CancelClass => self.cancel_work(WorkKind::Class),
+                Request::CancelBatch => {
+                    let _ = reply.send(self.cancel_work(WorkKind::Comparison));
+                    continue;
+                }
+                Request::CancelClass => {
+                    let _ = reply.send(self.cancel_work(WorkKind::Class));
+                    continue;
+                }
                 Request::Submit => {
                     self.submit(Some(reply));
                     continue;
@@ -529,49 +557,29 @@ impl ReviewGuiApp {
                     self.return_to_launcher(options, Some(reply));
                     continue;
                 }
+                Request::Choices(options) => {
+                    self.launcher_navigation(LauncherAction::Choices(options), Some(reply));
+                    continue;
+                }
                 Request::Revisions(options) => {
                     self.launcher_navigation(LauncherAction::Revisions(options), Some(reply));
                     continue;
                 }
-                Request::Methods(action) => {
-                    self.picker_action(PickerAction::Methods(action), Some(reply));
-                    continue;
-                }
-                Request::Definition(action) => {
-                    self.picker_action(PickerAction::Definition(action), Some(reply));
-                    continue;
-                }
-                Request::Browse(action) => {
-                    self.picker_action(PickerAction::Browse(action), Some(reply));
-                    continue;
-                }
-                Request::Preview(action) => {
-                    self.picker_action(PickerAction::Preview(action), Some(reply));
-                    continue;
-                }
-                Request::Export(action) => {
-                    self.picker_action(PickerAction::Export(action), Some(reply));
-                    continue;
-                }
-                Request::Links(action) => {
-                    self.picker_action(PickerAction::Links(action), Some(reply));
-                    continue;
-                }
-                Request::Search(action) => {
-                    self.picker_action(PickerAction::Search(action), Some(reply));
-                    continue;
-                }
-                Request::Checks(action) => {
-                    self.picker_action(PickerAction::Checks(action), Some(reply));
-                    continue;
-                }
+                Request::Methods(action) => PickerAction::Methods(action),
+                Request::Definition(action) => PickerAction::Definition(action),
+                Request::Browse(action) => PickerAction::Browse(action),
+                Request::Preview(action) => PickerAction::Preview(action),
+                Request::Export(action) => PickerAction::Export(action),
+                Request::Links(action) => PickerAction::Links(action),
+                Request::Search(action) => PickerAction::Search(action),
+                Request::Checks(action) => PickerAction::Checks(action),
                 Request::Review(action) => {
                     self.review_action(action, reply);
                     // Relative scrolling must see the result of the previous command.
                     break;
                 }
             };
-            let _ = reply.send(response);
+            self.picker_action(picker, Some(reply));
         }
     }
 

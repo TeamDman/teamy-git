@@ -2,6 +2,7 @@ use super::attach::WindowAttachArgs;
 use super::browse::WindowBrowseArgs;
 use super::capture::WindowCaptureArgs;
 use super::checks::WindowChecksArgs;
+use super::choices::WindowChoicesArgs;
 use super::class::WindowClassArgs;
 use super::close::WindowCloseArgs;
 use super::commands::WindowCommandsArgs;
@@ -113,6 +114,8 @@ pub enum WindowCommand {
     Capture(WindowCaptureArgs),
     /// Attach a saved session to this window.
     Attach(WindowAttachArgs),
+    /// Navigate the launcher's folder or JAR picker and choose a path.
+    Choices(WindowChoicesArgs),
     /// Navigate the launcher's revision picker, browse history or choose a commit.
     Revisions(WindowRevisionsArgs),
     /// Show the Sessions launcher in this window.
@@ -161,6 +164,7 @@ impl WindowArgs {
             WindowCommand::Capture(args) => args.invoke().await,
             WindowCommand::Attach(args) => args.invoke().await,
             WindowCommand::Launcher(args) => args.invoke().await,
+            WindowCommand::Choices(args) => args.invoke().await,
             WindowCommand::Revisions(args) => args.invoke().await,
             WindowCommand::SelectFile(args) => args.invoke().await,
             WindowCommand::Explorer(args) => args.invoke().await,

@@ -1,5 +1,6 @@
 use super::FolderBaseline;
 use super::FolderPairPicker;
+use super::FolderPicker;
 use super::LauncherAction;
 use super::ProjectPicker;
 use super::PullPicker;
@@ -10,7 +11,6 @@ use super::SessionLauncherState;
 use crate::domain::FolderRevision;
 use crate::domain::LauncherMode;
 use crate::domain::LauncherPicker;
-use crate::operations::RepoBrowseOperation;
 use crate::operations::RepoInspectOperation;
 use crate::operations::WorkspaceOperation;
 use crate::store::SessionStore;
@@ -23,7 +23,6 @@ pub(super) struct LauncherScreen {
     pub search: String,
     pub picker: Option<(LauncherPicker, SelectionList)>,
     pub query: String,
-    pub location: String,
 }
 
 impl LauncherScreen {
@@ -121,17 +120,26 @@ impl LauncherScreen {
         if let Some(picker) = options.picker {
             self.pick(picker)?;
             if let Some(query) = options.query {
-                if let Some((_, SelectionList::Revisions(picker))) = &mut self.picker {
-                    picker.page.query = query;
-                    picker.page.filter();
-                } else {
-                    self.query = query;
-                }
+                self.apply_query(query);
             }
         } else {
             eyre::ensure!(options.query.is_none(), "use --query with --picker");
         }
         Ok(Screen::Launcher(Box::new(self)))
+    }
+
+    fn apply_query(&mut self, query: String) {
+        match &mut self.picker {
+            Some((_, SelectionList::Revisions(picker))) => {
+                picker.page.query = query;
+                picker.page.filter();
+            }
+            Some((_, SelectionList::Folders(picker))) => {
+                picker.list.query = query;
+                picker.filter();
+            }
+            _ => self.query = query,
+        }
     }
 
     fn pick(&mut self, target: LauncherPicker) -> eyre::Result<()> {
@@ -205,9 +213,6 @@ impl LauncherScreen {
                 eyre::bail!("Choose a picker that matches the comparison mode");
             }
         };
-        if let SelectionList::Folders(data) = &list {
-            self.location.clone_from(&data.path);
-        }
         self.picker = Some((target, list));
         self.query.clear();
         Ok(())
@@ -272,30 +277,24 @@ impl LauncherScreen {
             .ancestors()
             .find(|p| !p.as_os_str().is_empty() && !p.to_string_lossy().contains('*'))
             .unwrap_or(Path::new("."));
-        Ok(SelectionList::Folders(RepoBrowseOperation::browse(
+        Ok(SelectionList::Folders(Box::new(FolderPicker::load(
             start, true,
-        )?))
+        )?)))
     }
 
     pub(super) fn matching_jars(&self) -> Option<usize> {
-        let (_, SelectionList::Folders(data)) = self.picker.as_ref()? else {
+        let (_, SelectionList::Folders(picker)) = self.picker.as_ref()? else {
             return None;
         };
-        let query = self.query.to_lowercase();
-        Some(
-            data.jars
-                .as_ref()?
-                .iter()
-                .filter(|jar| jar.to_lowercase().contains(&query))
-                .count(),
-        )
+        picker.matching_jars()
     }
 
     fn folder_list(path: &str) -> eyre::Result<SelectionList> {
         let path = if path.is_empty() { "." } else { path };
-        Ok(SelectionList::Folders(RepoBrowseOperation::execute(
+        Ok(SelectionList::Folders(Box::new(FolderPicker::load(
             Path::new(path),
-        )?))
+            false,
+        )?)))
     }
 
     pub fn navigate(
@@ -309,35 +308,13 @@ impl LauncherScreen {
                 self.form.repo_path = path;
                 self.pick(LauncherPicker::Repository)?;
             }
-            LauncherAction::AddRoot(path) => {
-                self.form.workspace = WorkspaceOperation::add(store, &[path])?;
-                self.form.workspace_error = None;
-                self.picker = None;
-            }
             LauncherAction::RemoveRoot(path) => {
                 self.form.workspace = WorkspaceOperation::remove(store, &[path])?;
                 self.form.workspace_error = None;
                 self.picker = None;
             }
             LauncherAction::Pick(target) => self.pick(target)?,
-            LauncherAction::Browse(path) => {
-                let target = self
-                    .picker
-                    .as_ref()
-                    .ok_or_else(|| eyre::eyre!("No open picker"))?
-                    .0;
-                let folders = if matches!(target, LauncherPicker::BaseJar | LauncherPicker::HeadJar)
-                {
-                    Self::jar_list(path.trim())?
-                } else {
-                    Self::folder_list(path.trim())?
-                };
-                if let SelectionList::Folders(data) = &folders {
-                    self.location.clone_from(&data.path);
-                }
-                self.picker = Some((target, folders));
-                self.query.clear();
-            }
+            LauncherAction::Choices(request) => self.choose(store, request)?,
             LauncherAction::Revisions(request) => self.revise(request)?,
             LauncherAction::More => {
                 if let Some((_, SelectionList::Pulls(picker))) = &mut self.picker {
