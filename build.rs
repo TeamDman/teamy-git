@@ -10,6 +10,7 @@ use std::time::UNIX_EPOCH;
 fn main() {
     add_build_script_inputs();
     add_exe_resources();
+    delay_native_renderer();
     add_git_metadata();
     add_build_timestamp();
 }
@@ -30,6 +31,20 @@ fn add_build_script_inputs() {
     cargo_instruction(format_args!("rerun-if-changed=src"));
     if Path::new("crates").is_dir() {
         cargo_instruction(format_args!("rerun-if-changed=crates"));
+    }
+}
+
+/// glutin imports WGL even when the executable only runs a CLI command.
+/// Keep OpenGL out of CLI and CPU-only processes, including their teardown.
+/// The native launcher loads the system library before the first WGL call.
+fn delay_native_renderer() {
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows")
+        && env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc")
+    {
+        cargo_instruction(format_args!(
+            "rustc-link-arg-bin=teamy-git=/DELAYLOAD:OPENGL32.dll"
+        ));
+        cargo_instruction(format_args!("rustc-link-arg-bin=teamy-git=delayimp.lib"));
     }
 }
 

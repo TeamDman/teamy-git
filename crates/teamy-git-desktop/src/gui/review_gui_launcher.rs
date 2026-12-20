@@ -18,6 +18,10 @@ use eframe::egui::IconData;
 use eframe::egui::Vec2;
 use eframe::egui::ViewportBuilder;
 use tokio::sync::mpsc;
+#[cfg(all(windows, target_env = "msvc"))]
+use windows::Win32::Foundation::HMODULE;
+#[cfg(all(windows, target_env = "msvc"))]
+use windows::core::Owned;
 
 #[derive(Debug)]
 pub struct ReviewGuiLauncher;
@@ -82,6 +86,8 @@ impl ReviewGuiLauncher {
             let app = create(ctx.clone())?;
             return HeadlessWindow::run(&ctx, app, size, options.pixels_per_point());
         }
+        #[cfg(all(windows, target_env = "msvc"))]
+        let _opengl = load_native_renderer()?;
         let viewport = ViewportBuilder::default()
             .with_inner_size(size)
             .with_min_inner_size(PendingResize::MIN_SIZE);
@@ -103,4 +109,33 @@ impl ReviewGuiLauncher {
         )
         .map_err(|e| eyre::eyre!("Could not run review window: {e}"))
     }
+}
+
+/// Keep a reference to the system module while glutin and the MSVC delay
+/// loader resolve their imports. Neither needs to search the working directory.
+#[cfg(all(windows, target_env = "msvc"))]
+fn load_native_renderer() -> eyre::Result<Owned<HMODULE>> {
+    use eyre::WrapErr;
+    use windows::Win32::System::LibraryLoader::LOAD_LIBRARY_SEARCH_SYSTEM32;
+    use windows::Win32::System::LibraryLoader::LoadLibraryExW;
+    use windows::core::w;
+
+    // SAFETY: The DLL name is a fixed NUL-terminated string, restricted to
+    // System32. LoadLibraryExW returns one owned reference for FreeLibrary.
+    let module = unsafe { LoadLibraryExW(w!("opengl32.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32) }
+        .wrap_err("Cannot load Windows OpenGL for the native viewer")?;
+    // SAFETY: This is the only owner of the reference acquired above.
+    Ok(unsafe { Owned::new(module) })
+}
+
+#[cfg(all(test, windows, target_env = "msvc"))]
+#[test]
+fn native_renderer_resolves_wgl_without_a_window() {
+    use windows::Win32::System::LibraryLoader::GetProcAddress;
+    use windows::core::s;
+
+    let module = load_native_renderer().unwrap();
+    // SAFETY: The module stays loaded and the static symbol is NUL-terminated.
+    let create = unsafe { GetProcAddress(*module, s!("wglCreateContext")) };
+    assert!(create.is_some());
 }

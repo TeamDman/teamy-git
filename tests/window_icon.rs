@@ -60,9 +60,7 @@ fn main_ico_contains_all_nine_png_frames() {
 #[test]
 fn built_exe_embeds_main_icon_resource() {
     use std::os::windows::ffi::OsStrExt;
-    use windows::Win32::Foundation::FreeLibrary;
     use windows::Win32::Foundation::HINSTANCE;
-    use windows::Win32::Foundation::HMODULE;
     use windows::Win32::System::LibraryLoader::LOAD_LIBRARY_AS_DATAFILE;
     use windows::Win32::System::LibraryLoader::LOAD_LIBRARY_AS_IMAGE_RESOURCE;
     use windows::Win32::System::LibraryLoader::LoadLibraryExW;
@@ -74,16 +72,9 @@ fn built_exe_embeds_main_icon_resource() {
     use windows::Win32::UI::WindowsAndMessaging::SM_CXSMICON;
     use windows::Win32::UI::WindowsAndMessaging::SM_CYICON;
     use windows::Win32::UI::WindowsAndMessaging::SM_CYSMICON;
+    use windows::core::Owned;
     use windows::core::PCWSTR;
     use windows::core::w;
-
-    struct DatafileModule(HMODULE);
-    impl Drop for DatafileModule {
-        fn drop(&mut self) {
-            // SAFETY: This module was loaded exclusively by LoadLibraryExW in this test.
-            let _ = unsafe { FreeLibrary(self.0) };
-        }
-    }
 
     let exe = Path::new(env!("CARGO_BIN_EXE_teamy-git"));
     let wide: Vec<u16> = exe.as_os_str().encode_wide().chain([0]).collect();
@@ -96,8 +87,9 @@ fn built_exe_embeds_main_icon_resource() {
         )
     }
     .expect("load teamy-git.exe as image resource datafile");
-    let guard = DatafileModule(module);
-    let instance = HINSTANCE::from(guard.0);
+    // SAFETY: This test owns the single reference from LoadLibraryExW.
+    let guard = unsafe { Owned::new(module) };
+    let instance = HINSTANCE::from(*guard);
 
     for (cx_metric, cy_metric) in [(SM_CXICON, SM_CYICON), (SM_CXSMICON, SM_CYSMICON)] {
         // SAFETY: GetSystemMetrics reads immutable icon dimensions.
