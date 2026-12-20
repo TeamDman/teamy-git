@@ -2,6 +2,7 @@ use super::BatchProgress;
 use super::BrowseSnapshot;
 use super::CheckPickerSnapshot;
 use super::CommandPaletteSnapshot;
+use super::CommitFormSnapshot;
 use super::ComparePickerSnapshot;
 use super::DefinitionPickerSnapshot;
 use super::ExportSnapshot;
@@ -11,6 +12,7 @@ use super::MarkdownSnapshot;
 use super::MethodPickerSnapshot;
 use super::PreviewSnapshot;
 use super::ReviewProgress;
+use super::RevisionPickerSnapshot;
 use super::SearchPickerSnapshot;
 use super::WindowDisplay;
 use super::WindowState;
@@ -50,6 +52,10 @@ pub struct LiveWindowSnapshot {
     pub pending_operation: Option<String>,
     pub launcher_mode: Option<LauncherMode>,
     pub launcher_picker: Option<LauncherPicker>,
+    #[facet(default, skip_serializing_if=Option::is_none)]
+    pub commit_form: Option<Box<CommitFormSnapshot>>,
+    #[facet(default, skip_serializing_if=Option::is_none)]
+    pub revision_picker: Option<Box<RevisionPickerSnapshot>>,
     #[facet(default)]
     pub workspace_root_count: usize,
     #[facet(default)]

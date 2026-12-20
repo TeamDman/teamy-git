@@ -253,6 +253,7 @@ impl ReviewGuiApp {
         let active = self.active.as_ref().map(|a| &a.state);
         let picker = self.active.as_ref().and_then(|a| a.picker.as_ref());
         let launcher = active.is_none().then_some(&self.launcher);
+        let tags = launcher.and_then(|l| l.form.tag_prefixes());
         let rows = active.and_then(ReviewWindowState::diff_rows);
         let scale = self.ctx.pixels_per_point();
         let size = self.ctx.viewport_rect().size() * scale;
@@ -279,15 +280,15 @@ impl ReviewGuiApp {
             folder_base_commit: launcher.and_then(|l| l.form.git_folder_base().map(str::to_owned)),
             folder_base_prefix: launcher
                 .and_then(|l| l.form.git_folder_prefix().map(str::to_owned)),
-            folder_tag_prefix: launcher
-                .and_then(|l| l.form.tag_prefixes().map(|(tag, _)| tag.to_owned())),
-            folder_prefix: launcher
-                .and_then(|l| l.form.tag_prefixes().map(|(_, folder)| folder.to_owned())),
+            folder_tag_prefix: tags.map(|(tag, _)| tag.to_owned()),
+            folder_prefix: tags.map(|(_, folder)| folder.to_owned()),
             folder_tag_pins: launcher.map_or_else(Vec::new, LauncherScreen::selected_tag_pins),
             batch_progress: self.current_batch().map(BatchTask::snapshot),
             matching_pull_requests: launcher.and_then(LauncherScreen::matching_pull_requests),
             matching_repositories: launcher.and_then(LauncherScreen::matching_repositories),
             launcher_picker: launcher.and_then(LauncherScreen::picker_kind),
+            commit_form: launcher.and_then(LauncherScreen::commit_form),
+            revision_picker: launcher.and_then(LauncherScreen::revision_snapshot),
             diff: active.map(|r| r.view.diff),
             displayed_source_rows: rows.map(SourceRows::len),
             hidden_context_lines: rows.map(|r| r.hidden),
@@ -436,6 +437,10 @@ impl ReviewGuiApp {
             _ if self.compare.picker.is_some() => {
                 Some("Close the comparison first with window compare --dismiss")
             }
+            Request::Submit => self.cannot_submit(),
+            Request::Revisions(_) if self.active.is_some() => {
+                Some("Open the launcher before choosing revisions.")
+            }
             Request::Attach { .. }
             | Request::Launcher(_)
             | Request::LauncherBatch(_)
@@ -504,12 +509,8 @@ impl ReviewGuiApp {
                 Request::CancelBatch => self.cancel_work(WorkKind::Comparison),
                 Request::CancelClass => self.cancel_work(WorkKind::Class),
                 Request::Submit => {
-                    if let Some(reason) = self.cannot_submit() {
-                        Response::error(Kind::InvalidInput, reason)
-                    } else {
-                        self.submit(Some(reply));
-                        continue;
-                    }
+                    self.submit(Some(reply));
+                    continue;
                 }
                 Request::Resize { width, height } => {
                     self.resize = PendingResize::begin(&self.ctx, width, height, reply);
@@ -526,6 +527,10 @@ impl ReviewGuiApp {
                 | Request::LauncherBatch(options)
                 | Request::LauncherJarBatch(options) => {
                     self.return_to_launcher(options, Some(reply));
+                    continue;
+                }
+                Request::Revisions(options) => {
+                    self.launcher_navigation(LauncherAction::Revisions(options), Some(reply));
                     continue;
                 }
                 Request::Methods(action) => {
@@ -872,17 +877,24 @@ impl ReviewGuiApp {
                 }
             }
             LauncherAction::Open => self.submit(None),
-            navigation => {
-                let launcher = self.launcher.clone();
-                let store = self.store.clone();
-                self.pending = Some(PendingScreen::start(
-                    self.ctx.clone(),
-                    "Loading choices…",
-                    None,
-                    move || launcher.navigate(&store, navigation),
-                ));
-            }
+            navigation => self.launcher_navigation(navigation, None),
         }
+        self.ctx.request_repaint();
+    }
+
+    fn launcher_navigation(
+        &mut self,
+        navigation: LauncherAction,
+        reply: Option<oneshot::Sender<Response>>,
+    ) {
+        let launcher = self.launcher.clone();
+        let store = self.store.clone();
+        self.pending = Some(PendingScreen::start(
+            self.ctx.clone(),
+            "Loading choices…",
+            reply,
+            move || launcher.navigate(&store, navigation),
+        ));
         self.ctx.request_repaint();
     }
 

@@ -28,6 +28,7 @@ pub mod preview;
 pub mod reload;
 pub mod render_mode;
 pub mod resize;
+pub mod revisions;
 pub mod search;
 pub mod select_file;
 pub mod show;

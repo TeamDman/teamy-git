@@ -13,6 +13,7 @@ use super::LiveWindowSnapshot;
 use super::MethodAction;
 use super::PreviewAction;
 use super::ReviewAction;
+use super::RevisionPickerRequest;
 use super::SearchAction;
 use super::WINDOW_IPC_PROTOCOL_VERSION;
 use super::WindowCaptureReport;
@@ -173,6 +174,15 @@ impl WindowIpcClient {
     pub async fn launcher(&self, window_id: &WindowId) -> Result<LiveWindowSnapshot, Error> {
         self.configure_launcher(window_id, LauncherOptions::default())
             .await
+    }
+    /// # Errors
+    /// Returns invalid choices, history and IPC errors.
+    pub async fn revisions(
+        &self,
+        window_id: &WindowId,
+        request: RevisionPickerRequest,
+    ) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(window_id, Request::Revisions(request)).await
     }
     /// # Errors
     /// Returns picker, unsaved editor or IPC errors.

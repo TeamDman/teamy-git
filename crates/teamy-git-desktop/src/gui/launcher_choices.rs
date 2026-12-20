@@ -5,19 +5,13 @@ use super::theme;
 use crate::domain::LauncherMode;
 use crate::domain::LauncherPicker;
 use crate::operations::RepoBrowseReport;
-use crate::operations::RepoInspectReport;
-use chrono::DateTime;
 use eframe::egui::Atom;
 use eframe::egui::Button;
-use eframe::egui::FontId;
 use eframe::egui::Key;
-use eframe::egui::Label;
 use eframe::egui::RichText;
 use eframe::egui::ScrollArea;
 use eframe::egui::TextEdit;
-use eframe::egui::TextFormat;
 use eframe::egui::Ui;
-use eframe::egui::text::LayoutJob;
 use eframe::egui::vec2;
 use std::path::Path;
 
@@ -26,6 +20,12 @@ impl LauncherScreen {
         let Some((target, list)) = &mut self.picker else {
             return;
         };
+        if let SelectionList::Revisions(picker) = list {
+            if let Some(request) = picker.show(ui, *target, &self.form) {
+                *action = Some(Action::Revisions(request));
+            }
+            return;
+        }
         let label = match target {
             LauncherPicker::Pairs if self.form.mode == LauncherMode::Jars => "Match JAR builds",
             LauncherPicker::Pairs if self.form.tag_prefixes().is_some() => "Match release tags",
@@ -78,9 +78,7 @@ impl LauncherScreen {
             SelectionList::Folders(data) => {
                 Self::folder_choices(ui, data, &mut self.query, &mut self.location, action)
             }
-            SelectionList::Revisions(data) => {
-                Self::revision_choices(ui, data, &mut self.query, action)
-            }
+            SelectionList::Revisions(_) => return,
         };
         if let Some(value) = selection {
             let target = *target;
@@ -206,152 +204,5 @@ impl LauncherScreen {
                 }
             });
         selected
-    }
-
-    fn revision_choices(
-        ui: &mut Ui,
-        data: &RepoInspectReport,
-        query: &mut String,
-        action: &mut Option<Action>,
-    ) -> Option<String> {
-        let mut choice = None;
-        let root = data
-            .repo_path
-            .strip_prefix(r"\\?\")
-            .unwrap_or(&data.repo_path);
-        ui.add(Label::new(theme::secondary(root)).truncate());
-        ui.add(
-            TextEdit::singleline(query)
-                .margin(9)
-                .desired_width(f32::INFINITY)
-                .hint_text("Filter by branch, tag, commit, author or message"),
-        );
-        ui.add_space(8.);
-        let filter = query.to_lowercase();
-        let height = (ui.clip_rect().bottom() - ui.cursor().top() - 56.).max(150.);
-        let width = ui.available_width();
-        if width >= 610. {
-            ui.horizontal_top(|ui| {
-                ui.vertical(|ui| {
-                    ui.set_width(width * 0.34);
-                    choice = Self::refs(ui, data, &filter, height);
-                });
-                ui.separator();
-                ui.vertical(|ui| {
-                    ui.set_width(ui.available_width());
-                    choice =
-                        Self::commits_list(ui, data, &filter, height, action).or(choice.take());
-                });
-            });
-        } else {
-            choice = Self::refs(ui, data, &filter, height * 0.35);
-            ui.add_space(12.);
-            choice = Self::commits_list(ui, data, &filter, height * 0.55, action).or(choice);
-        }
-        choice
-    }
-
-    fn refs(ui: &mut Ui, data: &RepoInspectReport, filter: &str, height: f32) -> Option<String> {
-        let mut choice = None;
-        ui.label(theme::title("Branches and tags", 16.));
-        let items: Vec<_> = data
-            .references
-            .iter()
-            .filter(|r| filter.is_empty() || r.to_lowercase().contains(filter))
-            .collect();
-        if items.is_empty() {
-            ui.label(theme::secondary("No matching refs"));
-        }
-        ScrollArea::vertical()
-            .id_salt(("branches", &data.repo_path))
-            .max_height(height)
-            .auto_shrink([false, true])
-            .show_rows(ui, 34., items.len(), |ui, rows| {
-                for i in rows {
-                    let reference = items[i];
-                    let (kind, name) = reference
-                        .strip_prefix("refs/")
-                        .unwrap_or(reference)
-                        .split_once('/')
-                        .unwrap_or(("", reference));
-                    let label = match kind {
-                        "tags" => "Tag",
-                        "remotes" => "Remote",
-                        "heads" if data.branch.as_deref() == Some(name) => "Current",
-                        _ => "",
-                    };
-                    let button = Button::new((
-                        RichText::new(name).color(theme::ACCENT),
-                        Atom::grow(),
-                        theme::secondary(label).size(12.),
-                    ))
-                    .truncate()
-                    .min_size(vec2(ui.available_width(), 34.))
-                    .frame_when_inactive(false);
-                    if ui.add(button).on_hover_text(reference).clicked() {
-                        choice = Some(reference.clone());
-                    }
-                }
-            });
-        choice
-    }
-
-    fn commits_list(
-        ui: &mut Ui,
-        data: &RepoInspectReport,
-        filter: &str,
-        height: f32,
-        action: &mut Option<Action>,
-    ) -> Option<String> {
-        let mut choice = None;
-        ui.label(theme::title("Recent commits", 16.));
-        ScrollArea::vertical()
-            .id_salt(("history", &data.repo_path))
-            .max_height(height)
-            .auto_shrink([false, true])
-            .show(ui, |ui| {
-                let mut count = 0;
-                for commit in &data.commits {
-                    if !filter.is_empty()
-                        && !commit.id.as_str().contains(filter)
-                        && !commit.subject.to_lowercase().contains(filter)
-                        && !commit.author.to_lowercase().contains(filter)
-                    {
-                        continue;
-                    }
-                    count += 1;
-                    let authored = DateTime::from_timestamp(commit.committed_at, 0)
-                        .map_or_else(String::new, |t| t.format("%Y-%m-%d").to_string());
-                    let mut row = LayoutJob::default();
-                    row.append(
-                        &commit.id.as_str()[..8],
-                        0.,
-                        TextFormat::simple(FontId::monospace(14.), theme::ACCENT),
-                    );
-                    row.append(
-                        &commit.subject,
-                        10.,
-                        TextFormat::simple(FontId::proportional(14.), theme::TEXT),
-                    );
-                    let button = Button::new((row, Atom::grow()))
-                        .truncate()
-                        .min_size(vec2(ui.available_width(), 34.))
-                        .frame_when_inactive(false);
-                    let tip = format!(
-                        "{}\n{}   {}\n{}",
-                        commit.id, commit.author, authored, commit.subject
-                    );
-                    if ui.add(button).on_hover_text(tip).clicked() {
-                        choice = Some(commit.id.to_string());
-                    }
-                }
-                if count == 0 {
-                    ui.label(theme::secondary("No matching commits on this page"));
-                }
-                if data.next.is_some() && ui.button("Load older commits").clicked() {
-                    *action = Some(Action::More);
-                }
-            });
-        choice
     }
 }

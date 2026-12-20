@@ -9,6 +9,7 @@ use super::LinkAction;
 use super::MethodAction;
 use super::PreviewAction;
 use super::ReviewAction;
+use super::RevisionPickerRequest;
 use super::SearchAction;
 use crate::domain::SessionId;
 use crate::domain::ViewId;
@@ -50,6 +51,7 @@ pub enum WindowRpcRequest {
         view_id: Option<ViewId>,
     },
     Launcher(LauncherOptions),
+    Revisions(RevisionPickerRequest),
     LauncherBatch(LauncherOptions),
     LauncherJarBatch(LauncherOptions),
     Review(ReviewAction),

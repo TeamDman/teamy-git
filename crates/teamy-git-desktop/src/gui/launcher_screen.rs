@@ -3,6 +3,7 @@ use super::FolderPairPicker;
 use super::LauncherAction;
 use super::ProjectPicker;
 use super::PullPicker;
+use super::RevisionPicker;
 use super::Screen;
 use super::SelectionList;
 use super::SessionLauncherState;
@@ -120,7 +121,12 @@ impl LauncherScreen {
         if let Some(picker) = options.picker {
             self.pick(picker)?;
             if let Some(query) = options.query {
-                self.query = query;
+                if let Some((_, SelectionList::Revisions(picker))) = &mut self.picker {
+                    picker.page.query = query;
+                    picker.page.filter();
+                } else {
+                    self.query = query;
+                }
             }
         } else {
             eyre::ensure!(options.query.is_none(), "use --query with --picker");
@@ -171,7 +177,7 @@ impl LauncherScreen {
                     "HEAD",
                     RepoInspectOperation::PAGE_SIZE,
                 )?;
-                SelectionList::Revisions(report)
+                SelectionList::Revisions(Box::new(RevisionPicker::new(report)))
             }
             (LauncherMode::Jars, LauncherPicker::BaseJar | LauncherPicker::HeadJar) => {
                 let (current, other) = if target == LauncherPicker::BaseJar {
@@ -332,20 +338,10 @@ impl LauncherScreen {
                 self.picker = Some((target, folders));
                 self.query.clear();
             }
+            LauncherAction::Revisions(request) => self.revise(request)?,
             LauncherAction::More => {
                 if let Some((_, SelectionList::Pulls(picker))) = &mut self.picker {
                     picker.next_page()?;
-                }
-                if let Some((_, SelectionList::Revisions(history))) = &mut self.picker
-                    && let Some(next) = &history.next
-                {
-                    let mut more = RepoInspectOperation::execute(
-                        Path::new(&history.repo_path),
-                        next.as_str(),
-                        RepoInspectOperation::PAGE_SIZE,
-                    )?;
-                    history.commits.append(&mut more.commits);
-                    history.next = more.next;
                 }
             }
             _ => {

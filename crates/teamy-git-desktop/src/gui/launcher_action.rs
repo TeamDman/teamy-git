@@ -1,5 +1,6 @@
 use crate::domain::LauncherPicker;
 use crate::domain::SessionId;
+use crate::window_ipc::RevisionPickerRequest;
 
 #[derive(Debug)]
 pub(super) enum LauncherAction {
@@ -10,6 +11,7 @@ pub(super) enum LauncherAction {
     Resume(SessionId),
     Back,
     Pick(LauncherPicker),
+    Revisions(RevisionPickerRequest),
     Browse(String),
     Root(String),
     AddRoot(String),

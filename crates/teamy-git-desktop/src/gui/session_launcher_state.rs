@@ -2,6 +2,7 @@ use super::FolderBaseline;
 use crate::domain::LauncherMode;
 use crate::domain::SessionId;
 use crate::domain::ViewId;
+use crate::operations::CommitSummary;
 use crate::operations::ReviewFoldersOperation;
 use crate::operations::ReviewFoldersRequest;
 use crate::operations::ReviewGithubOperation;
@@ -42,12 +43,27 @@ pub struct SessionLauncherState {
     pub jar_pairs: Vec<String>,
     pub base: String,
     pub head: String,
+    /// Metadata for at most the two immutable commits chosen in the picker.
+    pub picked_commits: Vec<CommitSummary>,
     pub merge_base: String,
     pub pr_number: String,
     pub session_id: String,
     pub form_error: Option<String>,
 }
 impl SessionLauncherState {
+    pub(super) fn remember_commit(&mut self, commit: CommitSummary) {
+        self.picked_commits.retain(|old| {
+            old.id != commit.id && (self.base == old.id.as_str() || self.head == old.id.as_str())
+        });
+        self.picked_commits.push(commit);
+    }
+
+    pub(super) fn picked_commit(&self, input: &str) -> Option<&CommitSummary> {
+        self.picked_commits
+            .iter()
+            .find(|c| c.id.as_str() == input.trim())
+    }
+
     pub(super) fn selected_pairs(&self) -> &[String] {
         match self.mode {
             LauncherMode::Folders => &self.folder_pairs,

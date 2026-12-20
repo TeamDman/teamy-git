@@ -212,9 +212,38 @@ impl SessionLauncherState {
             });
         }
         ui.add_space(2.);
-        ui.label(theme::secondary(
-            "Choose a branch, tag or commit. The review stays pinned when a branch moves.",
-        ));
+        let left = self.revision_hint(ui, "Base", &self.base);
+        let right = self.revision_hint(ui, "Head", &self.head);
+        if !left && !right {
+            ui.label(theme::secondary(
+                "Choose a branch, tag or commit. The review stays pinned when a branch moves.",
+            ));
+        }
+    }
+
+    fn revision_hint(&self, ui: &mut Ui, side: &str, value: &str) -> bool {
+        let (kind, detail, tip) = if let Some(commit) = self.picked_commit(value) {
+            (
+                &commit.id.as_str()[..8],
+                commit.subject.as_str(),
+                format!("{}\n{}\n{}", commit.subject, commit.author, commit.id),
+            )
+        } else if let Some(name) = value.strip_prefix("refs/heads/") {
+            ("Branch", name, value.to_owned())
+        } else if let Some(name) = value.strip_prefix("refs/remotes/") {
+            ("Remote", name, value.to_owned())
+        } else if let Some(name) = value.strip_prefix("refs/tags/") {
+            ("Tag", name, value.to_owned())
+        } else {
+            return false;
+        };
+        ui.horizontal(|ui| {
+            ui.label(theme::secondary(side));
+            ui.label(theme::secondary(kind).color(theme::ACCENT));
+            ui.add(Label::new(theme::secondary(detail).color(theme::TEXT)).truncate())
+                .on_hover_text(tip);
+        });
+        true
     }
 
     fn needs_match(&self) -> bool {

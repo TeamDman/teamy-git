@@ -17,6 +17,8 @@ mod live_eol;
 mod live_jars;
 #[path = "support/live_links.rs"]
 mod live_links;
+#[path = "support/live_revisions.rs"]
+mod live_revisions;
 #[path = "support/live_sfml.rs"]
 mod live_sfml;
 #[path = "support/live_tree.rs"]

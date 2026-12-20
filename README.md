@@ -46,6 +46,28 @@ teamy-git repo inspect --repo . --kind commit --from main --query 'TeamDman docs
 
 The commit limit applies **before** filtering. Pass the returned `next` ID to `--from` to search the next page, even when this page has no matches. Reference-only searches return all matching names in one call.
 
+### Choose a revision in the launcher
+
+In **Commits**, choose a repository and click **Choose** beside either revision. In **Folders**, you can do the same for a Git base. **All** starts with the loaded commits followed by the repository's refs. Ctrl+1 through Ctrl+5 switch between All, Commits, Branches, Tags and Remotes. Type a query, then use ↑, ↓, Page Up, Page Down, Ctrl+Home or Ctrl+End. Enter or a double click fills the side you opened.
+
+Select a ref and press Alt+Right or **Browse history** to follow its first-parent commits. **Load older** or Ctrl+Page Down continues from the last loaded page. Esc or Alt+Left restores your search and selection. **Just this commit** fills both sides with the commit and its first parent. It requires a local parent, commit mode, and empty PR and merge base fields. Swapping sides keeps a selected commit's subject with its ID.
+
+The same picker is available in a running launcher. These commands browse the current repository's history without opening a review.
+
+```powershell
+teamy-git window launcher --window $windowId --mode commits --repo (Get-Location).Path --picker head-revision
+teamy-git window revisions --window $windowId --kind commit --action next
+$state = teamy-git --output-format json window show --window $windowId | ConvertFrom-Json
+$choice = $state.revision_picker.selected
+if ($choice.first_parent) {
+    teamy-git window revisions --window $windowId --to $choice.value --action single
+}
+```
+
+`window revisions` updates the existing picker. Use `--kind` or `--query` to narrow the list. `--to` focuses a full ref name or a full commit ID in those results. `--action` accepts `current`, `first`, `last`, `previous`, `next`, `page-up`, `page-down`, `history`, `older`, `back`, `choose` and `single`. The `revision_picker` report includes the selected item, its one-based position and the next history cursor. Inspect `commit_form` before using `window submit --window $windowId` to start the review.
+
+### Read the comparison
+
 New views open the first changed file. For mdBook reviews where the first file is `SUMMARY.md`, a changed Markdown chapter in that book opens first if available. The file list keeps its original order. Reopening a saved view restores your selection.
 
 Select text within one passage or table cell and choose **Comment** or press Ctrl+Enter. A green bar marks added passages. Inline shading marks additions within a passage. Click a red deletion marker to open **Both** at the original line. Select the removed text to comment on it. Alt+Left returns to your reading position. For an ambiguous selection, choose **Source** and select the exact characters.

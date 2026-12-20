@@ -1,8 +1,8 @@
 use super::FolderPairPicker;
 use super::ProjectPicker;
 use super::PullPicker;
+use super::RevisionPicker;
 use crate::operations::RepoBrowseReport;
-use crate::operations::RepoInspectReport;
 
 #[derive(Clone, Debug)]
 pub(super) enum SelectionList {
@@ -10,5 +10,5 @@ pub(super) enum SelectionList {
     Pairs(FolderPairPicker),
     Pulls(PullPicker),
     Folders(RepoBrowseReport),
-    Revisions(RepoInspectReport),
+    Revisions(Box<RevisionPicker>),
 }
