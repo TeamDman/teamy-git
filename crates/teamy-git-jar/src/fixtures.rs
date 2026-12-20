@@ -149,3 +149,18 @@ pub fn review_jar(head: bool) -> Result<Vec<u8>> {
         ("assets/notice.txt", b"unchanged file"),
     ])
 }
+
+#[cfg(test)]
+pub(crate) fn catching(class: &str, slot: u16, end_pc: u16) -> Vec<u8> {
+    // Add a pair of duplicate Class constants before the header.
+    let mut bytes = start("Handler", &["run", "()I", class], 1);
+    bytes[7] = 49; // No StackMapTable needed for this fixture.
+    bytes[9] = 16;
+    let location = bytes.len() - 12;
+    bytes.splice(location..location, [7, 0, 13, 7, 0, 13]);
+    words(&mut bytes, &[9, 11, 12, 1, 9, 0, 26, 1, 0, 0, 6]);
+    // Return 42. Catch the given type and return 0.
+    bytes.extend([0x10, 42, 0xac, 0x57, 3, 0xac]);
+    words(&mut bytes, &[1, 0, end_pc, 3, slot, 0, 0]);
+    bytes
+}

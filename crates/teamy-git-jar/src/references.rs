@@ -1,10 +1,12 @@
 //! A changed constant can affect an instruction whose raw operands did
 //! not change. Track direct links through the pool in dependency order.
 //! Bootstrap method bodies and unknown attributes stay unclassified.
+use super::class_change::CatchChange;
 use super::constant_pool::Constant;
 use super::constant_pool::Pool;
 use super::instructions::instructions;
 use super::method_code::Code;
+use super::method_code::handlers;
 use super::pool_indices::PoolComparison;
 
 #[derive(Debug)]
@@ -38,6 +40,33 @@ impl<'a> References<'a> {
             }
         }
         Self { pool, different }
+    }
+
+    pub fn catches(&self, base: &Code, head: &Code) -> Option<CatchChange> {
+        if base.handlers.len() != head.handlers.len() {
+            return Some(CatchChange::Layout);
+        }
+        let mut change = None;
+        for (a, b) in handlers(base.handlers).zip(handlers(head.handlers)) {
+            if (a.start, a.end, a.target) != (b.start, b.end, b.target) {
+                return Some(CatchChange::Layout);
+            }
+            if a.catch == b.catch
+                && !self
+                    .different
+                    .get(usize::from(a.catch))
+                    .copied()
+                    .unwrap_or(false)
+            {
+                continue;
+            }
+            if !self.pool.same_catch(a.catch, b.catch) {
+                change = Some(CatchChange::DifferentType);
+            } else if a.catch != b.catch {
+                change.get_or_insert(CatchChange::Reindexed);
+            }
+        }
+        change
     }
 
     pub fn touches(&self, code: &Code) -> bool {

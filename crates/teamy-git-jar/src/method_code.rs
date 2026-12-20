@@ -75,14 +75,34 @@ impl<'a> Code<'a> {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Handler {
+    pub start: u16,
+    pub end: u16,
+    pub target: u16,
+    pub catch: u16,
+}
+
+// The count in Code has already bounded the table to exactly 8 bytes per row.
+pub(super) fn handlers(bytes: &[u8]) -> impl Iterator<Item = Handler> {
+    bytes.as_chunks::<8>().0.iter().map(|row| {
+        let word = |n: usize| u16::from_be_bytes([row[n], row[n + 1]]);
+        Handler {
+            start: word(0),
+            end: word(2),
+            target: word(4),
+            catch: word(6),
+        }
+    })
+}
+
 fn validate_handlers(bytes: &[u8], starts: &[bool], pool: &Pool) -> Result<()> {
     let valid = |pc| starts.get(pc) == Some(&true);
-    let mut entries = Reader::new(bytes);
-    while !entries.bytes().is_empty() {
-        let start = usize::from(entries.u2()?);
-        let end = usize::from(entries.u2()?);
-        let handler = usize::from(entries.u2()?);
-        let catch = entries.u2()?;
+    for row in handlers(bytes) {
+        let start = usize::from(row.start);
+        let end = usize::from(row.end);
+        let handler = usize::from(row.target);
+        let catch = row.catch;
         ensure!(
             start < end && valid(start) && (end == starts.len() || valid(end)) && valid(handler),
             "Invalid exception handler offset"

@@ -45,6 +45,25 @@ impl<'a> PoolComparison<'a> {
         }
     }
 
+    fn symbols(&self) -> &(Vec<usize>, Vec<usize>) {
+        self.ids.get_or_init(|| {
+            let mut symbols = HashMap::new();
+            (
+                intern(self.base, &mut symbols),
+                intern(self.head, &mut symbols),
+            )
+        })
+    }
+
+    /// Nonzero catch slots were validated as Class when reading Code.
+    pub fn same_catch(&self, base: u16, head: u16) -> bool {
+        if base == 0 || head == 0 {
+            return base == head;
+        }
+        let (left, right) = self.symbols();
+        left[usize::from(base)] == right[usize::from(head)]
+    }
+
     pub fn indices_only(&self, base: &[u8], head: &[u8]) -> Option<PoolIndexChanges> {
         if base.len() != head.len() {
             return None;
@@ -70,13 +89,7 @@ impl<'a> PoolComparison<'a> {
             return None;
         }
         // Include unchanged indices: the referenced value can change in place.
-        let (left, right) = self.ids.get_or_init(|| {
-            let mut symbols = HashMap::new();
-            (
-                intern(self.base, &mut symbols),
-                intern(self.head, &mut symbols),
-            )
-        });
+        let (left, right) = self.symbols();
         for (a, b) in instructions(base).zip(instructions(head)) {
             let (a, b) = (a.ok()?, b.ok()?);
             if let Some((before, _)) = a.reference() {

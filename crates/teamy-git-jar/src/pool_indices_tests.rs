@@ -105,3 +105,52 @@ fn compare_every_other_byte_and_preserve_constant_types() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn catch_table_tracks_type_range_and_slot_independently() -> Result<()> {
+    use super::CatchChange;
+    use super::fixtures::catching;
+    let class = "java/lang/Exception";
+    let before = catching(class, 14, 2);
+    let report = |name: &str, slot, end| {
+        bytecode_diff(Some(&before), Some(&catching(name, slot, end)), None)
+    };
+    let hidden = report("java/lang/RuntimeException", 14, 2)?;
+    assert_eq!(hidden.evidence.summary.kind, JarKind::Unclassified);
+    assert_eq!(hidden.evidence.summary.referenced_constant_methods, 1);
+    let method = &hidden.evidence.methods[0];
+    assert_eq!(method.kind, MethodKind::ReferencedConstant);
+    assert!(!method.code_changes.instructions && !method.code_changes.exception_table);
+    assert_eq!(
+        method.code_changes.catch_change,
+        Some(CatchChange::DifferentType)
+    );
+    assert!(
+        hidden
+            .base
+            .unwrap()
+            .contains("catch #14  java/lang/Exception")
+    );
+    assert!(
+        hidden
+            .head
+            .unwrap()
+            .contains("catch #14  java/lang/RuntimeException")
+    );
+    for (slot, end, change) in [
+        (15, 2, CatchChange::Reindexed),
+        (0, 2, CatchChange::DifferentType),
+        (14, 3, CatchChange::Layout),
+        (0, 3, CatchChange::Layout),
+    ] {
+        let diff = report(class, slot, end)?;
+        let method = &diff.evidence.methods[0];
+        assert_eq!(method.kind, MethodKind::Bytecode);
+        assert!(method.code_changes.exception_table);
+        assert_eq!(method.code_changes.catch_change, Some(change));
+        if slot == 0 {
+            assert!(diff.head.unwrap().contains("catch #0  any"));
+        }
+    }
+    Ok(())
+}

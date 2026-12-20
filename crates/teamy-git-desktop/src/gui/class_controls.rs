@@ -1,6 +1,7 @@
 use super::PickerAction;
 use super::ReviewWindowState;
 use super::jar_filter;
+use super::method_status;
 use super::theme;
 use crate::domain::ClassDisplay;
 use crate::domain::ClassSelection;
@@ -8,8 +9,6 @@ use crate::domain::ClassView;
 use crate::domain::JarChange;
 use crate::domain::JarKind;
 use crate::domain::JavaSourceStatus;
-use crate::domain::MethodEvidence;
-use crate::domain::MethodKind;
 use crate::git_review::GitReviewReader;
 use crate::operations::FilesDiffOperation;
 use crate::operations::OperationError;
@@ -64,6 +63,7 @@ impl ReviewWindowState {
         let (class, jar) = (doc.class.as_ref()?, doc.jar.as_ref()?);
         let mut view = class.selection.view;
         let mut methods = false;
+        let mut separate_summary = false;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.;
             if ui
@@ -89,10 +89,15 @@ impl ReviewWindowState {
             if !class.methods.is_empty() {
                 methods=method_button(ui, class);
             }
-            if ui.available_width() > 96. {
+            if ui.available_width() < 188. && class.selection.method.is_some() {
+                separate_summary=true;
+            } else if ui.available_width() > 96. {
                 summary(ui, class, jar);
             }
         });
+        if separate_summary {
+            summary(ui, class, jar);
+        }
         if class.truncated {
             ui.colored_label(
                 theme::WARNING,
@@ -185,29 +190,8 @@ fn summary(ui: &mut Ui, class: &ClassDisplay, jar: &JarChange) {
             .iter()
             .find(|m| m.name == key.name && m.descriptor == key.descriptor)
     {
-        if let Some(evidence) = index_detail(method) {
-            detail = format!("{evidence}\n{detail}");
-        }
-        match method.kind {
-            MethodKind::Bytecode if method.code_changes.pool_indices_only.is_some() => {
-                let extra = if method.code_changes.exception_table {
-                    "   ·   Exceptions changed"
-                } else {
-                    ""
-                };
-                format!("{}{extra}", method_label(method))
-            }
-            MethodKind::Bytecode => code_label(
-                method.code_changes.instructions,
-                method.code_changes.exception_table,
-            ),
-            MethodKind::LineNumbersOnly => format!(
-                "Only line numbers changed   ·   {} in method",
-                method.proven_line_cells
-            ),
-            MethodKind::ReferencedConstant => "Referenced constant changed".into(),
-            kind => kind_label(kind).into(),
-        }
+        detail = format!("{}\n{detail}", method_status::method_detail(method));
+        method_status::summary(method)
     } else {
         match jar.kind {
             JarKind::Bytecode if jar.signature_changed => "Code and declarations changed".into(),
@@ -240,45 +224,6 @@ fn code_label(instructions: bool, exceptions: bool) -> String {
         _ => "Bytecode changed",
     }
     .into()
-}
-
-pub(super) fn method_label(method: &MethodEvidence) -> &'static str {
-    match &method.code_changes.pool_indices_only {
-        Some(index) if index.same_symbols() => "Indices · same symbols",
-        Some(index) if index.changed_symbols > 0 => "Indices · changed symbols",
-        Some(_) => "Indices · unresolved",
-        None => kind_label(method.kind),
-    }
-}
-
-pub(super) fn index_detail(method: &MethodEvidence) -> Option<String> {
-    let indices = method.code_changes.pool_indices_only.as_ref()?;
-    let mut details = format!(
-        "Only constant pool indices differ in the instruction bytes. {} of {} indices changed.\n{} changed symbols, {} unresolved bootstrap references.",
-        indices.changed_indices,
-        indices.references,
-        indices.changed_symbols,
-        indices.unresolved_bootstraps
-    );
-    if method.code_changes.exception_table {
-        details.push_str("\nThe exception table changed as well.");
-    }
-    if method.declaration_changed {
-        details.push_str("\nThe declaration also changed.");
-    }
-    Some(details)
-}
-
-pub(super) fn kind_label(kind: MethodKind) -> &'static str {
-    match kind {
-        MethodKind::Added => "Added",
-        MethodKind::Removed => "Removed",
-        MethodKind::Bytecode => "Bytecode",
-        MethodKind::Signature => "Signature",
-        MethodKind::LineNumbersOnly => "Line numbers",
-        MethodKind::ReferencedConstant => "Constant ref.",
-        MethodKind::Unclassified => "Unclassified",
-    }
 }
 
 fn method_button(ui: &mut Ui, class: &ClassDisplay) -> bool {

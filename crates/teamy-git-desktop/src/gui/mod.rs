@@ -5,6 +5,7 @@ mod pending_work;
 use pending_work::PendingWork;
 mod class_controls;
 mod method_picker;
+mod method_status;
 use method_picker::MethodPicker;
 mod method_navigation;
 mod variant_view;

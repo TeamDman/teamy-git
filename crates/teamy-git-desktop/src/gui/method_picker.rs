@@ -1,8 +1,9 @@
 use super::PickerList;
 use super::PickerRow;
-use super::class_controls::index_detail;
-use super::class_controls::kind_label;
-use super::class_controls::method_label;
+use super::method_status::catch_label;
+use super::method_status::kind_label;
+use super::method_status::method_detail;
+use super::method_status::method_label;
 use super::theme;
 use crate::domain::ClassDisplay;
 use crate::domain::ClassView;
@@ -59,11 +60,12 @@ impl MethodPicker {
         for (index, m) in class.methods.iter().enumerate() {
             if !words.is_empty() {
                 let name = format!(
-                    "{}{} {} {}",
+                    "{}{} {} {} {}",
                     m.name,
                     m.descriptor,
                     kind_label(m.kind),
-                    method_label(m)
+                    method_label(m),
+                    catch_label(m.code_changes.catch_change)
                 )
                 .to_lowercase();
                 if !words.iter().all(|word| name.contains(*word)) {
@@ -232,14 +234,12 @@ fn row(ui: &mut Ui, class: &ClassDisplay, index: usize, selected: bool) -> bool 
         _ => theme::ACCENT,
     };
     let kind = method_label(method);
-    let mut tip = format!(
-        "{}{}\n{kind}   ·   {location}",
-        method.name, method.descriptor
+    let tip = format!(
+        "{}{}\n{}   ·   {location}",
+        method.name,
+        method.descriptor,
+        method_detail(method)
     );
-    if let Some(detail) = index_detail(method) {
-        tip.push('\n');
-        tip.push_str(&detail);
-    }
     PickerRow {
         number: index + 1,
         kind,
@@ -278,6 +278,7 @@ fn keyboard_search_chooses_exact_overload_and_escape_cancels() {
         code_changes: CodeChanges {
             instructions: true,
             exception_table: false,
+            catch_change: None,
             referenced_constant: false,
             pool_indices_only: None,
         },

@@ -4,6 +4,7 @@ use super::class_file::Member;
 use super::constant_pool::Pool;
 use super::instructions::instructions;
 use super::method_code::Code;
+use super::method_code::handlers;
 use crate::ClassEvidence;
 use eyre::Result;
 use std::fmt;
@@ -101,14 +102,18 @@ impl Listing {
                 self.line(format_args!("                          {}", hex(rest)));
             }
         }
-        for row in code.handlers.as_chunks::<8>().0 {
-            let word = |n: usize| u16::from_be_bytes([row[n], row[n + 1]]);
+        for row in handlers(code.handlers) {
+            if self.truncated {
+                return Ok(());
+            }
+            let name = if row.catch == 0 {
+                "any"
+            } else {
+                pool.class(row.catch)?
+            };
             self.line(format_args!(
-                "  catch #{}  @{}..{}  -> {}",
-                word(6),
-                word(0),
-                word(2),
-                word(4)
+                "  catch #{}  {name}  @{}..{}  -> {}",
+                row.catch, row.start, row.end, row.target
             ));
         }
         if !code.lines.is_empty() {

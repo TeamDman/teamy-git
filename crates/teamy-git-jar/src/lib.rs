@@ -27,6 +27,7 @@ mod references;
 pub use archive::ArchiveInfo;
 pub use archive::MAX_JAR_BYTES;
 pub use archive::read_jar;
+pub use class_change::CatchChange;
 pub use class_change::ClassEvidence;
 pub use class_change::ClassInfo;
 pub use class_change::CodeChanges;

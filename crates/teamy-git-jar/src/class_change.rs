@@ -22,10 +22,24 @@ pub enum MethodKind {
     Unclassified,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Facet)]
+#[facet(rename_all = "kebab-case")]
+#[repr(u8)]
+pub enum CatchChange {
+    /// Same ranges, targets and caught classes in the same order.
+    Reindexed,
+    /// At least one aligned handler catches a different type.
+    DifferentType,
+    /// Changed handler count, protected range or handler location.
+    Layout,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Facet)]
 pub struct CodeChanges {
     pub instructions: bool,
     pub exception_table: bool,
+    #[facet(default,skip_serializing_if=Option::is_none)]
+    pub catch_change: Option<CatchChange>,
     pub referenced_constant: bool,
     #[facet(default,skip_serializing_if=Option::is_none)]
     pub pool_indices_only: Option<PoolIndexChanges>,
@@ -207,11 +221,16 @@ impl MethodEvidence {
             .zip(after)
             .is_some_and(|(a, b)| a.handlers != b.handlers);
         let declaration_changed = base.map(|m| &m.declaration) != head.map(|m| &m.declaration);
-        let referenced_constant_changed = !instructions_changed
-            && before.zip(after).is_some()
-            && references
-                .zip(before)
-                .is_some_and(|(refs, code)| refs.touches(code));
+        let catch_change = references
+            .zip(before.zip(after))
+            .and_then(|(refs, (a, b))| refs.catches(a, b));
+        let referenced_constant_changed = (!exception_table_changed
+            && catch_change == Some(CatchChange::DifferentType))
+            || (!instructions_changed
+                && after.is_some()
+                && references
+                    .zip(before)
+                    .is_some_and(|(refs, code)| refs.touches(code)));
         if base.map(|m| m.raw) == head.map(|m| m.raw)
             && !referenced_constant_changed
             && !declaration_changed
@@ -250,6 +269,7 @@ impl MethodEvidence {
             code_changes: CodeChanges {
                 instructions: instructions_changed,
                 exception_table: exception_table_changed,
+                catch_change,
                 referenced_constant: referenced_constant_changed,
                 pool_indices_only,
             },
