@@ -41,6 +41,7 @@ pub use comparison::compare_jars;
 pub use jar_change::JarChange;
 pub use jar_change::JarCounts;
 pub use jar_change::JarKind;
+pub use layout::MAX_ENTRY as MAX_ENTRY_BYTES;
 pub use pool_indices::PoolIndexChanges;
 
 #[cfg(test)]

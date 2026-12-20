@@ -83,12 +83,15 @@ fn constructor(out: &mut Vec<u8>, line: u16) {
 /// A banner moves three source positions by one line.
 #[must_use]
 pub fn shifted(head: bool) -> Vec<u8> {
+    shifted_by(u16::from(head))
+}
+
+fn shifted_by(delta: u16) -> Vec<u8> {
     let mut out = start(
         "Shifted",
         &["convert", "(I)I", "SourceFile", "Shifted.java"],
         2,
     );
-    let delta = u16::from(head);
     constructor(&mut out, 2 + delta);
     method(
         &mut out,
@@ -104,6 +107,10 @@ pub fn shifted(head: bool) -> Vec<u8> {
 /// Only `value(int)` changes, `value()` continues to return 42.
 #[must_use]
 pub fn counter(head: bool) -> Vec<u8> {
+    counter_with_iconst(4 + u8::from(head))
+}
+
+fn counter_with_iconst(op: u8) -> Vec<u8> {
     let mut out = start(
         "Counter",
         &["value", "(I)I", "()I", "SourceFile", "Counter.java"],
@@ -114,7 +121,7 @@ pub fn counter(head: bool) -> Vec<u8> {
         &mut out,
         [9, 11, 12],
         [2, 1],
-        &[0x1a, 4 + u8::from(head), 0x60, 0xac],
+        &[0x1a, op, 0x60, 0xac],
         &[(0, 4)],
     );
     method(&mut out, [9, 11, 13], [1, 0], &[0x10, 42, 0xac], &[(0, 7)]);
@@ -146,6 +153,18 @@ pub fn review_jar(head: bool) -> Result<Vec<u8>> {
         ("demo/Counter.class", &counter(head)),
         ("demo/Shifted.class", &shifted(head)),
         ("assets/config.json", config),
+        ("assets/notice.txt", b"unchanged file"),
+    ])
+}
+
+/// A second build target. Adds three instead of two, with a two-line banner.
+/// # Errors
+/// Returns ZIP encoding errors for the updated small JVM fixture.
+pub fn variant_jar() -> Result<Vec<u8>> {
+    jar(&[
+        ("demo/Counter.class", &counter_with_iconst(6)),
+        ("demo/Shifted.class", &shifted_by(2)),
+        ("assets/config.json", b"{\"offset\": 3}\r\n"),
         ("assets/notice.txt", b"unchanged file"),
     ])
 }

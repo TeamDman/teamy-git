@@ -379,7 +379,9 @@ teamy-git files variants --left mc-1-19-2 --right mc-1-21-1 --path $path --split
 teamy-git files variants --left mc-1-19-2 --right mc-1-21-1 --path $path --side base --context 0
 ```
 
-The two entries identify the exact session revisions, pins, paths, modes and blob IDs. A missing side has no mode or blob. An empty file still has both. `change_count` counts runs of text changes. `same_entry` also checks the resolved paths and modes. The line and split-row fields follow `files diff` with the left session in the base column and the right session in the head column. Add `--inline` or `--syntax` to inspect edit ranges or tokens. Each side must be a regular UTF-8 text file of at most 2 MiB and 100,000 lines, or absent on that side.
+The two entries identify the exact session revisions, pins, paths, modes and blob IDs. A missing side has no mode or blob. An empty file still has both. `change_count` counts runs of text changes. `same_entry` also checks the resolved paths and modes. The line and split-row fields follow `files diff` with the left session in the base column and the right session in the head column. Add `--inline` or `--syntax` to inspect edit ranges or tokens. Text comparisons accept regular UTF-8 files of at most 2 MiB and 100,000 lines per side. A side can also be absent.
+
+For a `.class` path in [two JAR reviews](docs/jar-reviews.md#compare-two-versions-of-a-class), `files variants` shows bytecode. Pass `--class-view raw` for the differing bytes, or `--method` and `--descriptor` to focus a changed overload. The line numbers belong to the listing.
 
 Choose **Diff versions** or press Ctrl+D on a path with multiple changes. The viewer picks one review from each of the first two groups. Use the two drop-downs to choose other reviews, **Swap** to reverse direction and **Heads** or **Bases** to inspect the result or the starting point. When two changes have identical heads, the viewer opens their bases first. The number before each review is the group in the results.
 

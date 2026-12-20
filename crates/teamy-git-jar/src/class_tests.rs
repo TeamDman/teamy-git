@@ -132,6 +132,16 @@ fn raw_proof_accepts_only_exactly_the_six_line_number_bytes() -> Result<()> {
 }
 
 #[test]
+fn malformed_identical_classes_need_no_inference_about_differences() {
+    let same = crate::class_evidence(Some(b"?"), Some(b"?"));
+    assert_eq!(same.summary.kind, crate::JarKind::Unchanged);
+    assert!(same.summary.reason.is_some());
+    let different = crate::class_evidence(Some(b"?"), Some(b"!"));
+    assert_eq!(different.summary.kind, crate::JarKind::Unclassified);
+    assert!(different.summary.reason.is_some());
+}
+
+#[test]
 fn a_java_literal_may_carry_a_lone_surrogate_but_it_cannot_name_a_method() -> Result<()> {
     let bytes = [0, 3, 1, 0, 5, b'a', 0xed, 0xa0, 0x81, b'b', 8, 0, 1];
     let pool = Pool::read(&mut Reader::new(&bytes))?;

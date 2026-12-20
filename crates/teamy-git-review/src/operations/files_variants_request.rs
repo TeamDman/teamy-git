@@ -1,4 +1,5 @@
 use super::DiffOptions;
+use crate::domain::ClassSelection;
 use crate::domain::DiffSide;
 use crate::domain::RepoRelativePath;
 use crate::domain::SessionId;
@@ -11,4 +12,5 @@ pub struct FilesVariantsRequest {
     pub path: RepoRelativePath,
     pub side: DiffSide,
     pub options: DiffOptions,
+    pub class: Option<ClassSelection>,
 }

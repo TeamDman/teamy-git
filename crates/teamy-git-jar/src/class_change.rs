@@ -89,8 +89,8 @@ pub struct ClassEvidence {
     pub methods: Vec<MethodEvidence>,
 }
 
-/// Inspect both raw class files. Unsupported inputs produce unclassified
-/// evidence and never turn a malformed class into a debug-only success.
+/// Inspect both raw class files. Byte equality needs no parser. Unsupported
+/// differences remain unclassified, including malformed line tables.
 #[must_use]
 pub fn class_evidence(base: Option<&[u8]>, head: Option<&[u8]>) -> ClassEvidence {
     Pair::parse(base, head).evidence()
@@ -101,10 +101,12 @@ pub(super) struct Pair<'a> {
     pub base: Option<ClassFile<'a>>,
     pub head: Option<ClassFile<'a>>,
     pub issue: Option<String>,
+    identical: bool,
 }
 
 impl<'a> Pair<'a> {
     pub fn parse(base: Option<&'a [u8]>, head: Option<&'a [u8]>) -> Self {
+        let identical = base == head;
         let mut issues = Vec::new();
         let mut parse = |label: &str, bytes: &'a [u8]| match ClassFile::parse(bytes) {
             Ok(file) => Some(file),
@@ -118,6 +120,7 @@ impl<'a> Pair<'a> {
         Self {
             base,
             head,
+            identical,
             issue: (!issues.is_empty()).then(|| issues.join(" · ")),
         }
     }
@@ -129,8 +132,11 @@ impl<'a> Pair<'a> {
             head: self.head.as_ref().map(ClassInfo::from),
             methods: Vec::new(),
         };
-        if let Some(problem) = &self.issue {
-            report.summary.reason = Some(problem.clone());
+        if self.identical {
+            report.summary.kind = JarKind::Unchanged;
+        }
+        report.summary.reason.clone_from(&self.issue);
+        if self.identical || self.issue.is_some() {
             return report;
         }
         let mut summary = JarChange::simple(JarKind::Unclassified);
@@ -139,7 +145,6 @@ impl<'a> Pair<'a> {
             (None, None) => summary.kind = JarKind::Unchanged,
             (None, Some(_)) => summary.kind = JarKind::ClassAdded,
             (Some(_), None) => summary.kind = JarKind::ClassRemoved,
-            (Some(a), Some(b)) if a.bytes == b.bytes => summary.kind = JarKind::Unchanged,
             (Some(a), Some(b)) => {
                 summary.signature_changed = a.class != b.class || a.fields != b.fields;
                 match line_proof::prove(a, b) {

@@ -12,6 +12,8 @@ mod review_jars_request;
 pub use review_jars_request::ReviewJarsRequest;
 mod files_variants_request;
 pub use files_variants_request::FilesVariantsRequest;
+mod loaded_variants;
+pub use loaded_variants::LoadedVariants;
 mod variant_source;
 pub use variant_source::VariantSource;
 mod variant_summary;

@@ -7,7 +7,7 @@ use figue as args;
 #[derive(Arbitrary, Debug, Default, Facet, PartialEq)]
 #[facet(rename_all = "kebab-case")]
 pub struct ClassSelectionArgs {
-    /// Show JVM bytecode (default), raw bytes or source via configured Vineflower.
+    /// Show JVM bytecode (default) or raw bytes. Source requires a single review and configured Vineflower.
     #[facet(args::named)]
     pub class_view: Option<ClassView>,
     /// Show a changed method by its JVM name. Requires --descriptor.

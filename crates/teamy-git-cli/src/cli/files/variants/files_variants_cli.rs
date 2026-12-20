@@ -1,3 +1,4 @@
+use crate::cli::files::ClassSelectionArgs;
 use crate::cli::output::CliOutput;
 use crate::domain::DiffSide;
 use crate::domain::EolMode;
@@ -12,7 +13,7 @@ use arbitrary::Arbitrary;
 use facet::Facet;
 use figue as args;
 
-/// Diff two versions of one changed path. Output contains source code.
+/// Diff two versions of one changed path. Class views support bytecode and raw.
 #[derive(Arbitrary, Debug, Facet, PartialEq)]
 #[facet(rename_all = "kebab-case")]
 pub struct FilesVariantsArgs {
@@ -43,6 +44,9 @@ pub struct FilesVariantsArgs {
     /// Align the left and right line indices. Implies --inline.
     #[facet(args::named, default)]
     pub split: bool,
+    /// Narrow a JAR comparison to raw bytes or one changed method.
+    #[facet(flatten, default)]
+    pub evidence: ClassSelectionArgs,
 }
 
 impl FilesVariantsArgs {
@@ -57,6 +61,7 @@ impl FilesVariantsArgs {
                 right: SessionId::parse(self.right)?,
                 path: RepoRelativePath::parse(self.path)?,
                 side: self.side.unwrap_or_default(),
+                class: self.evidence.parse()?,
                 options: DiffOptions {
                     syntax: self.syntax,
                     inline: self.inline,

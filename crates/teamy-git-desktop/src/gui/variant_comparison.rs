@@ -191,6 +191,7 @@ impl CompareResults {
             right,
             side,
             path,
+            class: None,
             options: DiffOptions {
                 syntax: true,
                 inline: true,
@@ -203,12 +204,13 @@ impl CompareResults {
             "Comparing versions…",
             None,
             move || {
-                let (summary, diff) = FilesVariantsOperation::load(&store, &request)?;
+                let loaded = FilesVariantsOperation::load(&store, &request)?;
+                let summary = loaded.summary;
                 eyre::ensure!(
                     summary.left.comparison == pins[0] && summary.right.comparison == pins[1],
                     "A saved comparison changed. Refresh Compare reviews with Ctrl+R."
                 );
-                let mut viewer = VariantViewer::new(summary, diff, settings);
+                let mut viewer = VariantViewer::new(summary, loaded.diff, settings);
                 if let Some(target) = target {
                     viewer.navigate(&Action::Jump(target))?;
                 }

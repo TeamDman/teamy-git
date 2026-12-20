@@ -31,37 +31,16 @@ impl FilesDiffOperation {
                 "Choose a changed .class entry in a JAR review.",
             ));
         }
-        selection.validate().map_err(Error::invalid)?;
         let pair = reader.read_blob_pair(&file)?;
-        let (before, after) = (pair.base, pair.head);
-        let method = selection
-            .method
-            .as_ref()
-            .map(|m| (m.name.as_str(), m.descriptor.as_str()));
-        let data = match selection.view {
-            ClassView::Bytecode => bytecode_diff(before.as_deref(), after.as_deref(), method)
-                .map_err(Error::invalid)?,
-            ClassView::Raw => raw_class_diff(before.as_deref(), after.as_deref()),
-            ClassView::Source => {
-                return Err(Error::invalid("Load the Java source view explicitly."));
-            }
-        };
+        let listing = ClassListing::render(pair.base.as_deref(), pair.head.as_deref(), selection)?;
         let mut doc = Self::generated_document(
             file,
-            after.as_ref().map_or(0, Vec::len),
-            data.evidence.summary,
-            data.base.as_deref().unwrap_or_default(),
-            data.head.as_deref().unwrap_or_default(),
+            pair.head.as_ref().map_or(0, Vec::len),
+            listing.change,
+            &listing.base,
+            &listing.head,
         )?;
-        doc.class = Some(Box::new(ClassDisplay {
-            selection: selection.clone(),
-            base: data.evidence.base,
-            head: data.evidence.head,
-            methods: data.evidence.methods,
-            truncated: data.truncated,
-            source: None,
-            java_methods: Vec::new(),
-        }));
+        doc.class = Some(listing.display);
         Ok(doc)
     }
 
@@ -116,5 +95,49 @@ impl FilesDiffOperation {
             line.head_bytes = None;
         }
         Ok(diff)
+    }
+}
+
+pub(super) struct ClassListing {
+    pub base: String,
+    pub head: String,
+    pub change: JarChange,
+    pub display: Box<ClassDisplay>,
+}
+
+impl ClassListing {
+    pub fn render(
+        before: Option<&[u8]>,
+        after: Option<&[u8]>,
+        selection: &ClassSelection,
+    ) -> Result<Self, Error> {
+        selection.validate().map_err(Error::invalid)?;
+        let method = selection
+            .method
+            .as_ref()
+            .map(|m| (m.name.as_str(), m.descriptor.as_str()));
+        let data = match selection.view {
+            ClassView::Bytecode => bytecode_diff(before, after, method).map_err(Error::invalid)?,
+            ClassView::Raw => raw_class_diff(before, after),
+            ClassView::Source => {
+                return Err(Error::invalid(
+                    "Compare versions with bytecode or raw bytes. For Java source, open a single review.",
+                ));
+            }
+        };
+        Ok(Self {
+            base: data.base.unwrap_or_default(),
+            head: data.head.unwrap_or_default(),
+            change: data.evidence.summary,
+            display: Box::new(ClassDisplay {
+                selection: selection.clone(),
+                base: data.evidence.base,
+                head: data.evidence.head,
+                methods: data.evidence.methods,
+                truncated: data.truncated,
+                source: None,
+                java_methods: Vec::new(),
+            }),
+        })
     }
 }

@@ -62,6 +62,20 @@ $comparison.compare_picker.sessions
 
 Choose a changed path with `window compare --window $windowId --path $path`. Inspect `compare_picker.targets` in the JSON reply. Open a target with `window compare --window $windowId --path $path --open $sessionId --if-revision $viewRevision`, using the target's `session_id` and `view_revision`.
 
+## Compare two versions of a class
+
+When a class changed in two reviews, `files variants` compares the resulting classes directly. Pass `--side base` to compare the originals. Use the batch above and a shared path from `session compare`.
+
+```powershell
+$versions = @('--left', $batch.reviews[0].session_id, '--right', $batch.reviews[1].session_id)
+$path = 'demo/Counter.class'
+teamy-git files variants @versions --path $path --split --context 3
+teamy-git files variants @versions --path $path --side base --class-view raw
+teamy-git files variants @versions --path $path --method value --descriptor '(I)I'
+```
+
+`jar` describes differences **between the two selected versions**. A method listed in one review may be unchanged across versions. Check `class.methods` in the version diff for exact method names and descriptors. `same_entry` checks the whole class even when viewing one method or a truncated listing. A missing class and a zero-length payload remain distinct. The left and right line counts refer to the generated listing. Its rows carry no blob byte ranges. Java source is available within a single saved review.
+
 ## Read the evidence
 
 The reader initially favors a class with changed instructions. Use the entry filter above **Changed files** or pass `--jar-kind` to `files list`, `files tree` or `window filter`. Keep the default filter for the complete review.

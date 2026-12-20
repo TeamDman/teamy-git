@@ -11,7 +11,7 @@ use teamy_cancellation::CancellationScope;
 
 const MAX_ENTRIES: usize = 20_000;
 const MAX_CENTRAL: usize = 16 * 1024 * 1024;
-const MAX_ENTRY: usize = 32 * 1024 * 1024;
+pub const MAX_ENTRY: usize = 32 * 1024 * 1024;
 const MAX_EXPANDED: usize = 512 * 1024 * 1024;
 const MAX_NAME: usize = 1024;
 const MAX_DEPTH: usize = 64;
