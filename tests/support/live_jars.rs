@@ -233,6 +233,18 @@ fn live_java_matches_cli_and_preserves_evidence() {
     assert!(bytecode.java_source.is_none() && bytecode.find.is_none());
     assert_eq!(bytecode.jar, java.jar);
     assert_eq!(bytecode.class_selection, Some(ClassSelection::default()));
+    let shifted = call(&[
+        "select-file",
+        "--path",
+        "demo/Shifted.class",
+        "--if-revision",
+        "1",
+    ]);
+    assert_eq!(shifted.jar.unwrap().kind, JarKind::LineNumbersOnly);
+    let matching = call(&["class", "--class-view", "source", "--if-revision", "2"]);
+    assert!(matching.java_source.unwrap().identical_text);
+    assert_eq!(matching.hidden_context_lines, Some(0));
+    assert!(matching.displayed_source_rows.unwrap() > 3);
     close_window(gui, root, &win);
 }
 

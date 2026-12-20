@@ -25,7 +25,13 @@ impl SourceRows {
             total: diff.lines.len(),
             ..Self::default()
         };
-        if settings.layout == DiffLayout::Unified && settings.context.is_none() {
+        // Equal Java, aligned line endings and mode-only changes can all
+        // produce an entirely unchanged document. Positive context must
+        // leave something to read. An explicit changes-only view still folds.
+        let context = settings
+            .context
+            .filter(|&n| n == 0 || !diff.changes.is_empty());
+        if settings.layout == DiffLayout::Unified && context.is_none() {
             return result;
         }
         if settings.layout == DiffLayout::Split {
@@ -42,7 +48,7 @@ impl SourceRows {
                     .unwrap_or(0),
             ];
         }
-        let mask = settings.context.map(|n| diff.context_mask(n));
+        let mask = context.map(|n| diff.context_mask(n));
         let mut append = |row: DisplayRow| {
             if let Some(i) = row.source()
                 && mask.as_ref().is_some_and(|shown| !shown[i])
@@ -179,6 +185,7 @@ mod tests {
                 inline: None,
             };
             if n == 3 {
+                diff.changes.push(diff.lines.len());
                 let mut removed = line.clone();
                 removed.head_line = None;
                 diff.lines.push(removed);
@@ -187,6 +194,34 @@ mod tests {
             diff.lines.push(line);
         }
         diff
+    }
+
+    #[test]
+    fn matching_text_stays_readable_unless_changes_only_was_requested() {
+        let mut diff = source();
+        diff.lines.retain(|line| !line.is_change());
+        diff.changes.clear();
+        for layout in [DiffLayout::Unified, DiffLayout::Split] {
+            let view = |context| {
+                SourceRows::build(
+                    &diff,
+                    DiffSettings {
+                        layout,
+                        context,
+                        ..DiffSettings::default()
+                    },
+                )
+            };
+            let visible = view(Some(5));
+            assert_eq!(visible.len(), diff.lines.len());
+            assert_eq!(visible.hidden, 0);
+            assert_eq!(visible.row(0).source(), Some(0));
+            let mut folded = view(Some(0));
+            assert_eq!(folded.hidden, diff.lines.len());
+            assert_eq!(folded.len(), 1);
+            assert!(folded.expand_at(0));
+            assert_eq!(folded.len(), visible.len());
+        }
     }
 
     #[test]

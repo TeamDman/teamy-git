@@ -112,18 +112,23 @@ fn java_note(ui: &mut Ui, source: &JavaSourceStatus, count: usize) {
         notes.push(reason.clone());
     }
     if source.identical_text {
-        notes.push("Java matches. Class bytes differ.".into());
+        notes.push(if source.method_focused {
+            "Method text matches. Class bytes differ.".into()
+        } else {
+            "Java matches. Class bytes differ.".into()
+        });
     }
     if messages {
         notes.push("Unresolved enum switch".into());
     }
     if source.syntax_errors {
-        notes.push("Generated Java has syntax errors".into());
+        notes.push("Syntax errors in generated class".into());
     }
     if !source.method_focused && count != 0 {
         notes.push(format!(
-            "{} of {count} changed methods mapped",
-            source.mapped_methods
+            "{} of {count} changed {} mapped",
+            source.mapped_methods,
+            if count == 1 { "method" } else { "methods" }
         ));
     }
     let version = format!("Vineflower {}", info.version);
