@@ -9,10 +9,13 @@ use arborium::GrammarStore;
 use arborium::Highlighter;
 use std::cmp::Reverse;
 use std::mem;
+use std::panic::resume_unwind;
 use std::sync::Arc;
 use std::sync::LazyLock;
+use std::thread;
 use teamy_git_symbols::JavaTemplate;
 use teamy_git_symbols::SourceLanguage;
+use tracing::Span;
 
 static GRAMMARS: LazyLock<Arc<GrammarStore>> = LazyLock::new(|| Arc::new(GrammarStore::new()));
 
@@ -43,17 +46,44 @@ impl SourceDiff {
         base: Option<&str>,
         head: Option<&str>,
     ) {
-        let mut parser = Highlighter::with_store(Arc::clone(&GRAMMARS));
-        let mut old = if self.lines.iter().any(|l| l.head_line.is_none()) {
-            Self::source_tokens(
-                &mut parser,
-                old_path.unwrap_or(path),
-                base.unwrap_or_default(),
-            )
+        let base = base
+            .filter(|_| self.lines.iter().any(|l| l.head_line.is_none()))
+            .unwrap_or_default();
+        let head = head.unwrap_or_default();
+        let old_path = old_path.unwrap_or(path);
+        let before = || Self::source_tokens(old_path, base);
+        let after = || Self::source_tokens(path, head);
+        // Keep small/one-sided reviews inline. The two complete sources are
+        // independent, so a large diff needs at most one additional worker.
+        let (mut old, mut new) = if base.len().min(head.len()) >= 64 * 1024
+            && old_path
+                .extension()
+                .and_then(SourceLanguage::for_extension)
+                .is_some()
+            && path
+                .extension()
+                .and_then(SourceLanguage::for_extension)
+                .is_some()
+            && thread::available_parallelism().is_ok_and(|n| n.get() > 1)
+        {
+            let span = Span::current();
+            thread::scope(|scope| {
+                let worker = thread::Builder::new()
+                    .name("highlight-base".into())
+                    .spawn_scoped(scope, || span.in_scope(before));
+                let current = after();
+                let previous = match worker {
+                    Ok(worker) => worker.join().unwrap_or_else(|panic| resume_unwind(panic)),
+                    Err(_) => before(),
+                };
+                (previous, current)
+            })
         } else {
-            Vec::new()
+            (before(), after())
         };
-        let mut new = Self::source_tokens(&mut parser, path, head.unwrap_or_default());
+        if old.is_empty() && new.is_empty() {
+            return;
+        }
         for line in &mut self.lines {
             let tokens = match (line.head_line, line.base_line) {
                 (Some(n), _) => new.get_mut(n - 1),
@@ -66,17 +96,14 @@ impl SourceDiff {
         }
     }
 
-    fn source_tokens(
-        parser: &mut Highlighter,
-        path: &RepoRelativePath,
-        text: &str,
-    ) -> Vec<Vec<SyntaxSpan>> {
+    fn source_tokens(path: &RepoRelativePath, text: &str) -> Vec<Vec<SyntaxSpan>> {
         let Some(language) = path.extension().and_then(SourceLanguage::for_extension) else {
             return Vec::new();
         };
         if text.is_empty() || u32::try_from(text.len()).is_err() {
             return Vec::new();
         }
+        let mut parser = Highlighter::with_store(Arc::clone(&GRAMMARS));
         if language == SourceLanguage::Java {
             let template = JavaTemplate::scan(path.as_str(), text);
             let mut rows = if let Some(tokens) = java::tokens(text, template.as_ref()) {
@@ -84,9 +111,9 @@ impl SourceDiff {
             } else if let Some(plan) = &template
                 && let Ok(masked) = plan.highlighting_input()
             {
-                Self::tokens(parser, language.grammar(), &masked)
+                Self::tokens(&mut parser, language.grammar(), &masked)
             } else {
-                Self::tokens(parser, language.grammar(), text)
+                Self::tokens(&mut parser, language.grammar(), text)
             };
             if let Some(plan) = template {
                 for (n, raw) in plan.directives() {
@@ -97,7 +124,7 @@ impl SourceDiff {
             }
             return rows;
         }
-        Self::tokens(parser, language.grammar(), text)
+        Self::tokens(&mut parser, language.grammar(), text)
     }
 
     fn directive(raw: &str) -> Vec<SyntaxSpan> {
@@ -345,5 +372,37 @@ mod tests {
         assert!(has(4, SyntaxKind::Comment));
         assert!(has(6, SyntaxKind::Comment));
         assert!(has(7, SyntaxKind::Type));
+    }
+
+    #[test]
+    fn large_pins_match_their_independent_syntax() {
+        use crate::domain::BaseDeletionIndicator;
+        use crate::domain::LineRange;
+        let path = RepoRelativePath::parse("src/Example.java").unwrap();
+        let pad = " ".repeat(64 * 1024);
+        let before = format!("/* old{pad}\npublic class Gone {{}}\n*/");
+        let after = format!("// new{pad}\npublic class Now {{}}");
+        let mut diff = SourceDiff::from_hunks(
+            &before,
+            &after,
+            &[LineRange::new(1, 2).unwrap()],
+            &[BaseDeletionIndicator {
+                base_lines: LineRange::new(1, 3).unwrap(),
+                head_anchor_line: 1,
+                deleted_line_count: 3,
+            }],
+            true,
+        );
+        diff.highlight(&path, Some(&before), Some(&after));
+        let a = SourceDiff::source_tokens(&path, &before);
+        let b = SourceDiff::source_tokens(&path, &after);
+        assert_eq!(diff.lines.len(), 5);
+        for line in diff.lines {
+            let expected = match line.head_line {
+                Some(n) => &b[n - 1],
+                None => &a[line.base_line.unwrap() - 1],
+            };
+            assert_eq!(&line.syntax, expected);
+        }
     }
 }
