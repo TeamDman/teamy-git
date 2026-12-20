@@ -1,4 +1,5 @@
 use crate::cli::output::CliOutput;
+use crate::domain::DiffSide;
 use crate::domain::LineRange;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
@@ -12,13 +13,16 @@ use arbitrary::Arbitrary;
 use facet::Facet;
 use figue as args;
 
-/// Open a reference at the review head or control the current preview.
+/// Open a reference on either side or control the current preview.
 #[derive(Arbitrary, Debug, Facet, PartialEq)]
 #[facet(rename_all = "kebab-case")]
 pub struct WindowPreviewArgs {
     /// Live window ID from window list.
     #[facet(args::named)]
     pub window: String,
+    /// Side of the file to open with --path. Base reads the merge base. Defaults to head.
+    #[facet(args::named)]
+    pub side: Option<DiffSide>,
     /// Repository-relative file to preview, including unchanged files.
     #[facet(args::named)]
     pub path: Option<String>,
@@ -58,6 +62,10 @@ impl WindowPreviewArgs {
             self.end_line.is_none() || self.line.is_some(),
             "--end-line requires --line"
         );
+        eyre::ensure!(
+            self.path.is_some() || self.side.is_none(),
+            "Use --side with --path."
+        );
         let lines = self
             .line
             .map(|first| LineRange::new(first, self.end_line.unwrap_or(first)))
@@ -90,6 +98,7 @@ impl WindowPreviewArgs {
         ) {
             (Some(path), Some(rev), lines, None, None, false, false) => Action::Open {
                 path: RepoRelativePath::parse(path)?,
+                side: self.side.unwrap_or_default(),
                 lines,
                 expected_view_revision: Revision::new(rev)?,
             },

@@ -7,6 +7,8 @@ use std::fs;
 use std::path::Path;
 use std::process::Output;
 use teamy_git::document::LinkTarget;
+use teamy_git::domain::DiffSide;
+use teamy_git::domain::LineEnding;
 use teamy_git::domain::RepoRelativePath;
 use teamy_git::domain::SyntaxKind;
 use teamy_git::operations::FilesLinksReport;
@@ -397,4 +399,84 @@ fn link_budgets_keep_results_aligned_and_skip_overflow_targets() {
     assert_eq!(checked.results[34].status, LinkStatus::LimitReached);
     assert_eq!(checked.results[35].status, LinkStatus::Verified);
     assert_eq!(checked.results[36].status, LinkStatus::Verified);
+}
+
+#[test]
+fn preview_uses_the_merge_base_and_reports_side_specific_raw_coordinates() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    let repo = root.join("docs");
+    fs::create_dir(&repo).unwrap();
+    init(&repo);
+    let key = "old.rs";
+    let prefix = "// é🎮\r\n";
+    let body = "fn old_version() {}";
+    let original = format!("{prefix}{body}\r\n");
+    fs::write(repo.join(key), &original).unwrap();
+    let common = commit(&repo);
+    fs::write(repo.join(key), "fn base_branch_tip() {}").unwrap();
+    let base = commit(&repo);
+    fs::write(repo.join(key), "fn new_version() {}").unwrap();
+    let head = commit(&repo);
+    ok(
+        root,
+        &[
+            "review",
+            "open",
+            "--session",
+            "docs",
+            "--repo",
+            "docs",
+            "--base",
+            &base,
+            "--merge-base",
+            &common,
+            "--head",
+            &head,
+        ],
+    );
+    fs::write(repo.join(key), "fn local() {}").unwrap();
+    let before = snapshot(&repo);
+    let old = read(
+        root,
+        key,
+        &[
+            "--side",
+            "base",
+            "--line",
+            "2",
+            "--syntax",
+            "--context",
+            "0",
+        ],
+    );
+    assert_eq!(old.side, DiffSide::Base);
+    assert_eq!(old.commit.as_str(), common);
+    assert_ne!(old.commit.as_str(), base);
+    assert_eq!(old.lines.len(), 1);
+    let line = &old.lines[0];
+    assert_eq!((line.base_line, line.head_line), (Some(2), None));
+    assert_eq!(line.ending, LineEnding::Crlf);
+    assert_eq!(line.text, body);
+    let bytes = line.base_bytes.unwrap();
+    assert_eq!(bytes.start, prefix.len());
+    assert_eq!(&original[bytes.start..bytes.end], body);
+    assert_eq!(line.head_bytes, None);
+    assert!(
+        line.syntax
+            .iter()
+            .any(|span| span.kind == SyntaxKind::Keyword
+                && &line.text[span.bytes.start..span.bytes.end] == "fn")
+    );
+    let current = read(root, key, &[]);
+    assert_eq!(current.side, DiffSide::Head);
+    assert_eq!(current.commit.as_str(), head);
+    assert_eq!(current.lines[0].text, "fn new_version() {}");
+    assert_eq!(current, read(root, key, &["--side", "head"]));
+    assert!(
+        !preview(root, key, &["--side", "base", "--link", "1"])
+            .status
+            .success()
+    );
+    assert_eq!(before, snapshot(&repo));
 }

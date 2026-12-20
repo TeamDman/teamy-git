@@ -5,6 +5,7 @@ use super::PreviewTarget;
 use crate::document::LinkTarget;
 use crate::document::ReviewDocument;
 use crate::document::SourceDiff;
+use crate::domain::DiffSide;
 use crate::domain::LineRange;
 use crate::domain::RepoRelativePath;
 use crate::domain::StateProvenance;
@@ -17,7 +18,7 @@ impl FilesPreviewOperation {
     pub(super) const MAX_BYTES: u64 = 2 * 1024 * 1024;
     pub(super) const MAX_LINES: usize = 100_000;
 
-    /// Read a file at the review head or the exact commit named in a Markdown link.
+    /// Read a file from either side of the comparison or the exact commit named in a Markdown link.
     /// No working tree, mutable reference or network fallback is allowed.
     ///
     /// # Errors
@@ -37,7 +38,7 @@ impl FilesPreviewOperation {
                 .pinned_text(&target.commit, &target.path, Self::MAX_BYTES)?
         else {
             let message = if session.source.changed_paths_only()
-                && target.commit == session.comparison.head
+                && target.commit == *session.comparison.commit(request.side)
             {
                 "file in folder snapshot (only changed paths were saved)"
             } else {
@@ -56,7 +57,7 @@ impl FilesPreviewOperation {
         } else {
             (request.lines, None)
         };
-        let mut source = SourceDiff::head_only(&text);
+        let mut source = SourceDiff::one_side(&text, request.side);
         let line_count = source.lines.len();
         if let Some(range) = focus
             && (range.start_line == 0
@@ -68,7 +69,10 @@ impl FilesPreviewOperation {
             )));
         }
         if request.syntax {
-            source.highlight(&target.path, None, Some(&text));
+            match request.side {
+                DiffSide::Base => source.highlight(&target.path, Some(&text), None),
+                DiffSide::Head => source.highlight(&target.path, None, Some(&text)),
+            }
         }
         let mut lines = source.lines;
         if let Some(n) = request.context {
@@ -87,6 +91,7 @@ impl FilesPreviewOperation {
             link: request.link,
             repository: target.repository,
             commit: target.commit,
+            side: request.side,
             path: target.path,
             blob_id,
             focus,

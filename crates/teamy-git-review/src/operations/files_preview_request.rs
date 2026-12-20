@@ -1,3 +1,4 @@
+use crate::domain::DiffSide;
 use crate::domain::LineRange;
 use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
@@ -7,6 +8,7 @@ use std::path::PathBuf;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FilesPreviewRequest {
     pub session_id: SessionId,
+    pub side: DiffSide,
     pub path: RepoRelativePath,
     pub link: Option<usize>,
     pub repo: Option<PathBuf>,

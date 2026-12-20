@@ -1,3 +1,4 @@
+use crate::domain::DiffSide;
 use crate::domain::GitObjectId;
 use crate::domain::LineRange;
 use crate::domain::RenderMode;
@@ -11,6 +12,8 @@ pub struct PreviewSnapshot {
     /// One-based result to return to with window definition --resume.
     #[facet(default, skip_serializing_if = Option::is_none)]
     pub definition_number: Option<usize>,
+    #[facet(default)]
+    pub side: DiffSide,
     pub commit: GitObjectId,
     pub path: RepoRelativePath,
     pub mode: RenderMode,

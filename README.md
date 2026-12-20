@@ -583,10 +583,11 @@ The live picker shows pages of 100. Use `window show` for the selected path and 
 
 ### Preview pinned files
 
-Use `files preview` to read UTF-8 source from the head of a review, including unchanged files. Add `--link` to follow a numbered Markdown reference instead. For a GitHub code link, supply a local checkout with the exact commit or add that repository root to the workspace. Teamy Git checks the review repository and the saved roots without a recursive search.
+Use `files preview` to read UTF-8 source from either side of a review, including unchanged Git files. Direct paths default to `--side head`. Use `--side base` for a deleted file or the earlier version. This reads the comparison’s merge base, so use the old path for a rename. The reported commit and the corresponding `base_line` and `base_bytes` or `head_line` and `head_bytes` identify the source. Add `--link` to follow a numbered reference from head Markdown instead. For a GitHub code link, supply a local checkout with the exact commit or add that repository root to the workspace. Teamy Git checks the review repository and the saved roots without a recursive search.
 
 ```powershell
 teamy-git files preview --session docs-pr-4 --path src/screen-capture.md --line 8 --context 2
+teamy-git files preview --session docs-pr-4 --path src/SUMMARY.md --side base --line 1 --context 3
 teamy-git files preview --session docs-pr-4 --path src/SUMMARY.md --link 35 --context 4
 teamy-git files preview --session docs-pr-4 --path src/cursor-hero-uia.md --link 3 --repo ../cursor-hero-v2 --syntax --context 0
 teamy-git workspace add --root ../cursor-hero-v2
@@ -600,6 +601,7 @@ Previews are local reads. They never follow filesystem links, check out code or 
 Use `window preview` to read a file without moving the selection, changing the open tabs or giving the reference draft anchors. Markdown opens rendered by default. A line range opens the source with those lines highlighted. Press Ctrl+G or click the line number to jump within a reference. Enter a line, a range like `12-15` or a fragment like `#L12-L15`. **Show cited lines** returns to the original destination. **Wrap** and Alt+Z change the reference’s source pane only. Auto wraps Markdown and leaves code unwrapped. Press Esc to close the preview.
 
 ```powershell
+teamy-git window preview --window $windowId --path src/SUMMARY.md --side base --if-revision 1
 teamy-git window preview --window $windowId --path src/screen-capture.md --if-revision 1
 teamy-git window preview --window $windowId --mode split-markdown
 teamy-git window preview --window $windowId --source-percent 40

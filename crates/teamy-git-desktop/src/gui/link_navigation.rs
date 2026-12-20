@@ -285,6 +285,7 @@ impl AttachedReviewSession {
                     session_id: state.session.session_id.clone(),
                     path,
                     link: Some(number),
+                    side: DiffSide::Head,
                     repo: repo.map(PathBuf::from),
                     lines: None,
                     context: None,
@@ -310,6 +311,7 @@ impl AttachedReviewSession {
         match action {
             PreviewAction::Open {
                 path,
+                side,
                 lines,
                 expected_view_revision,
             } => {
@@ -318,6 +320,7 @@ impl AttachedReviewSession {
                     session_id: self.state.session.session_id.clone(),
                     path,
                     link: None,
+                    side,
                     repo: None,
                     lines,
                     context: None,

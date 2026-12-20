@@ -2,6 +2,7 @@ use super::FilesLinksOperation;
 use super::FilesPreviewRequest;
 use super::OperationError as Error;
 use crate::document::LinkTarget;
+use crate::domain::DiffSide;
 use crate::domain::GitObjectId;
 use crate::domain::RepoRelativePath;
 use crate::git_review::GitReviewReader;
@@ -25,6 +26,11 @@ impl PreviewTarget {
         request: &FilesPreviewRequest,
     ) -> Result<Self, Error> {
         let target = if let Some(number) = request.link {
+            if request.side != DiffSide::Head {
+                return Err(Error::invalid(
+                    "Numbered links are from head Markdown. Use --side base with a direct file path.",
+                ));
+            }
             if request.lines.is_some() {
                 return Err(Error::invalid("choose a link or a line range"));
             }
@@ -50,7 +56,7 @@ impl PreviewTarget {
                 Ok(Self {
                     reader: GitReviewReader::open_source(&session.source)?,
                     repository: session.source.repository_name(),
-                    commit: session.comparison.head.clone(),
+                    commit: session.comparison.commit(request.side).clone(),
                     path,
                     fragment,
                 })

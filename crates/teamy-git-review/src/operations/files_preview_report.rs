@@ -1,5 +1,6 @@
 use crate::domain::BlobId;
 use crate::domain::DiffLine;
+use crate::domain::DiffSide;
 use crate::domain::GitObjectId;
 use crate::domain::LineRange;
 use crate::domain::RepoRelativePath;
@@ -16,6 +17,9 @@ pub struct FilesPreviewReport {
     pub origin: RepoRelativePath,
     pub link: Option<usize>,
     pub repository: String,
+    /// For a direct path, the chosen side of the diff. For links, the origin side.
+    #[facet(default)]
+    pub side: DiffSide,
     pub commit: GitObjectId,
     pub path: RepoRelativePath,
     pub blob_id: BlobId,

@@ -1,4 +1,5 @@
 use crate::cli::output::CliOutput;
+use crate::domain::DiffSide;
 use crate::domain::LineRange;
 use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
@@ -19,7 +20,10 @@ pub struct FilesPreviewArgs {
     /// Review session ID.
     #[facet(args::named)]
     pub session: String,
-    /// File on head, or the changed Markdown file containing --link.
+    /// Pinned side of a direct path. Base reads the merge base. Defaults to head.
+    #[facet(args::named)]
+    pub side: Option<DiffSide>,
+    /// File at that commit, or the changed Markdown file containing --link.
     #[facet(args::named)]
     pub path: String,
     /// Follow a numbered Markdown link from files links.
@@ -69,6 +73,7 @@ impl FilesPreviewArgs {
                 session_id: SessionId::parse(self.session)?,
                 path: RepoRelativePath::parse(self.path)?,
                 link: self.link,
+                side: self.side.unwrap_or_default(),
                 repo: self.repo.map(PathBuf::from),
                 lines,
                 context: self.context,

@@ -1,3 +1,4 @@
+use crate::domain::DiffSide;
 use crate::domain::LineRange;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
@@ -10,6 +11,8 @@ use facet::Facet;
 #[repr(u8)]
 pub enum PreviewAction {
     Open {
+        #[facet(default)]
+        side: DiffSide,
         path: RepoRelativePath,
         lines: Option<LineRange>,
         expected_view_revision: Revision,

@@ -1,5 +1,6 @@
 use super::ReferenceViewer;
 use super::ReviewWindowState;
+use crate::domain::DiffSide;
 use crate::domain::GitObjectId;
 use crate::domain::LineRange;
 use crate::operations::FilesPreviewOperation;
@@ -55,6 +56,7 @@ pub(super) fn reference_fixture(source: &str, citation: LineRange) -> ReferenceV
     let report = FilesPreviewOperation::execute(
         &state.store,
         FilesPreviewRequest {
+            side: DiffSide::Head,
             session_id: state.session.session_id,
             path: state.view.selected_file.unwrap(),
             link: None,

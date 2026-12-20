@@ -1,4 +1,5 @@
 use super::*;
+use teamy_git::domain::DiffSide;
 use teamy_git::domain::RenderMode;
 use teamy_git::domain::WordWrap;
 
@@ -550,4 +551,82 @@ fn check_links_shows_counts_and_keeps_destination_text_out_of_status() {
     assert_eq!(call(&["links", "--dismiss"]), initial);
     call(&["close"]);
     await_exit(gui, root, &win);
+}
+
+#[test]
+fn base_preview_supports_deleted_markdown_and_leaves_the_review_untouched() {
+    let temp = TempDir::new().unwrap();
+    let root = temp.path();
+    let repo = root.join("docs");
+    fs::create_dir(&repo).unwrap();
+    init(&repo);
+    let original = "gone.md";
+    let path = repo.join(original);
+    fs::write(&path, "# Before\r\n\r\nA deleted [page](other.md).\r\n").unwrap();
+    let base = commit(&repo);
+    fs::remove_file(&path).unwrap();
+    fs::write(repo.join("other.md"), "# New").unwrap();
+    let head = commit(&repo);
+    let _: ReviewOpenReport = json(
+        root,
+        &[
+            "review",
+            "open",
+            "--repo",
+            "docs",
+            "--session",
+            "book",
+            "--base",
+            &base,
+            "--head",
+            &head,
+        ],
+    );
+    fs::write(&path, "# Untracked").unwrap();
+    let before = snapshot(&repo);
+    let (gui, win) = launch(root, "book");
+    let call = |args: &[&str]| {
+        json::<LiveWindowSnapshot>(root, &[&["window"][..], args, &["--window", &win]].concat())
+    };
+    let initial = call(&["show"]);
+    let target = call(&[
+        "preview",
+        "--side",
+        "base",
+        "--path",
+        original,
+        "--if-revision",
+        "1",
+        "--line",
+        "3",
+    ]);
+    let preview = target.preview.unwrap();
+    assert_eq!(preview.side, DiffSide::Base);
+    assert_eq!(preview.commit.as_str(), base);
+    assert_eq!(preview.focus.unwrap().start_line, 3);
+    let image = capture(root, &win, "old-source.png");
+    let split = call(&["preview", "--mode", "split-markdown"]);
+    assert_eq!(split.state, initial.state);
+    assert_eq!(split.open_tabs, initial.open_tabs);
+    assert_eq!(split.preview.unwrap().side, DiffSide::Base);
+    assert_ne!(image.sha256, capture(root, &win, "old-split.png").sha256);
+    for args in [
+        &["--side", "base", "--line", "1"][..],
+        &["--path", original, "--if-revision", "1"],
+        &["--path", original, "--side", "base", "--if-revision", "99"],
+    ] {
+        assert!(
+            !run(
+                root,
+                &[&["window", "preview", "--window", &win][..], args].concat()
+            )
+            .status
+            .success()
+        );
+    }
+    assert_eq!(call(&["show"]).preview.unwrap().side, DiffSide::Base);
+    assert_eq!(call(&["preview", "--dismiss"]), initial);
+    call(&["close"]);
+    await_exit(gui, root, &win);
+    assert_eq!(before, snapshot(&repo));
 }

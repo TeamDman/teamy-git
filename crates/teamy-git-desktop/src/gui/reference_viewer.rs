@@ -8,6 +8,7 @@ use super::reference_jump::ReferenceJump;
 use super::reference_source::ReferenceSource;
 use super::theme;
 use crate::document::ReviewDocument;
+use crate::domain::DiffSide;
 use crate::domain::LayoutUpdate;
 use crate::domain::LineEnding;
 use crate::domain::LineRange;
@@ -198,7 +199,7 @@ impl ReferenceViewer {
                 .and_then(|lines| {
                     lines.iter().find_map(|line| {
                         let content = line.text.trim_start();
-                        let start = line.head_bytes?.start;
+                        let start = line.bytes(self.report.side)?.start;
                         (!content.is_empty()).then_some(start + line.text.len() - content.len())
                     })
                 });
@@ -213,6 +214,7 @@ impl ReferenceViewer {
             link: self.report.link,
             definition_number: self.definition_number,
             commit: self.report.commit.clone(),
+            side: self.report.side,
             path: self.report.path.clone(),
             mode: self.mode,
             source_percent: self.source_percent,
@@ -225,7 +227,12 @@ impl ReferenceViewer {
 
     fn header(&mut self, ui: &mut Ui) -> Option<PreviewAction> {
         ui.horizontal(|ui| {
-            ui.label(theme::title("Pinned reference", 20.));
+            let title = match (self.report.side, self.report.link) {
+                (DiffSide::Base, _) => "Base reference",
+                (DiffSide::Head, None) => "Head reference",
+                (DiffSide::Head, Some(_)) => "Pinned reference",
+            };
+            ui.label(theme::title(title, 20.));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if ui
                     .add(Button::new("Return to review   Esc").frame_when_inactive(false))

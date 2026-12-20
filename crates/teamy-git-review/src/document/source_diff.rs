@@ -3,6 +3,7 @@ use crate::domain::ByteRange;
 use crate::domain::ChangedFile;
 use crate::domain::DiffLine;
 use crate::domain::DiffRow;
+use crate::domain::DiffSide;
 use crate::domain::GitFileMode;
 use crate::domain::LineEnding;
 use crate::domain::LineRange;
@@ -21,21 +22,27 @@ pub struct SourceDiff {
 
 impl SourceDiff {
     pub(crate) fn head_only(head: &str) -> Self {
+        Self::one_side(head, DiffSide::Head)
+    }
+
+    pub(crate) fn one_side(source: &str, side: DiffSide) -> Self {
+        let head = side == DiffSide::Head;
         let mut result = Self {
-            base_text_unavailable: true,
+            base_text_unavailable: head,
             ..Self::default()
         };
         let mut offset = 0;
-        for (i, raw) in head.split_inclusive('\n').enumerate() {
+        for (i, raw) in source.split_inclusive('\n').enumerate() {
             let (text, ending) = LineEnding::split(raw);
+            let bytes = (!text.is_empty()).then_some(ByteRange {
+                start: offset,
+                end: offset + text.len(),
+            });
             result.push(DiffLine {
-                base_line: None,
-                base_bytes: None,
-                head_line: Some(i + 1),
-                head_bytes: (!text.is_empty()).then_some(ByteRange {
-                    start: offset,
-                    end: offset + text.len(),
-                }),
+                base_line: (!head).then_some(i + 1),
+                base_bytes: bytes.filter(|_| !head),
+                head_line: head.then_some(i + 1),
+                head_bytes: bytes.filter(|_| head),
                 text: text.into(),
                 ending,
                 base_ending: None,

@@ -3,6 +3,7 @@ use super::PendingScreen;
 use super::ReviewPicker;
 use super::Screen;
 use super::TreeBrowser;
+use crate::domain::DiffSide;
 use crate::domain::PinnedEntryKind;
 use crate::operations::FilesBrowseOperation;
 use crate::operations::FilesBrowseRequest;
@@ -131,6 +132,7 @@ impl AttachedReviewSession {
                     return self.preview(
                         ctx,
                         PreviewAction::Open {
+                            side: DiffSide::Head,
                             path,
                             lines: None,
                             expected_view_revision,

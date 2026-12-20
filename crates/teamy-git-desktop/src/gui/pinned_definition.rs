@@ -1,6 +1,7 @@
 use super::ReferenceViewer;
 use super::Screen;
 use crate::domain::BlobId;
+use crate::domain::DiffSide;
 use crate::domain::GitObjectId;
 use crate::domain::LineRange;
 use crate::domain::Revision;
@@ -23,6 +24,7 @@ impl PinnedDefinition {
         let line = hit.declaration.line;
         Self {
             request: FilesPreviewRequest {
+                side: DiffSide::Head,
                 session_id: report.session_id.clone(),
                 path: hit.path.clone(),
                 lines: Some(LineRange {
