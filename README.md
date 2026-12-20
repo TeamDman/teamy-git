@@ -467,6 +467,8 @@ Arborium highlights Java, JavaScript, JSON, Markdown source, Rust, TOML and Type
 
 In SFM Java templates the reader distinguishes standalone control tags such as `{% if features.dev_core %}` from ordinary Java. The CLI marks the delimiters and control word with `template` and the expression with `template-argument`. The original indentation, text and line positions remain available for selection and comments. No template code runs.
 
+For templates recognized by declaration lookup, the Java parser sees each alternative in the original byte ranges. This preserves colors for alternative method signatures, fields, records and shared bodies. The extra work is bounded to 4 MiB of included source across passes and 524,288 retained token ranges per side. Above those limits the reader highlights Java once with the directive lines blanked, then adds the directive colors.
+
 Press F7 or Shift+F7 to move between runs of changes. Ctrl+G accepts a head line (`190`), a base line (`-337`) or a change number (`#8`). Use `190:8` or `-337:12` for a particular column. Columns count Unicode scalar values from one, including the position just after the line’s last character. Both line numbers stay visible during horizontal scrolling. Within a source diff, navigation wraps without changing the saved view revision. From a rendered Markdown preview, Ctrl+G, F7 and Shift+F7 open **Both** at the target. From the CLI, pass `--if-revision` to do the same. This saves one layout change. An invalid target leaves the preview as it was. `window show` includes the last target in `source_position`.
 
 ```powershell

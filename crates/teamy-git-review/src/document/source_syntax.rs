@@ -1,3 +1,4 @@
+mod java;
 use super::SourceDiff;
 use super::SourceLineIndex;
 use crate::domain::ByteRange;
@@ -14,6 +15,14 @@ use teamy_git_symbols::JavaTemplate;
 use teamy_git_symbols::SourceLanguage;
 
 static GRAMMARS: LazyLock<Arc<GrammarStore>> = LazyLock::new(|| Arc::new(GrammarStore::new()));
+
+#[derive(Clone, Copy)]
+struct Token {
+    start: usize,
+    end: usize,
+    priority: usize,
+    kind: SyntaxKind,
+}
 
 impl SourceDiff {
     /// Parse each side as a complete source file so that deletions cannot
@@ -65,16 +74,25 @@ impl SourceDiff {
         let Some(language) = path.extension().and_then(SourceLanguage::for_extension) else {
             return Vec::new();
         };
-        if language == SourceLanguage::Java
-            && let Some(plan) = JavaTemplate::scan(path.as_str(), text)
-            && let Ok(masked) = plan.highlighting_input()
-        {
-            let mut rows = Self::tokens(parser, language.grammar(), &masked);
-            for (n, raw) in plan.directives() {
-                // A Java capture may cross a blanked line. Replace its color
-                // with spans calculated from the original UTF-8 directive.
-                if let Some(row) = rows.get_mut(n) {
-                    *row = Self::directive(raw);
+        if text.is_empty() || u32::try_from(text.len()).is_err() {
+            return Vec::new();
+        }
+        if language == SourceLanguage::Java {
+            let template = JavaTemplate::scan(path.as_str(), text);
+            let mut rows = if let Some(tokens) = java::tokens(text, template.as_ref()) {
+                Self::place(text, tokens)
+            } else if let Some(plan) = &template
+                && let Ok(masked) = plan.highlighting_input()
+            {
+                Self::tokens(parser, language.grammar(), &masked)
+            } else {
+                Self::tokens(parser, language.grammar(), text)
+            };
+            if let Some(plan) = template {
+                for (n, raw) in plan.directives() {
+                    if let Some(row) = rows.get_mut(n) {
+                        *row = Self::directive(raw);
+                    }
                 }
             }
             return rows;
@@ -108,27 +126,35 @@ impl SourceDiff {
     }
 
     fn tokens(parser: &mut Highlighter, language: &str, text: &str) -> Vec<Vec<SyntaxSpan>> {
-        // The native grammar's offsets are u32. If there is no matching
-        // grammar or parse result the reader still shows the original bytes.
-        if text.is_empty() || u32::try_from(text.len()).is_err() {
-            return Vec::new();
-        }
-        let Ok(mut spans) = parser.highlight_spans(language, text) else {
+        let Ok(spans) = parser.highlight_spans(language, text) else {
             tracing::warn!(language, "Syntax highlighting unavailable");
             return Vec::new();
         };
+        let tokens = spans
+            .into_iter()
+            .filter_map(|s| {
+                Some(Token {
+                    start: s.start as usize,
+                    end: s.end as usize,
+                    priority: s.pattern_index as usize,
+                    kind: SyntaxKind::from_capture(&s.capture)?,
+                })
+            })
+            .collect();
+        Self::place(text, tokens)
+    }
+
+    fn place(text: &str, mut spans: Vec<Token>) -> Vec<Vec<SyntaxSpan>> {
         // Prefer the last query for equal ranges. An earlier, enclosing
         // capture keeps its color when it covers a nested capture.
-        spans.sort_unstable_by_key(|s| (s.start, Reverse(s.end), Reverse(s.pattern_index)));
+        spans.sort_unstable_by_key(|s| (s.start, Reverse(s.end), Reverse(s.priority)));
         let index = SourceLineIndex::new(text);
         let mut lines: Vec<Vec<SyntaxSpan>> = vec![vec![]; index.line_count()];
         let mut used = 0;
         for span in spans {
-            let Some(kind) = SyntaxKind::from_capture(&span.capture) else {
-                continue;
-            };
-            let start = (span.start as usize).max(used);
-            let end = span.end as usize;
+            let kind = span.kind;
+            let start = span.start.max(used);
+            let end = span.end;
             if start >= end || text.get(start..end).is_none() {
                 continue;
             }
@@ -250,5 +276,74 @@ mod tests {
         let mut moved = SourceDiff::one_side(raw, DiffSide::Base);
         moved.highlight_paths(&new, Some(&old), Some(raw), None);
         assert_eq!(moved.lines[2].syntax[0].kind, SyntaxKind::Template);
+    }
+
+    #[test]
+    fn alternate_headers_share_a_body_without_losing_method_and_record_names() {
+        let path = RepoRelativePath::parse("core-liquid-template/Widget.java").unwrap();
+        let input = concat!(
+            "{% if screen %}\n",
+            "class Widget extends Screen {\n",
+            "{% else %}\n",
+            "class Widget implements AutoCloseable {\n",
+            "{% endif %}\n",
+            "    int selected;\n",
+            "    static final int MAX_SIZE = 5;\n",
+            "    {% if original %}\n",
+            "    public void draw(int x) {\n",
+            "    {% else %}\n",
+            "    public void draw(float x) {\n",
+            "    {% endif %}\n",
+            "        call(x);\n",
+            "    }\n",
+            "    record Size(int x) { Size { check(x); } }\n",
+            "}\n"
+        );
+        let mut doc = SourceDiff::head_only(input);
+        doc.highlight(&path, None, Some(input));
+        let count = |name: &str, kind| {
+            doc.lines
+                .iter()
+                .map(|line| {
+                    line.syntax
+                        .iter()
+                        .filter(|span| {
+                            span.kind == kind && span.bytes.slice_utf8(&line.text).unwrap() == name
+                        })
+                        .count()
+                })
+                .sum::<usize>()
+        };
+        assert_eq!(count("Widget", SyntaxKind::Type), 2);
+        assert_eq!(count("draw", SyntaxKind::Function), 2);
+        assert_eq!(count("call", SyntaxKind::Function), 1);
+        assert_eq!(count("Size", SyntaxKind::Type), 2);
+        assert_eq!(count("selected", SyntaxKind::Field), 1);
+        assert_eq!(count("MAX_SIZE", SyntaxKind::Number), 1);
+    }
+
+    #[test]
+    fn a_comment_in_one_arm_cannot_color_the_other() {
+        let input = concat!(
+            "{% if flag %}\n",
+            "/* comment begins\n",
+            "{% else %}\n",
+            "class Other {}\n",
+            "/* also a comment\n",
+            "{% endif %}\n",
+            "end */\n",
+            "record Shared(int value) {}"
+        );
+        let mut doc = SourceDiff::head_only(input);
+        let path = RepoRelativePath::parse("core-liquid-template/Demo.java").unwrap();
+        doc.highlight(&path, None, Some(input));
+        let has = |i: usize, kind| doc.lines[i].syntax.iter().any(|s| s.kind == kind);
+        assert!(has(1, SyntaxKind::Comment));
+        assert!(has(2, SyntaxKind::Template));
+        assert!(!has(3, SyntaxKind::Comment));
+        assert!(has(3, SyntaxKind::Type));
+        assert!(has(4, SyntaxKind::Comment));
+        assert!(has(6, SyntaxKind::Comment));
+        assert!(has(7, SyntaxKind::Type));
     }
 }

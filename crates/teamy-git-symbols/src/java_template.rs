@@ -176,11 +176,28 @@ impl<'a> JavaTemplate<'a> {
         Some(tags.join(" › "))
     }
 
-    fn mask(&self, pass: usize) -> Result<String> {
+    fn active(&self, pass: usize) -> Vec<bool> {
         let mut active = vec![true; self.arms.len()];
         for (index, arm) in self.arms.iter().enumerate().skip(1) {
             active[index] = active[arm.parent] && (arm.first..arm.end).contains(&pass);
         }
+        active
+    }
+
+    /// Sorted, disjoint byte ranges of the original Java source to include
+    /// in each parser pass. A shared range can occur in several alternatives.
+    pub fn branches(&self) -> impl Iterator<Item = impl Iterator<Item = Range<usize>>> {
+        (0..self.arms[0].required).map(move |pass| {
+            let active = self.active(pass);
+            self.parts
+                .iter()
+                .filter(move |(_, arm)| active[*arm])
+                .map(|(range, _)| range.clone())
+        })
+    }
+
+    fn mask(&self, pass: usize) -> Result<String> {
+        let active = self.active(pass);
         self.java_where(|index| active[index])
     }
 
