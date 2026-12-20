@@ -18,6 +18,7 @@ Run these PowerShell commands in a repository with at least two commits. Branche
 
 ```powershell
 teamy-git repo browse --path ..
+teamy-git repo browse --path .. --query 'teamy docs'
 teamy-git repo inspect --repo . --from HEAD --limit 25
 teamy-git review open --repo . --base HEAD^ --head HEAD --session example
 teamy-git session list
@@ -26,6 +27,8 @@ teamy-git files list --session example
 teamy-git view show --session example
 teamy-git review gui --session example
 ```
+
+`repo browse` reads one directory. Its `git_marker` field is a hint for the current folder and each child. `--jars` includes JAR filenames without reading archive contents. `--query` requires every word to occur in the same name and treats case, hyphens and underscores as in project search.
 
 `repo inspect` lists local branches, tags, remote-tracking branches and a page of first-parent history. Restrict it with `--kind branch|tag|remote|commit`. In a query, every word must match the same full ref name or the same commit's ID, author and subject taken together. The search ignores case.
 

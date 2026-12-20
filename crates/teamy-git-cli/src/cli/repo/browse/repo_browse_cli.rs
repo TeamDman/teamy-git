@@ -15,15 +15,19 @@ pub struct RepoBrowseArgs {
     /// Also list local .jar files. A JAR path opens its parent directory.
     #[facet(args::named, default)]
     pub jars: bool,
+    /// Require every search word to match a folder or JAR name.
+    #[facet(args::named)]
+    pub query: Option<String>,
 }
 
 impl RepoBrowseArgs {
     /// # Errors
     /// Returns validation and operation errors.
     pub fn invoke(self) -> eyre::Result<CliOutput> {
-        Ok(CliOutput::facet(RepoBrowseOperation::browse(
+        Ok(CliOutput::facet(RepoBrowseOperation::search(
             Path::new(self.path.as_deref().unwrap_or(".")),
             self.jars,
+            self.query.as_deref().unwrap_or_default(),
         )?))
     }
 }

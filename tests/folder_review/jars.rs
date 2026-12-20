@@ -369,11 +369,21 @@ fn jar_browser_lists_files_without_parsing_them_or_choosing_subdirectories() -> 
     };
     let plain = browse(&[]);
     assert!(plain.jars.is_none());
+    assert!(plain.git_marker);
     assert!(plain.folders.iter().any(|entry| entry.name == "also.jar"));
     assert!(!plain.folders.iter().any(|entry| entry.name == ".git"));
     let report = browse(&["--jars", "--path", "demo.JAR"]);
     assert_eq!(report.folders, plain.folders);
     assert_eq!(report.jars.unwrap(), ["demo.JAR", "Zulu.jar"]);
+    fs::write(root.join("sfm_forge-1.21-4.34.jar"), b"Not a ZIP")?;
+    fs::create_dir(root.join("sfm-forge-1.21-dev"))?;
+    let matched = browse(&["--jars", "--query", "1.21 SFM-FORGE"]);
+    assert_eq!(matched.jars.unwrap(), ["sfm_forge-1.21-4.34.jar"]);
+    assert_eq!(matched.folders.len(), 1);
+    assert_eq!(matched.folders[0].name, "sfm-forge-1.21-dev");
+    let empty = browse(&["--jars", "--query", "zulu demo"]);
+    assert_eq!(empty.folders, []);
+    assert_eq!(empty.jars, Some(Vec::new()));
     assert_eq!(
         browse(&["--jars", "--path", "also.jar"]).jars,
         Some(Vec::new())
