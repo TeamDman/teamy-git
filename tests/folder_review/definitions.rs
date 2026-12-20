@@ -292,3 +292,64 @@ fn template_matches_point_at_original_bytes_and_only_selected_syntax() {
         assert!(!run(root, &[FIND, args].concat()).status.success());
     }
 }
+
+#[test]
+fn duplicate_blobs_keep_each_path_and_its_own_grammar_and_template_context() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    let repo = root.join("repo");
+    fs::create_dir(&repo).unwrap();
+    init(&repo);
+    let code = b"class Demo { void shared() {} }\n{% if option %}\n// dev\n{% endif %}\n";
+    let files = [
+        "a-liquid-template/A.java",
+        "b-liquid-template/Demo.java",
+        "c/Demo.java",
+        "d/Demo.rs",
+    ];
+    for file in files {
+        source(root, "repo", &[(file, code)]);
+    }
+    source(
+        root,
+        "repo",
+        &[
+            ("binary.rs", b"\0x"),
+            ("binary2.java", b"\0x"),
+            ("notes.md", b"old"),
+        ],
+    );
+    let base = commit(&repo);
+    fs::write(repo.join("notes.md"), "new").unwrap();
+    let head = commit(&repo);
+    ok(
+        root,
+        &[
+            "review",
+            "open",
+            "--session",
+            "book",
+            "--repo",
+            "repo",
+            "--base",
+            &base,
+            "--head",
+            &head,
+        ],
+    );
+    let full = definitions(root, &["--symbol", "shared"]);
+    assert_eq!(full.files_searched, 4);
+    assert_eq!(full.skipped_unchanged, 2);
+    assert_eq!(full.total_count, 3);
+    let single: Vec<_> = files
+        .into_iter()
+        .flat_map(|path| definitions(root, &["--path", path, "--symbol", "shared"]).definitions)
+        .collect();
+    assert_eq!(full.definitions, single);
+    for (i, hit) in single.iter().enumerate() {
+        assert_eq!(hit.path.as_str(), files[i]);
+        assert_eq!(hit.blob_id, single[0].blob_id);
+        assert_eq!(hit.template, i < 2);
+        assert!(hit.unchanged);
+    }
+}

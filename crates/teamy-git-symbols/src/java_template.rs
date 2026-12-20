@@ -52,6 +52,12 @@ pub struct JavaTemplate<'a> {
 }
 
 impl<'a> JavaTemplate<'a> {
+    /// Files in these directories can be templates without a file-level directive.
+    #[must_use]
+    pub fn in_template_directory(path: &str) -> bool {
+        path.split('/').any(|dir| dir.ends_with("liquid-template"))
+    }
+
     /// Limit recognition to a template directory or a file selection header.
     /// Ordinary Java strings, comments and text blocks can contain Liquid
     /// examples. Unknown directives or unbalanced blocks use the original text.
@@ -59,7 +65,7 @@ impl<'a> JavaTemplate<'a> {
     pub fn scan(path: &str, source: &'a str) -> Option<Self> {
         if source.len() > 2 * 1024 * 1024
             || !source.contains("{%")
-            || !(path.split('/').any(|dir| dir.ends_with("liquid-template"))
+            || !(Self::in_template_directory(path)
                 || source
                     .trim_start_matches('\u{feff}')
                     .trim_start()
