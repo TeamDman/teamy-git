@@ -34,6 +34,7 @@ use crate::cli::session::SessionArgs;
 use crate::cli::view::ViewArgs;
 use crate::cli::window::WindowArgs;
 use arbitrary::Arbitrary;
+use arbitrary::Unstructured;
 use eyre::Context;
 use facet::Facet;
 use figue::FigueBuiltins;
@@ -62,7 +63,23 @@ pub struct Cli {
 
     /// The command to run; omitted opens the review window.
     #[facet(args::subcommand)]
+    #[arbitrary(with = arbitrary_command)]
     pub command: Option<Command>,
+}
+
+// The round-trip test needs the same number of cases for *each leaf*.
+// A derived Option<Command> spends half its samples on an empty invocation,
+// then reaches a specific window explorer action only about once in 4,000.
+// Give the large trees more turns, keeping the derived generator for
+// every command (including new variants) and every argument inside it.
+fn arbitrary_command(input: &mut Unstructured<'_>) -> arbitrary::Result<Option<Command>> {
+    Ok(match input.int_in_range(0..=15_u8)? {
+        0 => None,
+        1..=6 => Some(Command::Window(input.arbitrary()?)),
+        7..=8 => Some(Command::View(input.arbitrary()?)),
+        9 => Some(Command::Files(input.arbitrary()?)),
+        _ => Some(input.arbitrary()?),
+    })
 }
 
 impl Cli {
