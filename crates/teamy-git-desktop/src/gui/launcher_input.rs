@@ -393,12 +393,32 @@ fn both_pickers_are_reachable_for_repositories_and_archives() {
 #[test]
 fn folder_input_accepts_a_typed_drive_and_an_explorer_copy_without_extra_slashes() {
     let mut ui = Launcher::new(LauncherMode::Folders, vec2(1180., 760.));
-    ui.click("Paste a path or browse for the original");
+    ui.click("Paste the original folder path");
     for keys in ["D", ":", "\\", "Projects"] {
         ui.frame(vec![Event::Text(keys.into())]);
     }
-    ui.click("Paste a path or browse for the updated");
+    ui.click("Paste the updated folder path");
     ui.frame(vec![Event::Paste(r#""G:\My projects\Changes""#.into())]);
     assert_eq!(ui.screen.form.base_folder, r"D:\Projects");
     assert_eq!(ui.screen.form.head_folder, r"G:\My projects\Changes");
+}
+
+#[test]
+fn folder_prompts_fit_in_the_smallest_window() {
+    let mut ui = Launcher::new(LauncherMode::Folders, vec2(760., 460.));
+    ui.frame(vec![]);
+    let output = ui.frame(vec![]).0;
+    for hint in [
+        "Paste the original folder path",
+        "Paste the updated folder path",
+    ] {
+        assert!(
+            output.shapes.iter().any(|s| {
+                matches!(&s.shape, Shape::Text(t)
+                if t.galley.text() == hint && !t.galley.elided
+                && s.clip_rect.contains_rect(t.galley.rect.translate(t.pos.to_vec2())))
+            }),
+            "expected a fully visible {hint:?}"
+        );
+    }
 }

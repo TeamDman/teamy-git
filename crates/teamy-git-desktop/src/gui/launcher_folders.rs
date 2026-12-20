@@ -124,7 +124,7 @@ impl SessionLauncherState {
             if git {
                 "Local repository root"
             } else {
-                "Paste a path or browse for the original folder"
+                "Paste the original folder path"
             },
             Picker::BaseFolder,
             action,
@@ -145,7 +145,7 @@ impl SessionLauncherState {
             if tags {
                 "Folder containing one directory per version"
             } else {
-                "Paste a path or browse for the updated folder"
+                "Paste the updated folder path"
             },
             Picker::HeadFolder,
             action,
