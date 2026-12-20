@@ -120,12 +120,13 @@ impl DefinitionPicker {
         full_head: bool,
     ) -> Option<Action> {
         let outline = self.result.as_ref().is_some_and(|r| r.path.is_some());
-        let modal = theme::modal("definition-search")
+        let modal = theme::picker_modal(ctx,"definition-search")
             .frame(Frame::window(&ctx.global_style()).inner_margin(20.).fill(theme::CANVAS))
             .show(ctx, |ui| {
                 ui.set_width((ctx.viewport_rect().width() - 108.).min(676.));
                 ui.horizontal(|ui| {
-                    ui.label(theme::title(if outline {"File outline"} else {"Go to definition"}, 21.));
+                    let title = if outline { "File outline" } else { "Go to definition" };
+                    ui.label(theme::title(title, 21.));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if ui.add(Button::new("Close   Esc").frame_when_inactive(false)).clicked() {
                             ui.close();
@@ -134,8 +135,7 @@ impl DefinitionPicker {
                 });
                 ui.add_space(5.);
                 let mut action = if outline { self.outline_input(ui) } else { self.input(ui) };
-                if full_head && !outline
-                    && self.scope_controls(ui) {
+                if full_head && !outline && self.scope_controls(ui) {
                     self.result = None;
                     self.error = None;
                     if !self.query.trim().is_empty() {
@@ -260,9 +260,12 @@ impl DefinitionPicker {
                 ui.separator();
             }
             let plural = if count == 1 { "match" } else { "matches" };
-            let summary=if result.path.is_some(){
-                format!("{count} of {} declarations",result.definitions.len())
-            }else{format!("{count} {plural}")};
+            let summary = if result.path.is_some() {
+                let noun = if result.definitions.len() == 1 { "declaration" } else { "declarations" };
+                format!("{count} of {} {noun}", result.definitions.len())
+            } else {
+                format!("{count} {plural}")
+            };
             ui.add(Label::new(theme::secondary(format!("{summary}   ·   {scope}"))).truncate()).on_hover_text(scope);
         });
         action
@@ -334,8 +337,28 @@ impl DefinitionPicker {
         action
     }
 
+    fn outline_height(ui: &Ui) -> f32 {
+        ui.ctx().viewport_rect().height() - 230.
+    }
+
     fn results(&mut self, ui: &mut Ui) -> Option<usize> {
-        let hits = &self.result.as_ref()?.definitions;
+        let report = self.result.as_ref()?;
+        let hits = &report.definitions;
+        if report.path.is_some() {
+            return self
+                .list
+                .show_with_height(
+                    ui,
+                    self.matching.len(),
+                    Self::outline_height(ui),
+                    PickerRow::WRAPPED_HEIGHT,
+                    true,
+                    |ui, i, selected| {
+                        Self::outline_row(ui, &hits[self.matching[i]], i + 1, selected)
+                    },
+                )
+                .map(|i| i + 1);
+        }
         self.list
             .show(
                 ui,
@@ -347,14 +370,56 @@ impl DefinitionPicker {
             .map(|i| i + 1)
     }
 
+    fn outline_row(ui: &mut Ui, hit: &DefinitionMatch, number: usize, selected: bool) -> bool {
+        let decl = &hit.declaration;
+        let mut parts = Vec::with_capacity(3);
+        if let Some(params) = &decl.parameters {
+            parts.push(params.as_str());
+        }
+        if let Some(parent) = &decl.container
+            && parent != &decl.name
+        {
+            parts.push(parent.as_str());
+        }
+        if let Some(branch) = &decl.template_branch {
+            parts.push(branch.as_str());
+        }
+        if parts.is_empty() {
+            parts.push(hit.path.file_name());
+        }
+        let detail = parts.join("   ·   ");
+        let kind = Self::kind(hit);
+        PickerRow {
+            number,
+            kind: &kind,
+            title: &decl.name,
+            detail: &detail,
+            location: &format!("Line {}", decl.line),
+            tip: &format!(
+                "{}\n{}\n{}:{}:{}",
+                decl.signature(),
+                detail,
+                hit.path,
+                decl.line,
+                decl.column
+            ),
+        }
+        .wrapped(ui, selected)
+    }
+
+    fn kind(hit: &DefinitionMatch) -> String {
+        let label = hit.declaration.kind.label();
+        if hit.template {
+            format!("{label} · template")
+        } else {
+            label.to_owned()
+        }
+    }
+
     fn row(ui: &mut Ui, hit: &DefinitionMatch, number: usize, selected: bool) -> bool {
         let decl = &hit.declaration;
         let title = decl.signature();
-        let kind = if hit.template {
-            format!("{} · template", decl.kind.label())
-        } else {
-            decl.kind.label().to_owned()
-        };
+        let kind = Self::kind(hit);
         let position = if hit.unchanged {
             format!("Unchanged   ·   Line {}", decl.line)
         } else {
@@ -538,6 +603,46 @@ fn typing_filters_the_outline_in_place_and_enter_uses_visible_numbers() {
 }
 
 #[test]
+fn outline_filter_stays_in_one_place_when_the_list_empties() {
+    use eframe::egui::Memory;
+    use eframe::egui::Pos2;
+    use eframe::egui::RawInput;
+    use eframe::egui::Rect;
+    for size in [vec2(760., 460.), vec2(1180., 760.)] {
+        let mut report = picker_fixture().result.unwrap();
+        report.symbol = None;
+        report.path = Some(report.definitions[0].path.clone());
+        report.files_searched = 1;
+        report.definitions[4].declaration.parameters = Some("(String)".into());
+        let mut picker = DefinitionPicker::found(report);
+        let ctx = Context::default();
+        theme::configure(&ctx);
+        let mut previous = None;
+        for query in ["", "String", "NoMatch", ""] {
+            picker.apply_outline(query.to_owned());
+            for _ in 0..3 {
+                ctx.run_ui(
+                    RawInput {
+                        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+                        ..RawInput::default()
+                    },
+                    |_| {
+                        assert!(picker.show(&ctx, Revision::INITIAL, None, true).is_none());
+                    },
+                )
+                .textures_delta
+                .clear();
+            }
+            let id = ctx.memory(Memory::focused).unwrap();
+            let field = ctx.read_response(id).unwrap().rect;
+            if let Some(initial) = previous.replace(field) {
+                assert_eq!(initial, field);
+            }
+        }
+    }
+}
+
+#[test]
 fn declaration_cards_have_a_fixed_height_and_arrows_wrap_to_the_last_row() {
     use eframe::egui::Event;
     use eframe::egui::RawInput;
@@ -551,6 +656,17 @@ fn declaration_cards_have_a_fixed_height_and_arrows_wrap_to_the_last_row() {
         assert!(
             (row.response.rect.height() - PickerRow::HEIGHT).abs() <= 0.5,
             "row was {} points high",
+            row.response.rect.height()
+        );
+    })
+    .textures_delta
+    .clear();
+    ctx.run_ui(RawInput::default(), |ui| {
+        ui.set_width(460.);
+        let row = ui.scope(|ui| DefinitionPicker::outline_row(ui, hit, 173, true));
+        assert!(
+            (row.response.rect.height() - PickerRow::WRAPPED_HEIGHT).abs() <= 0.5,
+            "outline row was {} points high",
             row.response.rect.height()
         );
     })

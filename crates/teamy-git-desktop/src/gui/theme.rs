@@ -1,4 +1,5 @@
 //! Shared native palette and sizing for the launcher and document reader.
+use eframe::egui::Align2;
 use eframe::egui::Button;
 use eframe::egui::Color32;
 use eframe::egui::Context;
@@ -193,6 +194,15 @@ pub(super) fn action(ui: &mut Ui, text: &str) -> Response {
 pub(super) fn modal(name: &'static str) -> Modal {
     let id = Id::new(name);
     Modal::new(id).area(Modal::default_area(id).fade_in(false))
+}
+
+/// Anchor the query independently of the number of results. The list
+/// below can shrink all the way down to a single empty-state message.
+pub(super) fn picker_modal(ctx: &Context, name: &'static str) -> Modal {
+    let offset = ((ctx.viewport_rect().height() - 594.) * 0.42).clamp(24., 105.);
+    let mut picker = modal(name);
+    picker.area = picker.area.anchor(Align2::CENTER_TOP, vec2(0., offset));
+    picker
 }
 
 #[test]

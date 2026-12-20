@@ -7,7 +7,6 @@ use super::SessionLauncherState;
 use super::theme;
 use crate::window_ipc::CommandPaletteSnapshot;
 use eframe::egui::Align;
-use eframe::egui::Align2;
 use eframe::egui::Button;
 use eframe::egui::Context;
 use eframe::egui::Frame;
@@ -15,7 +14,6 @@ use eframe::egui::Key;
 use eframe::egui::Layout;
 use eframe::egui::Modifiers;
 use eframe::egui::Ui;
-use eframe::egui::vec2;
 use std::mem;
 
 #[derive(Debug)]
@@ -103,11 +101,7 @@ impl CommandPalette {
         launcher: &SessionLauncherState,
         review: Option<&ReviewWindowState>,
     ) -> Option<PaletteAction> {
-        // Keep the query still as the result list shrinks.
-        let offset = ((ctx.viewport_rect().height() - 594.) * 0.42).clamp(24., 105.);
-        let mut palette = theme::modal("command-palette");
-        palette.area = palette.area.anchor(Align2::CENTER_TOP, vec2(0., offset));
-        let modal = palette
+        let modal = theme::picker_modal(ctx, "command-palette")
             .frame(
                 Frame::window(&ctx.global_style())
                     .inner_margin(20.)
