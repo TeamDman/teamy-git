@@ -37,6 +37,8 @@ The reader initially favors a class with changed instructions. Use the entry fil
 
 Each file has one primary category. A class with a new method and a changed method body appears under **Bytecode** with `signature_changed` set. Method rows retain the individual evidence. Equal printed instructions can still reference different constants or methods. The **Constant ref.** label calls out that case. Even matching generated Java does not establish that execution will be equivalent.
 
+Search for `indices` in the method picker to see where **only constant pool indices differ in the instruction bytes**. Each matching method has `code_changes.pool_indices_only` in `files diff`. It counts all instruction references, including unchanged indices. **Same symbols** means that all of them resolve to matching pool entries after following their links. **Changed symbols** means at least one target differs. Dynamic constants and calls require the separate bootstrap table, so they count as unresolved. The exception table, declarations and other class bytes can still change. These methods remain under **Bytecode**.
+
 Select a class in the tree. Use the method button to focus on one overload. **Bytecode** shows offsets, instructions and their original bytes. **Raw bytes** compares the complete class in differing 16-byte blocks. Switch back to bytecode at any time. Ctrl+F searches the displayed text. Ctrl+Shift+S toggles split layout. Alt+Z wraps long lines. You can mark an entry reviewed. Draft anchors require original text from a resource and are unavailable on generated listings.
 
 The example paths and descriptors below match the generated test pair. Substitute a path and method from your own results. Quote descriptors in PowerShell, including the return type.
@@ -95,6 +97,8 @@ if ($methods.method_picker.visible_count -eq 1) {
     teamy-git window methods --window $win --dismiss
 }
 ```
+
+Each `window class` invocation specifies the complete selection. Pass the method and descriptor again to keep the focus when changing views. With just `--class-view source`, the command shows the whole Java class. The view buttons in the app retain the current method between Bytecode and Java.
 
 With the picker open, use `window methods --window $win --all --if-revision $methods.view_revision` to clear a focus. A hidden number or a stale revision leaves the current selection in place.
 

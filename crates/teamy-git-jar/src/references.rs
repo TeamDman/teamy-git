@@ -5,14 +5,17 @@ use super::constant_pool::Constant;
 use super::constant_pool::Pool;
 use super::instructions::instructions;
 use super::method_code::Code;
+use super::pool_indices::PoolComparison;
 
 #[derive(Debug)]
-pub(super) struct References {
+pub(super) struct References<'a> {
+    pub pool: PoolComparison<'a>,
     different: Vec<bool>,
 }
 
-impl References {
-    pub fn compare(a: &Pool, b: &Pool) -> Self {
+impl<'a> References<'a> {
+    pub fn compare(a: &'a Pool<'a>, b: &'a Pool<'a>) -> Self {
+        let pool = PoolComparison::new(a, b);
         let mut different: Vec<_> = a
             .all()
             .iter()
@@ -21,6 +24,7 @@ impl References {
             .collect();
         if !different.iter().any(|d| *d) {
             return Self {
+                pool,
                 different: Vec::new(),
             };
         }
@@ -33,7 +37,7 @@ impl References {
                 }
             }
         }
-        Self { different }
+        Self { pool, different }
     }
 
     pub fn touches(&self, code: &Code) -> bool {
@@ -46,7 +50,7 @@ impl References {
     }
 }
 
-fn dependency_level(constant: &Constant) -> u8 {
+pub(super) fn dependency_level(constant: &Constant) -> u8 {
     match constant.tag {
         7 | 8 | 12 | 16 | 19 | 20 => 1,
         9..=11 | 17 | 18 => 2,

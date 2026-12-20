@@ -1,6 +1,8 @@
 use super::PickerList;
 use super::PickerRow;
+use super::class_controls::index_detail;
 use super::class_controls::kind_label;
+use super::class_controls::method_label;
 use super::theme;
 use crate::domain::ClassDisplay;
 use crate::domain::ClassView;
@@ -56,8 +58,14 @@ impl MethodPicker {
         let mut current = 0;
         for (index, m) in class.methods.iter().enumerate() {
             if !words.is_empty() {
-                let name =
-                    format!("{}{} {}", m.name, m.descriptor, kind_label(m.kind)).to_lowercase();
+                let name = format!(
+                    "{}{} {} {}",
+                    m.name,
+                    m.descriptor,
+                    kind_label(m.kind),
+                    method_label(m)
+                )
+                .to_lowercase();
                 if !words.iter().all(|word| name.contains(*word)) {
                     continue;
                 }
@@ -223,11 +231,15 @@ fn row(ui: &mut Ui, class: &ClassDisplay, index: usize, selected: bool) -> bool 
         MethodKind::LineNumbersOnly => theme::MUTED,
         _ => theme::ACCENT,
     };
-    let kind = kind_label(method.kind);
-    let tip = format!(
+    let kind = method_label(method);
+    let mut tip = format!(
         "{}{}\n{kind}   ·   {location}",
         method.name, method.descriptor
     );
+    if let Some(detail) = index_detail(method) {
+        tip.push('\n');
+        tip.push_str(&detail);
+    }
     PickerRow {
         number: index + 1,
         kind,
@@ -251,12 +263,13 @@ fn row(ui: &mut Ui, class: &ClassDisplay, index: usize, selected: bool) -> bool 
 fn keyboard_search_chooses_exact_overload_and_escape_cancels() {
     use crate::domain::ClassSelection;
     use crate::domain::CodeChanges;
+    use crate::domain::PoolIndexChanges;
     use eframe::egui::Event;
     use eframe::egui::Key;
     use eframe::egui::Modifiers;
     use eframe::egui::RawInput;
 
-    let methods = ["()V", "(I)V", "(J)V"].map(|descriptor| MethodEvidence {
+    let mut methods = ["()V", "(I)V", "(J)V"].map(|descriptor| MethodEvidence {
         name: "run".into(),
         descriptor: descriptor.into(),
         kind: MethodKind::Bytecode,
@@ -266,10 +279,17 @@ fn keyboard_search_chooses_exact_overload_and_escape_cancels() {
             instructions: true,
             exception_table: false,
             referenced_constant: false,
+            pool_indices_only: None,
         },
         declaration_changed: false,
         proven_line_cells: 0,
     });
+    methods[1].code_changes.pool_indices_only = Some(PoolIndexChanges {
+        references: 1,
+        changed_indices: 1,
+        ..Default::default()
+    });
+    methods[1].base_code_bytes = Some(3);
     let class = ClassDisplay {
         selection: ClassSelection::default(),
         base: None,
@@ -279,6 +299,9 @@ fn keyboard_search_chooses_exact_overload_and_escape_cancels() {
         java_methods: Vec::new(),
         source: None,
     };
+    let symbols = MethodPicker::new(&class, "bytecode indices same".into());
+    assert_eq!(symbols.snapshot(&class).selected_number, Some(2));
+    assert_eq!(symbols.snapshot(&class).visible_count, 1);
     let mut picker = MethodPicker::new(&class, String::new());
     let revision = Revision::new(1).unwrap();
     let ctx = Context::default();

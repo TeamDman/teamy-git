@@ -5,6 +5,7 @@ use super::line_proof;
 use super::references::References;
 use crate::JarChange;
 use crate::JarKind;
+use crate::PoolIndexChanges;
 use facet::Facet;
 use std::collections::BTreeSet;
 
@@ -26,6 +27,8 @@ pub struct CodeChanges {
     pub instructions: bool,
     pub exception_table: bool,
     pub referenced_constant: bool,
+    #[facet(default,skip_serializing_if=Option::is_none)]
+    pub pool_indices_only: Option<PoolIndexChanges>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Facet)]
@@ -169,7 +172,7 @@ impl<'a> Pair<'a> {
         report
     }
 
-    fn methods(&self, references: Option<&References>, proven: bool) -> Vec<MethodEvidence> {
+    fn methods(&self, references: Option<&References<'_>>, proven: bool) -> Vec<MethodEvidence> {
         let names: BTreeSet<_> = self
             .base
             .iter()
@@ -192,7 +195,7 @@ impl MethodEvidence {
         key: &Member,
         base: Option<&Method>,
         head: Option<&Method>,
-        references: Option<&References>,
+        references: Option<&References<'_>>,
         proven: bool,
     ) -> Option<Self> {
         let before = base.and_then(|m| m.code.as_ref());
@@ -215,6 +218,12 @@ impl MethodEvidence {
         {
             return None;
         }
+        let pool_indices_only = match (references, before, after) {
+            (Some(refs), Some(a), Some(b)) if instructions_changed => {
+                refs.pool.indices_only(a.instructions, b.instructions)
+            }
+            _ => None,
+        };
         let mut proven_line_cells = 0;
         let kind = match (base, head) {
             (None, _) => MethodKind::Added,
@@ -242,6 +251,7 @@ impl MethodEvidence {
                 instructions: instructions_changed,
                 exception_table: exception_table_changed,
                 referenced_constant: referenced_constant_changed,
+                pool_indices_only,
             },
             declaration_changed,
             proven_line_cells,

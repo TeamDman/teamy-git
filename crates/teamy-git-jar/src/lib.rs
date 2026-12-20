@@ -20,6 +20,9 @@ mod line_proof;
 mod listing;
 mod method_code;
 mod opcodes;
+mod pool_indices;
+#[cfg(test)]
+mod pool_indices_tests;
 mod references;
 pub use archive::ArchiveInfo;
 pub use archive::MAX_JAR_BYTES;
@@ -36,6 +39,7 @@ pub use comparison::compare_jars;
 pub use jar_change::JarChange;
 pub use jar_change::JarCounts;
 pub use jar_change::JarKind;
+pub use pool_indices::PoolIndexChanges;
 
 #[cfg(test)]
 mod class_tests;

@@ -8,6 +8,7 @@ use crate::domain::ClassView;
 use crate::domain::JarChange;
 use crate::domain::JarKind;
 use crate::domain::JavaSourceStatus;
+use crate::domain::MethodEvidence;
 use crate::domain::MethodKind;
 use crate::git_review::GitReviewReader;
 use crate::operations::FilesDiffOperation;
@@ -170,7 +171,7 @@ fn java_note(ui: &mut Ui, source: &JavaSourceStatus, count: usize) {
 }
 
 fn summary(ui: &mut Ui, class: &ClassDisplay, jar: &JarChange) {
-    let detail = jar_filter::detail(jar);
+    let mut detail = jar_filter::detail(jar);
     let label = if class.selection.view == ClassView::Raw {
         format!(
             "{}   ·   {} → {} bytes",
@@ -184,7 +185,18 @@ fn summary(ui: &mut Ui, class: &ClassDisplay, jar: &JarChange) {
             .iter()
             .find(|m| m.name == key.name && m.descriptor == key.descriptor)
     {
+        if let Some(evidence) = index_detail(method) {
+            detail = format!("{evidence}\n{detail}");
+        }
         match method.kind {
+            MethodKind::Bytecode if method.code_changes.pool_indices_only.is_some() => {
+                let extra = if method.code_changes.exception_table {
+                    "   ·   Exceptions changed"
+                } else {
+                    ""
+                };
+                format!("{}{extra}", method_label(method))
+            }
             MethodKind::Bytecode => code_label(
                 method.code_changes.instructions,
                 method.code_changes.exception_table,
@@ -228,6 +240,33 @@ fn code_label(instructions: bool, exceptions: bool) -> String {
         _ => "Bytecode changed",
     }
     .into()
+}
+
+pub(super) fn method_label(method: &MethodEvidence) -> &'static str {
+    match &method.code_changes.pool_indices_only {
+        Some(index) if index.same_symbols() => "Indices · same symbols",
+        Some(index) if index.changed_symbols > 0 => "Indices · changed symbols",
+        Some(_) => "Indices · unresolved",
+        None => kind_label(method.kind),
+    }
+}
+
+pub(super) fn index_detail(method: &MethodEvidence) -> Option<String> {
+    let indices = method.code_changes.pool_indices_only.as_ref()?;
+    let mut details = format!(
+        "Only constant pool indices differ in the instruction bytes. {} of {} indices changed.\n{} changed symbols, {} unresolved bootstrap references.",
+        indices.changed_indices,
+        indices.references,
+        indices.changed_symbols,
+        indices.unresolved_bootstraps
+    );
+    if method.code_changes.exception_table {
+        details.push_str("\nThe exception table changed as well.");
+    }
+    if method.declaration_changed {
+        details.push_str("\nThe declaration also changed.");
+    }
+    Some(details)
 }
 
 pub(super) fn kind_label(kind: MethodKind) -> &'static str {
