@@ -1,15 +1,32 @@
-# Teamy Git Design Decisions (Gate 1: Pinned Private Review Slice)
+# Teamy Git design decisions
 
-This record captures the concrete architecture, dependency audit, and transport evaluation for implementing [Discussion #1](https://github.com/TeamDman/teamy-git/discussions/1#discussioncomment-20537526) under [TeamyStyle](https://teamdman.github.io/teamy-docs/teamystyle.html) and the [desktop window CLI contract](https://teamdman.github.io/teamy-docs/desktop-window-cli.md).
+[Teamy Git](../README.md) · [Build and test](development.md)
 
-## 1. Scope & Sequencing (Gate 1)
+[Discussion #1](https://github.com/TeamDman/teamy-git/discussions/1#discussioncomment-20537526) proposed a private, read-only reader for pinned Git comparisons. [TeamyStyle](https://teamdman.github.io/teamy-docs/teamystyle.html) and the [desktop window CLI contract](https://teamdman.github.io/teamy-docs/desktop-window-cli.md) guide the shared GUI and CLI. The original dependency audit and Vox assessment below document the first implementation.
 
-- **Read-only committed Git comparison:** Record `base`, `merge_base`, and `head` commit OIDs separately so comparisons stay reproducible even if a PR head moves. Read committed objects only; report missing objects instead of fetching or mutating the source repository.
-- **Smallest review surface first:** One rendered document visible at a time, changed-file navigation, added-line projection onto head Markdown source spans, base-side deletion indicators, deterministic plain-source fallback, and explicit non-anchorable states for binary, invalid UTF-8, or head-deleted files.
-- **Deferred beyond Gate 1:** Syntax highlighting (Arborium / SFM comparison / LexNet / gpu-lexer), GitHub comment publishing, base-side drafting, source+preview side-by-side split, CTMP mod exposure, and terminal UI.
-- **Conservative stale policy:** When a session's comparison identity (`base`, `merge_base`, or `head`) changes, preserve every existing draft and mark it stale even if its blob OID did not change. Never silently remap or discard a draft.
-- **Comment anchors:** The review path stays the same across both sides of a rename. The old path identifies the base tree entry. The base snapshot uses `comparison.merge_base`. Head is the default for existing commands. Each side independently verifies the pinned blob ID, regular-file mode, UTF-8 byte boundary and selected text. The reader reuses the decoded head for identical blobs.
-- **Draft privacy:** Draft bodies, quotes, raw source slices, and surrounding context stay out of ordinary session/draft summaries and `tracing` logs. `draft get` reveals the full anchor. Explicit `draft export` includes saved bodies and optionally their quotes, without surrounding context. Stale comments have no current line numbers or permalinks and require separate opt-in. `window export` exposes only options and counts in RPC responses. Copy requires a matching preview and rechecks the entire report against the saved revision before sending text to the clipboard.
+## 1. Review boundaries
+
+### Reproducible inputs
+
+Save the base, merge base and head separately. Read changes from the merge base to the head. A branch name is only an input to revision selection. Later movement of a ref leaves saved object IDs unchanged.
+
+- A local Git comparison uses gix to read committed objects. Missing objects are errors. A review leaves the checkout, refs and index untouched.
+- [Public pull requests](start-a-review.md#review-a-public-github-pull-request) use explicit anonymous requests. The app downloads the pinned commits into a shallow bare repository under its own home. Saved comparisons work offline.
+- [Folder reviews](folder-reviews.md) and [JAR reviews](jar-reviews.md) store snapshots under the app home so reopening a changed file does not read it again from a live directory or a newly built archive. Changes-only snapshots can lack context for links to other files.
+
+### Reading and commenting
+
+A saved view tracks tabs, file selection, diff settings and pane layout. A window owns transient state such as popovers and search results. Shared operations validate requests from both the desktop and CLI. The [window guide](windows.md) describes how to distinguish a live window from a saved view.
+
+Markdown preview maps visible text back to source bytes. Syntax highlighting and line wrapping affect display only. When a selection cannot be mapped exactly, open its source to anchor a draft. Binary files, invalid UTF-8 and generated JVM listings cannot supply text anchors.
+
+The review path identifies both sides of a rename. The old path identifies the base tree entry at the merge base. Each side independently verifies the pinned blob ID, regular-file mode, UTF-8 boundaries and selected text. The reader reuses decoded text for identical blobs. A change to any of the three comparison IDs makes every existing draft stale, even for an unchanged blob.
+
+### Private data
+
+Keep bodies, quotes, raw source slices and context out of ordinary session and draft summaries and tracing logs. `draft get` reveals the full anchor. [Draft exports](drafts.md) can include quotes. Stale comments require separate opt-in and have no current line numbers or permalinks. The live export command reports options and counts. Copy requires a matching preview and checks the full report against the saved revision. Screenshots record visible text, including unsaved edits.
+
+[Checks and declaration lookup](checks-and-symbols.md) work locally. Only an explicit ranking or focus request uses the optional decision provider. Opening a session does not invoke a model or a decompiler.
 
 ## 2. Dependency Audit & Justification
 
@@ -25,7 +42,7 @@ The `teamy-git-fixtures` workspace crate creates disposable repositories with gi
 
 ### Original Gate 1 audit
 
-Gate 1 adds **zero new external crates** beyond the repository's existing `Cargo.lock`:
+The first implementation reused the packages already in its lockfile. The table records that initial choice. The gix reader described above has since replaced the system Git commands.
 
 | Capability | Choice | Justification & Audit |
 | --- | --- | --- |
@@ -40,9 +57,9 @@ Gate 1 adds **zero new external crates** beyond the repository's existing `Cargo
 
 Discussion #1 requested assessing [Teamy Vox](https://github.com/TeamDman/vox) against its actual capabilities rather than assuming it is either necessary or trivial to replace.
 
-### Inspected state of local `G:\Programming\Repos\vox`
+### Original Vox assessment
 
-1. **Facet fork version mismatch:** Local `vox` pins `teamy-facet = "=0.50.0-rc.11"`, `teamy-facet-json = "=0.50.0-rc.13"`, and `teamy-figue = "=6.0.0-rc.10"`, whereas `teamy-git` currently pins `teamy-facet = "=0.50.0-rc.10"`, `teamy-facet-json = "=0.50.0-rc.12"`, and `teamy-figue = "=6.0.0-rc.8"`. Adopting `teamy-vox` today requires upgrading the Facet/Figue closure and adding the `teamy-vox*` and `teamy-phon*` crate family.
+1. **Facet fork version mismatch:** At the time of the assessment, `vox` pinned `teamy-facet = "=0.50.0-rc.11"`, `teamy-facet-json = "=0.50.0-rc.13"`, and `teamy-figue = "=6.0.0-rc.10"`, whereas `teamy-git` pinned `teamy-facet = "=0.50.0-rc.10"`, `teamy-facet-json = "=0.50.0-rc.12"`, and `teamy-figue = "=6.0.0-rc.8"`. Adopting `teamy-vox` would have required upgrading the Facet/Figue closure and adding the `teamy-vox*` and `teamy-phon*` crate family.
 2. **Scope of what Vox provides vs. what live-window IPC needs:**
    - Vox (`teamy-vox` + `teamy-vox-stream`) provides typed RPC trait macros (`#[vox::service]`), Phon binary serialization, multiplexed streaming channels, and local stream transport wrappers (`LocalListener` / `LocalLink`, note `teamy-vox-local` itself is `publish = false`).
    - Vox is a transport and RPC codec, **not** a discovery, security, or authorization layer. As observed in Cloud Terrastodon's `crates/shell/src/agent_window.rs`, even when using Vox, the application still must implement its own rendezvous directory, per-user Windows DACL protection on marker files, dead-PID cleanup, per-window secret token generation and verification, explicit `window_id` distinct from PID, and view revision checks.
@@ -50,7 +67,9 @@ Discussion #1 requested assessing [Teamy Vox](https://github.com/TeamDman/vox) a
    - Gate 1 implements a small, well-isolated local IPC layer in `crates/teamy-git-window/src/window_ipc/` using already-compiled `tokio::net::windows::named_pipe` (with `first_pipe_instance(true)`), `windows` current-user protected DACLs on the rendezvous marker and pipe, per-window 256-bit auth tokens, explicit `WindowId` distinct from PID, protocol versioning, and bounded (16 MiB) length-prefixed `facet-json` frames.
    - All request/response payloads are plain `Facet` domain types cleanly separated from transport framing so that switching the underlying transport to `teamy-vox` later (when CTMP streaming or multi-service RPC is needed and Facet pins align) is a localized adapter swap rather than a domain rewrite.
 
-Each live window owns its registration. Protocol 3 carries a tagged `Launcher` or `Review` snapshot. A capture reply sends a second length-prefixed frame with raw PNG bytes. Both frames use the same bound. This avoids encoding every byte as a JSON number. In one Windows debug run at 2360 × 1520, launcher and reader captures dropped from 2.1–3.6 seconds to 0.30–0.36 seconds with identical PNG files.
+### Current wire format
+
+Each native or offscreen window owns one registration from startup to close. Its ID stays the same when the user attaches a session, opens a different one or returns to the launcher. Protocol 4 carries the display mode and a tagged `Launcher` or `Review` snapshot. Review commands require an attached session. Use the same build for client and server. A capture reply sends a second length-prefixed frame with raw PNG bytes. Both frames use the same bound. This avoids encoding every byte as a JSON number. In one Windows debug run at 2360 × 1520, launcher and reader captures dropped from 2.1–3.6 seconds to 0.30–0.36 seconds with identical PNG files.
 
 ## 4. Module and file organization
 
@@ -73,6 +92,12 @@ The executable owns process startup, logging, build metadata and Windows resourc
 | `teamy-git-window` | Shared protocol, local IPC, authentication, discovery and PNG transport. |
 | `teamy-git-desktop` | Launcher, reader, overlays and the native or headless event loop. Each window owns its IPC endpoint across review changes. |
 | `teamy-git-raster` | CPU painting of clipped egui triangles and incremental font textures for offscreen captures. |
+| `teamy-git-projects` | Project discovery, catalogue queries, worktrees and read-only status inspection. |
+| `teamy-git-github` | Public pull request metadata, comparison resolution and shallow fetches. |
+| `teamy-git-symbols` | Syntax-based declaration lookup, Java templates and spacing evidence. |
+| `teamy-git-checks` | Rule-based review prompts for changed lines. |
+| `teamy-git-decisions` | Optional local ranking with bounded inputs and a fixed candidate list. |
+| `teamy-git-fixtures` | Disposable Git repositories and linked worktrees used only in tests. |
 | `teamy-git-jar` | Read-only ZIP comparison, JVM structural evidence and bounded instruction and raw byte listings. |
 | `teamy-git-vineflower` | Optional one-class Java subprocess, input and output limits, provider verification and source provenance. |
 
