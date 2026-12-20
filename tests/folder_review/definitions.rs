@@ -4,8 +4,18 @@ use super::source;
 use std::fs;
 use std::path::Path;
 use teamy_git::domain::DefinitionScope;
+use teamy_git::domain::GitObjectId;
+use teamy_git::domain::RepoRelativePath;
+use teamy_git::domain::SessionId;
+use teamy_git::operations::DefinitionCache;
+use teamy_git::operations::FilesDefinitionsOperation;
 use teamy_git::operations::FilesDefinitionsReport;
+use teamy_git::operations::FilesDefinitionsRequest;
 use teamy_git::operations::FilesPreviewReport;
+use teamy_git::operations::SessionUpdateComparisonOperation;
+use teamy_git::operations::SessionUpdateComparisonRequest;
+use teamy_git::paths::AppHome;
+use teamy_git::store::SessionStore;
 use teamy_git_fixtures::commit;
 use teamy_git_fixtures::init;
 use teamy_git_fixtures::snapshot;
@@ -352,4 +362,62 @@ fn duplicate_blobs_keep_each_path_and_its_own_grammar_and_template_context() {
         assert_eq!(hit.template, i < 2);
         assert!(hit.unchanged);
     }
+}
+
+#[test]
+fn cached_definitions_respect_scope_path_revision_and_comparison() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    review(root);
+    let store = SessionStore::new(AppHome(root.join("home")));
+    let session = SessionId::parse("book").unwrap();
+    let mut cache = DefinitionCache::default();
+    let mut query = |name: &str, path: Option<&str>, scope| {
+        let request = FilesDefinitionsRequest {
+            session_id: session.clone(),
+            symbol: Some(name.into()),
+            path: path.map(|p| RepoRelativePath::parse(p).unwrap()),
+            scope,
+        };
+        let live =
+            FilesDefinitionsOperation::lookup(&store, request.clone(), Some(&mut cache)).unwrap();
+        let standalone = FilesDefinitionsOperation::lookup(&store, request, None).unwrap();
+        assert_eq!(live, standalone);
+        live
+    };
+    let first = query("help", None, DefinitionScope::Auto);
+    assert_eq!(first.total_count, 1);
+    assert_eq!(query("help", None, DefinitionScope::Changed).total_count, 0);
+    assert_eq!(query("run", None, DefinitionScope::Head).total_count, 2);
+    assert_eq!(
+        query("run", Some("a/Stable.java"), DefinitionScope::Head).total_count,
+        1
+    );
+    assert_eq!(query("run", None, DefinitionScope::Auto).total_count, 1);
+    assert_eq!(query("help", None, DefinitionScope::Auto), first);
+
+    let repo = root.join("repo");
+    fs::write(repo.join("untracked.ts"), "function wave() {}").unwrap();
+    let head = GitObjectId::parse(commit(&repo)).unwrap();
+    SessionUpdateComparisonOperation::execute(
+        &store,
+        SessionUpdateComparisonRequest {
+            session_id: session.clone(),
+            expected_revision: first.session_revision,
+            base: first.comparison.head.clone(),
+            merge_base: None,
+            head: head.clone(),
+        },
+    )
+    .unwrap();
+
+    let updated = query("help", None, DefinitionScope::Auto);
+    assert_eq!(updated.total_count, 0);
+    assert_eq!(updated.comparison.head, head);
+    assert_ne!(first.session_revision, updated.session_revision);
+    assert_eq!(query("wave", None, DefinitionScope::Auto).total_count, 1);
+    let existing = query("run", None, DefinitionScope::Head);
+    assert_eq!(existing.total_count, 1);
+    assert!(existing.definitions[0].unchanged);
+    assert_eq!(existing.definitions[0].path.as_str(), "src/Call.java");
 }

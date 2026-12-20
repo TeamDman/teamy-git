@@ -1,5 +1,6 @@
 //! Group identical pinned sources for I/O. File limits, counts, navigation
 //! and template recognition still refer to individual repository paths.
+use super::DefinitionCache;
 use super::DefinitionMatch;
 use super::FilesDefinitionsOperation;
 use super::FilesDefinitionsReport;
@@ -13,6 +14,7 @@ use crate::git_review::GitReviewReader;
 use std::collections::BTreeSet;
 use std::collections::HashMap;
 use std::str;
+use std::sync::Arc;
 use teamy_git_symbols::JavaTemplate;
 use teamy_git_symbols::SourceLanguage;
 use tracing::Span;
@@ -23,7 +25,7 @@ const MAX_ENTRIES: usize = 100_000;
 const MAX_SOURCE_BYTES: u64 = 128 * 1024 * 1024;
 
 #[derive(Debug)]
-struct SourceBlob {
+pub(super) struct SourceBlob {
     id: BlobId,
     bytes: u64,
     paths: Vec<RepoRelativePath>,
@@ -35,6 +37,13 @@ struct SearchResult {
 }
 
 impl SourceBlob {
+    pub(super) fn retained_bytes(&self) -> usize {
+        size_of::<Self>()
+            + self.id.as_str().len()
+            + self.paths.capacity() * size_of::<RepoRelativePath>()
+            + self.paths.iter().map(|p| p.as_str().len()).sum::<usize>()
+    }
+
     fn search(
         &self,
         reader: &GitReviewReader,
@@ -165,14 +174,32 @@ impl FilesDefinitionsOperation {
         Ok(sources)
     }
 
-    #[tracing::instrument(name = "unchanged_definitions", level = "info", skip_all)]
+    #[tracing::instrument(
+        name = "unchanged_definitions",
+        level = "info",
+        skip_all,
+        fields(reused_inventory = false)
+    )]
     pub(super) fn search_unchanged(
         reader: &GitReviewReader,
         report: &mut FilesDefinitionsReport,
         changed: &BTreeSet<RepoRelativePath>,
+        cache: Option<&mut DefinitionCache>,
     ) -> Result<(), Error> {
-        let sources = Self::list_sources(reader, report, changed)?;
-        let searched = read_in_order(reader, sources, 64, |reader, source| {
+        let sources: Arc<[SourceBlob]> =
+            if let Some(cache) = cache.filter(|_| report.path.is_none()) {
+                if let Some(sources) = cache.sources() {
+                    Span::current().record("reused_inventory", true);
+                    sources
+                } else {
+                    let sources = Self::list_sources(reader, report, changed)?.into();
+                    cache.remember_sources(&sources);
+                    sources
+                }
+            } else {
+                Self::list_sources(reader, report, changed)?.into()
+            };
+        let searched = read_in_order(reader, sources.iter().collect(), 64, |reader, source| {
             source.search(reader, report.symbol.as_deref())
         })?;
         report.searched_unchanged = true;

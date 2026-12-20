@@ -293,6 +293,10 @@ pub use session_mark_request::SessionMarkRequest;
 mod session_mark_report;
 pub use session_mark_report::SessionMarkReport;
 
+mod definition_cache;
+pub use definition_cache::DefinitionCache;
+mod files_definitions_request;
+pub use files_definitions_request::FilesDefinitionsRequest;
 mod definition_match;
 pub use definition_match::DefinitionMatch;
 mod files_definitions_operation;

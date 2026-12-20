@@ -13,9 +13,11 @@ use crate::domain::SourceTarget;
 use crate::operations::DefinitionMatch;
 use crate::operations::FilesDefinitionsOperation;
 use crate::operations::FilesDefinitionsReport;
+use crate::operations::FilesDefinitionsRequest;
 use crate::operations::OperationError;
 use crate::window_ipc::DefinitionAction as Action;
 use eframe::egui::Context;
+use std::sync::Arc;
 use teamy_git_symbols::SourceLanguage;
 use teamy_git_symbols::identifier_part;
 use teamy_git_symbols::symbol_at;
@@ -139,16 +141,42 @@ impl AttachedReviewSession {
         if let Some(revision) = revision {
             self.state.require_view(revision)?;
         }
+        let request = FilesDefinitionsRequest {
+            session_id: self.state.session.session_id.clone(),
+            symbol,
+            path,
+            scope,
+        };
+        Ok(Some(self.start_definitions(
+            ctx,
+            request,
+            revision,
+            outline_query,
+        )))
+    }
+
+    fn start_definitions(
+        &self,
+        ctx: &Context,
+        request: FilesDefinitionsRequest,
+        revision: Option<Revision>,
+        outline_query: String,
+    ) -> PendingScreen {
         let comparison = self.state.session.comparison.clone();
         let store = self.state.store.clone();
-        let session = self.state.session.session_id.clone();
-        Ok(Some(PendingScreen::start(
+        let cache = Arc::clone(&self.definitions);
+        PendingScreen::start(
             ctx.clone(),
             "Searching pinned source files…",
             None,
             move || {
-                let report =
-                    FilesDefinitionsOperation::search(&store, session, symbol, path, scope)?;
+                let report = {
+                    // Acquire only on this worker. The UI thread never waits for a lookup.
+                    let mut cache = cache.lock().map_err(|_poison| {
+                        eyre::eyre!("Reopen the review to resume definition search.")
+                    })?;
+                    FilesDefinitionsOperation::lookup(&store, request, Some(&mut cache))?
+                };
                 eyre::ensure!(
                     comparison == report.comparison,
                     "The comparison changed. Search again."
@@ -166,7 +194,7 @@ impl AttachedReviewSession {
                 }
                 Ok(Screen::Definitions(Box::new(picker), revision))
             },
-        )))
+        )
     }
 
     fn rank_declarations(&self, ctx: &Context) -> Result<Option<PendingScreen>, OperationError> {

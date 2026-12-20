@@ -20,6 +20,7 @@ use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
 use crate::domain::SourceTarget;
 use crate::domain::TabAction;
+use crate::operations::DefinitionCache;
 use crate::window_ipc::BrowseAction;
 use crate::window_ipc::CheckAction;
 use crate::window_ipc::DefinitionAction;
@@ -38,6 +39,7 @@ use eframe::egui::Ui;
 use eframe::egui::{self};
 use std::mem;
 use std::sync::Arc;
+use std::sync::Mutex;
 use tokio::sync::mpsc;
 
 #[derive(Debug)]
@@ -48,6 +50,7 @@ pub struct AttachedReviewSession {
     pub(super) picker: Option<ReviewPicker>,
     pub(super) last_browser: Option<Box<TreeBrowser>>,
     pub(super) last_search: Option<Box<SearchPicker>>,
+    pub(super) definitions: Arc<Mutex<DefinitionCache>>,
     pub(super) picker_action: Option<PickerAction>,
     pub(super) last_painted_tab: Option<(RepoRelativePath, f32)>,
     pub(super) watcher_rx: mpsc::Receiver<()>,
@@ -71,6 +74,7 @@ impl AttachedReviewSession {
             save_requested: false,
             picker: None,
             picker_action: None,
+            definitions: Arc::default(),
             last_search: None,
             last_browser: None,
             last_painted_tab: None,

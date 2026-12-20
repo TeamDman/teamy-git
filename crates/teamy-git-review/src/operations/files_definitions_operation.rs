@@ -1,5 +1,7 @@
+use super::DefinitionCache;
 use super::DefinitionMatch;
 use super::FilesDefinitionsReport;
+use super::FilesDefinitionsRequest;
 use super::FilesListOperation;
 use super::OperationError as Error;
 use crate::domain::BlobId;
@@ -36,7 +38,6 @@ impl FilesDefinitionsOperation {
     ///
     /// # Errors
     /// Rejects invalid queries and incomplete or excessively large snapshots.
-    #[tracing::instrument(name = "find_definitions", level = "info", skip_all)]
     pub fn search(
         store: &SessionStore,
         session_id: SessionId,
@@ -44,28 +45,54 @@ impl FilesDefinitionsOperation {
         path: Option<RepoRelativePath>,
         scope: DefinitionScope,
     ) -> Result<FilesDefinitionsReport, Error> {
-        if symbol.is_none() && path.is_none() {
-            return Err(Error::invalid(
-                "Specify a symbol or a path for its outline.",
-            ));
-        }
-        if let Some(name) = &symbol
-            && (name.is_empty()
-                || name.contains(char::is_whitespace)
-                || name.contains(char::is_control))
-        {
-            return Err(Error::invalid(
-                "Enter one exact identifier without whitespace.",
-            ));
-        }
-        let session = store.load_session(&session_id)?;
+        Self::lookup(
+            store,
+            FilesDefinitionsRequest {
+                session_id,
+                symbol,
+                path,
+                scope,
+            },
+            None,
+        )
+    }
+
+    /// Load the session and open its source before consulting a live reader's cache.
+    ///
+    /// # Errors
+    /// Returns the same validation, snapshot and grammar errors as a standalone search.
+    #[tracing::instrument(
+        name = "find_definitions",
+        level = "info",
+        skip_all,
+        fields(reused_result = false)
+    )]
+    pub fn lookup(
+        store: &SessionStore,
+        request: FilesDefinitionsRequest,
+        mut cache: Option<&mut DefinitionCache>,
+    ) -> Result<FilesDefinitionsReport, Error> {
+        request.validate()?;
+        let session = store.load_session(&request.session_id)?;
         let full_head = !session.source.changed_paths_only();
-        if scope == DefinitionScope::Head && !full_head {
+        if request.scope == DefinitionScope::Head && !full_head {
             return Err(Error::invalid(
                 "This snapshot contains only changed paths. Use --scope changed or open a Git review.",
             ));
         }
         let reader = GitReviewReader::open_source(&session.source)?;
+        if let Some(reused) = cache
+            .as_deref_mut()
+            .and_then(|c| c.lookup(&request, &session, &reader))
+        {
+            return Ok(reused);
+        }
+        let FilesDefinitionsRequest {
+            session_id,
+            symbol,
+            path,
+            scope,
+        } = request;
         let changes = if let Some(path) = &path {
             if Self::language(path).is_none() {
                 return Err(Error::invalid(
@@ -133,9 +160,12 @@ impl FilesDefinitionsOperation {
             && (scope == DefinitionScope::Head || report.definitions.is_empty())
             && (report.path.is_none() || excluded.is_empty())
         {
-            Self::search_unchanged(&reader, &mut report, &excluded)?;
+            Self::search_unchanged(&reader, &mut report, &excluded, cache.as_deref_mut())?;
         }
         report.total_count = report.definitions.len();
+        if let Some(cache) = cache {
+            cache.remember(&report);
+        }
         Ok(report)
     }
 
