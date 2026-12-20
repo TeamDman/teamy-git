@@ -26,6 +26,7 @@ struct Arm {
     end: usize,
     required: usize,
     otherwise: bool,
+    directive: String,
 }
 
 impl Arm {
@@ -37,6 +38,7 @@ impl Arm {
             end: MAX_PASSES,
             required: first + 1,
             otherwise: false,
+            directive: String::new(),
         }
     }
 }
@@ -84,7 +86,16 @@ impl<'a> JavaTemplate<'a> {
                 if start < offset {
                     plan.parts.push((start..offset, current));
                 }
-                current = plan.directive(current, tag.split_whitespace().next()?)?;
+                let name = tag.split_whitespace().next()?;
+                current = plan.directive(current, name)?;
+                if matches!(name, "if" | "elsif" | "else" | "when") {
+                    let tag = tag.trim();
+                    plan.arms[current].directive = if tag.chars().count() > 75 {
+                        format!("{}…", tag.chars().take(74).collect::<String>())
+                    } else {
+                        tag.to_owned()
+                    };
+                }
                 start = end;
             }
             offset = end;
@@ -140,6 +151,25 @@ impl<'a> JavaTemplate<'a> {
         Some(self.arms.len() - 1)
     }
 
+    fn branch(&self, start: usize) -> Option<String> {
+        let at = self.parts.partition_point(|(range, _)| range.end <= start);
+        let (range, index) = self.parts.get(at)?;
+        if *index == 0 || !range.contains(&start) {
+            return None;
+        }
+        let mut arm = *index;
+        let mut tags = Vec::new();
+        while arm != 0 && tags.len() < 3 {
+            tags.push(self.arms[arm].directive.as_str());
+            arm = self.arms[arm].parent;
+        }
+        if arm != 0 {
+            tags.push("…");
+        }
+        tags.reverse();
+        Some(tags.join(" › "))
+    }
+
     fn mask(&self, pass: usize) -> Result<String> {
         let mut active = vec![true; self.arms.len()];
         for (index, arm) in self.arms.iter().enumerate().skip(1) {
@@ -176,12 +206,18 @@ impl<'a> JavaTemplate<'a> {
                 combined
                     .entry((item.byte_start, item.byte_end))
                     .and_modify(|prev| {
+                        if prev.parameters != item.parameters {
+                            prev.parameters = None;
+                        }
                         if prev.container != item.container {
                             prev.container = None;
                         }
                     })
                     .or_insert(item);
             }
+        }
+        for declaration in combined.values_mut() {
+            declaration.template_branch = self.branch(declaration.byte_start);
         }
         Ok(combined.into_values().collect())
     }

@@ -146,6 +146,23 @@ pub(super) fn path_tail(ui: &mut Ui, raw: &str, depth: usize) {
         .on_hover_text(raw);
 }
 
+/// Preserve the file name and whole parent components in long repository paths.
+pub(super) fn compact_repo_path(path: &str, limit: usize) -> String {
+    if !path.contains('/') || path.chars().count() <= limit {
+        return path.to_owned();
+    }
+    let mut count = 2;
+    let mut start = path.len();
+    for (offset, part) in path.rsplit('/').enumerate() {
+        count += part.chars().count() + usize::from(offset != 0);
+        if count > limit && offset > 0 {
+            break;
+        }
+        start -= part.len() + usize::from(offset != 0);
+    }
+    format!("…/{}", &path[start..])
+}
+
 pub(super) fn title(text: impl Into<String>, size: f32) -> RichText {
     RichText::new(text)
         .size(size)
@@ -176,4 +193,15 @@ pub(super) fn action(ui: &mut Ui, text: &str) -> Response {
 pub(super) fn modal(name: &'static str) -> Modal {
     let id = Id::new(name);
     Modal::new(id).area(Modal::default_area(id).fade_in(false))
+}
+
+#[test]
+fn short_repo_labels_keep_complete_path_components() {
+    assert_eq!(compact_repo_path("src/é/小.java", 10), "…/é/小.java");
+    assert_eq!(
+        compact_repo_path("long/one/Widget.java", 8),
+        "…/Widget.java"
+    );
+    assert_eq!(compact_repo_path("Widget.java", 4), "Widget.java");
+    assert_eq!(compact_repo_path("a/b.rs", 6), "a/b.rs");
 }

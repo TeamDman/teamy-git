@@ -37,6 +37,18 @@ class Panel {
     let rows = plan.declarations(None).unwrap();
     let headers = plan.declarations(Some("Panel")).unwrap();
     assert_eq!(headers.len(), 4);
+    assert_eq!(
+        headers
+            .iter()
+            .map(|d| d.template_branch.as_deref().unwrap())
+            .collect::<Vec<_>>(),
+        [
+            "if features.screen › if targets.old",
+            "if features.screen › elsif targets.next",
+            "if features.screen › else",
+            "else"
+        ]
+    );
     assert!(headers.iter().all(|item| item.kind == Kind::Class));
     assert_eq!(
         headers.iter().map(|d| d.line).collect::<Vec<_>>(),
@@ -107,4 +119,15 @@ fn sibling_branches_share_passes_and_unrecognized_inputs_keep_their_text() {
         "{% when 1 %}\n".repeat(17)
     );
     assert!(JavaTemplate::scan(path, &too_wide).is_none());
+}
+
+#[test]
+fn different_signatures_at_one_source_location_are_not_combined() {
+    let text =
+        "class Demo {\nvoid draw(\n{% if a %}\nint x\n{% else %}\nlong x\n{% endif %}\n) {}\n}";
+    let plan = JavaTemplate::scan("core-liquid-template/Demo.java", text).unwrap();
+    let rows = plan.declarations(Some("draw")).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].parameters, None);
+    assert_eq!(rows[0].template_branch, None);
 }

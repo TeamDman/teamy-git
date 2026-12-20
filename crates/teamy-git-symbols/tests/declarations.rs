@@ -110,3 +110,25 @@ fn javascript_and_typescript_skip_locals() {
     assert_eq!(Language::for_extension("MTS"), Some(Language::TypeScript));
     assert!(!Language::Json.has_declarations());
 }
+
+#[test]
+fn overload_labels_use_types_without_duplicating_constructors_or_showing_annotations() {
+    let source = r#"class Motor {
+  Motor() {}
+  Motor(@Label("private") final List<String> values, int counts[]) {}
+  void submit(/* docs */ String... args) {}
+  void submit(long value, String[] names) {}
+}"#;
+    let list = declarations(Language::Java, source);
+    assert_eq!(
+        list.iter().map(Declaration::signature).collect::<Vec<_>>(),
+        [
+            "Motor",
+            "Motor()",
+            "Motor(List<String>, int[])",
+            "Motor.submit(String...)",
+            "Motor.submit(long, String[])"
+        ]
+    );
+    assert_eq!(list[1].qualified_name(), "Motor.Motor");
+}

@@ -201,7 +201,7 @@ impl DefinitionPicker {
                     label
                 }
             },
-            |p| p.as_str().to_owned(),
+            |p| theme::compact_repo_path(p.as_str(), 64),
         );
         ui.horizontal(|ui| {
             if count > 1 && result.symbol.is_some() {
@@ -286,7 +286,7 @@ impl DefinitionPicker {
 
     fn row(ui: &mut Ui, hit: &DefinitionMatch, number: usize, selected: bool) -> bool {
         let decl = &hit.declaration;
-        let title = decl.qualified_name();
+        let title = decl.signature();
         let kind = if hit.template {
             format!("{} · template", decl.kind.label())
         } else {
@@ -297,12 +297,10 @@ impl DefinitionPicker {
         } else {
             format!("Line {}", decl.line)
         };
-        let path = hit.path.as_str();
-        let start = path.char_indices().rev().nth(51).map_or(0, |(i, _)| i);
-        let detail = if start == 0 {
-            path.to_owned()
+        let detail = if let Some(arm) = &decl.template_branch {
+            format!("{arm}   ·   {}", hit.path.file_name())
         } else {
-            format!("…{}", &path[start..])
+            theme::compact_repo_path(hit.path.as_str(), 56)
         };
         PickerRow {
             number,
@@ -310,7 +308,10 @@ impl DefinitionPicker {
             title: &title,
             detail: &detail,
             location: &position,
-            tip: &format!("{}\n{}:{}:{}", title, hit.path, decl.line, decl.column),
+            tip: &format!(
+                "{title}\n{detail}\n{}:{}:{}",
+                hit.path, decl.line, decl.column
+            ),
         }
         .show(ui, selected)
     }
@@ -386,6 +387,8 @@ fn declaration_cards_have_a_fixed_height_and_arrows_wrap_to_the_last_row() {
             name: "execute".into(),
             kind: DeclarationKind::Method,
             container: Some("LongClass".repeat(20)),
+            parameters: None,
+            template_branch: None,
             line: 37,
             column: 1,
             byte_start: 50,

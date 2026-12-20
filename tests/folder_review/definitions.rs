@@ -251,4 +251,20 @@ fn template_matches_point_at_original_bytes_and_only_selected_syntax() {
     assert_eq!(&text[declaration.byte_start..declaration.byte_end], "draw");
     let headers = definitions(root, &["--symbol", "Panel"]);
     assert_eq!(headers.definitions, report.definitions[..2]);
+    assert_eq!(
+        headers.definitions[0]
+            .declaration
+            .template_branch
+            .as_deref(),
+        Some("if a")
+    );
+    assert_eq!(
+        headers.definitions[1]
+            .declaration
+            .template_branch
+            .as_deref(),
+        Some("else")
+    );
+    assert_eq!(declaration.parameters.as_deref(), Some("()"));
+    assert_eq!(declaration.template_branch, None);
 }

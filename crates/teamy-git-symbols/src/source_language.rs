@@ -1,5 +1,6 @@
 use super::Declaration;
 use super::DeclarationKind as Kind;
+use super::java_parameters;
 use arborium::tree_sitter::Node;
 use arborium::tree_sitter::Parser;
 
@@ -138,6 +139,14 @@ impl SourceLanguage {
             name: name.to_owned(),
             kind,
             container: Self::container(node, text),
+            parameters: if self == Self::Java
+                && matches!(kind, Kind::Method | Kind::Constructor | Kind::Record)
+            {
+                java_parameters::types(node, text)
+            } else {
+                None
+            },
+            template_branch: None,
             line: start.row + 1,
             column: text.get(line_start..byte_start)?.chars().count() + 1,
             byte_start,

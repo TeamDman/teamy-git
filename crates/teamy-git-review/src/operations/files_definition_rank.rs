@@ -106,13 +106,16 @@ impl FilesDefinitionsOperation {
             .split('/')
             .any(|part| matches!(part, "test" | "tests" | "__tests__"));
         let origin = if test { "test" } else { "source" };
-        let name = decl.qualified_name();
-        format!(
-            "{name} ({kind}, {origin}, {} line {})",
-            hit.path.file_name(),
-            decl.line
-        )
+        let label = decl.signature();
+        // Keep the file and line distinct even with long generic signatures.
+        let name = clip(&label, 275);
+        let file = clip(hit.path.file_name(), 145);
+        format!("{name} ({kind}, {origin}, {} line {})", file, decl.line)
     }
+}
+
+fn clip(label: &str, limit: usize) -> &str {
+    &label[..label.floor_char_boundary(limit)]
 }
 
 /// Keep at most six preceding lines. Drop earlier context before truncating

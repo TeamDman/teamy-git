@@ -246,7 +246,10 @@ impl ReferenceViewer {
         });
         ui.horizontal(|ui| {
             let action = self.jump.show(ui, self.source.focus, &mut self.error);
-            ui.add(Label::new(theme::title(self.report.path.as_str(), 16.)).truncate())
+            let full = self.report.path.as_str();
+            let title =
+                theme::compact_repo_path(full, if ui.available_width() < 760. { 58 } else { 92 });
+            ui.add(Label::new(theme::title(title, 16.)).truncate())
                 .on_hover_text(self.report.path.as_str());
             action
         })
@@ -319,7 +322,9 @@ impl ReferenceViewer {
                     if show_source && let Some(wrap) = self.wrap_menu(ui) {
                         action = Some(wrap);
                     }
-                    let reveal = if self.report.focus.is_some() {
+                    let reveal = if self.definition_number.is_some() {
+                        "Show definition"
+                    } else if self.report.focus.is_some() && self.report.link.is_some() {
                         "Show cited lines"
                     } else {
                         "Show target"
