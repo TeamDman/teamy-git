@@ -1,5 +1,6 @@
 use super::ReviewIcon;
 use super::ReviewWindowState;
+use super::compact_name;
 use super::jar_filter;
 use super::theme;
 use crate::domain::FileChangeKind;
@@ -442,7 +443,11 @@ impl ChangedFiles {
                 theme::ACCENT,
             );
         }
-        let draw = |pos, text: String, width: f32, font: FontId, tint: Color32| {
+        let draw = |pos, text: &str, width: f32, font: FontId, tint: Color32| {
+            if width < 36. {
+                return;
+            }
+            let text = compact_name::path(ui, text, &font, width - 3.).into_owned();
             let mut row = LayoutJob::simple_singleline(text, font, tint);
             row.wrap = TextWrapping::truncate_at_width(width.max(1.));
             let galley = ui.fonts_mut(|fonts| fonts.layout_job(row));
@@ -451,7 +456,7 @@ impl ChangedFiles {
         let width = rect.width() - 34.;
         draw(
             top + vec2(26., 3.),
-            file.path.file_name().into(),
+            file.path.file_name(),
             width,
             FontId::new(14., theme::heading_family()),
             if selected {
@@ -462,7 +467,13 @@ impl ChangedFiles {
                 theme::TEXT
             },
         );
-        let stats = Self::stats(file);
+        let stats = if let Some(jar) = &file.jar
+            && width < 100.
+        {
+            jar_filter::short(jar).to_owned()
+        } else {
+            Self::stats(file)
+        };
         let stat_rect = painter.text(
             rect.right_bottom() - vec2(8., 5.),
             Align2::RIGHT_BOTTOM,
@@ -481,12 +492,6 @@ impl ChangedFiles {
             .as_str()
             .rsplit_once('/')
             .map_or("Root", |(dir, _)| dir);
-        let parent = match parent.rsplit_once('/') {
-            Some((prefix, last)) if prefix.contains('/') => {
-                format!("…/{}/{last}", prefix.rsplit('/').next().unwrap_or_default())
-            }
-            _ => parent.to_owned(),
-        };
         draw(
             top + vec2(26., 24.),
             parent,

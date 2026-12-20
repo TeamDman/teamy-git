@@ -4,6 +4,7 @@ use super::ReviewGuiApp;
 use super::ReviewIcon;
 use super::ReviewLabel;
 use super::UiAction;
+use super::compact_name;
 use super::markdown_panes;
 use super::reader_heading;
 use super::theme;
@@ -13,6 +14,7 @@ use crate::domain::TabAction;
 use eframe::egui::Align;
 use eframe::egui::Button;
 use eframe::egui::Checkbox;
+use eframe::egui::FontId;
 use eframe::egui::Frame;
 use eframe::egui::Key;
 use eframe::egui::Label;
@@ -20,6 +22,7 @@ use eframe::egui::Layout;
 use eframe::egui::Modifiers;
 use eframe::egui::RichText;
 use eframe::egui::ScrollArea;
+use eframe::egui::TextWrapMode;
 use eframe::egui::Ui;
 use eframe::egui::vec2;
 
@@ -246,22 +249,21 @@ impl AttachedReviewSession {
                         let row = Frame::new().fill(frame).corner_radius(6.).show(ui, |ui| {
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = 0.;
-                                let label = if active {
-                                    RichText::new(tab.file_name()).color(theme::ACCENT)
-                                } else {
-                                    RichText::new(tab.file_name())
-                                };
+                                let name = compact_name::path(
+                                    ui,
+                                    tab.file_name(),
+                                    &FontId::proportional(14.),
+                                    width - 18.,
+                                );
+                                let mut label = RichText::new(name).font(FontId::proportional(14.));
+                                if active {
+                                    label = label.color(theme::ACCENT);
+                                }
                                 let name = Button::new(label)
                                     .min_size(vec2(0., 29.))
                                     .frame_when_inactive(false)
-                                    .truncate();
-                                let response = ui
-                                    .scope(|ui| {
-                                        ui.set_max_width(width);
-                                        ui.add(name)
-                                    })
-                                    .inner
-                                    .on_hover_text(tab.as_str());
+                                    .wrap_mode(TextWrapMode::Extend);
+                                let response = ui.add(name).on_hover_text(tab.as_str());
                                 if response.clicked() && !active {
                                     chosen = Some(tab.clone());
                                 }
@@ -421,7 +423,13 @@ impl AttachedReviewSession {
                 }
                 self.line_totals(ui);
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    ui.add(Label::new(theme::secondary(current.as_str())).truncate())
+                    let shown = compact_name::path(
+                        ui,
+                        current.as_str(),
+                        &FontId::proportional(14.),
+                        ui.available_width() - 4.,
+                    );
+                    ui.add(Label::new(theme::secondary(shown)).truncate())
                         .on_hover_text(current.as_str());
                 });
             });

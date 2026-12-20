@@ -1,6 +1,7 @@
 use super::ChangedFiles;
 use super::ReviewIcon;
 use super::ReviewWindowState;
+use super::compact_name;
 use super::jar_filter;
 use super::theme;
 use crate::domain::ExplorerAction as Action;
@@ -189,11 +190,10 @@ impl ChangedFiles {
         } else {
             theme::TEXT
         };
-        let title = match row.entry {
+        match row.entry {
             TreeEntry::Folder { expanded } => {
                 (start, end) = Self::draw_folder(painter, row, rect, start, expanded);
                 text_color = theme::TEXT;
-                Self::folder_label(&row.label, end - start.x)
             }
             TreeEntry::File { change_kind } => {
                 let (label, color) = Self::marker(change_kind);
@@ -223,15 +223,16 @@ impl ChangedFiles {
                     );
                     end = stats.left() - 5.;
                 }
-                row.label.clone()
             }
-        };
+        }
         let font = if row.is_folder() {
             FontId::new(14., theme::heading_family())
         } else {
             FontId::proportional(14.)
         };
-        let mut job = LayoutJob::simple_singleline(title, font, text_color);
+        let width = end - start.x;
+        let title = compact_name::path(ui, &row.label, &font, width - 2.);
+        let mut job = LayoutJob::simple_singleline(title.into_owned(), font, text_color);
         job.wrap = TextWrapping::truncate_at_width((end - start.x).max(1.));
         let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
         painter.galley(start - vec2(0., galley.size().y / 2.), galley, text_color);
@@ -300,16 +301,6 @@ impl ChangedFiles {
         let end = stats.left() - 6.;
 
         (start, end)
-    }
-
-    fn folder_label(path: &str, width: f32) -> String {
-        if let Some((first, tail)) = path.split_once('/')
-            && let Some((_, last)) = tail.rsplit_once('/')
-            && path.chars().count() > if width < 180. { 19 } else { 28 }
-        {
-            return format!("{first}/…/{last}");
-        }
-        path.to_owned()
     }
 
     pub(super) const fn marker(kind: FileChangeKind) -> (&'static str, Color32) {
