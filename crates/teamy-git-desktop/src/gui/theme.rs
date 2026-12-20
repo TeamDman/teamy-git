@@ -136,6 +136,11 @@ pub(super) fn heading_family() -> FontFamily {
 
 pub(super) fn path_tail(ui: &mut Ui, raw: &str, depth: usize) {
     let path = Path::new(raw);
+    if path.has_root() && (path.parent().is_none() || path.components().count() <= depth) {
+        ui.add(Label::new(secondary(raw).color(ACCENT)).truncate())
+            .on_hover_text(raw);
+        return;
+    }
     let mut parts: Vec<_> = path
         .components()
         .rev()

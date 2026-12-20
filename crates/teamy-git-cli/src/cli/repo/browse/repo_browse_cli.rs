@@ -5,11 +5,11 @@ use facet::Facet;
 use figue as args;
 use std::path::Path;
 
-/// List folders and Git markers one level below a path.
+/// List folders and Git markers one level below a path, plus Windows drive roots.
 #[derive(Arbitrary, Debug, Facet, PartialEq)]
 #[facet(rename_all = "kebab-case")]
 pub struct RepoBrowseArgs {
-    /// Directory to browse (defaults to the current directory).
+    /// Directory to browse (defaults to the current directory). D: opens the drive root.
     #[facet(args::named)]
     pub path: Option<String>,
     /// Also list local .jar files. A JAR path opens its parent directory.

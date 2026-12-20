@@ -16,6 +16,7 @@ pub struct WindowChoicesArgs {
     #[facet(args::named)]
     pub window: String,
     /// Browse a directory before filtering. Relative paths start at the displayed folder.
+    /// A Windows drive letter like D: opens its root.
     #[facet(args::named)]
     pub path: Option<String>,
     /// Match words in one result. Use an empty string to clear.

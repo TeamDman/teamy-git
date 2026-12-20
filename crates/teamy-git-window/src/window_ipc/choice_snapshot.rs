@@ -30,6 +30,8 @@ pub struct LauncherChoice {
 #[derive(Clone, Debug, Facet, PartialEq, Eq)]
 pub struct FolderLocation {
     pub path: String,
+    #[facet(default)]
+    pub drives: Vec<String>,
     pub parent: Option<String>,
     pub git_marker: bool,
     pub can_go_back: bool,

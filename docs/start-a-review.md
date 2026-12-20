@@ -30,7 +30,7 @@ teamy-git view show --session example
 teamy-git review gui --session example
 ```
 
-`repo browse` reads one directory. Its `git_marker` field is a hint for the current folder and each child. `--jars` includes JAR filenames without reading archive contents. `--query` requires every word to occur in the same name and treats case, hyphens and underscores as in project search.
+`repo browse` reads one directory. On Windows, `drives` lists drive roots such as `D:\` without opening each one. Its `git_marker` field is a hint for the current folder and each child. `--jars` includes JAR filenames without reading archive contents. `--query` requires every word to occur in the same name and treats case, hyphens and underscores as in project search.
 
 `repo inspect` lists local branches, tags, remote-tracking branches and a page of first-parent history. Restrict it with `--kind branch|tag|remote|commit`. In a query, every word must match the same full ref name or the same commit's ID, author and subject taken together. The search ignores case.
 
@@ -52,7 +52,8 @@ Select **Browse** beside a path. Type a few words to filter names, then move wit
 | Use the directory currently displayed | Ctrl+Enter in a folder picker | `--action use-current` |
 | Browse the parent and highlight the folder you left | Alt+↑ | `--action up` |
 | Restore the previous folder, filter and selection | Alt+Left | `--action back` |
-| Enter a path relative to this directory or an absolute path | Ctrl+L, type, Enter | `--path <path>` |
+| Switch drives on Windows | Click a drive or type `D:` in the path field and press Enter | `--path D:` |
+| Enter a relative path or an absolute path | Ctrl+L or Alt+D, type, Enter | `--path <path>` |
 | Return to the name filter | Ctrl+F | `--query <words>` |
 | Cancel without choosing | Esc | `--action dismiss` |
 
@@ -69,7 +70,7 @@ teamy-git window choices --window $windowId --action open
 teamy-git window choices --window $windowId --action use-current
 ```
 
-Other path pickers are `base-folder`, `head-folder`, `base-jar`, `head-jar` and `workspace-folder`. A path change comes before filtering. `--to` requires an exact visible name in the filtered list. Move with `--action first|previous|next|last|page-up|page-down`. Omit the action to inspect the current choice. Use `window show` to read `choices`, including the location and selected number, and `commit_form` or `path_form` to check the field values.
+Other path pickers are `base-folder`, `head-folder`, `base-jar`, `head-jar` and `workspace-folder`. A path change comes before filtering. `--to` requires an exact visible name in the filtered list. Move with `--action first|previous|next|last|page-up|page-down`. Omit the action to inspect the current choice. Use `window show` to read `choices`, including `location.drives`, the current path and the selected number, and `commit_form` or `path_form` to check the field values.
 
 ### Choose a revision in the launcher
 

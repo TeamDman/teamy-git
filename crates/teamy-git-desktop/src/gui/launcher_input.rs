@@ -1,4 +1,5 @@
 //! Drive actual egui buttons, text fields and hit areas without a desktop window.
+use super::FolderPicker;
 use super::LauncherAction;
 use super::LauncherScreen;
 use super::PullPicker;
@@ -22,9 +23,11 @@ use eframe::egui::Shape;
 use eframe::egui::Vec2;
 use eframe::egui::ViewportId;
 use eframe::egui::vec2;
+use std::sync::Arc;
 use teamy_git_github::GithubRepository;
 use teamy_git_github::PullRef;
 use teamy_git_github::PullSummary;
+use tempfile::TempDir;
 
 struct Launcher {
     ctx: Context,
@@ -259,5 +262,31 @@ fn a_pasted_pr_offers_both_direct_open_and_browsing() {
             Some(LauncherAction::Pick(LauncherPicker::Pulls))
         ));
         assert_eq!(ui.screen.form.github_url, LINK);
+    }
+}
+
+#[test]
+fn drive_buttons_send_a_root_path_without_accepting_either_side() {
+    let dir = TempDir::new().unwrap();
+    for size in [vec2(1180., 760.), vec2(760., 460.)] {
+        let mut ui = Launcher::new(LauncherMode::Folders, size);
+        let mut picker = FolderPicker::load(dir.path(), false).unwrap();
+        Arc::make_mut(&mut picker.report).drives =
+            ('C'..='K').map(|letter| format!("{letter}:\\")).collect();
+        ui.screen.picker = Some((
+            LauncherPicker::BaseFolder,
+            SelectionList::Folders(Box::new(picker)),
+        ));
+        let drive = if dir.path().starts_with(r"K:\") {
+            "D:"
+        } else {
+            "K:"
+        };
+        let Some(LauncherAction::Choices(request)) = ui.click(drive) else {
+            panic!("expected a drive button to navigate")
+        };
+        assert_eq!(request.path, Some(format!("{drive}\\")));
+        assert_eq!(request.action, ChoiceAction::Current);
+        assert!(ui.screen.form.base_folder.is_empty() && ui.screen.form.head_folder.is_empty());
     }
 }

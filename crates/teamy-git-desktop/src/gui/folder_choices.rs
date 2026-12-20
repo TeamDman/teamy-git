@@ -51,6 +51,12 @@ impl FolderPicker {
                 ..ChoiceRequest::default()
             });
         }
+        if let Some(path) = self.drives(ui) {
+            return Some(ChoiceRequest {
+                path: Some(path),
+                ..ChoiceRequest::default()
+            });
+        }
         let hint = if jars {
             "Filter JARs and folders"
         } else {
@@ -105,6 +111,33 @@ impl FolderPicker {
         })
     }
 
+    fn drives(&self, ui: &mut Ui) -> Option<String> {
+        if self.report.drives.is_empty() {
+            return None;
+        }
+        let mut destination = None;
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.;
+            ui.label(theme::secondary("Drives"));
+            for root in &self.report.drives {
+                let letter = root.trim_end_matches('\\');
+                let selected = self
+                    .report
+                    .path
+                    .get(..letter.len())
+                    .is_some_and(|prefix| prefix.eq_ignore_ascii_case(letter));
+                if ui
+                    .add(Button::selectable(selected, letter).min_size(vec2(36., 28.)))
+                    .on_hover_text(format!("Open {root}"))
+                    .clicked()
+                {
+                    destination = Some(root.clone());
+                }
+            }
+        });
+        destination
+    }
+
     fn address(&mut self, ui: &mut Ui, action: &mut Option<Action>) -> bool {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.;
@@ -128,7 +161,10 @@ impl FolderPicker {
                 .hint_text("Folder path")
                 .show(ui);
             if ui.is_enabled()
-                && ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::L))
+                && ui.input_mut(|input| {
+                    input.consume_key(Modifiers::COMMAND, Key::L)
+                        || input.consume_key(Modifiers::ALT, Key::D)
+                })
             {
                 self.list.focus = false;
                 edit.response.request_focus();

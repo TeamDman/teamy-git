@@ -126,6 +126,7 @@ impl FolderPicker {
             location: Some(FolderLocation {
                 path: self.report.path.clone(),
                 parent: self.report.parent.clone(),
+                drives: self.report.drives.clone(),
                 git_marker: self.report.git_marker,
                 can_go_back: self.can_go_back(),
             }),
@@ -180,8 +181,9 @@ impl FolderPicker {
     }
 
     fn go(&mut self, path: &str) -> eyre::Result<()> {
-        ensure!(!path.trim().is_empty(), "Enter a folder path.");
-        let path = Path::new(&self.report.path).join(path.trim());
+        let input = RepoBrowseOperation::input_path(path);
+        ensure!(!input.is_empty(), "Enter a folder path.");
+        let path = Path::new(&self.report.path).join(input);
         if self.report.jars.is_some() && RepoBrowseOperation::is_jar(&path) && !path.is_dir() {
             ensure!(path.is_file(), "Cannot find the JAR at {}", path.display());
         }

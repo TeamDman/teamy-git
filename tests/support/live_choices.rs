@@ -55,6 +55,13 @@ fn browse_folders_restore_filters_and_fill_only_the_intended_field() {
         "TEAMY_",
     ]);
     let choices = opened.choices.unwrap();
+    if cfg!(windows) {
+        let here = choices.location.as_ref().unwrap();
+        assert!(here.drives.iter().any(|drive| projects.starts_with(drive)));
+        let pasted = format!("\"{}\"", projects.display());
+        let loaded = choose(&["--path", &pasted, "--query", "TEAMY_"]);
+        assert_eq!(loaded.choices.as_deref(), Some(&*choices));
+    }
     assert_eq!(choices.match_count, 2);
     assert_eq!(choices.selected_number, Some(1));
     assert_eq!(choices.selected.unwrap().key, "teamy-docs");
