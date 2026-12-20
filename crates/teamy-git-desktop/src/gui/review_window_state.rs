@@ -538,6 +538,12 @@ impl ReviewWindowState {
         }
     }
 
+    pub(super) fn display_mode(&self) -> RenderMode {
+        self.document
+            .as_ref()
+            .map_or(self.view.render_mode, |doc| doc.render_mode)
+    }
+
     pub(super) fn class_selection(&self) -> Option<ClassSelection> {
         Some(self.document.as_ref()?.class.as_ref()?.selection.clone())
     }

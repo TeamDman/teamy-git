@@ -861,6 +861,7 @@ fn rejected_in_launcher(root: &Path, win: &str) {
         "jump --change next",
         "class --class-view raw --if-revision 1",
         "class --cancel",
+        "methods",
         "navigate --direction back --if-revision 1",
         "definition --outline",
         "checks",

@@ -8,6 +8,7 @@ use super::ExportSnapshot;
 use super::FindSnapshot;
 use super::LiveEditorSnapshot;
 use super::MarkdownSnapshot;
+use super::MethodPickerSnapshot;
 use super::PreviewSnapshot;
 use super::ReviewProgress;
 use super::SearchPickerSnapshot;
@@ -96,6 +97,8 @@ pub struct LiveWindowSnapshot {
     pub class_selection: Option<ClassSelection>,
     #[facet(default,skip_serializing_if=Option::is_none)]
     pub java_source: Option<Box<JavaSourceStatus>>,
+    #[facet(default,skip_serializing_if=Option::is_none)]
+    pub method_picker: Option<Box<MethodPickerSnapshot>>,
     #[facet(default)]
     pub progress: Option<ReviewProgress>,
     #[facet(default)]

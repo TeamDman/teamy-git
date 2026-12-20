@@ -309,6 +309,12 @@ fn live_java_matches_cli_and_preserves_evidence() {
     );
     assert!(!invalid.status.success());
     assert_eq!(call(&["show"]).class_selection, java.class_selection);
+    let outline = call(&["methods", "--query", "value (I)I"])
+        .method_picker
+        .unwrap();
+    assert_eq!(outline.target_view, ClassView::Source);
+    let selected = call(&["methods", "--pick", "1", "--if-revision", "1"]);
+    assert_eq!(selected.java_source, java.java_source);
     let raw = call(&["class", "--class-view", "raw", "--if-revision", "1"]);
     assert!(raw.java_source.is_none());
     assert_eq!(java.jar, raw.jar);
@@ -444,5 +450,96 @@ fn jar_picker_and_swap_open_the_same_review_without_an_extra_window() {
             .iter()
             .any(|line| line.head_line.is_some() && line.text.contains("iconst_2"))
     );
+    close_window(gui, root, &win);
+}
+
+#[test]
+fn methods_filter_keeps_original_numbers_and_guards_the_current_listing() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    let (gui, win) = attach_sample(root, empty_window(root));
+    let call = |cmd: &[&str]| {
+        json::<LiveWindowSnapshot>(root, &[&["window"][..], cmd, &["--window", &win]].concat())
+    };
+    let reject = |args: &[&str]| {
+        let result = run(
+            root,
+            &[&["window", "methods", "--window", &win][..], args].concat(),
+        );
+        assert!(!result.status.success(), "{args:?}");
+    };
+    reject(&["--pick", "1", "--if-revision", "1"]);
+    let actions = call(&["commands", "--query", "class-view"])
+        .command_palette
+        .unwrap();
+    assert_eq!(actions.commands.len(), 3);
+    let shortcut = call(&["commands", "--query", "Ctrl+Shift+O"])
+        .command_palette
+        .unwrap();
+    assert_eq!(shortcut.commands[0].cli, "window methods");
+    assert!(shortcut.commands[0].unavailable.is_none());
+    call(&[
+        "select-file",
+        "--path",
+        "demo/Shifted.class",
+        "--if-revision",
+        "1",
+    ]);
+    let raw = call(&["class", "--class-view", "raw", "--if-revision", "2"]);
+    let all = call(&["methods"]).method_picker.unwrap();
+    assert_eq!(all.target_view, ClassView::Bytecode);
+    assert_eq!((all.total_count, all.visible_count), (2, 2));
+    assert_eq!(all.selected.unwrap().name, "<init>");
+    let filtered = call(&["methods", "--query", "CONVERT (i)i line"])
+        .method_picker
+        .unwrap();
+    assert_eq!(filtered.visible_count, 1);
+    assert_eq!(filtered.selected_number, Some(2));
+    assert_eq!(filtered.selected.as_ref().unwrap().descriptor, "(I)I");
+    for bad in [
+        &["--pick", "0", "--if-revision", "2"][..],
+        &["--pick", "1", "--if-revision", "2"],
+        &["--pick", "3", "--if-revision", "2"],
+        &["--pick", "2", "--if-revision", "1"],
+        &["--pick", "2", "--all", "--if-revision", "2"],
+        &["--pick", "2"],
+        &["--all"],
+        &["--dismiss", "--query", "convert"],
+        &["--query", &"x".repeat(257)],
+    ] {
+        reject(bad);
+    }
+    let before = call(&["show"]);
+    assert_eq!(before.class_selection, raw.class_selection);
+    assert_eq!(before.method_picker.as_ref(), Some(&filtered));
+    let method = call(&["methods", "--pick", "2", "--if-revision", "2"]);
+    assert!(method.method_picker.is_none());
+    let listing = method.class_selection.unwrap();
+    assert_eq!(listing.view, ClassView::Bytecode);
+    assert_eq!(listing.method.unwrap().name, "convert");
+    assert_eq!(
+        call(&["methods"]).method_picker.unwrap().selected_number,
+        Some(2)
+    );
+    let none = call(&["methods", "--query", "absent"])
+        .method_picker
+        .unwrap();
+    assert!(none.selected.is_none() && none.selected_number.is_none());
+    assert_eq!(none.visible_count, 0);
+    let reset = call(&["methods", "--all", "--if-revision", "2"]);
+    assert_eq!(reset.class_selection, Some(ClassSelection::default()));
+    assert!(reset.method_picker.is_none());
+    call(&["methods"]);
+    assert!(call(&["methods", "--dismiss"]).method_picker.is_none());
+    call(&["methods"]);
+    let config = call(&[
+        "select-file",
+        "--path",
+        "assets/config.json",
+        "--if-revision",
+        "2",
+    ]);
+    assert!(config.method_picker.is_none());
+    reject(&[]);
     close_window(gui, root, &win);
 }

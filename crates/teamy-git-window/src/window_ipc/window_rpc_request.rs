@@ -6,6 +6,7 @@ use super::DefinitionAction;
 use super::ExportAction;
 use super::LauncherOptions;
 use super::LinkAction;
+use super::MethodAction;
 use super::PreviewAction;
 use super::ReviewAction;
 use super::SearchAction;
@@ -25,6 +26,7 @@ pub enum WindowRpcRequest {
     Reload,
     Definition(DefinitionAction),
     Checks(CheckAction),
+    Methods(MethodAction),
     Compare(CompareAction),
     Search(SearchAction),
     Links(LinkAction),

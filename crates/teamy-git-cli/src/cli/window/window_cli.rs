@@ -21,6 +21,7 @@ use super::layout::WindowLayoutArgs;
 use super::links::WindowLinksArgs;
 use super::list::WindowListArgs;
 use super::mark::WindowMarkArgs;
+use super::methods::WindowMethodsArgs;
 use super::navigate::WindowNavigateArgs;
 use super::preview::WindowPreviewArgs;
 use super::reload::WindowReloadArgs;
@@ -49,6 +50,8 @@ pub struct WindowArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum WindowCommand {
+    /// Find changed methods in the selected JVM class by name, descriptor or change type.
+    Methods(WindowMethodsArgs),
     /// Inspect a changed JVM class or select one changed method by name and descriptor.
     Class(WindowClassArgs),
     /// Inspect two versions in the active comparison.
@@ -119,6 +122,7 @@ impl WindowArgs {
     /// Returns validation and live window errors.
     pub async fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
+            WindowCommand::Methods(args) => args.invoke().await,
             WindowCommand::Class(args) => args.invoke().await,
             WindowCommand::Variants(args) => args.invoke().await,
             WindowCommand::Layout(args) => args.invoke().await,

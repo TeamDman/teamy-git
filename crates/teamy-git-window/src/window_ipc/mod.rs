@@ -1,3 +1,7 @@
+mod method_action;
+pub use method_action::MethodAction;
+mod method_picker_snapshot;
+pub use method_picker_snapshot::MethodPickerSnapshot;
 mod variant_action;
 pub use variant_action::VariantAction;
 mod variant_snapshot;

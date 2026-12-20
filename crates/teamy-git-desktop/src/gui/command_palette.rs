@@ -14,7 +14,6 @@ use eframe::egui::Frame;
 use eframe::egui::Key;
 use eframe::egui::Layout;
 use eframe::egui::Modifiers;
-use eframe::egui::TextEdit;
 use eframe::egui::Ui;
 use eframe::egui::vec2;
 use std::mem;
@@ -136,7 +135,7 @@ impl CommandPalette {
                 let entries = ui
                     .horizontal(|ui| {
                         let response = ui.add(
-                            TextEdit::singleline(&mut self.query)
+                            PickerList::query_field(ui, &mut self.query)
                                 .hint_text("Search commands, shortcuts or CLI names")
                                 .desired_width((ui.available_width() - 110.).max(80.))
                                 .char_limit(128)

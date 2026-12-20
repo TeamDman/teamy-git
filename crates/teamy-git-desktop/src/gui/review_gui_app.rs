@@ -290,6 +290,9 @@ impl ReviewGuiApp {
             jar: active.and_then(|r| r.current_file()?.jar.clone()),
             class_selection: active.and_then(ReviewWindowState::class_selection),
             java_source: active.and_then(ReviewWindowState::java_status),
+            method_picker: picker
+                .zip(active)
+                .and_then(|(picker, state)| picker.method_snapshot(state)),
             definition_picker: picker
                 .and_then(ReviewPicker::definitions)
                 .map(DefinitionPicker::snapshot),
@@ -319,11 +322,7 @@ impl ReviewGuiApp {
             back_count: active.map_or(0, |state| state.history.back.len()),
             forward_count: active.map_or(0, |state| state.history.forward.len()),
             open_tabs: active.map_or_else(Vec::new, |r| r.view.open_tabs.clone()),
-            render_mode: active.map(|r| {
-                r.document
-                    .as_ref()
-                    .map_or(r.view.render_mode, |d| d.render_mode)
-            }),
+            render_mode: active.map(ReviewWindowState::display_mode),
             dirty_draft_editor: self.dirty(),
             editor: self.editor_snapshot(),
             viewport_width_px: size.x.round() as u32,
@@ -421,20 +420,29 @@ impl ReviewGuiApp {
         }
     }
 
+    fn next_request(&mut self) -> Option<IncomingWindowRequest> {
+        while let Ok(incoming) = self.ipc_rx.try_recv() {
+            if !incoming.request.keeps_palette_open() {
+                self.commands = None;
+            }
+            if let Some(reason) = self.blocked_request(&incoming.request) {
+                let _ = incoming
+                    .reply
+                    .send(Response::error(Kind::InvalidInput, reason));
+            } else {
+                return Some(incoming);
+            }
+        }
+        None
+    }
+
     fn dispatch(&mut self) {
-        while let Ok(IncomingWindowRequest {
+        while let Some(IncomingWindowRequest {
             request,
             reply,
             delivered,
-        }) = self.ipc_rx.try_recv()
+        }) = self.next_request()
         {
-            if !request.keeps_palette_open() {
-                self.commands = None;
-            }
-            if let Some(reason) = self.blocked_request(&request) {
-                let _ = reply.send(Response::error(Kind::InvalidInput, reason));
-                continue;
-            }
             let response = match request {
                 Request::Show => Response::Snapshot(self.snapshot()),
                 Request::Capture | Request::CaptureWithoutTooltips => {
@@ -483,6 +491,10 @@ impl ReviewGuiApp {
                 }
                 Request::Launcher(options) | Request::LauncherBatch(options) => {
                     self.return_to_launcher(options, Some(reply));
+                    continue;
+                }
+                Request::Methods(action) => {
+                    self.picker_action(PickerAction::Methods(action), Some(reply));
                     continue;
                 }
                 Request::Definition(action) => {
@@ -633,6 +645,11 @@ impl ReviewGuiApp {
             PaletteAction::Reader(action) => {
                 if let Some(active) = &mut self.active {
                     active.action(action, &mut self.notice);
+                }
+            }
+            PaletteAction::Class(view) => {
+                if let Some(active) = &self.active {
+                    self.picker_action(active.state.class_view_action(view), None);
                 }
             }
             PaletteAction::Comment => {

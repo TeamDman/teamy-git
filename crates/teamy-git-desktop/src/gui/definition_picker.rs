@@ -16,7 +16,6 @@ use eframe::egui::Key;
 use eframe::egui::Label;
 use eframe::egui::Layout;
 use eframe::egui::Modifiers;
-use eframe::egui::TextEdit;
 use eframe::egui::Ui;
 use eframe::egui::vec2;
 
@@ -155,7 +154,7 @@ impl DefinitionPicker {
         let mut action = None;
         ui.horizontal(|ui| {
             let output = ui.add(
-                TextEdit::singleline(&mut self.query)
+                PickerList::query_field(ui, &mut self.query)
                     .hint_text("Symbol name")
                     .margin(8)
                     .desired_width((ui.available_width() - 208.).max(120.)),

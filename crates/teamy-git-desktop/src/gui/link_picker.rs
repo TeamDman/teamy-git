@@ -23,7 +23,6 @@ use eframe::egui::Label;
 use eframe::egui::Layout;
 use eframe::egui::Modifiers;
 use eframe::egui::ScrollArea;
-use eframe::egui::TextEdit;
 use eframe::egui::Ui;
 use std::mem;
 
@@ -327,7 +326,7 @@ impl LinkPicker {
                 "Find a link by label, file or address"
             };
             let input = ui.add(
-                TextEdit::singleline(&mut self.query)
+                PickerList::query_field(ui, &mut self.query)
                     .desired_width(f32::INFINITY)
                     .hint_text(hint),
             );

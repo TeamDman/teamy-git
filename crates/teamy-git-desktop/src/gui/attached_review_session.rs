@@ -26,6 +26,7 @@ use crate::window_ipc::DefinitionAction;
 use crate::window_ipc::ExportAction;
 use crate::window_ipc::FindAction;
 use crate::window_ipc::LinkAction;
+use crate::window_ipc::MethodAction;
 use crate::window_ipc::SearchAction;
 use eframe::egui::CentralPanel;
 use eframe::egui::Context;
@@ -115,11 +116,8 @@ impl AttachedReviewSession {
             )
             .show(ui, |ui| {
                 self.tabs(ui, notice);
-                if let Some(selection) = self.state.class_controls(ui) {
-                    self.picker_action = Some(PickerAction::Class(
-                        selection,
-                        self.state.view.view_revision,
-                    ));
+                if let Some(action) = self.state.class_controls(ui) {
+                    self.picker_action = Some(action);
                 }
             });
         let click = CentralPanel::default()
@@ -182,7 +180,11 @@ impl AttachedReviewSession {
             || (changed_page
                 && matches!(
                     self.picker,
-                    Some(ReviewPicker::Links(_) | ReviewPicker::Preview(_))
+                    Some(
+                        ReviewPicker::Links(_)
+                            | ReviewPicker::Preview(_)
+                            | ReviewPicker::Methods(_)
+                    )
                 ))
         {
             self.picker = None;
@@ -357,6 +359,9 @@ impl AttachedReviewSession {
                 headings: false,
                 query: String::new(),
             }),
+            UiAction::FileOutline if self.state.class_display().is_some() => {
+                PickerAction::Methods(MethodAction::open())
+            }
             UiAction::FileOutline if self.state.markdown().is_some() => {
                 PickerAction::Links(LinkAction::Show {
                     headings: true,

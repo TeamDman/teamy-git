@@ -1,3 +1,4 @@
+use super::PickerAction;
 use super::ReviewWindowState;
 use super::jar_filter;
 use super::theme;
@@ -7,18 +8,15 @@ use crate::domain::ClassView;
 use crate::domain::JarChange;
 use crate::domain::JarKind;
 use crate::domain::JavaSourceStatus;
-use crate::domain::MethodKey;
 use crate::domain::MethodKind;
 use crate::git_review::GitReviewReader;
 use crate::operations::FilesDiffOperation;
 use crate::operations::OperationError;
+use crate::window_ipc::MethodAction;
 use eframe::egui::Atom;
 use eframe::egui::Button;
 use eframe::egui::Id;
 use eframe::egui::Label;
-use eframe::egui::Popup;
-use eframe::egui::RichText;
-use eframe::egui::ScrollArea;
 use eframe::egui::Stroke;
 use eframe::egui::Ui;
 use eframe::egui::vec2;
@@ -50,37 +48,45 @@ impl ReviewWindowState {
         Ok(())
     }
 
-    pub(super) fn class_controls(&self, ui: &mut Ui) -> Option<ClassSelection> {
+    pub(super) fn class_view_action(&self, view: ClassView) -> PickerAction {
+        let method = if view == ClassView::Raw {
+            None
+        } else {
+            self.class_display()
+                .and_then(|class| class.selection.method.clone())
+        };
+        PickerAction::Class(ClassSelection { view, method }, self.view.view_revision)
+    }
+
+    pub(super) fn class_controls(&self, ui: &mut Ui) -> Option<PickerAction> {
         let doc = self.document.as_ref()?;
         let (class, jar) = (doc.class.as_ref()?, doc.jar.as_ref()?);
-        let mut next = class.selection.clone();
+        let mut view = class.selection.view;
+        let mut methods = false;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.;
             if ui
-                .selectable_label(next.view == ClassView::Bytecode, "Bytecode")
+                .selectable_label(view == ClassView::Bytecode, "Bytecode")
                 .on_hover_text("Instructions with original bytes, signatures and line numbers.")
                 .clicked()
             {
-                next.view = ClassView::Bytecode;
+                view = ClassView::Bytecode;
             }
             if ui
-                .selectable_label(next.view == ClassView::Source, "Java")
+                .selectable_label(view == ClassView::Source, "Java")
                 .on_hover_text("Decompile this class with a local Vineflower 1.12.0 provider. Configure TEAMY_GIT_VINEFLOWER and TEAMY_GIT_JAVA or JAVA_HOME.")
                 .clicked() {
-                next.view = ClassView::Source;
+                view = ClassView::Source;
             }
             if ui
-                .selectable_label(next.view == ClassView::Raw, "Raw bytes")
+                .selectable_label(view == ClassView::Raw, "Raw bytes")
                 .on_hover_text("Compare differing 16-byte blocks of the entire class.")
                 .clicked()
             {
-                next = ClassSelection {
-                    view: ClassView::Raw,
-                    method: None,
-                };
+                view=ClassView::Raw;
             }
-            if !class.methods.is_empty() && class.selection.view != ClassView::Raw {
-                method_picker(ui, class, &mut next);
+            if !class.methods.is_empty() {
+                methods=method_button(ui, class);
             }
             if ui.available_width() > 96. {
                 summary(ui, class, jar);
@@ -95,7 +101,11 @@ impl ReviewWindowState {
         if let Some(source) = &class.source {
             java_note(ui, source, class.methods.len());
         }
-        (next != class.selection).then_some(next)
+        if methods {
+            Some(PickerAction::Methods(MethodAction::open()))
+        } else {
+            (view != class.selection.view).then(|| self.class_view_action(view))
+        }
     }
 }
 
@@ -220,19 +230,20 @@ fn code_label(instructions: bool, exceptions: bool) -> String {
     .into()
 }
 
-fn kind_label(kind: MethodKind) -> &'static str {
+pub(super) fn kind_label(kind: MethodKind) -> &'static str {
     match kind {
         MethodKind::Added => "Added",
         MethodKind::Removed => "Removed",
         MethodKind::Bytecode => "Bytecode",
         MethodKind::Signature => "Signature",
-        MethodKind::LineNumbersOnly => "Lines",
-        MethodKind::ReferencedConstant => "Constant",
+        MethodKind::LineNumbersOnly => "Line numbers",
+        MethodKind::ReferencedConstant => "Constant ref.",
         MethodKind::Unclassified => "Unclassified",
     }
 }
 
-fn method_picker(ui: &mut Ui, class: &ClassDisplay, next: &mut ClassSelection) {
+fn method_button(ui: &mut Ui, class: &ClassDisplay) -> bool {
+    let next = &class.selection;
     let n = class.methods.len();
     let all = if n == 1 {
         "1 changed method".to_owned()
@@ -264,48 +275,10 @@ fn method_picker(ui: &mut Ui, class: &ClassDisplay, next: &mut ClassSelection) {
                 .line_segment([point + vec2(x, -2.), point + vec2(0., 2.)], color);
         }
     }
-    let button = control
+    control
         .response
-        .on_hover_text(format!("{title}\nChoose by JVM name and descriptor."));
-    let width = (ui.ctx().content_rect().width() - 50.).clamp(180., 550.);
-    Popup::menu(&button).width(width).show(|ui| {
-        ui.set_width(width);
-        if ui
-            .selectable_label(next.method.is_none(), format!("All   ·   {all}"))
-            .clicked()
-        {
-            next.method = None;
-            ui.close();
-        }
-        ui.separator();
-        ScrollArea::vertical()
-            .max_height(300.)
-            .show_rows(ui, 27., n, |ui, rows| {
-                for row in rows {
-                    let m = &class.methods[row];
-                    let selected = next
-                        .method
-                        .as_ref()
-                        .is_some_and(|k| m.name == k.name && m.descriptor == k.descriptor);
-                    let title = format!("{}{}", m.name, m.descriptor);
-                    let label = RichText::new(format!("{:<13}{title}", kind_label(m.kind)))
-                        .monospace()
-                        .size(13.);
-                    if ui
-                        .add_sized(
-                            [ui.available_width(), 27.],
-                            Button::selectable(selected, label).truncate(),
-                        )
-                        .on_hover_text(title)
-                        .clicked()
-                    {
-                        next.method = Some(MethodKey {
-                            name: m.name.clone(),
-                            descriptor: m.descriptor.clone(),
-                        });
-                        ui.close();
-                    }
-                }
-            });
-    });
+        .on_hover_text(format!(
+            "{title}\nFind changed methods by name, descriptor or change type.   Ctrl+Shift+O"
+        ))
+        .clicked()
 }

@@ -2,12 +2,14 @@ use super::CheckPicker;
 use super::DefinitionPicker;
 use super::ExportPreview;
 use super::LinkPicker;
+use super::MethodPicker;
 use super::PickerAction;
 use super::ReferenceViewer;
 use super::ReviewWindowState;
 use super::SearchPicker;
 use super::TreeBrowser;
 use crate::window_ipc::ExportSnapshot;
+use crate::window_ipc::MethodAction;
 use crate::window_ipc::PreviewSnapshot;
 use eframe::egui::Context;
 
@@ -15,6 +17,7 @@ use eframe::egui::Context;
 pub(super) enum ReviewPicker {
     Definitions(DefinitionPicker),
     Checks(CheckPicker),
+    Methods(MethodPicker),
     Search(Box<SearchPicker>),
     Links(Box<LinkPicker>),
     Export(Box<ExportPreview>),
@@ -71,6 +74,7 @@ impl ReviewPicker {
             Self::Preview(picker) => picker.error = Some(message),
             Self::Search(picker) => picker.error = Some(message),
             Self::Checks(picker) => picker.error = Some(message),
+            Self::Methods(picker) => picker.error = Some(message),
         }
     }
 
@@ -94,6 +98,11 @@ impl ReviewPicker {
                 )
                 .map(PickerAction::Search),
             Self::Checks(picker) => picker.show(ctx, revision).map(PickerAction::Checks),
+            Self::Methods(picker) => match state.class_display() {
+                Some(class) => picker.show(ctx, class, revision),
+                None => Some(MethodAction::Dismiss),
+            }
+            .map(PickerAction::Methods),
         }
     }
 }

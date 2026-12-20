@@ -17,7 +17,6 @@ use eframe::egui::Frame;
 use eframe::egui::Key;
 use eframe::egui::Layout;
 use eframe::egui::Modifiers;
-use eframe::egui::TextEdit;
 use eframe::egui::TextFormat;
 use eframe::egui::Ui;
 use eframe::egui::text::CCursorRange;
@@ -170,7 +169,7 @@ impl SearchPicker {
         let find = &mut self.options.find;
         let enter = ui.input(|i| i.key_pressed(Key::Enter));
         ui.horizontal(|ui| {
-            let field = TextEdit::singleline(&mut find.text)
+            let field = PickerList::query_field(ui, &mut find.text)
                 .margin(8)
                 .hint_text("Text to find")
                 .desired_width((ui.available_width() - 132.).max(150.))

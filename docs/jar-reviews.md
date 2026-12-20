@@ -37,7 +37,7 @@ The reader initially favors a class with changed instructions. Use the entry fil
 
 Each file has one primary category. A class with a new method and a changed method body appears under **Bytecode** with `signature_changed` set. Method rows retain the individual evidence. Equal printed instructions can still reference different constants or methods. The **Constant ref.** label calls out that case. Even matching generated Java does not establish that execution will be equivalent.
 
-Select a class in the tree. Use the method menu to focus on one overload. **Bytecode** shows offsets, instructions and their original bytes. **Raw bytes** compares the complete class in differing 16-byte blocks. Switch back to bytecode at any time. Ctrl+F searches the displayed text. Ctrl+Shift+S toggles split layout. Alt+Z wraps long lines. You can mark an entry reviewed. Draft anchors require original text from a resource and are unavailable on generated listings.
+Select a class in the tree. Use the method button to focus on one overload. **Bytecode** shows offsets, instructions and their original bytes. **Raw bytes** compares the complete class in differing 16-byte blocks. Switch back to bytecode at any time. Ctrl+F searches the displayed text. Ctrl+Shift+S toggles split layout. Alt+Z wraps long lines. You can mark an entry reviewed. Draft anchors require original text from a resource and are unavailable on generated listings.
 
 The example paths and descriptors below match the generated test pair. Substitute a path and method from your own results. Quote descriptors in PowerShell, including the return type.
 
@@ -84,6 +84,19 @@ teamy-git window class --window $win --class-view source --method value --descri
 teamy-git window capture --window $win --no-tooltips --out method.png
 teamy-git window class --window $win --class-view bytecode --if-revision $w.view_revision
 ```
+
+Use **Ctrl+Shift+O** or the method button to find a changed overload. Each word can match the name, the JVM descriptor or the change type. For example, `write added` finds new overloads of writers. Use ↑ and ↓ to move and Enter to choose. The numbers are one-based positions in `files diff`’s `class.methods` list. Filtering preserves the numbers. Choose **All changes** in Bytecode or **Whole class** in Java to clear the method focus. From Raw bytes the picker returns to Bytecode. The command palette (F1) also lists all three views.
+
+```powershell
+$methods = teamy-git --output-format json window methods --window $win --query 'value (I)I' | ConvertFrom-Json
+if ($methods.method_picker.visible_count -eq 1) {
+    teamy-git window methods --window $win --pick $methods.method_picker.selected_number --if-revision $methods.view_revision
+} else {
+    teamy-git window methods --window $win --dismiss
+}
+```
+
+With the picker open, use `window methods --window $win --all --if-revision $methods.view_revision` to clear a focus. A hidden number or a stale revision leaves the current selection in place.
 
 `window show` exposes `jar`, `jar_counts`, `class_selection`, `java_source` and `pending_operation`. Changing the class view is temporary. Other commands may advance the saved view revision. Use a fresh `window show` after changing the file, layout or reviewed state.
 

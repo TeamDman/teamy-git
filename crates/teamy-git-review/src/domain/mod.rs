@@ -8,6 +8,7 @@ pub use class_selection::MethodKey;
 mod class_display;
 pub use class_display::ClassDisplay;
 pub use teamy_git_jar::ClassInfo;
+pub use teamy_git_jar::CodeChanges;
 pub use teamy_git_jar::MethodEvidence;
 pub use teamy_git_jar::MethodKind;
 mod jar_pair;

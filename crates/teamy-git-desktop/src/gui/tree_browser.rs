@@ -20,7 +20,6 @@ use eframe::egui::Margin;
 use eframe::egui::Modifiers;
 use eframe::egui::RichText;
 use eframe::egui::Sense;
-use eframe::egui::TextEdit;
 use eframe::egui::TextFormat;
 use eframe::egui::Ui;
 use eframe::egui::WidgetInfo;
@@ -163,7 +162,7 @@ impl TreeBrowser {
         let enter = ui.input(|i| i.key_pressed(Key::Enter));
         let submit = ui
             .horizontal(|ui| {
-                let field = TextEdit::singleline(&mut self.query)
+                let field = PickerList::query_field(ui, &mut self.query)
                     .margin(8)
                     .char_limit(1024)
                     .hint_text("Search names and paths in this folder and its subfolders")

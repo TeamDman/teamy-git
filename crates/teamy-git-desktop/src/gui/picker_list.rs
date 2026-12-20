@@ -1,8 +1,11 @@
 use super::PickerRow;
 use super::theme;
+use eframe::egui::EventFilter;
+use eframe::egui::FocusDirection;
 use eframe::egui::Key;
 use eframe::egui::Modifiers;
 use eframe::egui::ScrollArea;
+use eframe::egui::TextEdit;
 use eframe::egui::Ui;
 
 /// A fixed-height result list. Scroll and render just the rows in the viewport.
@@ -13,6 +16,21 @@ pub(super) struct PickerList {
 }
 
 impl PickerList {
+    /// Up and down navigate the results. Keep the query focused and leave
+    /// its caret alone, including on the first frame and with zero matches.
+    pub fn query_field<'t>(ui: &Ui, text: &'t mut String) -> TextEdit<'t> {
+        if ui.input(|i| {
+            !i.modifiers.any() && (i.key_pressed(Key::ArrowDown) || i.key_pressed(Key::ArrowUp))
+        }) {
+            // egui schedules directional focus at the start of the frame.
+            ui.memory_mut(|memory| memory.move_focus(FocusDirection::None));
+        }
+        TextEdit::singleline(text).event_filter(EventFilter {
+            horizontal_arrows: true,
+            ..EventFilter::default()
+        })
+    }
+
     pub fn page(offset: usize, limit: usize, count: usize, forward: bool) -> Option<usize> {
         if forward {
             let next = offset.checked_add(limit)?;

@@ -5,6 +5,7 @@ use super::ReviewWindowState;
 use super::SessionLauncherState;
 use super::UiAction;
 use super::markdown_panes;
+use crate::domain::ClassView;
 use crate::domain::DiffLayout;
 use crate::domain::LauncherMode;
 use crate::domain::LauncherPicker;
@@ -301,7 +302,16 @@ impl PaletteEntry {
 
     fn outline(state: &ReviewWindowState, shortcut: &'static str) -> Self {
         let action = Action::Reader(UiAction::FileOutline);
-        if state.markdown().is_some() {
+        if let Some(class) = state.class_display() {
+            Self::new(
+                action,
+                "Source",
+                "Find changed JVM methods",
+                shortcut,
+                "window methods",
+            )
+            .unless(!class.methods.is_empty(), "No changed methods identified")
+        } else if state.markdown().is_some() {
             Self::new(
                 action,
                 "Search",
@@ -447,6 +457,27 @@ impl PaletteEntry {
                 "Select head text with no pending edits",
             ),
         );
+        if state.class_display().is_some() {
+            for (view, label, cli) in [
+                (
+                    ClassView::Bytecode,
+                    "View JVM bytecode",
+                    "window class --class-view bytecode",
+                ),
+                (
+                    ClassView::Source,
+                    "View Java with Vineflower",
+                    "window class --class-view source",
+                ),
+                (
+                    ClassView::Raw,
+                    "View raw class bytes",
+                    "window class --class-view raw",
+                ),
+            ] {
+                entries.push(Self::new(Action::Class(view), "Source", label, "", cli));
+            }
+        }
         entries.sort_by_key(|item| {
             (
                 item.unavailable.is_some(),

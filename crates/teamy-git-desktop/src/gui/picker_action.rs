@@ -8,6 +8,7 @@ use crate::window_ipc::CheckAction;
 use crate::window_ipc::DefinitionAction;
 use crate::window_ipc::ExportAction;
 use crate::window_ipc::LinkAction;
+use crate::window_ipc::MethodAction;
 use crate::window_ipc::PreviewAction;
 use crate::window_ipc::SearchAction;
 use eframe::egui::Context;
@@ -22,6 +23,7 @@ pub(super) enum PickerAction {
     Preview(PreviewAction),
     Browse(BrowseAction),
     Class(ClassSelection, Revision),
+    Methods(MethodAction),
 }
 
 impl AttachedReviewSession {
@@ -39,6 +41,7 @@ impl AttachedReviewSession {
                 }
                 self.state.class_action(ctx, selection, revision)
             }
+            PickerAction::Methods(action) => self.methods(ctx, action),
             PickerAction::Definition(action) => self.definition(ctx, action),
             PickerAction::Browse(action) => self.browse(ctx, action),
             PickerAction::Preview(action) => self.preview(ctx, action),

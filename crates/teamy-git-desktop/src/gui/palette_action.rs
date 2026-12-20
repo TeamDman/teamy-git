@@ -1,4 +1,5 @@
 use super::UiAction;
+use crate::domain::ClassView;
 use crate::domain::LauncherMode;
 use crate::domain::LauncherPicker;
 
@@ -14,5 +15,6 @@ pub(super) enum PaletteAction {
     Reviews,
     Compare,
     Reader(UiAction),
+    Class(ClassView),
     Comment,
 }
