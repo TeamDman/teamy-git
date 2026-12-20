@@ -1,5 +1,6 @@
 use crate::domain::BlobId;
 use crate::domain::ChangedFile;
+use crate::domain::DiffSide;
 use crate::domain::FileChangeKind;
 use crate::domain::GitFileMode;
 use crate::domain::JarChange;
@@ -41,6 +42,18 @@ pub struct ChangedFileReport {
 }
 
 impl ChangedFileReport {
+    /// The actual repository path on one side of the diff, including old names.
+    #[must_use]
+    pub fn path_on(&self, side: DiffSide) -> Option<&RepoRelativePath> {
+        match side {
+            DiffSide::Base => self
+                .base_blob_id
+                .as_ref()
+                .map(|_| self.old_path.as_ref().unwrap_or(&self.path)),
+            DiffSide::Head => self.head_blob_id.as_ref().map(|_| &self.path),
+        }
+    }
+
     /// Reconstruct the entry before reading hunk information for the selected file.
     #[must_use]
     pub fn entry(&self) -> ChangedFile {

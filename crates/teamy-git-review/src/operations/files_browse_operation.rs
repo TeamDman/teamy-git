@@ -23,6 +23,7 @@ impl FilesBrowseOperation {
     ) -> Result<FilesBrowseReport, OperationError> {
         let FilesBrowseRequest {
             session_id,
+            side,
             directory,
             query,
             recursive,
@@ -38,8 +39,9 @@ impl FilesBrowseOperation {
         let reader = GitReviewReader::open_source(&session.source)?;
         let filter = PathQuery::new(&query);
         let recursive = recursive || !filter.is_empty();
+        let commit = session.comparison.commit(side).clone();
         let result = reader.list_pinned(
-            &session.comparison.head,
+            &commit,
             directory.as_ref(),
             filter,
             recursive,
@@ -50,6 +52,8 @@ impl FilesBrowseOperation {
             session_id,
             session_revision: session.revision,
             head: session.comparison.head,
+            side,
+            commit,
             changed_paths_only: session.source.changed_paths_only(),
             directory,
             query,

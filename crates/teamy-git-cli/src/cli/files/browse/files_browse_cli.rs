@@ -1,4 +1,5 @@
 use crate::cli::output::CliOutput;
+use crate::domain::DiffSide;
 use crate::domain::RepoRelativePath;
 use crate::domain::SessionId;
 use crate::operations::FilesBrowseOperation;
@@ -9,13 +10,16 @@ use arbitrary::Arbitrary;
 use facet::Facet;
 use figue as args;
 
-/// Browse files at the pinned head, including unchanged files.
+/// Browse either pinned tree, including unchanged Git files.
 #[derive(Arbitrary, Debug, Facet, PartialEq)]
 #[facet(rename_all = "kebab-case")]
 pub struct FilesBrowseArgs {
     /// Saved review session.
     #[facet(args::named)]
     pub session: String,
+    /// Start at the head (default) or the comparison's merge base.
+    #[facet(args::named)]
+    pub side: Option<DiffSide>,
     /// Subdirectory relative to the review root.
     #[facet(args::named)]
     pub directory: Option<String>,
@@ -41,6 +45,7 @@ impl FilesBrowseArgs {
             &SessionStore::new(AppHome::resolve()?),
             FilesBrowseRequest {
                 session_id: SessionId::parse(self.session)?,
+                side: self.side.unwrap_or_default(),
                 directory: self.directory.map(RepoRelativePath::parse).transpose()?,
                 query: self.query.unwrap_or_default(),
                 recursive: self.recursive,

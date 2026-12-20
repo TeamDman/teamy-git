@@ -2,10 +2,12 @@ use super::PickerList;
 use super::ReviewIcon;
 use super::ReviewWindowState;
 use super::theme;
+use crate::domain::DiffSide;
 use crate::domain::FileChangeKind;
 use crate::domain::PinnedEntry;
 use crate::domain::PinnedEntryKind;
 use crate::operations::FilesBrowseReport;
+use crate::operations::FilesPreviewReport;
 use crate::window_ipc::BrowseAction as Action;
 use crate::window_ipc::BrowseSnapshot;
 use eframe::egui::Align;
@@ -27,11 +29,13 @@ use eframe::egui::WidgetType;
 use eframe::egui::text::CCursorRange;
 use eframe::egui::text::LayoutJob;
 use eframe::egui::vec2;
+use std::collections::HashMap;
 use std::mem;
 
 #[derive(Debug)]
 pub(super) struct TreeBrowser {
     pub report: FilesBrowseReport,
+    changes: Vec<Option<FileChangeKind>>,
     query: String,
     focus: bool,
     list: PickerList,
@@ -42,6 +46,7 @@ impl TreeBrowser {
     pub fn new(report: FilesBrowseReport) -> Self {
         Self {
             query: report.query.clone(),
+            changes: vec![None; report.entries.len()],
             report,
             focus: true,
             list: PickerList::at(0),
@@ -49,16 +54,52 @@ impl TreeBrowser {
         }
     }
 
+    pub fn annotate(&mut self, state: &ReviewWindowState) {
+        // The review list is sorted by new paths. Match just this page to
+        // the paths belonging to the chosen tree, including old rename paths.
+        let page: HashMap<_, _> = self
+            .report
+            .entries
+            .iter()
+            .enumerate()
+            .filter(|(_, entry)| entry.kind != PinnedEntryKind::Directory)
+            .map(|(i, entry)| (&entry.path, i))
+            .collect();
+        self.changes.fill(None);
+        for file in &state.files {
+            if let Some(path) = file.path_on(self.report.side)
+                && let Some(index) = page.get(path)
+            {
+                self.changes[*index] = Some(file.change_kind);
+            }
+        }
+    }
+
+    pub fn shows(&self, preview: &FilesPreviewReport) -> bool {
+        self.report.side == preview.side
+            && self.report.commit == preview.commit
+            && self
+                .report
+                .entries
+                .get(self.list.selected)
+                .is_some_and(|e| e.path == preview.path)
+    }
+
     pub fn snapshot(&self) -> BrowseSnapshot {
         let r = &self.report;
-        let selected = r.entries.get(self.list.selected);
+        let editing = self.query != r.query;
+        let selected = r.entries.get(self.list.selected).filter(|_| !editing);
         BrowseSnapshot {
+            side: r.side,
+            commit: Some(r.commit.clone()),
+            query: self.query.clone(),
+            selected_change: selected.and_then(|_| self.changes[self.list.selected]),
             directory: r.directory.clone(),
             recursive: r.recursive,
             changed_paths_only: r.changed_paths_only,
             offset: r.offset,
             match_count: r.match_count,
-            visible_count: r.entries.len(),
+            visible_count: if editing { 0 } else { r.entries.len() },
             selected_number: selected.map(|e| e.number),
             selected_path: selected.map(|e| e.path.clone()),
             selected_kind: selected.map(|e| e.kind),
@@ -66,7 +107,8 @@ impl TreeBrowser {
     }
 
     pub fn current(&self, state: &ReviewWindowState) -> bool {
-        self.report.head == state.session.comparison.head
+        self.report.commit == *state.session.comparison.commit(self.report.side)
+            && self.report.head == state.session.comparison.head
             && self.report.session_id == state.session.session_id
     }
 
@@ -83,6 +125,9 @@ impl TreeBrowser {
     }
 
     pub fn select(&mut self, number: usize) -> Option<&PinnedEntry> {
+        if self.query != self.report.query {
+            return None;
+        }
         let index = number.checked_sub(1)?.checked_sub(self.report.offset)?;
         let entry = self.report.entries.get(index)?;
         self.list = PickerList::at(index);
@@ -96,18 +141,20 @@ impl TreeBrowser {
         let frame = Frame::window(&ctx.global_style())
             .inner_margin(18.)
             .fill(theme::CANVAS);
-        let modal = theme::modal("browse-head").frame(frame).show(ctx, |ui| {
-            ui.set_width((ctx.viewport_rect().width() - 96.).min(780.));
-            self.header(ui);
-            let navigation = self.path(ui);
-            let search = self.search(ui);
-            if let Some(error) = &self.error {
-                ui.colored_label(theme::WARNING, error);
-            }
-            let page = self.summary(ui);
-            let pick = self.results(ui, state);
-            navigation.or(search).or(page).or(pick)
-        });
+        let modal = theme::picker_modal(ctx, "browse-head")
+            .frame(frame)
+            .show(ctx, |ui| {
+                ui.set_width((ctx.viewport_rect().width() - 96.).min(780.));
+                let switch = self.header(ui);
+                let navigation = self.path(ui);
+                let search = self.search(ui);
+                if let Some(error) = &self.error {
+                    ui.colored_label(theme::WARNING, error);
+                }
+                let page = self.summary(ui);
+                let pick = self.results(ui, state);
+                switch.or(navigation).or(search).or(page).or(pick)
+            });
         if modal.should_close() {
             Some(Action::Dismiss)
         } else {
@@ -115,9 +162,15 @@ impl TreeBrowser {
         }
     }
 
-    fn header(&self, ui: &mut Ui) {
+    fn header(&self, ui: &mut Ui) -> Option<Action> {
+        let mut side = self.report.side;
         ui.horizontal(|ui| {
             ui.label(theme::title("Browse pinned files", 21.));
+            ui.separator();
+            ui.selectable_value(&mut side, DiffSide::Base, "Base")
+                .on_hover_text("Browse the merge base using this folder and search");
+            ui.selectable_value(&mut side, DiffSide::Head, "Head")
+                .on_hover_text("Browse the head using this folder and search");
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if ui
                     .add(Button::new("Close   Esc").frame_when_inactive(false))
@@ -125,15 +178,21 @@ impl TreeBrowser {
                 {
                     ui.close();
                 }
-                ui.label(theme::secondary(self.report.head.short()).monospace())
-                    .on_hover_text(self.report.head.as_str());
-                ui.label(theme::secondary(if self.report.changed_paths_only {
-                    "Snapshot   ·   Changed paths only"
-                } else {
-                    "Head"
-                }));
+                ui.label(theme::secondary(self.report.commit.short()).monospace())
+                    .on_hover_text(self.report.commit.as_str());
+                if self.report.changed_paths_only {
+                    ui.label(theme::secondary("Changes only"))
+                        .on_hover_text("This snapshot contains only changed paths.");
+                }
             });
         });
+        (side != self.report.side).then(|| Action::List {
+            side,
+            directory: self.report.directory.clone(),
+            query: self.query.clone(),
+            recursive: self.report.recursive && self.report.query.is_empty(),
+            offset: 0,
+        })
     }
 
     fn path(&self, ui: &mut Ui) -> Option<Action> {
@@ -147,7 +206,7 @@ impl TreeBrowser {
                 action = Some(Action::Parent);
             }
             if ui.button("Root").clicked() {
-                action = Some(Action::directory(None));
+                action = Some(Action::directory(None, self.report.side));
             }
             if let Some(path) = dir {
                 ui.label(theme::secondary("/"));
@@ -187,6 +246,7 @@ impl TreeBrowser {
         submit.then(|| {
             ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
             Action::List {
+                side: self.report.side,
                 directory: self.report.directory.clone(),
                 query: self.query.clone(),
                 recursive: false,
@@ -247,7 +307,7 @@ impl TreeBrowser {
         ui: &mut Ui,
         entry: &PinnedEntry,
         selected: bool,
-        state: &ReviewWindowState,
+        change: Option<FileChangeKind>,
         recursive: bool,
     ) -> bool {
         let folder = entry.kind == PinnedEntryKind::Directory;
@@ -274,8 +334,7 @@ impl TreeBrowser {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if folder {
                     ui.label(theme::secondary("→"));
-                } else if let Ok(i) = state.files.binary_search_by(|f| f.path.cmp(&entry.path)) {
-                    let kind = state.files[i].change_kind;
+                } else if let Some(kind) = change {
                     let (status, tint) = match kind {
                         FileChangeKind::Added => ("Added", theme::ADDED),
                         FileChangeKind::Modified => ("Modified", theme::WARNING),
@@ -333,7 +392,10 @@ impl TreeBrowser {
         let entries = &self.report.entries;
         if entries.is_empty() {
             if ui.button("Show folder").clicked() {
-                return Some(Action::directory(self.report.directory.clone()));
+                return Some(Action::directory(
+                    self.report.directory.clone(),
+                    self.report.side,
+                ));
             }
             return None;
         }
@@ -345,7 +407,15 @@ impl TreeBrowser {
             height,
             32.,
             true,
-            |ui, i, selected| Self::entry(ui, &entries[i], selected, state, self.report.recursive),
+            |ui, i, selected| {
+                Self::entry(
+                    ui,
+                    &entries[i],
+                    selected,
+                    self.changes[i],
+                    self.report.recursive,
+                )
+            },
         )?;
         Some(Action::Pick {
             number: entries[picked].number,

@@ -49,13 +49,42 @@ impl AttachedReviewSession {
         }
     }
 
-    pub(super) fn finish_browser(&mut self, browser: Box<TreeBrowser>) -> Result<(), Error> {
+    pub(super) fn finish_browser(&mut self, mut browser: Box<TreeBrowser>) -> Result<(), Error> {
         if !browser.current(&self.state) {
-            return Err(invalid("The pinned head changed. Browse the new revision."));
+            return Err(invalid(
+                "The pinned comparison changed. Browse the new revision.",
+            ));
         }
+        browser.annotate(&self.state);
         self.last_browser = None;
         self.picker = Some(ReviewPicker::Browse(browser));
         Ok(())
+    }
+
+    fn resume_browser(&mut self, request: &mut FilesBrowseRequest) -> bool {
+        self.remember_browser();
+        let reference = match &self.picker {
+            Some(ReviewPicker::Preview(viewer)) if viewer.report.link.is_none() => {
+                Some(&viewer.report)
+            }
+            _ => None,
+        };
+        if let Some(mut previous) = self.last_browser.take()
+            && previous.current(&self.state)
+            && reference.is_none_or(|r| previous.shows(r))
+        {
+            previous.resume();
+            previous.annotate(&self.state);
+            self.picker = Some(ReviewPicker::Browse(previous));
+            return true;
+        }
+        // A direct preview has no originating search page. Browse its own
+        // directory on the same side, even if a different search was open.
+        if let Some(reference) = reference {
+            request.side = reference.side;
+            request.directory = reference.path.parent_dirs().pop();
+        }
+        false
     }
 
     pub(super) fn browse(
@@ -66,6 +95,7 @@ impl AttachedReviewSession {
         let session_id = self.state.session.session_id.clone();
         let mut request = FilesBrowseRequest {
             session_id,
+            side: DiffSide::Head,
             directory: None,
             query: String::new(),
             recursive: false,
@@ -74,11 +104,13 @@ impl AttachedReviewSession {
         };
         match action {
             Action::List {
+                side,
                 directory,
                 query,
                 recursive,
                 offset,
             } => {
+                request.side = side;
                 request.directory = directory;
                 request.query = query;
                 request.recursive = recursive;
@@ -89,17 +121,13 @@ impl AttachedReviewSession {
                 return Ok(None);
             }
             Action::Resume => {
-                self.remember_browser();
-                if let Some(mut previous) = self.last_browser.take()
-                    && previous.current(&self.state)
-                {
-                    previous.resume();
-                    self.picker = Some(ReviewPicker::Browse(previous));
+                if self.resume_browser(&mut request) {
                     return Ok(None);
                 }
             }
             Action::Page { forward } => {
                 let browser = self.browser_mut()?;
+                request.side = browser.report.side;
                 request.offset = browser
                     .page(forward)
                     .ok_or_else(|| invalid("There are no more files in that direction."))?;
@@ -108,8 +136,9 @@ impl AttachedReviewSession {
                 request.recursive = browser.report.recursive;
             }
             Action::Parent => {
-                let current = self
-                    .browser_mut()?
+                let browser = self.browser_mut()?;
+                request.side = browser.report.side;
+                let current = browser
                     .report
                     .directory
                     .as_ref()
@@ -122,6 +151,7 @@ impl AttachedReviewSession {
             } => {
                 self.state.require_view(expected_view_revision)?;
                 let browser = self.browser_mut()?;
+                request.side = browser.report.side;
                 let entry = browser
                     .select(number)
                     .ok_or_else(|| invalid("Choose an entry number on the current page."))?;
@@ -132,7 +162,7 @@ impl AttachedReviewSession {
                     return self.preview(
                         ctx,
                         PreviewAction::Open {
-                            side: DiffSide::Head,
+                            side: request.side,
                             path,
                             lines: None,
                             expected_view_revision,

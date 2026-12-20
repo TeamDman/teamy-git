@@ -1,3 +1,4 @@
+use crate::domain::DiffSide;
 use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
 use facet::Facet;
@@ -7,6 +8,8 @@ use facet::Facet;
 #[repr(u8)]
 pub enum BrowseAction {
     List {
+        #[facet(default)]
+        side: DiffSide,
         directory: Option<RepoRelativePath>,
         query: String,
         recursive: bool,
@@ -26,8 +29,9 @@ pub enum BrowseAction {
 
 impl BrowseAction {
     #[must_use]
-    pub fn directory(path: Option<RepoRelativePath>) -> Self {
+    pub fn directory(path: Option<RepoRelativePath>, side: DiffSide) -> Self {
         Self::List {
+            side,
             directory: path,
             query: String::new(),
             recursive: false,

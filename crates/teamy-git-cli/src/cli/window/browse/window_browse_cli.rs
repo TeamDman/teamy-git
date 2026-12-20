@@ -1,4 +1,5 @@
 use crate::cli::output::CliOutput;
+use crate::domain::DiffSide;
 use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
 use crate::domain::WindowId;
@@ -20,6 +21,9 @@ pub struct WindowBrowseArgs {
     /// Live window ID from window list.
     #[facet(args::named)]
     pub window: String,
+    /// List the head (default) or the comparison's merge base.
+    #[facet(args::named)]
+    pub side: Option<DiffSide>,
     /// Subdirectory relative to the review root.
     #[facet(args::named)]
     pub directory: Option<String>,
@@ -58,8 +62,11 @@ impl WindowBrowseArgs {
     pub async fn invoke(self) -> eyre::Result<CliOutput> {
         let client = WindowIpcClient::new(AppHome::resolve()?);
         let id = WindowId::parse(self.window)?;
-        let list =
-            self.directory.is_some() || self.query.is_some() || self.recursive || self.offset != 0;
+        let list = self.side.is_some()
+            || self.directory.is_some()
+            || self.query.is_some()
+            || self.recursive
+            || self.offset != 0;
         let options = [
             list,
             self.parent,
@@ -103,6 +110,7 @@ impl WindowBrowseArgs {
             BrowseAction::Dismiss
         } else {
             BrowseAction::List {
+                side: self.side.unwrap_or_default(),
                 directory: self.directory.map(RepoRelativePath::parse).transpose()?,
                 query: self.query.unwrap_or_default(),
                 recursive: self.recursive,

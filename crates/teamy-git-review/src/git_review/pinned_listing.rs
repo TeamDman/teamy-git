@@ -42,7 +42,7 @@ impl GitReviewReader {
         let tree = if let Some(path) = directory {
             let Some((mode, id)) = self.path_entry(head, path)? else {
                 return Err(Error::invalid(format!(
-                    "directory {path} is missing from the pinned head"
+                    "directory {path} is missing from the pinned commit"
                 )));
             };
             if !mode.is_tree() {

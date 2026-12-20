@@ -560,16 +560,20 @@ A check examines up to 32 distinct cited commits and 2,048 target files. Fragmen
 ```powershell
 teamy-git files browse --session docs-pr-4
 teamy-git files browse --session docs-pr-4 --directory src
+teamy-git files browse --session docs-pr-4 --side base --directory src
 teamy-git files browse --session docs-pr-4 --query "screen capture"
 teamy-git files browse --session projections --directory main/java --recursive --limit 50 --offset 50
 ```
 
+Choose **Base** to see deleted files and old names at the merge base, or **Head** for the current names at the pinned head. Both `files browse` and `window browse` take `--side base` or `--side head` when opening a listing. The default is head. `commit` identifies the tree being shown. The `head` in a saved report always identifies the review head.
+
 A folder lists direct children with directories first. A nonempty search or `--recursive` lists regular files under it in Git traversal order. All words must match the path, ignoring case. Use `--limit` from 1 to 1,000 and `--offset` to page through the results. Entry numbers start at one and continue across pages. `skipped` counts unsupported entries such as symlinks, submodules and names that cannot be represented. No file contents or working tree are read.
 
-In a review, press **Ctrl+U** or choose the folder beside the history arrows. Open folders with Enter, or type part of a path and press Enter to search under the current folder. Use ↑ and ↓ to choose a file and Enter to preview it. **Browse files** returns to the same result. Esc returns to the review. The browser is independent of the changed-file filters.
+In a review, press **Ctrl+U** or choose the folder beside the history arrows. Open folders with Enter, or type part of a path and press Enter to search under the current folder. Use ↑ and ↓ to choose a file and Enter to preview it. **Browse files** returns to the same side, search page and result. If you previewed a path directly it opens the containing folder on that side. Esc returns to the review. The browser is independent of the changed-file filters.
 
 ```powershell
 teamy-git window browse --window $windowId
+teamy-git window browse --window $windowId --side base --directory src
 teamy-git window browse --window $windowId --directory src --query "screen capture"
 teamy-git window browse --window $windowId --pick 1 --if-revision 1
 teamy-git window browse --window $windowId --resume
@@ -579,7 +583,7 @@ teamy-git window browse --window $windowId --page next
 teamy-git window browse --window $windowId --dismiss
 ```
 
-The live picker shows pages of 100. Use `window show` for the selected path and number and `files browse` with the same directory, search terms and offset for the complete page. `--pick` requires an entry on the current page and the current view revision.
+The live picker shows pages of 100. Use `window show` for the selected path, change kind, query, side and number and `files browse` with the same directory, search terms and offset for the complete page. `--pick` requires an entry on the current page and the current view revision.
 
 ### Preview pinned files
 

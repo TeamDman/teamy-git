@@ -1,3 +1,4 @@
+use crate::domain::DiffSide;
 use crate::domain::GitObjectId;
 use crate::domain::PinnedEntry;
 use crate::domain::RepoRelativePath;
@@ -10,7 +11,11 @@ use facet::Facet;
 pub struct FilesBrowseReport {
     pub session_id: SessionId,
     pub session_revision: Revision,
+    /// The review head, regardless of which tree was requested.
     pub head: GitObjectId,
+    pub side: DiffSide,
+    /// The commit whose tree supplied these entries.
+    pub commit: GitObjectId,
     pub changed_paths_only: bool,
     pub directory: Option<RepoRelativePath>,
     pub query: String,
