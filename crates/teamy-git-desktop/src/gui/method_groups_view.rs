@@ -152,10 +152,18 @@ impl ComparedMethods {
         let report = &self.report;
         let listed = self.matching.len();
         let mut clicked = None;
-        let open = self.list.show(
+        // Virtual rows need a stable height, including while the filter changes.
+        let wrap = self.longest_signature > if ui.available_width() < 400. { 30 } else { 52 };
+        let row_height = if wrap {
+            PickerRow::WRAPPED_HEIGHT
+        } else {
+            PickerRow::HEIGHT
+        };
+        let open = self.list.show_with_height(
             ui,
             listed,
-            (height - 35.).max(60.),
+            (height - 35.).max(row_height),
+            row_height,
             true,
             |ui, index, active| {
                 let method = &report.methods[self.matching[index]];
@@ -166,7 +174,7 @@ impl ComparedMethods {
                     "Mixed"
                 };
                 let count = format!("{}/{}", method.changes.len(), report.targets.len());
-                let hit = PickerRow {
+                let row = PickerRow {
                     number: index + 1,
                     kind: &count,
                     title: &method.method.name,
@@ -176,8 +184,12 @@ impl ComparedMethods {
                         "{}{}\n{}",
                         method.method.name, method.method.descriptor, method.signature
                     ),
-                }
-                .show(ui, active);
+                };
+                let hit = if wrap {
+                    row.wrapped(ui, active)
+                } else {
+                    row.show(ui, active)
+                };
                 if hit {
                     clicked = Some(index);
                 }
@@ -207,11 +219,14 @@ impl ComparedMethods {
             .show(ui, |ui| {
                 ui.add(Label::new(theme::title(&method.method.name, 18.)).truncate())
                     .on_hover_text(&method.method.name);
-                ui.label(
-                    theme::secondary(&method.method.descriptor)
-                        .monospace()
-                        .size(13.),
-                );
+                ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                    ui.label(theme::secondary(&method.signature).size(14.));
+                    ui.label(
+                        theme::secondary(&method.method.descriptor)
+                            .monospace()
+                            .size(13.),
+                    );
+                });
                 ui.add_space(4.);
                 ui.label(
                     theme::secondary(format!(
@@ -245,5 +260,160 @@ impl ComparedMethods {
                 }
             });
         action
+    }
+}
+
+#[cfg(test)]
+mod keyboard {
+    use super::super::ComparePicker;
+    use super::super::CompareResults;
+    use super::Action;
+    use super::ComparedMethods;
+    use super::SessionId;
+    use super::theme;
+    use crate::domain::CompareFilter;
+    use crate::domain::MethodKey;
+    use crate::domain::RepoRelativePath;
+    use crate::operations::ReviewJarsOperation;
+    use crate::operations::ReviewJarsRequest;
+    use crate::operations::SessionMethodsOperation;
+    use crate::paths::AppHome;
+    use crate::store::SessionStore;
+    use crate::window_ipc::CompareAction;
+    use eframe::egui::Context;
+    use eframe::egui::Event;
+    use eframe::egui::Key;
+    use eframe::egui::Modifiers;
+    use eframe::egui::RawInput;
+    use std::fs;
+    use teamy_git_jar::fixtures::counter;
+    use teamy_git_jar::fixtures::jar;
+    use teamy_git_jar::fixtures::literal_counter;
+    use tempfile::TempDir;
+
+    fn jars(temp: &TempDir) -> (SessionStore, [SessionId; 2], RepoRelativePath) {
+        let store = SessionStore::new(AppHome(temp.path().join("app")));
+        let sessions = ["one", "two"].map(|id| SessionId::parse(id).unwrap());
+        let path = RepoRelativePath::parse("demo/Counter.class").unwrap();
+        for (id, a, b) in [
+            (&sessions[0], counter(false), counter(true)),
+            (
+                &sessions[1],
+                literal_counter(42, false),
+                literal_counter(43, false),
+            ),
+        ] {
+            let file = |name: &str, bytes: &[u8]| {
+                let file = temp.path().join(name);
+                fs::write(&file, jar(&[(path.as_str(), bytes)]).unwrap()).unwrap();
+                file
+            };
+            ReviewJarsOperation::execute(
+                &store,
+                ReviewJarsRequest {
+                    base: file("base.jar", &a),
+                    head: file("head.jar", &b),
+                    pair: None,
+                    session_id: Some(id.clone()),
+                    view_id: None,
+                },
+            )
+            .unwrap();
+        }
+        (store, sessions, path)
+    }
+
+    #[test]
+    fn opens_the_right_build_and_overload() {
+        let temp = TempDir::new().unwrap();
+        let (store, sessions, path) = jars(&temp);
+        let ctx = Context::default();
+        theme::configure(&ctx);
+        let key = |key| Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: if key == Key::O {
+                Modifiers::CTRL | Modifiers::COMMAND | Modifiers::SHIFT
+            } else {
+                Modifiers::NONE
+            },
+        };
+        let frame = |picker: &mut ComparePicker, events: Vec<Event>| {
+            let mut action = None;
+            ctx.run_ui(
+                RawInput {
+                    events,
+                    ..RawInput::default()
+                },
+                |_| {
+                    if let Some(request) = picker.show(&ctx, None) {
+                        action = Some(request);
+                    }
+                },
+            )
+            .textures_delta
+            .clear();
+            action
+        };
+        let results = CompareResults::load(
+            &store,
+            &sessions,
+            CompareFilter::default(),
+            Some(&path),
+            None,
+            false,
+        )
+        .unwrap();
+        let expected_view_revision = results.targets[0].view_revision;
+        let mut picker = ComparePicker::Results(results);
+        assert_eq!(frame(&mut picker, vec![]), None);
+        assert_eq!(
+            frame(&mut picker, vec![key(Key::O)]),
+            Some(CompareAction::Methods(Action::show(path.clone())))
+        );
+        let report = SessionMethodsOperation::load(&store, &sessions, &path).unwrap();
+        let ComparePicker::Results(results) = &mut picker else {
+            unreachable!()
+        };
+        results.methods = Some(Box::new(
+            ComparedMethods::new(report, String::new(), None, None).unwrap(),
+        ));
+        assert_eq!(frame(&mut picker, vec![]), None);
+        let selected = |picker: &ComparePicker| {
+            picker
+                .snapshot()
+                .methods
+                .unwrap()
+                .selected
+                .unwrap()
+                .method
+                .descriptor
+        };
+        assert_eq!(selected(&picker), "()I");
+        assert_eq!(frame(&mut picker, vec![key(Key::ArrowDown)]), None);
+        assert_eq!(selected(&picker), "(I)I");
+        assert_eq!(
+            frame(&mut picker, vec![Event::Text("value (int)".into())]),
+            None
+        );
+        assert_eq!(picker.snapshot().methods.unwrap().matching_methods, 1);
+        assert_eq!(
+            frame(&mut picker, vec![key(Key::Enter)]),
+            Some(CompareAction::Methods(Action::Open {
+                session: sessions[0].clone(),
+                path,
+                method: MethodKey {
+                    name: "value".into(),
+                    descriptor: "(I)I".into()
+                },
+                expected_view_revision,
+            }))
+        );
+        assert_eq!(
+            frame(&mut picker, vec![key(Key::Escape)]),
+            Some(CompareAction::Methods(Action::Dismiss))
+        );
     }
 }

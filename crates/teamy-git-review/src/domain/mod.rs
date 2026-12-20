@@ -15,6 +15,7 @@ pub use teamy_git_jar::CodeChanges;
 pub use teamy_git_jar::MethodEvidence;
 pub use teamy_git_jar::MethodKind;
 pub use teamy_git_jar::PoolIndexChanges;
+pub use teamy_git_jar::readable_descriptors;
 mod jar_pair;
 pub use jar_pair::JarPair;
 pub use teamy_git_jar::JarChange;

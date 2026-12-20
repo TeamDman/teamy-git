@@ -5850,6 +5850,7 @@ dependencies = [
  "teamy-git-checks",
  "teamy-git-fixtures",
  "teamy-git-github",
+ "teamy-git-jar",
  "teamy-git-raster",
  "teamy-git-review",
  "teamy-git-symbols",

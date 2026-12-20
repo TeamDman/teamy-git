@@ -3,6 +3,8 @@
 use eyre::Result;
 use eyre::ensure;
 use eyre::eyre;
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 
 fn plain(name: &str) -> bool {
     !name.is_empty() && !name.contains(['.', ';', '[', '/']) && !name.chars().any(char::is_control)
@@ -78,25 +80,60 @@ pub(super) fn member(name: &str, descriptor: &str, method: bool, is_static: bool
 /// simple name, so matching and selection must still use the full descriptor.
 #[must_use]
 pub fn readable_descriptor(descriptor: &str) -> Option<String> {
+    render(descriptor, &BTreeSet::new())
+}
+
+/// Label a whole list before filtering it. Qualify just the types for which
+/// the simple name alone wouldn't identify the class. Include array elements
+/// and return types, even for methods with the same parameter list.
+#[must_use]
+pub fn readable_descriptors<'a>(descriptors: impl Iterator<Item = &'a str> + Clone) -> Vec<String> {
+    let mut first = BTreeMap::new();
+    let mut ambiguous = BTreeSet::new();
+    for descriptor in descriptors.clone() {
+        // Each ';' ends an object type, whose first 'L' follows only primitive
+        // types, array markers or parentheses. Further 'L's belong to its name.
+        for part in descriptor.split_terminator(';') {
+            if let Some((_, name)) = part.split_once('L') {
+                let short = simple(name);
+                if let Some(prev) = first.insert(short, name)
+                    && prev != name
+                {
+                    ambiguous.insert(short);
+                }
+            }
+        }
+    }
+    descriptors
+        .map(|d| render(d, &ambiguous).unwrap_or_else(|| d.to_owned()))
+        .collect()
+}
+
+fn simple(name: &str) -> &str {
+    name.rsplit_once('/').map_or(name, |(_, short)| short)
+}
+
+fn render(descriptor: &str, ambiguous: &BTreeSet<&str>) -> Option<String> {
     member("display", descriptor, true, true).ok()?;
     let mut tail = &descriptor[1..];
     let mut args = Vec::new();
     while !tail.starts_with(')') {
-        args.push(short_type(&mut tail)?);
+        args.push(display_type(&mut tail, ambiguous)?);
     }
     tail = &tail[1..];
     let result = if tail == "V" {
         "void".to_owned()
     } else {
-        short_type(&mut tail)?
+        display_type(&mut tail, ambiguous)?
     };
     Some(format!("({}) → {result}", args.join(", ")))
 }
 
-fn short_type(cursor: &mut &str) -> Option<String> {
+fn display_type(cursor: &mut &str, ambiguous: &BTreeSet<&str>) -> Option<String> {
     let (_, rest) = field(cursor).ok()?;
     let descriptor = &cursor[..cursor.len() - rest.len()];
     let value = descriptor.trim_start_matches('[');
+    let qualified;
     let name = match value {
         "B" => "byte",
         "C" => "char",
@@ -106,11 +143,16 @@ fn short_type(cursor: &mut &str) -> Option<String> {
         "J" => "long",
         "S" => "short",
         "Z" => "boolean",
-        _ => value
-            .strip_prefix('L')?
-            .strip_suffix(';')?
-            .rsplit('/')
-            .next()?,
+        _ => {
+            let path = value.strip_prefix('L')?.strip_suffix(';')?;
+            let short = simple(path);
+            if ambiguous.contains(short) {
+                qualified = path.replace('/', ".");
+                &qualified
+            } else {
+                short
+            }
+        }
     };
     let dimensions = descriptor.len() - value.len();
     *cursor = rest;
@@ -132,6 +174,29 @@ fn readable_signature_handles_arrays_objects_and_return_types() {
     for bad in ["", "()VZ", "(V)V", "(Lfoo)I", "(L/;)Z", "(L;)Z"] {
         assert!(pretty(bad).is_none());
     }
+}
+
+#[test]
+fn overloaded_types_keep_only_the_packages_needed_to_tell_them_apart() {
+    let examples = [
+        "(Lorg/dir/Path;[Lnet/forge/config/ModConfig;)Ljava/util/List;",
+        "(Lorg/dir/Path;[Lnet/neo/config/ModConfig;)Ljava/util/List;",
+        "()Lnet/neo/config/ModConfig;",
+        "()LModConfig;",
+        "([[Lpkg/Logger$Level;)V",
+        "bad",
+    ];
+    assert_eq!(
+        readable_descriptors(examples.into_iter()),
+        [
+            "(Path, net.forge.config.ModConfig[]) → List",
+            "(Path, net.neo.config.ModConfig[]) → List",
+            "() → net.neo.config.ModConfig",
+            "() → ModConfig",
+            "(Logger$Level[][]) → void",
+            "bad"
+        ]
+    );
 }
 
 #[test]

@@ -7,6 +7,7 @@ use crate::domain::ClassView;
 use crate::domain::MethodEvidence;
 use crate::domain::MethodKind;
 use crate::domain::Revision;
+use crate::domain::readable_descriptors;
 use crate::window_ipc::MethodAction as Action;
 use crate::window_ipc::MethodPickerSnapshot;
 use eframe::egui::Align;
@@ -21,6 +22,7 @@ use std::mem;
 pub(super) struct MethodPicker {
     query: String,
     visible: Vec<usize>,
+    signatures: Vec<String>,
     list: PickerList,
     focus: bool,
     pub error: Option<String>,
@@ -33,6 +35,7 @@ impl MethodPicker {
         let mut picker = Self {
             query,
             visible: Vec::new(),
+            signatures: readable_descriptors(class.methods.iter().map(|m| m.descriptor.as_str())),
             list: PickerList::default(),
             focus: true,
             error: None,
@@ -57,9 +60,10 @@ impl MethodPicker {
         for (index, m) in class.methods.iter().enumerate() {
             if !words.is_empty() {
                 let name = format!(
-                    "{}{} {}",
+                    "{}{} {} {}",
                     m.name,
                     m.descriptor,
+                    self.signatures[index],
                     m.code_changes.search_labels(m.kind)
                 )
                 .to_lowercase();
@@ -150,7 +154,7 @@ impl MethodPicker {
                 ui.horizontal(|ui| {
                     let field = ui.add(
                         PickerList::query_field(ui, &mut self.query)
-                            .hint_text("Filter by name, JVM descriptor or change type")
+                            .hint_text("Find a method, parameter or change")
                             .desired_width((ui.available_width() - 116.).max(100.))
                             .char_limit(Self::LIMIT)
                             .margin(8),
@@ -182,7 +186,7 @@ impl MethodPicker {
                     self.list
                         .show(ui, self.visible.len(), height, true, |ui, i, selected| {
                             let index = self.visible[i];
-                            row(ui, class, index, selected)
+                            row(ui, class, index, &self.signatures[index], selected)
                         });
                 action.or_else(|| {
                     pick.map(|i| Action::Pick {
@@ -199,7 +203,7 @@ impl MethodPicker {
     }
 }
 
-fn row(ui: &mut Ui, class: &ClassDisplay, index: usize, selected: bool) -> bool {
+fn row(ui: &mut Ui, class: &ClassDisplay, index: usize, signature: &str, selected: bool) -> bool {
     let method = &class.methods[index];
     let (before, after) = (method.base_code_bytes, method.head_code_bytes);
     let size = match (before, after) {
@@ -239,7 +243,7 @@ fn row(ui: &mut Ui, class: &ClassDisplay, index: usize, selected: bool) -> bool 
         number: index + 1,
         kind,
         title: &method.name,
-        detail: &method.descriptor,
+        detail: signature,
         location: &location,
         tip: &tip,
     }
@@ -247,10 +251,7 @@ fn row(ui: &mut Ui, class: &ClassDisplay, index: usize, selected: bool) -> bool 
         ui,
         selected,
         tint,
-        theme::secondary(&method.descriptor)
-            .monospace()
-            .size(13.)
-            .into(),
+        theme::secondary(signature).size(13.).into(),
     )
 }
 
@@ -297,6 +298,9 @@ fn keyboard_search_chooses_exact_overload_and_escape_cancels() {
         java_methods: Vec::new(),
         source: None,
     };
+    let typed = MethodPicker::new(&class, "run long".into());
+    assert_eq!(typed.snapshot(&class).selected_number, Some(3));
+    assert_eq!(typed.snapshot(&class).visible_count, 1);
     let symbols = MethodPicker::new(&class, "bytecode indices same".into());
     assert_eq!(symbols.snapshot(&class).selected_number, Some(2));
     assert_eq!(symbols.snapshot(&class).visible_count, 1);

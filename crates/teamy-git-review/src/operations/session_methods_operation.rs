@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use teamy_git_jar::MAX_ENTRY_BYTES;
 use teamy_git_jar::class_evidence;
-use teamy_git_jar::readable_descriptor;
+use teamy_git_jar::readable_descriptors;
 
 #[derive(Debug)]
 pub struct SessionMethodsOperation;
@@ -47,12 +47,13 @@ impl Groups {
     }
 
     fn finish(self, total: usize) -> Vec<ComparedMethod> {
+        let labels = readable_descriptors(self.changes.keys().map(|key| key.descriptor.as_str()));
         let mut methods: Vec<_> = self
             .changes
             .into_iter()
-            .map(|(method, changes)| ComparedMethod {
-                signature: readable_descriptor(&method.descriptor)
-                    .unwrap_or_else(|| method.descriptor.clone()),
+            .zip(labels)
+            .map(|((method, changes), signature)| ComparedMethod {
+                signature,
                 method,
                 coverage: if changes.len() == total {
                     MethodCoverage::Every

@@ -11,6 +11,7 @@ pub(super) struct ComparedMethods {
     pub query: String,
     pub coverage: Option<MethodCoverage>,
     pub matching: Vec<usize>,
+    pub longest_signature: usize,
     pub list: PickerList,
     pub focus: bool,
 }
@@ -25,6 +26,12 @@ impl ComparedMethods {
         method: Option<&MethodKey>,
     ) -> eyre::Result<Self> {
         let mut out = Self {
+            longest_signature: report
+                .methods
+                .iter()
+                .map(|m| m.signature.chars().count())
+                .max()
+                .unwrap_or_default(),
             report,
             query: String::new(),
             coverage: None,

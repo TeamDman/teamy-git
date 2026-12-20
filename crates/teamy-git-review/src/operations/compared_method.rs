@@ -9,7 +9,7 @@ use facet::Facet;
 pub struct ComparedMethod {
     #[facet(flatten)]
     pub method: MethodKey,
-    /// Short type names for display. Only method.descriptor is authoritative.
+    /// Readable type names, qualified on collision. Only method.descriptor is authoritative.
     pub signature: String,
     pub coverage: MethodCoverage,
     pub changes: Vec<ComparedMethodChange>,

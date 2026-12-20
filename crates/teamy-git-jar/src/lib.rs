@@ -40,6 +40,7 @@ pub use comparison::EntryChange;
 pub use comparison::JarInventory;
 pub use comparison::compare_jars;
 pub use descriptor::readable_descriptor;
+pub use descriptor::readable_descriptors;
 pub use jar_change::JarChange;
 pub use jar_change::JarCounts;
 pub use jar_change::JarKind;

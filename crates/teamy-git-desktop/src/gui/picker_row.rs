@@ -1,6 +1,7 @@
 use super::theme;
 use eframe::egui::Align;
 use eframe::egui::Color32;
+use eframe::egui::FontId;
 use eframe::egui::Frame;
 use eframe::egui::Label;
 use eframe::egui::Layout;
@@ -10,6 +11,7 @@ use eframe::egui::Ui;
 use eframe::egui::WidgetInfo;
 use eframe::egui::WidgetText;
 use eframe::egui::WidgetType;
+use eframe::egui::text::LayoutJob;
 
 #[derive(Debug)]
 pub(super) struct PickerRow<'a> {
@@ -23,6 +25,7 @@ pub(super) struct PickerRow<'a> {
 
 impl PickerRow<'_> {
     pub const HEIGHT: f32 = 58.;
+    pub const WRAPPED_HEIGHT: f32 = 70.;
 
     pub fn show(self, ui: &mut Ui, selected: bool) -> bool {
         let detail = theme::secondary(self.detail).size(13.);
@@ -36,13 +39,27 @@ impl PickerRow<'_> {
         kind_color: Color32,
         caption: WidgetText,
     ) -> bool {
+        self.paint(ui, selected, kind_color, Some(caption))
+    }
+
+    pub fn wrapped(self, ui: &mut Ui, selected: bool) -> bool {
+        self.paint(ui, selected, theme::ACCENT, None)
+    }
+
+    fn paint(
+        self,
+        ui: &mut Ui,
+        selected: bool,
+        kind_color: Color32,
+        single_line: Option<WidgetText>,
+    ) -> bool {
         let Self {
             number,
             kind,
             title,
             location,
             tip,
-            ..
+            detail,
         } = self;
         let mut card = Frame::new()
             .corner_radius(5)
@@ -52,20 +69,41 @@ impl PickerRow<'_> {
         inner.set_width(inner.available_width());
         inner.spacing_mut().interact_size.y = 20.;
         inner.spacing_mut().item_spacing.y = 2.;
-        inner.set_min_height(Self::HEIGHT - 12.);
+        let height = if single_line.is_some() {
+            Self::HEIGHT
+        } else {
+            Self::WRAPPED_HEIGHT
+        };
+        inner.set_min_height(height - 12.);
         inner.horizontal(|ui| {
             ui.label(theme::secondary(format!("{number:>2}")).monospace());
             ui.label(theme::secondary(kind).color(kind_color));
-            ui.add(Label::new(theme::title(title, 15.)).truncate());
+            let title = Label::new(theme::title(title, 15.)).truncate();
+            if single_line.is_some() {
+                ui.add(title);
+            } else {
+                detail_and_location(ui, title, location);
+            }
         });
         inner.horizontal(|ui| {
-            ui.add_space(25.);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.label(theme::secondary(location).size(13.));
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    ui.add(Label::new(caption).truncate());
-                });
-            });
+            if let Some(caption) = single_line {
+                ui.add_space(25.);
+                detail_and_location(ui, Label::new(caption).truncate(), location);
+            } else {
+                let compact = ui.available_width() < 390.;
+                if !compact {
+                    ui.add_space(25.);
+                }
+                let mut job = LayoutJob::simple(
+                    detail.to_owned(),
+                    FontId::proportional(13.),
+                    theme::MUTED,
+                    ui.available_width().max(1.),
+                );
+                job.wrap.max_rows = 2;
+                job.wrap.break_anywhere = compact;
+                ui.add(Label::new(job).wrap());
+            }
         });
         let response = card.allocate_space(ui).interact(Sense::click());
         response.widget_info(|| {
@@ -82,4 +120,13 @@ impl PickerRow<'_> {
 
         response.on_hover_text(tip).clicked()
     }
+}
+
+fn detail_and_location(ui: &mut Ui, content: Label, location: &str) {
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        ui.label(theme::secondary(location).size(13.));
+        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+            ui.add(content);
+        });
+    });
 }

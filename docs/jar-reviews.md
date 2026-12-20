@@ -69,13 +69,15 @@ Choose a changed path with `window compare --window $windowId --path $path`. Ins
 ```powershell
 $path = 'demo/Counter.class'
 $report = teamy-git --output-format json session methods @ids --path $path | ConvertFrom-Json
-$report.methods | Format-Table name, descriptor, coverage, @{Name='Changes'; Expression={$_.changes.Count}}
+$report.methods | Format-Table name, signature, coverage, @{Name='Changes'; Expression={$_.changes.Count}}
 $report.targets | Format-Table session_id, target, reviewed
 teamy-git session methods @ids --path $path --coverage every
 teamy-git session methods @ids --path $path --coverage subset --query 'value bytecode'
 ```
 
-The first rows cover the most reviews. `--coverage every` requires a change in **every requested session**. `subset` includes methods changed in fewer sessions. `--query` searches the name, descriptor and evidence labels, including `added`, `line numbers` and `indices same`. Each matching method includes all its changes, even when just one change matched the words. Use `--offset` and `--limit` to page through the results.
+The `signature` column uses Java names, including packages when types share a name. The labels stay stable when you filter. Use the exact `descriptor` from the same row to open a particular overload.
+
+The first rows cover the most reviews. `--coverage every` requires a change in **every requested session**. `subset` includes methods changed in fewer sessions. `--query` searches the name, readable signature, JVM descriptor and evidence labels, including `added`, `line numbers` and `indices same`. Each matching method includes all its changes, even when just one change matched the words. Use `--offset` and `--limit` to page through the results.
 
 Each target retains its pins and its class classification. A target with no changed entry for this path has no `jar` value. The snapshot cannot tell an unchanged entry from a missing one. A changed class can also have no method evidence. Inspect its `jar.kind` and `jar.reason` and check raw bytes. To bound the result in memory, compare fewer reviews at a time if a single class exceeds 65,536 method changes or 32 MiB of unique names and descriptors.
 
@@ -191,7 +193,7 @@ teamy-git window capture --window $win --no-tooltips --out method.png
 teamy-git window class --window $win --class-view bytecode --if-revision $w.view_revision
 ```
 
-Use **Ctrl+Shift+O** or the method button to find a changed overload. Each word can match the name, the JVM descriptor or the change type. For example, `write added` finds new overloads of writers. Use ↑ and ↓ to move and Enter to choose. The numbers are one-based positions in `files diff`’s `class.methods` list. Filtering preserves the numbers. Choose **All changes** in Bytecode or **Whole class** in Java to clear the method focus. From Raw bytes the picker returns to Bytecode. The command palette (F1) also lists all three views.
+Use **Ctrl+Shift+O** or the method button to find a changed overload. Each word can match the name, readable signature, JVM descriptor or change type. Try `value (int)` to pick out a single integer argument. For example, `write added` finds new overloads of writers. Use ↑ and ↓ to move and Enter to choose. The numbers are one-based positions in `files diff`’s `class.methods` list. Filtering preserves the numbers. Choose **All changes** in Bytecode or **Whole class** in Java to clear the method focus. From Raw bytes the picker returns to Bytecode. The command palette (F1) also lists all three views.
 
 ```powershell
 $methods = teamy-git --output-format json window methods --window $win --query 'value (I)I' | ConvertFrom-Json
