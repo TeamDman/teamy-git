@@ -1,13 +1,13 @@
 use super::ReviewBatchReport;
 use super::ReviewBatchRequest;
 use super::ReviewFoldersRequest;
-use super::ReviewJarsOperation;
 use super::ReviewJarsRequest;
 use super::ReviewPairsOperation;
 use super::TagMatching;
 use super::batch_item::BatchItem;
+use super::jar_reuse::JarReuse;
 use super::pair_plan::PairPlan;
-use super::prepared_review::PreparedReview;
+use super::review_jars_operation::JarInputs;
 use crate::store::SessionStore;
 use eyre::WrapErr;
 use teamy_cancellation::CancellationScope;
@@ -59,7 +59,8 @@ impl ReviewBatchOperation {
                 session_id: None,
                 view_id: None,
             };
-            plan.stage(store, key, pair, cancel)
+            let prepared = plan.stage(store, key, pair, cancel)?;
+            BatchItem::stage(store, key, prepared)
         })
     }
 
@@ -82,6 +83,7 @@ impl ReviewBatchOperation {
         cancel.bail_if_cancelled()?;
         let plan = ReviewPairsOperation::jars(&request.base, &request.head)?;
         let keys = plan.jar_keys(&request.pairs, all_jars)?;
+        let reuse = JarReuse::find(store);
         Self::run(store, keys, cancel, progress, |key| {
             let (base, head) = plan.jar_inputs(key)?;
             let request = ReviewJarsRequest {
@@ -91,7 +93,11 @@ impl ReviewBatchOperation {
                 session_id: None,
                 view_id: None,
             };
-            ReviewJarsOperation::stage(store, request, cancel, |_| {})
+            let inputs = JarInputs::read(store, request, cancel, |_| {})?;
+            if let Some(item) = reuse.try_open(store, key, &inputs, cancel)? {
+                return Ok(item);
+            }
+            BatchItem::stage(store, key, inputs.stage(cancel, |_| {})?)
         })
     }
 
@@ -100,16 +106,14 @@ impl ReviewBatchOperation {
         keys: Vec<String>,
         cancel: &CancellationScope,
         mut progress: impl FnMut(usize, usize, Option<&str>),
-        mut prepare: impl FnMut(&str) -> eyre::Result<PreparedReview>,
+        mut prepare: impl FnMut(&str) -> eyre::Result<BatchItem>,
     ) -> eyre::Result<ReviewBatchReport> {
         let total = keys.len();
         let mut staged = Vec::with_capacity(total);
         for (index, key) in keys.into_iter().enumerate() {
             progress(index, total, Some(&key));
             cancel.bail_if_cancelled()?;
-            let item = prepare(&key)
-                .and_then(|prepared| BatchItem::stage(store, &key, prepared))
-                .wrap_err_with(|| format!("Cannot prepare {key}"))?;
+            let item = prepare(&key).wrap_err_with(|| format!("Cannot prepare {key}"))?;
             staged.push((key, item));
         }
         cancel.bail_if_cancelled()?;

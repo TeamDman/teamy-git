@@ -224,6 +224,14 @@ fn unchanged_payloads_are_also_part_of_the_archive_identity() {
         second.review.comparison,
         before.reviews[1].review.comparison
     );
+    replace(b"1");
+    let back = batch(root, &["--all-jars"]);
+    assert!(back.reviews.iter().all(|review| review.reused));
+    assert_eq!(back.session_ids(), before.session_ids());
+    assert_eq!(
+        back.reviews[0].review.session_revision,
+        first.review.session_revision
+    );
     assert_eq!(
         fs::read_dir(root.join("home/snapshots")).unwrap().count(),
         3

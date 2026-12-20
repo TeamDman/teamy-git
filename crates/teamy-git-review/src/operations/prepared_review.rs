@@ -2,6 +2,7 @@ use super::ReviewOpenOperation;
 use super::ReviewOpenReport;
 use super::ReviewOpenRequest;
 use crate::domain::FolderPair;
+use crate::domain::GitObjectId;
 use crate::domain::JarPair;
 use crate::domain::ReviewSource;
 use crate::store::SessionStore;
@@ -51,11 +52,15 @@ impl PreparedReview {
                 }
                 identity
             }
-            SnapshotSource::Jars(pair) => format!(
-                "jars\0{}\0{}\0{base}\0{head}\0{}\0{}",
-                pair.base, pair.head, pair.inventory.base.sha256, pair.inventory.head.sha256
-            ),
+            SnapshotSource::Jars(pair) => Self::jar_identity(pair, base, head),
         })
+    }
+
+    pub fn jar_identity(pair: &JarPair, base: &GitObjectId, head: &GitObjectId) -> String {
+        format!(
+            "jars\0{}\0{}\0{base}\0{head}\0{}\0{}",
+            pair.base, pair.head, pair.inventory.base.sha256, pair.inventory.head.sha256
+        )
     }
 
     pub(super) fn publish(self, store: &SessionStore) -> eyre::Result<ReviewOpenReport> {

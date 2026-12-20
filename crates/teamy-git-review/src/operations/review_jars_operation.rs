@@ -79,19 +79,31 @@ impl ReviewJarsOperation {
                 "Choose a matching folder with --pair or compare multiple JARs with review batch --all-jars."
             );
         }
-        let prepared = Self::stage(store, request, cancel, &mut notify)?;
+        let inputs = JarInputs::read(store, request, cancel, &mut notify)?;
+        let prepared = inputs.stage(cancel, &mut notify)?;
         notify(JarStage::Publishing);
         cancel.bail_if_cancelled()?;
         prepared.publish(store)
     }
+}
+/// Keep one bounded copy of each input across the reuse check and staging.
+/// A rebuild during review cannot substitute bytes between those steps.
+#[derive(Debug)]
+pub(super) struct JarInputs {
+    pub request: ReviewJarsRequest,
+    pub before: Vec<u8>,
+    pub after: Vec<u8>,
+    root: PathBuf,
+}
 
-    #[tracing::instrument(name = "stage_jar_review", level = "info", skip_all)]
-    pub(super) fn stage(
+impl JarInputs {
+    #[tracing::instrument(name = "read_jar_inputs", level = "info", skip_all)]
+    pub fn read(
         store: &SessionStore,
-        request: ReviewJarsRequest,
+        mut request: ReviewJarsRequest,
         cancel: &CancellationScope,
         mut notify: impl FnMut(JarStage),
-    ) -> Result<PreparedReview> {
+    ) -> Result<Self> {
         let mut stage = |step| {
             notify(step);
             cancel.bail_if_cancelled()
@@ -104,8 +116,32 @@ impl ReviewJarsOperation {
         let before = read_jar(&base, cancel).wrap_err("Read base JAR")?;
         stage(JarStage::Head)?;
         let after = read_jar(&head, cancel).wrap_err("Read head JAR")?;
-        let read_ms = started.elapsed().as_millis();
-        stage(JarStage::Entries)?;
+        tracing::debug!(read_ms = started.elapsed().as_millis(), "Read both JARs");
+        request.base = base;
+        request.head = head;
+        Ok(Self {
+            request,
+            before,
+            after,
+            root,
+        })
+    }
+
+    #[tracing::instrument(name = "stage_jar_review", level = "info", skip_all)]
+    pub fn stage(
+        self,
+        cancel: &CancellationScope,
+        mut notify: impl FnMut(JarStage),
+    ) -> Result<PreparedReview> {
+        let started = Instant::now();
+        let Self {
+            request,
+            before,
+            after,
+            root,
+        } = self;
+        notify(JarStage::Entries);
+        cancel.bail_if_cancelled()?;
         let (snapshot, repo) = SnapshotPack::create(&root)?;
         let mut pack = SnapshotPack::new(&repo);
         let mut left = repo.empty_tree().edit()?;
@@ -137,15 +173,18 @@ impl ReviewJarsOperation {
             Ok(())
         })?;
         drop((before, after));
-        stage(JarStage::Snapshot)?;
+        notify(JarStage::Snapshot);
+        cancel.bail_if_cancelled()?;
         let trees = (left.write()?.detach(), right.write()?.detach());
         let open = pack.finish("JAR", trees, request.session_id, request.view_id)?;
         let pair = JarPair {
-            base: base
+            base: request
+                .base
                 .to_str()
                 .ok_or_else(|| eyre::eyre!("Base JAR path is not UTF-8"))?
                 .into(),
-            head: head
+            head: request
+                .head
                 .to_str()
                 .ok_or_else(|| eyre::eyre!("Head JAR path is not UTF-8"))?
                 .into(),
@@ -156,7 +195,6 @@ impl ReviewJarsOperation {
         };
         tracing::debug!(
             changed = pair.counts.total(),
-            read_ms,
             total_ms = started.elapsed().as_millis(),
             "Staged JAR comparison"
         );

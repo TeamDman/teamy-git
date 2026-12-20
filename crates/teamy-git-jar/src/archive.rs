@@ -39,7 +39,10 @@ pub(crate) fn digest(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
-fn hash_archive(bytes: &[u8], cancel: &CancellationScope) -> Result<String> {
+/// Compute the archive identity without parsing or inflating its payloads.
+/// # Errors
+/// Returns an error on cancellation.
+pub fn hash_archive(bytes: &[u8], cancel: &CancellationScope) -> Result<String> {
     let mut hash = Sha256::new();
     for chunk in bytes.chunks(256 * 1024) {
         cancel.bail_if_cancelled()?;

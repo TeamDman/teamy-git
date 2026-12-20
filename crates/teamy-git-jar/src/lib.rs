@@ -26,6 +26,7 @@ mod pool_indices_tests;
 mod references;
 pub use archive::ArchiveInfo;
 pub use archive::MAX_JAR_BYTES;
+pub use archive::hash_archive;
 pub use archive::read_jar;
 pub use class_change::CatchChange;
 pub use class_change::ClassEvidence;

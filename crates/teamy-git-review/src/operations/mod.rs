@@ -2,6 +2,7 @@ mod java_class_source;
 pub use java_class_source::JavaClassSource;
 mod jar_evidence;
 mod jar_pattern;
+mod jar_reuse;
 pub use jar_pattern::JarPaths;
 mod java_method_map;
 mod review_jars_operation;
