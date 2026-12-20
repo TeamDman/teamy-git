@@ -285,6 +285,7 @@ fn declaration_cards_have_a_fixed_height_and_arrows_wrap_to_the_last_row() {
     let id = GitObjectId::parse("a".repeat(40)).unwrap();
     let hit = DefinitionMatch {
         unchanged: false,
+        template: false,
         path: RepoRelativePath::parse(format!("{}.java", "long/path/".repeat(15))).unwrap(),
         blob_id: BlobId::parse(id.as_str()).unwrap(),
         declaration: Declaration {

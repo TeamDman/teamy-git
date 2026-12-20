@@ -10,6 +10,9 @@ pub struct DefinitionMatch {
     /// True for a declaration outside the diff, opened as a pinned preview.
     #[facet(default)]
     pub unchanged: bool,
+    /// Syntax candidate in a Java source template. No target was evaluated.
+    #[facet(default)]
+    pub template: bool,
     #[facet(flatten)]
     pub declaration: Declaration,
 }

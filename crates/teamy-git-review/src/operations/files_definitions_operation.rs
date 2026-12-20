@@ -11,6 +11,7 @@ use crate::git_review::GitReviewReader;
 use crate::git_review::LoadedBlobContent;
 use crate::store::SessionStore;
 use std::collections::BTreeSet;
+use teamy_git_symbols::JavaTemplate;
 use teamy_git_symbols::SourceLanguage;
 
 #[derive(Debug)]
@@ -149,14 +150,24 @@ impl FilesDefinitionsOperation {
         blob_id: &BlobId,
         unchanged: bool,
     ) -> Result<Vec<DefinitionMatch>, Error> {
-        Ok(language
-            .declarations(text, symbol)
-            .map_err(Error::invalid)?
+        if symbol.is_some_and(|needle| !text.contains(needle)) {
+            return Ok(Vec::new());
+        }
+        let template = (language == SourceLanguage::Java)
+            .then(|| JavaTemplate::scan(path.as_str(), text))
+            .flatten();
+        let declarations = match &template {
+            Some(plan) => plan.declarations(symbol),
+            None => language.declarations(text, symbol),
+        }
+        .map_err(Error::invalid)?;
+        Ok(declarations
             .into_iter()
             .map(|declaration| DefinitionMatch {
                 path: path.clone(),
                 blob_id: blob_id.clone(),
                 unchanged,
+                template: template.is_some(),
                 declaration,
             })
             .collect())

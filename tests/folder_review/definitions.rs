@@ -214,3 +214,41 @@ fn folder_snapshots_never_widen_to_the_live_source() {
     assert!(!denied.status.success());
     assert!(String::from_utf8_lossy(&denied.stderr).contains("only changed paths"));
 }
+
+#[test]
+fn template_matches_point_at_original_bytes_and_only_selected_syntax() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    source(root, "base", &[("src/Panel.java", b"class Panel {}")]);
+    let text = "{% project_file_if dev %}\r\n{% if a %}\r\nclass Panel extends A {\r\n{% else %}\r\nclass Panel extends B {\r\n{% endif %}\r\n    /* é🎮 */ void draw() {}\r\n}\r\n";
+    source(root, "head", &[("src/Panel.java", text.as_bytes())]);
+    ok(
+        root,
+        &[
+            "review",
+            "folders",
+            "--base",
+            "base",
+            "--head",
+            "head",
+            "--session",
+            "book",
+        ],
+    );
+    let report = definitions(root, &["--path", "src/Panel.java"]);
+    assert_eq!(report.definitions.len(), 3);
+    assert!(
+        report
+            .definitions
+            .iter()
+            .all(|item| item.template && !item.unchanged)
+    );
+    let exact = definitions(root, &["--symbol", "draw"]);
+    assert_eq!(exact.definitions, report.definitions[2..]);
+    let declaration = &exact.definitions[0].declaration;
+    assert_eq!(declaration.line, 7);
+    assert_eq!(declaration.column, 19);
+    assert_eq!(&text[declaration.byte_start..declaration.byte_end], "draw");
+    let headers = definitions(root, &["--symbol", "Panel"]);
+    assert_eq!(headers.definitions, report.definitions[..2]);
+}
