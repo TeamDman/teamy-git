@@ -180,7 +180,7 @@ teamy-git files list --session builds --jar-kind bytecode
 teamy-git review gui --session builds
 ```
 
-Use **Match versions** for the same filenames in sibling Gradle or Maven build folders. Check the versions to compare, then press Ctrl+Enter to see which entries differ across targets. Use `review pairs --jars` to preview and `review batch --all-jars` to save every match.
+Use **Match versions** for the same filenames in sibling Gradle or Maven build folders. Check the versions to compare, then press Ctrl+Enter to see which entries differ across targets. Use `review pairs --jars` to preview and `review batch --all-jars` to save every match. Group changes to a class by JVM name and descriptor with [`session methods`](docs/jar-reviews.md#which-methods-changed-across-the-builds).
 
 See [Review two JAR builds](docs/jar-reviews.md) for raw bytes, optional Java source with a local Vineflower provider, background captures, limits and reproducible checks.
 

@@ -14,6 +14,8 @@ mod jar_pairs;
 mod jars;
 #[path = "folder_review/links.rs"]
 mod links;
+#[path = "folder_review/methods.rs"]
+mod methods;
 #[path = "folder_review/tag_matching.rs"]
 mod tag_matching;
 #[path = "folder_review/variants.rs"]

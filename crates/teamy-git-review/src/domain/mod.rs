@@ -1,3 +1,5 @@
+mod method_coverage;
+pub use method_coverage::MethodCoverage;
 mod java_source_status;
 pub use java_source_status::JavaMethodRange;
 pub use java_source_status::JavaSourceStatus;

@@ -1,6 +1,7 @@
 use super::compare::SessionCompareArgs;
 use super::list::SessionListArgs;
 use super::mark::SessionMarkArgs;
+use super::methods::SessionMethodsArgs;
 use super::show::SessionShowArgs;
 use super::update_comparison::SessionUpdateComparisonArgs;
 use crate::cli::output::CliOutput;
@@ -21,6 +22,8 @@ pub struct SessionArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum SessionCommand {
+    /// Compare changes to exact JVM methods across saved JAR reviews.
+    Methods(SessionMethodsArgs),
     /// Group identical changes across saved reviews and find paths with different versions.
     Compare(SessionCompareArgs),
     /// Mark changed paths reviewed or pending in a pinned session.
@@ -38,6 +41,7 @@ impl SessionArgs {
     /// Returns an error if the command fails.
     pub fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
+            SessionCommand::Methods(args) => args.invoke(),
             SessionCommand::Compare(args) => args.invoke(),
             SessionCommand::Mark(args) => args.invoke(),
             SessionCommand::List(args) => args.invoke(),

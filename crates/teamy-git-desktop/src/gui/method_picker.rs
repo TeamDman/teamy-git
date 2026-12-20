@@ -1,9 +1,6 @@
 use super::PickerList;
 use super::PickerRow;
-use super::method_status::catch_label;
-use super::method_status::kind_label;
 use super::method_status::method_detail;
-use super::method_status::method_label;
 use super::theme;
 use crate::domain::ClassDisplay;
 use crate::domain::ClassView;
@@ -60,12 +57,10 @@ impl MethodPicker {
         for (index, m) in class.methods.iter().enumerate() {
             if !words.is_empty() {
                 let name = format!(
-                    "{}{} {} {} {}",
+                    "{}{} {}",
                     m.name,
                     m.descriptor,
-                    kind_label(m.kind),
-                    method_label(m),
-                    catch_label(m.code_changes.catch_change)
+                    m.code_changes.search_labels(m.kind)
                 )
                 .to_lowercase();
                 if !words.iter().all(|word| name.contains(*word)) {
@@ -233,7 +228,7 @@ fn row(ui: &mut Ui, class: &ClassDisplay, index: usize, selected: bool) -> bool 
         MethodKind::LineNumbersOnly => theme::MUTED,
         _ => theme::ACCENT,
     };
-    let kind = method_label(method);
+    let kind = method.code_changes.label(method.kind);
     let tip = format!(
         "{}{}\n{}   ·   {location}",
         method.name,

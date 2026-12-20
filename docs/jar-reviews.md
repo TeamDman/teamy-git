@@ -62,6 +62,23 @@ $comparison.compare_picker.sessions
 
 Choose a changed path with `window compare --window $windowId --path $path`. Inspect `compare_picker.targets` in the JSON reply. Open a target with `window compare --window $windowId --path $path --open $sessionId --if-revision $viewRevision`, using the target's `session_id` and `view_revision`.
 
+## Which methods changed across the builds?
+
+`session methods` groups the changes **within each saved pair** by JVM method name and descriptor. It's useful when different compilers or dependencies produce different class bytes for each target. Two signatures with the same name remain separate. A method changed in every review can have different edits in each.
+
+```powershell
+$path = 'demo/Counter.class'
+$report = teamy-git --output-format json session methods @ids --path $path | ConvertFrom-Json
+$report.methods | Format-Table name, descriptor, coverage, @{Name='Changes'; Expression={$_.changes.Count}}
+$report.targets | Format-Table session_id, target, reviewed
+teamy-git session methods @ids --path $path --coverage every
+teamy-git session methods @ids --path $path --coverage subset --query 'value bytecode'
+```
+
+The first rows cover the most reviews. `--coverage every` requires a change in **every requested session**. `subset` includes methods changed in fewer sessions. `--query` searches the name, descriptor and evidence labels, including `added`, `line numbers` and `indices same`. Each matching method includes all its changes, even when just one change matched the words. Use `--offset` and `--limit` to page through the results.
+
+Each target retains its pins and its class classification. A target with no changed entry for this path has no `jar` value. The snapshot cannot tell an unchanged entry from a missing one. A changed class can also have no method evidence. Inspect its `jar.kind` and `jar.reason` and check raw bytes. To bound the result in memory, compare fewer reviews at a time if a single class exceeds 65,536 method changes or 32 MiB of unique names and descriptors.
+
 ## Compare two versions of a class
 
 When a class changed in two reviews, `files variants` compares the resulting classes directly. Pass `--side base` to compare the originals. Use the batch above and a shared path from `session compare`.

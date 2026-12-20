@@ -19,6 +19,7 @@ mod layout;
 mod line_proof;
 mod listing;
 mod method_code;
+mod method_labels;
 mod opcodes;
 mod pool_indices;
 #[cfg(test)]

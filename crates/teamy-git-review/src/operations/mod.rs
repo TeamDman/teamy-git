@@ -1,3 +1,13 @@
+mod method_target;
+pub use method_target::MethodTarget;
+mod compared_method_change;
+pub use compared_method_change::ComparedMethodChange;
+mod compared_method;
+pub use compared_method::ComparedMethod;
+mod session_methods_report;
+pub use session_methods_report::SessionMethodsReport;
+mod session_methods_operation;
+pub use session_methods_operation::SessionMethodsOperation;
 mod java_class_source;
 pub use java_class_source::JavaClassSource;
 mod jar_evidence;

@@ -1,6 +1,7 @@
 pub mod compare;
 pub mod list;
 pub mod mark;
+pub mod methods;
 mod session_cli;
 pub mod show;
 pub mod update_comparison;
