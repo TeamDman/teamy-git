@@ -16,7 +16,7 @@ use std::mem;
 
 #[derive(Debug, Default)]
 pub(super) struct SourceNavigator {
-    pub definition_to_open: Option<String>,
+    pub definition_to_open: Option<(DiffSide, String)>,
     pub row: Option<usize>,
     pub side: Option<DiffSide>,
     pub column: Option<usize>,

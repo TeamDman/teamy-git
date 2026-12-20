@@ -1,4 +1,5 @@
 use crate::domain::DefinitionScope;
+use crate::domain::DiffSide;
 use crate::domain::RepoRelativePath;
 use crate::operations::DefinitionMatch;
 use facet::Facet;
@@ -10,6 +11,8 @@ pub struct DefinitionPickerSnapshot {
     pub files_searched: usize,
     #[facet(default)]
     pub scope: DefinitionScope,
+    #[facet(default)]
+    pub side: DiffSide,
     #[facet(default)]
     pub searched_unchanged: bool,
     #[facet(default)]

@@ -1,26 +1,31 @@
 use crate::cli::output::CliOutput;
 use crate::domain::DefinitionScope;
+use crate::domain::DiffSide;
 use crate::domain::RepoRelativePath;
 use crate::domain::SessionId;
 use crate::operations::FilesDefinitionsOperation;
 use crate::operations::FilesDefinitionsReport;
+use crate::operations::FilesDefinitionsRequest;
 use crate::paths::AppHome;
 use crate::store::SessionStore;
 use arbitrary::Arbitrary;
 use facet::Facet;
 use figue as args;
 
-/// Find exact declarations at the pinned head or list a file’s symbols.
+/// Find exact declarations on either side or list a file’s symbols.
 #[derive(Arbitrary, Debug, Facet, PartialEq)]
 #[facet(rename_all = "kebab-case")]
 pub struct FilesDefinitionsArgs {
-    /// Session whose pinned head blobs should be searched.
+    /// Session whose pinned sources should be searched.
     #[facet(args::named)]
     pub session: String,
     /// Exact, case-sensitive symbol name. Omit with --path for a file outline.
     #[facet(args::named)]
     pub symbol: Option<String>,
-    /// auto (default) tries changes first, changed stays in the diff, head includes unchanged files.
+    /// Source pin. Defaults to head. Base uses the merge base and original paths.
+    #[facet(args::named)]
+    pub side: Option<DiffSide>,
+    /// auto tries changes first, changed stays in the diff, head or base searches the full Git tree.
     #[facet(args::named)]
     pub scope: Option<DefinitionScope>,
     /// Search just this path in the selected scope.
@@ -35,7 +40,7 @@ pub struct FilesDefinitionsArgs {
     /// Changed path containing the call site. Requires --rank and --line.
     #[facet(args::named)]
     pub from: Option<String>,
-    /// One-based head line containing the exact name.
+    /// One-based line on the selected side containing the exact name.
     #[facet(args::named)]
     pub line: Option<usize>,
 }
@@ -63,12 +68,17 @@ impl FilesDefinitionsArgs {
             FilesDefinitionsReport::validate_query(query)?;
         }
         let store = SessionStore::new(AppHome::resolve()?);
-        let mut report = FilesDefinitionsOperation::search(
+        let scope = self.scope.unwrap_or_default();
+        let mut report = FilesDefinitionsOperation::lookup(
             &store,
-            SessionId::parse(self.session)?,
-            self.symbol,
-            self.path.map(RepoRelativePath::parse).transpose()?,
-            self.scope.unwrap_or_default(),
+            FilesDefinitionsRequest {
+                session_id: SessionId::parse(self.session)?,
+                symbol: self.symbol,
+                path: self.path.map(RepoRelativePath::parse).transpose()?,
+                scope,
+                side: self.side.or(scope.pinned_side()).unwrap_or_default(),
+            },
+            None,
         )?;
         if let Some(query) = self.query {
             report.filter_outline(query)?;

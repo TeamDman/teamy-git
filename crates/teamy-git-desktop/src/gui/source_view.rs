@@ -258,17 +258,23 @@ impl ReviewBody<'_> {
         current: bool,
     ) {
         let response = &output.response;
+        // A shared unified row belongs to head. Deleted rows and the
+        // left pane of a split comparison explicitly use base bytes.
+        let selected = side.unwrap_or(if line.head_line.is_some() {
+            DiffSide::Head
+        } else {
+            DiffSide::Base
+        });
         if response.clicked() {
             navigator.row = Some(row);
             navigator.side = side;
             if !self.reference
-                && side != Some(DiffSide::Base)
-                && line.head_line.is_some()
                 && ui.input(|input| input.modifiers.command)
                 && let Some(pos) = response.interact_pointer_pos()
             {
                 let cursor = output.galley.cursor_from_pos(pos - output.galley_pos);
-                navigator.definition_to_open = symbol_at(&line.text, cursor.index.0);
+                navigator.definition_to_open =
+                    symbol_at(&line.text, cursor.index.0).map(|symbol| (selected, symbol));
             }
         }
         if response.has_focus()
@@ -278,13 +284,7 @@ impl ReviewBody<'_> {
             navigator.row = Some(row);
             navigator.side = side;
             navigator.column = Some(index + 1);
-            // A shared unified row belongs to head. Deleted rows and the
-            // left pane of a split comparison explicitly use base bytes.
-            let selected = side.unwrap_or(if line.head_line.is_some() {
-                DiffSide::Head
-            } else {
-                DiffSide::Base
-            });
+
             let chars = range.as_sorted_char_range();
             let bytes = line.selection(selected, chars.start.0..chars.end.0);
             self.selection = Some(ReaderSelection::Source(selected, bytes));

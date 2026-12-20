@@ -42,16 +42,22 @@ pub struct ChangedFileReport {
 }
 
 impl ChangedFileReport {
+    #[must_use]
+    pub fn blob_id(&self, side: DiffSide) -> Option<&BlobId> {
+        match side {
+            DiffSide::Base => self.base_blob_id.as_ref(),
+            DiffSide::Head => self.head_blob_id.as_ref(),
+        }
+    }
+
     /// The actual repository path on one side of the diff, including old names.
     #[must_use]
     pub fn path_on(&self, side: DiffSide) -> Option<&RepoRelativePath> {
-        match side {
-            DiffSide::Base => self
-                .base_blob_id
-                .as_ref()
-                .map(|_| self.old_path.as_ref().unwrap_or(&self.path)),
-            DiffSide::Head => self.head_blob_id.as_ref().map(|_| &self.path),
-        }
+        self.blob_id(side)?;
+        Some(match side {
+            DiffSide::Base => self.old_path.as_ref().unwrap_or(&self.path),
+            DiffSide::Head => &self.path,
+        })
     }
 
     /// Reconstruct the entry before reading hunk information for the selected file.

@@ -2,10 +2,10 @@ use super::DefinitionMatch;
 use super::DefinitionRecommendation;
 use super::FilesDefinitionsOperation;
 use super::FilesDefinitionsReport;
-use super::FilesListOperation;
 use super::OperationError;
 use crate::domain::BlobId;
 use crate::domain::RepoRelativePath;
+use crate::git_review::GitReviewReader;
 use crate::git_review::LoadedBlobContent;
 use crate::store::SessionStore;
 use teamy_git_decisions::Consensus;
@@ -75,19 +75,21 @@ impl FilesDefinitionsOperation {
         line: usize,
     ) -> Result<(BlobId, String), OperationError> {
         let session = store.load_session(&report.session_id)?;
-        if report.comparison != session.comparison {
+        if report.session_revision != session.revision || report.comparison != session.comparison {
             return Err(OperationError::invalid(
                 "The comparison changed. Search again.",
             ));
         }
-        let (reader, files) = FilesListOperation::changes(&session)?;
-        let file = files
-            .iter()
-            .find(|f| &f.path == from)
-            .ok_or_else(|| OperationError::missing("changed file", from))?;
-        let LoadedBlobContent::Utf8Text { blob_id, text } = reader.load_head_content(file)? else {
+        let reader = GitReviewReader::open_source(&session.source)?;
+        let file = reader
+            .changed_entry_on(&session.comparison, from, report.side)?
+            .filter(|f| f.path_on(report.side) == Some(from))
+            .ok_or_else(|| OperationError::missing("changed file on the selected side", from))?;
+        let LoadedBlobContent::Utf8Text { blob_id, text } =
+            reader.load_content(&file, report.side)?
+        else {
             return Err(OperationError::invalid(
-                "Choose a readable head line for local ranking.",
+                "Choose a readable source line for local ranking.",
             ));
         };
         let excerpt = call_excerpt(&text, line, report.symbol.as_deref().unwrap_or_default())?;
@@ -130,12 +132,12 @@ fn call_excerpt(text: &str, line: usize, name: &str) -> Result<String, Operation
         .collect::<Vec<_>>();
     let Some(source) = lines.last().filter(|_| lines.len() == size) else {
         return Err(OperationError::invalid(
-            "Select an existing head line for local ranking.",
+            "Select an existing source line for local ranking.",
         ));
     };
     if !has_name(source, name) {
         return Err(OperationError::invalid(
-            "The selected head line does not contain that name.",
+            "The selected source line does not contain that name.",
         ));
     }
     if source.len() > 2048 {

@@ -726,8 +726,9 @@ impl ReviewGuiApp {
                     .navigator
                     .definition_to_open
                     .take()
-                    .map(|symbol| {
+                    .map(|(side, symbol)| {
                         PickerAction::Definition(DefinitionAction::Search {
+                            side,
                             scope: DefinitionScope::Auto,
                             symbol,
                             jump_if_unique: Some(revision),

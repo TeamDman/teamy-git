@@ -2,8 +2,10 @@ use super::PickerList;
 use super::PickerRow;
 use super::theme;
 use crate::domain::DefinitionScope;
+use crate::domain::DiffSide;
 use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
+use crate::operations::ChangedFileReport;
 use crate::operations::DefinitionMatch;
 use crate::operations::FilesDefinitionsOperation;
 use crate::operations::FilesDefinitionsReport;
@@ -24,6 +26,7 @@ use eframe::egui::vec2;
 pub(super) struct DefinitionPicker {
     query: String,
     scope: DefinitionScope,
+    pub side: DiffSide,
     pub result: Option<FilesDefinitionsReport>,
     matching: Vec<usize>,
     list: PickerList,
@@ -32,8 +35,9 @@ pub(super) struct DefinitionPicker {
 }
 
 impl DefinitionPicker {
-    pub fn prompt() -> Self {
+    pub fn prompt(side: DiffSide) -> Self {
         Self {
+            side,
             focus: true,
             ..Self::default()
         }
@@ -49,6 +53,7 @@ impl DefinitionPicker {
                     .map_or(0, |n| n.saturating_sub(1)),
             ),
             query: report.symbol.clone().unwrap_or_default(),
+            side: report.side,
             scope: report.scope,
             focus: report.path.is_some() && report.symbol.is_none(),
             matching: (0..report.definitions.len()).collect(),
@@ -98,6 +103,7 @@ impl DefinitionPicker {
             path: result.and_then(|r| r.path.clone()),
             files_searched: result.map_or(0, |r| r.files_searched),
             scope: self.scope,
+            side: self.side,
             searched_unchanged: result.is_some_and(|r| r.searched_unchanged),
             skipped_unchanged: result.map_or(0, |r| r.skipped_unchanged),
             selected: self.hit(self.list.selected + 1).cloned().map(Box::new),
@@ -116,26 +122,29 @@ impl DefinitionPicker {
         &mut self,
         ctx: &Context,
         revision: Revision,
-        site: Option<(&RepoRelativePath, usize)>,
-        full_head: bool,
+        caller: Option<(&RepoRelativePath, usize)>,
+        full_tree: bool,
+        file: Option<&ChangedFileReport>,
     ) -> Option<Action> {
         let outline = self.result.as_ref().is_some_and(|r| r.path.is_some());
         let modal = theme::picker_modal(ctx,"definition-search")
             .frame(Frame::window(&ctx.global_style()).inner_margin(20.).fill(theme::CANVAS))
             .show(ctx, |ui| {
                 ui.set_width((ctx.viewport_rect().width() - 108.).min(676.));
-                ui.horizontal(|ui| {
-                    let title = if outline { "File outline" } else { "Go to definition" };
-                    ui.label(theme::title(title, 21.));
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.add(Button::new("Close   Esc").frame_when_inactive(false)).clicked() {
-                            ui.close();
-                        }
-                    });
-                });
+                let side = self.header(ui,outline,file);
                 ui.add_space(5.);
                 let mut action = if outline { self.outline_input(ui) } else { self.input(ui) };
-                if full_head && !outline && self.scope_controls(ui) {
+                let scope_changed = full_tree && !outline && self.scope_controls(ui);
+                if let Some(side) = side && outline {
+                    return Some(Action::FilterOutline { side: Some(side), query: self.query.clone() });
+                }
+                if let Some(side) = side {
+                    self.side = side;
+                    if self.scope.pinned_side().is_some() {
+                        self.scope = self.full_scope();
+                    }
+                }
+                if scope_changed || side.is_some() {
                     self.result = None;
                     self.error = None;
                     if !self.query.trim().is_empty() {
@@ -147,7 +156,7 @@ impl DefinitionPicker {
                 }
                 if let Some(result) = &self.result {
                     let count = self.matching.len();
-                    if let Some(request) = Self::summary(ui, result, site, count) {
+                    if let Some(request) = Self::summary(ui, result, caller, count) {
                         action = Some(request);
                     }
                     if count == 0 {
@@ -155,10 +164,10 @@ impl DefinitionPicker {
                             "No matching declarations. Clear the filter to see the whole outline."
                         } else if outline {
                             "No declarations found in this file."
-                        } else if !full_head {
+                        } else if !full_tree {
                             "No declaration in the saved changes. This snapshot contains changed paths only."
                         } else if result.scope == DefinitionScope::Changed && result.path.is_none() {
-                            "No declaration in the changes. Try Pinned head to include unchanged files."
+                            "No declaration in the changes. Try All files to include unchanged files."
                         } else {
                             "No matching declaration in these files. Check the spelling or look in a dependency."
                         }));
@@ -167,7 +176,7 @@ impl DefinitionPicker {
                     }
                 } else {
                     ui.label(theme::secondary("Enter an exact Java, Rust, JavaScript or TypeScript name. Case matters."));
-                    if !full_head {
+                    if !full_tree {
                         ui.label(theme::secondary("This snapshot contains changed paths only."));
                     }
                 }
@@ -177,6 +186,59 @@ impl DefinitionPicker {
             Some(Action::Dismiss)
         } else {
             modal.inner
+        }
+    }
+
+    fn header(
+        &self,
+        ui: &mut Ui,
+        outline: bool,
+        file: Option<&ChangedFileReport>,
+    ) -> Option<DiffSide> {
+        let mut side = self.side;
+        ui.horizontal(|ui| {
+            let title = if outline {
+                "File outline"
+            } else {
+                "Go to definition"
+            };
+            ui.label(theme::title(title, 21.));
+            ui.separator();
+            for (pin, label, hint) in [
+                (
+                    DiffSide::Base,
+                    "Base",
+                    "Search the merge base using original paths",
+                ),
+                (
+                    DiffSide::Head,
+                    "Head",
+                    "Search the head using current paths",
+                ),
+            ] {
+                let available = !outline || file.is_none_or(|f| f.path_on(pin).is_some());
+                ui.add_enabled_ui(available, |ui| {
+                    ui.selectable_value(&mut side, pin, label)
+                        .on_hover_text(hint)
+                        .on_disabled_hover_text("The selected file is absent on this side.");
+                });
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if ui
+                    .add(Button::new("Close   Esc").frame_when_inactive(false))
+                    .clicked()
+                {
+                    ui.close();
+                }
+            });
+        });
+        (side != self.side).then_some(side)
+    }
+
+    fn full_scope(&self) -> DefinitionScope {
+        match self.side {
+            DiffSide::Base => DefinitionScope::Base,
+            DiffSide::Head => DefinitionScope::Head,
         }
     }
 
@@ -192,11 +254,11 @@ impl DefinitionPicker {
                 (
                     DefinitionScope::Changed,
                     "Changes only",
-                    "Search changed head files only.",
+                    "Search changed files on this side only.",
                 ),
                 (
-                    DefinitionScope::Head,
-                    "Pinned head",
+                    self.full_scope(),
+                    "All files",
                     "Include unchanged files even when there is a match in the diff.",
                 ),
             ] {
@@ -210,6 +272,7 @@ impl DefinitionPicker {
     fn search(&self) -> Action {
         Action::Search {
             scope: self.scope,
+            side: self.side,
             symbol: self.query.trim().into(),
             jump_if_unique: None,
         }
@@ -218,7 +281,7 @@ impl DefinitionPicker {
     fn summary(
         ui: &mut Ui,
         result: &FilesDefinitionsReport,
-        site: Option<(&RepoRelativePath, usize)>,
+        caller: Option<(&RepoRelativePath, usize)>,
         count: usize,
     ) -> Option<Action> {
         let mut action = None;
@@ -246,14 +309,14 @@ impl DefinitionPicker {
                         .on_hover_text(format!("Local suggestion for {} line {}. Check the declaration before using it.", advice.from, advice.line));
                 } else {
                     let reason = FilesDefinitionsOperation::can_rank(result).err().map(|e| e.to_string())
-                        .or_else(|| site.is_none().then(|| "Select a head line containing the name, then search again.".to_owned()));
+                        .or_else(|| caller.is_none().then(|| "Select a source line containing the name on this side, then search again.".to_owned()));
                     let response = ui.add_enabled(reason.is_none(), Button::new("Suggest locally"));
                     if response.clicked() {
                         action = Some(Action::Rank);
                     }
                     if let Some(hint) = reason {
                         response.on_disabled_hover_text(hint);
-                    } else if let Some((path, line)) = site {
+                    } else if let Some((path, line)) = caller {
                         response.on_hover_text(format!("Ask teamy-llm to compare the declaration labels with {} line {line} and up to six previous lines. Runs locally on the CPU.", path.file_name()));
                     }
                 }
@@ -291,7 +354,7 @@ impl DefinitionPicker {
             ui.add(Button::new("Find symbol").min_size(vec2(120., 34.)))
                 .on_hover_text("Look up a name across files   Ctrl+T")
                 .clicked()
-                .then_some(Action::Prompt)
+                .then_some(Action::PromptOn { side: self.side })
         })
         .inner
     }
@@ -331,7 +394,10 @@ impl DefinitionPicker {
                 .on_hover_text("List declarations in the selected file   Ctrl+Shift+O")
                 .clicked()
             {
-                action = Some(Action::Outline);
+                action = Some(Action::FilterOutline {
+                    side: Some(self.side),
+                    query: String::new(),
+                });
             }
         });
         action
@@ -452,7 +518,7 @@ fn typing_a_symbol_and_pressing_enter_submits_once() {
     let ctx = Context::default();
     theme::configure(&ctx);
     let revision = Revision::INITIAL;
-    let mut picker = DefinitionPicker::prompt();
+    let mut picker = DefinitionPicker::prompt(DiffSide::Base);
     let mut actions = Vec::new();
     for events in [
         vec![],
@@ -473,7 +539,7 @@ fn typing_a_symbol_and_pressing_enter_submits_once() {
                 ..RawInput::default()
             },
             |_| {
-                if let Some(action) = picker.show(&ctx, revision, None, true) {
+                if let Some(action) = picker.show(&ctx, revision, None, true, None) {
                     actions.push(action);
                 }
             },
@@ -484,6 +550,7 @@ fn typing_a_symbol_and_pressing_enter_submits_once() {
     assert_eq!(
         actions,
         [Action::Search {
+            side: DiffSide::Base,
             scope: DefinitionScope::Auto,
             symbol: "load".into(),
             jump_if_unique: None
@@ -519,6 +586,7 @@ fn picker_fixture() -> DefinitionPicker {
         },
     };
     DefinitionPicker::found(FilesDefinitionsReport {
+        side: DiffSide::Head,
         session_id: SessionId::parse("test").unwrap(),
         session_revision: Revision::INITIAL,
         comparison: ComparisonIdentity {
@@ -580,7 +648,7 @@ fn typing_filters_the_outline_in_place_and_enter_uses_visible_numbers() {
                 ..RawInput::default()
             },
             |_| {
-                if let Some(result) = picker.show(&ctx, Revision::INITIAL, None, true) {
+                if let Some(result) = picker.show(&ctx, Revision::INITIAL, None, true, None) {
                     actions.push(result);
                 }
             },
@@ -627,7 +695,11 @@ fn outline_filter_stays_in_one_place_when_the_list_empties() {
                         ..RawInput::default()
                     },
                     |_| {
-                        assert!(picker.show(&ctx, Revision::INITIAL, None, true).is_none());
+                        assert!(
+                            picker
+                                .show(&ctx, Revision::INITIAL, None, true, None)
+                                .is_none()
+                        );
                     },
                 )
                 .textures_delta
@@ -690,7 +762,7 @@ fn declaration_cards_have_a_fixed_height_and_arrows_wrap_to_the_last_row() {
                 ..RawInput::default()
             },
             |_| {
-                if let Some(result) = picker.show(&ctx, Revision::INITIAL, None, true) {
+                if let Some(result) = picker.show(&ctx, Revision::INITIAL, None, true, None) {
                     action = Some(result);
                 }
             },

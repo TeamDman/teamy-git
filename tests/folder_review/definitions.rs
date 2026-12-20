@@ -4,6 +4,7 @@ use super::source;
 use std::fs;
 use std::path::Path;
 use teamy_git::domain::DefinitionScope;
+use teamy_git::domain::DiffSide;
 use teamy_git::domain::GitObjectId;
 use teamy_git::domain::RepoRelativePath;
 use teamy_git::domain::SessionId;
@@ -200,6 +201,11 @@ fn folder_snapshots_never_widen_to_the_live_source() {
     for name in ["base", "head"] {
         source(root, name, &[("same.ts", b"function help() {}")]);
     }
+    source(
+        root,
+        "base",
+        &[("old.ts", b"function removed() { help(); }")],
+    );
     source(root, "head", &[("call.ts", b"help()")]);
     ok(
         root,
@@ -217,12 +223,19 @@ fn folder_snapshots_never_widen_to_the_live_source() {
     let auto = definitions(root, &["--symbol", "help"]);
     assert!(!auto.searched_unchanged);
     assert_eq!(auto.definitions, []);
-    let denied = run(
-        root,
-        &[FIND, &["--scope", "head", "--symbol", "help"]].concat(),
-    );
-    assert!(!denied.status.success());
-    assert!(String::from_utf8_lossy(&denied.stderr).contains("only changed paths"));
+    fs::write(root.join("base/old.ts"), "function edited() {}").unwrap();
+    let old = definitions(root, &["--side", "base", "--symbol", "removed"]);
+    assert_eq!(old.total_count, 1);
+    assert_eq!(old.definitions[0].path.as_str(), "old.ts");
+    assert!(!old.searched_unchanged);
+    for side in ["head", "base"] {
+        let denied = run(
+            root,
+            &[FIND, &["--scope", side, "--symbol", "help"]].concat(),
+        );
+        assert!(!denied.status.success());
+        assert!(String::from_utf8_lossy(&denied.stderr).contains("only changed paths"));
+    }
 }
 
 #[test]
@@ -372,8 +385,9 @@ fn cached_definitions_respect_scope_path_revision_and_comparison() {
     let store = SessionStore::new(AppHome(root.join("home")));
     let session = SessionId::parse("book").unwrap();
     let mut cache = DefinitionCache::default();
-    let mut query = |name: &str, path: Option<&str>, scope| {
+    let mut query = |name: &str, path: Option<&str>, scope: DefinitionScope| {
         let request = FilesDefinitionsRequest {
+            side: scope.pinned_side().unwrap_or_default(),
             session_id: session.clone(),
             symbol: Some(name.into()),
             path: path.map(|p| RepoRelativePath::parse(p).unwrap()),
@@ -420,4 +434,138 @@ fn cached_definitions_respect_scope_path_revision_and_comparison() {
     assert_eq!(existing.total_count, 1);
     assert!(existing.definitions[0].unchanged);
     assert_eq!(existing.definitions[0].path.as_str(), "src/Call.java");
+}
+
+const OLD: &str = "// é🎮\r\nfn older() {}\r\n";
+
+fn historical_review(root: &Path) -> String {
+    let repo = root.join("repo");
+    fs::create_dir(&repo).unwrap();
+    init(&repo);
+    source(
+        root,
+        "repo",
+        &[
+            ("A.java", b"class Renamed { void same() {} }"),
+            ("B.rs", OLD.as_bytes()),
+            ("C.rs", b"fn same() {}"),
+            ("D.ts", b"function same() {}"),
+        ],
+    );
+    let common = commit(&repo);
+    fs::write(repo.join("B.rs"), "fn tip() {}").unwrap();
+    let base = commit(&repo);
+    fs::rename(repo.join("A.java"), repo.join("Z.java")).unwrap();
+    fs::write(repo.join("B.rs"), "fn newer() {}").unwrap();
+    fs::remove_file(repo.join("C.rs")).unwrap();
+    fs::write(repo.join("E.rs"), "fn added() {}").unwrap();
+    let head = commit(&repo);
+    ok(
+        root,
+        &[
+            "review",
+            "open",
+            "--repo",
+            "repo",
+            "--session",
+            "book",
+            "--base",
+            &base,
+            "--merge-base",
+            &common,
+            "--head",
+            &head,
+        ],
+    );
+    fs::write(repo.join("B.rs"), "fn local() {}").unwrap();
+    common
+}
+
+#[test]
+fn base_definitions_use_merge_base_names_and_never_search_the_checkout() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    let common = historical_review(root);
+    let repo = root.join("repo");
+    let before = snapshot(&repo);
+
+    let old = definitions(root, &["--path", "B.rs", "--side", "base"]);
+    assert_eq!(old.side, DiffSide::Base);
+    assert_eq!(old.comparison.commit(old.side).as_str(), common);
+    assert_eq!(old.total_count, 1);
+    let hit = &old.definitions[0].declaration;
+    assert_eq!(&OLD[hit.byte_start..hit.byte_end], "older");
+    assert_eq!((hit.line, hit.column), (2, 4));
+
+    let diff = definitions(root, &["--symbol", "same", "--side", "base"]);
+    assert!(!diff.searched_unchanged);
+    assert_eq!(diff.files_searched, 3);
+    let paths = |r: &FilesDefinitionsReport| {
+        r.definitions
+            .iter()
+            .map(|h| h.path.to_string())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(paths(&diff), ["A.java", "C.rs"]);
+    let full = definitions(root, &["--symbol", "same", "--scope", "base"]);
+    assert_eq!(full.side, DiffSide::Base);
+    assert_eq!(paths(&full), ["A.java", "C.rs", "D.ts"]);
+    assert!(full.definitions[2].unchanged);
+    let rename = definitions(
+        root,
+        &[
+            "--path", "A.java", "--side", "base", "--scope", "changed", "--query", "same",
+        ],
+    );
+    assert_eq!(rename.definitions, [diff.definitions[0].clone()]);
+    let new = definitions(root, &["--symbol", "same", "--scope", "head"]);
+    assert_eq!(new.side, DiffSide::Head);
+    assert_eq!(paths(&new), ["D.ts", "Z.java"]);
+    assert_eq!(new.definitions[1].blob_id, diff.definitions[0].blob_id);
+    for args in [
+        &["--side", "base", "--path", "E.rs"][..],
+        &["--side", "base", "--path", "Z.java"],
+        &["--side", "head", "--path", "C.rs"],
+        &["--scope", "head", "--side", "base", "--symbol", "same"],
+        &["--scope", "base", "--side", "head", "--symbol", "same"],
+    ] {
+        assert!(
+            !run(root, &[FIND, args].concat()).status.success(),
+            "{args:?}"
+        );
+    }
+    assert_eq!(snapshot(&repo), before);
+}
+
+#[test]
+fn definition_cache_separates_identical_questions_on_opposite_sides() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    review(root);
+    let store = SessionStore::new(AppHome(root.join("home")));
+    let mut cache = DefinitionCache::default();
+    for side in [
+        DiffSide::Base,
+        DiffSide::Head,
+        DiffSide::Base,
+        DiffSide::Head,
+    ] {
+        let request = FilesDefinitionsRequest {
+            session_id: SessionId::parse("book").unwrap(),
+            scope: DefinitionScope::Auto,
+            side,
+            path: None,
+            symbol: Some("run".into()),
+        };
+        let result = FilesDefinitionsOperation::lookup(&store, request, Some(&mut cache)).unwrap();
+        assert_eq!(result.side, side);
+        assert_eq!(result.searched_unchanged, side == DiffSide::Base);
+        assert_eq!(result.total_count, 1);
+        let owner = if side == DiffSide::Base {
+            "Stable.run"
+        } else {
+            "Call.run"
+        };
+        assert_eq!(result.definitions[0].declaration.qualified_name(), owner);
+    }
 }

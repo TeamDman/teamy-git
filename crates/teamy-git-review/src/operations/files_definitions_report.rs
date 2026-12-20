@@ -3,6 +3,7 @@ use super::DefinitionRecommendation;
 use super::OperationError;
 use crate::domain::ComparisonIdentity;
 use crate::domain::DefinitionScope;
+use crate::domain::DiffSide;
 use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
 use crate::domain::SessionId;
@@ -20,6 +21,9 @@ pub struct FilesDefinitionsReport {
     /// The requested policy. Auto can finish in the changed files alone.
     #[facet(default)]
     pub scope: DefinitionScope,
+    /// All paths, blobs and coordinates use this pin, including renamed files.
+    #[facet(default)]
+    pub side: DiffSide,
     #[facet(default)]
     pub searched_unchanged: bool,
     /// Supported unchanged sources skipped because they could not be previewed.

@@ -23,39 +23,62 @@ use teamy_git_symbols::identifier_part;
 use teamy_git_symbols::symbol_at;
 
 impl ReviewWindowState {
-    pub(super) fn call_site(&self) -> Option<(&RepoRelativePath, usize)> {
-        Some((
-            self.view.selected_file.as_ref()?,
-            self.source_position()?.head_line?,
-        ))
+    fn definition_side(&self) -> DiffSide {
+        self.active_selection
+            .as_ref()
+            .map(|a| a.side)
+            .or_else(|| self.source_position()?.side)
+            .unwrap_or_else(|| {
+                if self
+                    .current_file()
+                    .is_some_and(|file| file.head_blob_id.is_none())
+                {
+                    DiffSide::Base
+                } else {
+                    DiffSide::Head
+                }
+            })
+    }
+
+    pub(super) fn call_site(&self, side: DiffSide) -> Option<(&RepoRelativePath, usize)> {
+        let file = self.current_file()?;
+        let cursor = self.source_position()?;
+        let line = match side {
+            DiffSide::Base => cursor.base_line?,
+            DiffSide::Head => cursor.head_line?,
+        };
+        Some((file.path_on(side)?, line))
     }
 
     pub(super) fn supports_definitions(&self) -> bool {
         self.document
             .as_ref()
-            .filter(|doc| doc.blob_id.is_some() && doc.source_diff.is_some())
-            .and_then(|doc| doc.path.extension())
-            .and_then(SourceLanguage::for_extension)
-            .is_some_and(SourceLanguage::has_declarations)
+            .is_some_and(|doc| doc.source_diff.is_some())
+            && self
+                .current_file()
+                .and_then(|file| file.path_on(self.definition_side()))
+                .and_then(RepoRelativePath::extension)
+                .and_then(SourceLanguage::for_extension)
+                .is_some_and(SourceLanguage::has_declarations)
     }
 
-    fn current_symbol(&self) -> Option<String> {
-        self.active_selection
-            .as_ref()
-            .map(|a| a.raw_source_slice.trim())
-            .filter(|name| !name.is_empty() && name.chars().all(identifier_part))
-            .map(str::to_owned)
-            .or_else(|| {
-                let diff = self.document.as_ref()?.source_diff.as_ref()?;
-                let line = diff.lines.get(self.navigator.row?)?;
-                line.head_line?;
-                symbol_at(&line.text, self.navigator.column?.checked_sub(1)?)
-            })
+    fn current_symbol(&self) -> Option<(DiffSide, String)> {
+        if let Some(selection) = &self.active_selection {
+            let name = selection.raw_source_slice.trim();
+            if !name.is_empty() && name.chars().all(identifier_part) {
+                return Some((selection.side, name.to_owned()));
+            }
+        }
+        let diff = self.document.as_ref()?.source_diff.as_ref()?;
+        let line = diff.lines.get(self.navigator.row?)?;
+        let name = symbol_at(&line.text, self.navigator.column?.checked_sub(1)?)?;
+        Some((self.source_position()?.side?, name))
     }
 
     pub(super) fn current_definition(&self) -> Action {
         self.current_symbol()
-            .map_or(Action::Prompt, |symbol| Action::Search {
+            .map_or(Action::Prompt, |(side, symbol)| Action::Search {
+                side,
                 scope: DefinitionScope::Auto,
                 symbol,
                 jump_if_unique: Some(self.view.view_revision),
@@ -69,10 +92,14 @@ impl AttachedReviewSession {
         ctx: &Context,
         action: Action,
     ) -> Result<Option<PendingScreen>, OperationError> {
-        let mut outline_query = String::new();
-        let (symbol, path, revision, scope) = match action {
-            Action::Prompt => {
-                self.picker = Some(ReviewPicker::Definitions(DefinitionPicker::prompt()));
+        let (side, symbol, revision, scope) = match action {
+            Action::Prompt | Action::PromptOn { .. } => {
+                let side = if let Action::PromptOn { side } = action {
+                    side
+                } else {
+                    self.state.definition_side()
+                };
+                self.picker = Some(ReviewPicker::Definitions(DefinitionPicker::prompt(side)));
                 return Ok(None);
             }
             Action::Resume => {
@@ -96,63 +123,88 @@ impl AttachedReviewSession {
                 return self.pick_definition(ctx, number, expected_view_revision);
             }
             Action::Rank => return self.rank_declarations(ctx),
-            Action::Outline | Action::FilterOutline { .. } => {
-                if let Action::FilterOutline { query } = action {
-                    FilesDefinitionsReport::validate_query(&query)?;
-                    outline_query = query;
-                }
-                let path = self.state.view.selected_file.clone().ok_or_else(|| {
-                    OperationError::InvalidInput {
-                        detail: "Select a changed source file to see its outline.".into(),
-                    }
-                })?;
-                if let Some(ReviewPicker::Definitions(picker)) = &mut self.picker
-                    && picker.result.as_ref().is_some_and(|r| {
-                        r.path.as_ref() == Some(&path)
-                            && r.session_id == self.state.session.session_id
-                            && r.comparison == self.state.session.comparison
-                    })
-                {
-                    picker.apply_outline(outline_query);
-                    return Ok(None);
-                }
-                (None, Some(path), None, DefinitionScope::Changed)
-            }
+            Action::Outline => return self.outline(ctx, None, String::new()),
+            Action::FilterOutline { side, query } => return self.outline(ctx, side, query),
             Action::AtCursor {
                 scope,
                 jump_if_unique,
             } => {
-                let symbol =
+                let (side, symbol) =
                     self.state
                         .current_symbol()
                         .ok_or_else(|| OperationError::InvalidInput {
-                            detail:
-                                "Use window jump --line LINE --column COLUMN on a head identifier."
-                                    .into(),
+                            detail: "Use window jump with --line or --base-line and --column on an identifier."
+                                .into(),
                         })?;
-                (Some(symbol), None, jump_if_unique, scope)
+                (side, symbol, jump_if_unique, scope)
             }
             Action::Search {
+                side,
                 scope,
                 symbol,
                 jump_if_unique,
-            } => (Some(symbol), None, jump_if_unique, scope),
+            } => (side, symbol, jump_if_unique, scope),
         };
         if let Some(revision) = revision {
             self.state.require_view(revision)?;
         }
         let request = FilesDefinitionsRequest {
+            side,
             session_id: self.state.session.session_id.clone(),
-            symbol,
-            path,
+            symbol: Some(symbol),
+            path: None,
             scope,
         };
         Ok(Some(self.start_definitions(
             ctx,
             request,
             revision,
-            outline_query,
+            String::new(),
         )))
+    }
+
+    fn outline(
+        &mut self,
+        ctx: &Context,
+        side: Option<DiffSide>,
+        query: String,
+    ) -> Result<Option<PendingScreen>, OperationError> {
+        FilesDefinitionsReport::validate_query(&query)?;
+        let previous = self
+            .picker
+            .as_ref()
+            .and_then(ReviewPicker::definitions)
+            .and_then(|picker| picker.result.as_ref())
+            .filter(|report| report.path.is_some());
+        let side = side
+            .or_else(|| previous.map(|r| r.side))
+            .unwrap_or_else(|| self.state.definition_side());
+        let path = self
+            .state
+            .current_file()
+            .and_then(|f| f.path_on(side))
+            .ok_or_else(|| OperationError::InvalidInput {
+                detail: "Choose a source file that exists on the selected side.".into(),
+            })?;
+        if let Some(ReviewPicker::Definitions(picker)) = &mut self.picker
+            && picker.result.as_ref().is_some_and(|r| {
+                r.side == side
+                    && r.path.as_ref() == Some(path)
+                    && r.session_id == self.state.session.session_id
+                    && r.comparison == self.state.session.comparison
+            })
+        {
+            picker.apply_outline(query);
+            return Ok(None);
+        }
+        let request = FilesDefinitionsRequest {
+            session_id: self.state.session.session_id.clone(),
+            symbol: None,
+            path: Some(path.clone()),
+            scope: DefinitionScope::Changed,
+            side,
+        };
+        Ok(Some(self.start_definitions(ctx, request, None, query)))
     }
 
     fn start_definitions(
@@ -207,12 +259,12 @@ impl AttachedReviewSession {
                 detail: "Look up a name before requesting a local suggestion.".into(),
             })?;
         FilesDefinitionsOperation::can_rank(report)?;
-        let (path, line) = self
-            .state
-            .call_site()
-            .ok_or_else(|| OperationError::InvalidInput {
-                detail: "Select a head line containing the name to rank.".into(),
-            })?;
+        let (path, line) =
+            self.state
+                .call_site(report.side)
+                .ok_or_else(|| OperationError::InvalidInput {
+                    detail: "Select a source line containing the name on the search side.".into(),
+                })?;
         let report = report.clone();
         let path = path.clone();
         let store = self.state.store.clone();
@@ -248,7 +300,7 @@ impl AttachedReviewSession {
             && !hit.unchanged
             && report.skipped_unchanged == 0
         {
-            self.visit_declaration(hit, revision)?;
+            self.visit_declaration(hit, report.side, revision)?;
         } else {
             self.picker = Some(ReviewPicker::Definitions(picker));
         }
@@ -294,29 +346,27 @@ impl AttachedReviewSession {
             )));
         }
         let hit = hit.clone();
-        self.visit_declaration(&hit, revision)?;
+        self.visit_declaration(&hit, report.side, revision)?;
         Ok(None)
     }
 
     fn visit_declaration(
         &mut self,
         hit: &DefinitionMatch,
+        side: DiffSide,
         revision: Revision,
     ) -> Result<(), OperationError> {
-        if !self
-            .state
-            .files
-            .iter()
-            .any(|file| file.path == hit.path && file.head_blob_id.as_ref() == Some(&hit.blob_id))
-        {
+        let Some(file) = self.state.files.iter().find(|file| {
+            file.path_on(side) == Some(&hit.path) && file.blob_id(side) == Some(&hit.blob_id)
+        }) else {
             return Err(OperationError::InvalidInput {
                 detail: "The comparison changed. Search again.".into(),
             });
-        }
+        };
         self.state.visit_source(
-            hit.path.clone(),
+            file.path.clone(),
             SourceTarget::Column {
-                side: DiffSide::Head,
+                side,
                 line: hit.declaration.line,
                 column: hit.declaration.column,
             },

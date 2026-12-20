@@ -5,6 +5,7 @@ use super::FilesDefinitionsRequest;
 use super::FilesListOperation;
 use super::OperationError as Error;
 use crate::domain::BlobId;
+use crate::domain::ChangedFile;
 use crate::domain::DefinitionScope;
 use crate::domain::RepoRelativePath;
 use crate::domain::SessionId;
@@ -52,6 +53,7 @@ impl FilesDefinitionsOperation {
                 symbol,
                 path,
                 scope,
+                side: scope.pinned_side().unwrap_or_default(),
             },
             None,
         )
@@ -74,8 +76,8 @@ impl FilesDefinitionsOperation {
     ) -> Result<FilesDefinitionsReport, Error> {
         request.validate()?;
         let session = store.load_session(&request.session_id)?;
-        let full_head = !session.source.changed_paths_only();
-        if request.scope == DefinitionScope::Head && !full_head {
+        let full_tree = !session.source.changed_paths_only();
+        if request.scope.pinned_side().is_some() && !full_tree {
             return Err(Error::invalid(
                 "This snapshot contains only changed paths. Use --scope changed or open a Git review.",
             ));
@@ -87,21 +89,17 @@ impl FilesDefinitionsOperation {
         {
             return Ok(reused);
         }
-        let FilesDefinitionsRequest {
-            session_id,
-            symbol,
-            path,
-            scope,
-        } = request;
-        let changes = if let Some(path) = &path {
+        let side = request.side;
+        let scope = request.scope;
+        let changes = if let Some(path) = &request.path {
             if Self::language(path).is_none() {
                 return Err(Error::invalid(
                     "Choose a Java, Rust, JavaScript or TypeScript source file.",
                 ));
             }
-            match reader.changed_entry(&session.comparison, path)? {
+            match reader.changed_entry_on(&session.comparison, path, side)? {
                 Some(file) => vec![file],
-                None if full_head && scope != DefinitionScope::Changed => Vec::new(),
+                None if full_tree && scope != DefinitionScope::Changed => Vec::new(),
                 None => return Err(Error::missing("changed file", path)),
             }
         } else {
@@ -109,43 +107,23 @@ impl FilesDefinitionsOperation {
         };
         let excluded: BTreeSet<_> = changes
             .iter()
-            .filter(|file| {
-                full_head
-                    && scope != DefinitionScope::Changed
-                    && Self::language(&file.path).is_some()
+            .filter_map(|file| file.path_on(side))
+            .filter(|p| {
+                full_tree && scope != DefinitionScope::Changed && Self::language(p).is_some()
             })
-            .map(|file| file.path.clone())
+            .cloned()
             .collect();
         let searched = FilesListOperation::map_files(&reader, changes, |reader, file| {
-            let Some(language) = Self::language(&file.path) else {
-                return Ok(None);
-            };
-            let LoadedBlobContent::Utf8Text { blob_id, text } = reader.load_head_content(&file)?
-            else {
-                if path.is_some() {
-                    return Err(Error::invalid(
-                        "The selected file has no readable UTF-8 head text.",
-                    ));
-                }
-                return Ok(None);
-            };
-            Self::matches(
-                language,
-                &text,
-                symbol.as_deref(),
-                &file.path,
-                &blob_id,
-                false,
-            )
-            .map(Some)
+            Self::changed_source(reader, &file, &request)
         })?;
         let mut report = FilesDefinitionsReport {
-            session_id,
+            session_id: request.session_id,
             session_revision: session.revision,
             comparison: session.comparison,
-            symbol,
-            path,
+            symbol: request.symbol,
+            path: request.path,
             scope,
+            side,
             files_searched: searched.iter().flatten().count(),
             searched_unchanged: false,
             skipped_unchanged: 0,
@@ -155,18 +133,55 @@ impl FilesDefinitionsOperation {
             definitions: searched.into_iter().flatten().flatten().collect(),
             provenance: StateProvenance::Saved,
         };
-        if full_head
+        if full_tree
             && scope != DefinitionScope::Changed
-            && (scope == DefinitionScope::Head || report.definitions.is_empty())
+            && (scope.pinned_side().is_some() || report.definitions.is_empty())
             && (report.path.is_none() || excluded.is_empty())
         {
             Self::search_unchanged(&reader, &mut report, &excluded, cache.as_deref_mut())?;
         }
+        // A base path can sort differently after a rename. Preserve source
+        // order for declarations in the same file.
+        report.definitions.sort_by(|a, b| a.path.cmp(&b.path));
         report.total_count = report.definitions.len();
         if let Some(cache) = cache {
             cache.remember(&report);
         }
         Ok(report)
+    }
+
+    fn changed_source(
+        reader: &GitReviewReader,
+        file: &ChangedFile,
+        request: &FilesDefinitionsRequest,
+    ) -> Result<Option<Vec<DefinitionMatch>>, Error> {
+        let side = request.side;
+        let unavailable = || {
+            if request.path.is_some() {
+                return Err(Error::invalid(
+                    "The selected file has no readable UTF-8 text on this side.",
+                ));
+            }
+            Ok(None)
+        };
+        let Some(source_path) = file.path_on(side) else {
+            return unavailable();
+        };
+        let Some(language) = Self::language(source_path) else {
+            return Ok(None);
+        };
+        let LoadedBlobContent::Utf8Text { blob_id, text } = reader.load_content(file, side)? else {
+            return unavailable();
+        };
+        Self::matches(
+            language,
+            &text,
+            request.symbol.as_deref(),
+            source_path,
+            &blob_id,
+            false,
+        )
+        .map(Some)
     }
 
     pub(super) fn language(path: &RepoRelativePath) -> Option<SourceLanguage> {

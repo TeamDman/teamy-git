@@ -422,6 +422,17 @@ impl GitReviewReader {
         comparison: &ComparisonIdentity,
         path: &RepoRelativePath,
     ) -> Result<Option<ChangedFile>, Error> {
+        self.changed_entry_on(comparison, path, DiffSide::Head)
+    }
+
+    /// Match the path as spelled in the requested tree. Missing sides are
+    /// returned too so a caller can distinguish deletions from unchanged files.
+    pub(crate) fn changed_entry_on(
+        &self,
+        comparison: &ComparisonIdentity,
+        path: &RepoRelativePath,
+        side: DiffSide,
+    ) -> Result<Option<ChangedFile>, Error> {
         let base = self.path_entry(&comparison.merge_base, path)?;
         let head = self.path_entry(&comparison.head, path)?;
         if base == head {
@@ -442,7 +453,13 @@ impl GitReviewReader {
         }
         self.changes(comparison)?
             .iter()
-            .find(|change| change.location() == path.as_str())
+            .find(|change| {
+                let name = match side {
+                    DiffSide::Base => change.source_location(),
+                    DiffSide::Head => change.location(),
+                };
+                name == path.as_str()
+            })
             .map(Self::entry)
             .transpose()
     }

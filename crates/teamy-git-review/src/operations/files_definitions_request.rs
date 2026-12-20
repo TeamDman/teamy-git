@@ -1,5 +1,6 @@
 use super::OperationError;
 use crate::domain::DefinitionScope;
+use crate::domain::DiffSide;
 use crate::domain::RepoRelativePath;
 use crate::domain::SessionId;
 
@@ -11,10 +12,20 @@ pub struct FilesDefinitionsRequest {
     pub symbol: Option<String>,
     pub path: Option<RepoRelativePath>,
     pub scope: DefinitionScope,
+    pub side: DiffSide,
 }
 
 impl FilesDefinitionsRequest {
     pub(super) fn validate(&self) -> Result<(), OperationError> {
+        if self
+            .scope
+            .pinned_side()
+            .is_some_and(|side| side != self.side)
+        {
+            return Err(OperationError::invalid(
+                "Choose a scope that matches the source side. Use --scope auto or changed on either side.",
+            ));
+        }
         if self.symbol.is_none() && self.path.is_none() {
             return Err(OperationError::invalid(
                 "Specify a symbol or a path for its outline.",

@@ -2,6 +2,7 @@ use super::FilesDefinitionsReport;
 use super::FilesDefinitionsRequest;
 use super::unchanged_definitions::SourceBlob;
 use crate::domain::ComparisonIdentity;
+use crate::domain::DiffSide;
 use crate::domain::Revision;
 use crate::domain::SessionId;
 use crate::git_review::GitReviewReader;
@@ -26,7 +27,7 @@ struct Pins {
 pub struct DefinitionCache {
     pins: Option<Pins>,
     recent: VecDeque<FilesDefinitionsReport>,
-    sources: Option<Arc<[SourceBlob]>>,
+    sources: Option<(DiffSide, Arc<[SourceBlob]>)>,
 }
 
 impl DefinitionCache {
@@ -54,7 +55,10 @@ impl DefinitionCache {
             return None;
         }
         let index = self.recent.iter().position(|r| {
-            r.scope == request.scope && r.symbol == request.symbol && r.path == request.path
+            r.side == request.side
+                && r.scope == request.scope
+                && r.symbol == request.symbol
+                && r.path == request.path
         })?;
         let hit = self.recent.remove(index)?;
         self.recent.push_front(hit.clone());
@@ -91,17 +95,20 @@ impl DefinitionCache {
         self.recent.push_front(report.clone());
     }
 
-    pub(super) fn sources(&self) -> Option<Arc<[SourceBlob]>> {
-        self.sources.clone()
+    pub(super) fn sources(&self, side: DiffSide) -> Option<Arc<[SourceBlob]>> {
+        self.sources
+            .as_ref()
+            .filter(|(pin, _)| *pin == side)
+            .map(|(_, sources)| Arc::clone(sources))
     }
 
-    pub(super) fn remember_sources(&mut self, sources: &Arc<[SourceBlob]>) {
+    pub(super) fn remember_sources(&mut self, side: DiffSide, sources: &Arc<[SourceBlob]>) {
         let bytes = sources
             .iter()
             .map(SourceBlob::retained_bytes)
             .sum::<usize>();
         if bytes <= Self::INVENTORY_BYTES {
-            self.sources = Some(Arc::clone(sources));
+            self.sources = Some((side, Arc::clone(sources)));
         }
     }
 }

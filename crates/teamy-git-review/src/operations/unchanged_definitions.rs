@@ -112,21 +112,21 @@ impl FilesDefinitionsOperation {
         report: &FilesDefinitionsReport,
         changed: &BTreeSet<RepoRelativePath>,
     ) -> Result<Vec<SourceBlob>, Error> {
-        let head = &report.comparison.head;
+        let commit = report.comparison.commit(report.side);
         if let Some(path) = &report.path {
             let (id, bytes) = reader
-                .pinned_blob(head, path)?
-                .ok_or_else(|| Error::missing("file at the pinned head", path))?;
+                .pinned_blob(commit, path)?
+                .ok_or_else(|| Error::missing("file at the selected pin", path))?;
             return Ok(vec![SourceBlob {
                 id,
                 bytes,
                 paths: vec![path.clone()],
             }]);
         }
-        let listing = reader.list_pinned(head, None, PathQuery::new(""), true, 0, MAX_ENTRIES)?;
+        let listing = reader.list_pinned(commit, None, PathQuery::new(""), true, 0, MAX_ENTRIES)?;
         if listing.count > MAX_ENTRIES {
             return Err(Error::invalid(
-                "Head has more than 100,000 files. Search a single --path or use --scope changed.",
+                "The selected tree has more than 100,000 files. Search a single --path or use --scope changed.",
             ));
         }
         let mut indices = HashMap::new();
@@ -188,12 +188,12 @@ impl FilesDefinitionsOperation {
     ) -> Result<(), Error> {
         let sources: Arc<[SourceBlob]> =
             if let Some(cache) = cache.filter(|_| report.path.is_none()) {
-                if let Some(sources) = cache.sources() {
+                if let Some(sources) = cache.sources(report.side) {
                     Span::current().record("reused_inventory", true);
                     sources
                 } else {
                     let sources = Self::list_sources(reader, report, changed)?.into();
-                    cache.remember_sources(&sources);
+                    cache.remember_sources(report.side, &sources);
                     sources
                 }
             } else {
@@ -209,13 +209,12 @@ impl FilesDefinitionsOperation {
                 report.definitions.extend(matches);
             } else if report.path.is_some() {
                 return Err(Error::invalid(
-                    "Choose a regular UTF-8 head file within the 2 MiB and 100,000 line preview limits.",
+                    "Choose a regular UTF-8 file within the 2 MiB and 100,000 line preview limits.",
                 ));
             } else {
                 report.skipped_unchanged += result.paths;
             }
         }
-        report.definitions.sort_by(|a, b| a.path.cmp(&b.path));
         Ok(())
     }
 }

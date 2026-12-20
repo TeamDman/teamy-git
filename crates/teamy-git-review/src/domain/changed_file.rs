@@ -22,6 +22,16 @@ pub struct ChangedFile {
 }
 
 impl ChangedFile {
+    /// The literal source name on this side, before any rename on the head.
+    #[must_use]
+    pub fn path_on(&self, side: DiffSide) -> Option<&RepoRelativePath> {
+        self.blob_id(side)?;
+        Some(match side {
+            DiffSide::Base => self.old_path.as_ref().unwrap_or(&self.path),
+            DiffSide::Head => &self.path,
+        })
+    }
+
     #[must_use]
     pub fn blob_id(&self, side: DiffSide) -> Option<&BlobId> {
         match side {

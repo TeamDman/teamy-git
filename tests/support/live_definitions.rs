@@ -1,5 +1,6 @@
 use super::*;
 use teamy_git::domain::DefinitionScope;
+use teamy_git::domain::DiffSide;
 
 fn setup(root: &Path, incomplete: bool) {
     let repo = root.join("code");
@@ -202,6 +203,179 @@ fn pinned_definition_outline_queries_are_reversible_and_picks_use_visible_number
     let jump = call(&["definition", "--pick", "1", "--if-revision", &rev]);
     assert!(jump.definition_picker.is_none());
     assert_eq!(jump.source_position.unwrap().head_line, Some(2));
+    call(&["close"]);
+    await_exit(gui, root, &win);
+}
+
+fn old_sources(root: &Path) -> String {
+    let repo = root.join("code");
+    fs::create_dir(&repo).unwrap();
+    init(&repo);
+    fs::write(
+        repo.join("Legacy.java"),
+        "class Legacy {\n    void removed(){\n        shared();\n        moved();\n    }\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        repo.join("Old.java"),
+        "class Example {\n  void moved() {}\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        repo.join("Same.java"),
+        "class Stable { void shared() {} }\n",
+    )
+    .unwrap();
+    let base = commit(&repo);
+    fs::remove_file(repo.join("Legacy.java")).unwrap();
+    fs::rename(repo.join("Old.java"), repo.join("New.java")).unwrap();
+    let head = commit(&repo);
+    let _: ReviewOpenReport = json(
+        root,
+        &[
+            "review",
+            "open",
+            "--session",
+            "code",
+            "--repo",
+            "code",
+            "--base",
+            &base,
+            "--head",
+            &head,
+        ],
+    );
+    fs::write(repo.join("Legacy.java"), "class Modified {}").unwrap();
+    base
+}
+
+fn rev(state: &LiveWindowSnapshot) -> String {
+    state
+        .state
+        .review()
+        .unwrap()
+        .view_revision
+        .value()
+        .to_string()
+}
+
+#[test]
+fn pinned_definition_follows_deleted_callers_into_unchanged_base_files() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    let base = old_sources(root);
+    let before = snapshot(&root.join("code"));
+    let (gui, win) = launch(root, "code");
+    let call = |args: &[&str]| {
+        json::<LiveWindowSnapshot>(root, &[&["window"][..], args, &["--window", &win]].concat())
+    };
+    let original = call(&[
+        "definition",
+        "--symbol",
+        "removed",
+        "--side",
+        "base",
+        "--if-revision",
+        &rev(&call(&["show"])),
+    ]);
+    assert_eq!(
+        original.selected_file.as_ref().unwrap().as_str(),
+        "Legacy.java"
+    );
+    assert_eq!(original.source_position.unwrap().base_line, Some(2));
+    let initial = call(&["jump", "--base-line", "3", "--column", "10"]);
+    let revision = rev(&initial);
+    let search = call(&["definition", "--at-cursor"]);
+    let results = search.definition_picker.unwrap();
+    assert_eq!(results.side, DiffSide::Base);
+    assert_eq!(results.match_count, 1);
+    assert_eq!(results.symbol.as_deref(), Some("shared"));
+    for bad in [
+        &["--at-cursor", "--scope", "head"][..],
+        &["--at-cursor", "--side", "head"],
+        &["--side", "head", "--outline"],
+        &["--side", "base", "--resume"],
+        &["--side", "base", "--pick", "1", "--if-revision", &revision],
+        &["--side", "base", "--scope", "head", "--symbol", "shared"],
+    ] {
+        assert!(
+            !run(
+                root,
+                &[&["window", "definition", "--window", &win][..], bad].concat()
+            )
+            .status
+            .success(),
+            "{bad:?}"
+        );
+    }
+    assert_eq!(call(&["show"]).definition_picker.unwrap(), results);
+    let opened = call(&["definition", "--pick", "1", "--if-revision", &revision]);
+    let file = opened.preview.unwrap();
+    assert_eq!(file.side, DiffSide::Base);
+    assert_eq!(file.commit.as_str(), base);
+    assert_eq!(file.path.as_str(), "Same.java");
+    assert_eq!(opened.state, initial.state);
+    assert_eq!(opened.source_position, initial.source_position);
+    assert_eq!(
+        call(&["definition", "--resume"]).definition_picker.unwrap(),
+        results
+    );
+    let auto = call(&["definition", "--at-cursor", "--if-revision", &revision]);
+    assert_eq!(auto.preview.unwrap().side, DiffSide::Base);
+    assert_eq!(call(&["preview", "--dismiss"]), initial);
+    call(&["close"]);
+    await_exit(gui, root, &win);
+    assert_eq!(snapshot(&root.join("code")), before);
+}
+
+#[test]
+fn pinned_definition_jump_maps_old_paths_to_current_tabs_and_retains_side() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    old_sources(root);
+    let (gui, win) = launch(root, "code");
+    let call = |args: &[&str]| {
+        json::<LiveWindowSnapshot>(root, &[&["window"][..], args, &["--window", &win]].concat())
+    };
+    let initial = call(&["show"]);
+    let target = call(&[
+        "select-file",
+        "--path",
+        "Legacy.java",
+        "--if-revision",
+        &rev(&initial),
+    ]);
+    let original = call(&["definition", "--outline", "--query", "removed"])
+        .definition_picker
+        .unwrap();
+    assert_eq!(original.side, DiffSide::Base);
+    assert_eq!(original.match_count, 1);
+    call(&["definition", "--dismiss"]);
+    call(&["jump", "--base-line", "4", "--column", "11"]);
+    let found = call(&["definition", "--at-cursor", "--if-revision", &rev(&target)]);
+    assert_eq!(found.selected_file.as_ref().unwrap().as_str(), "New.java");
+    let pos = found.source_position.unwrap();
+    assert_eq!(pos.side, Some(DiffSide::Base));
+    assert_eq!((pos.base_line, pos.column), (Some(2), Some(8)));
+    let details = |args: &[&str]| call(args).definition_picker.unwrap();
+    let old = details(&["definition", "--outline"]);
+    assert_eq!(old.path.as_ref().unwrap().as_str(), "Old.java");
+    let new = details(&["definition", "--outline", "--side", "head"]);
+    assert_eq!(new.path.as_ref().unwrap().as_str(), "New.java");
+    let filtered = details(&["definition", "--outline", "--query", "moved"]);
+    assert_eq!(filtered.side, DiffSide::Head);
+    assert_eq!(filtered.match_count, 1);
+    assert_eq!(details(&["definition", "--outline", "--side", "base"]), old);
+    let other = details(&["definition", "--scope", "base", "--symbol", "moved"]);
+    assert_eq!(other.side, DiffSide::Base);
+    assert_eq!(other.selected.unwrap().path.as_str(), "Old.java");
+    let prompt = details(&["definition", "--side", "head"]);
+    assert_eq!(prompt.side, DiffSide::Head);
+    let current = details(&["definition", "--at-cursor"]);
+    assert_eq!(current.side, DiffSide::Base);
+    assert_eq!(current.symbol.as_deref(), Some("moved"));
+    let followed = call(&["definition", "--pick", "1", "--if-revision", &rev(&found)]);
+    assert_eq!(followed.source_position, found.source_position);
     call(&["close"]);
     await_exit(gui, root, &win);
 }

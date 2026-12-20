@@ -85,8 +85,9 @@ impl ReviewPicker {
                 .show(
                     ctx,
                     revision,
-                    state.call_site(),
+                    state.call_site(picker.side),
                     !state.session.source.changed_paths_only(),
+                    state.current_file(),
                 )
                 .map(PickerAction::Definition),
             Self::Export(preview) => preview.show(ctx).map(PickerAction::Export),

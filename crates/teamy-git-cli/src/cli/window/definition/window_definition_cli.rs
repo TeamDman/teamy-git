@@ -1,5 +1,6 @@
 use crate::cli::output::CliOutput;
 use crate::domain::DefinitionScope;
+use crate::domain::DiffSide;
 use crate::domain::Revision;
 use crate::domain::WindowId;
 use crate::paths::AppHome;
@@ -23,16 +24,19 @@ pub struct WindowDefinitionArgs {
     /// Exact identifier. Add --if-revision to follow a unique match.
     #[facet(args::named)]
     pub symbol: Option<String>,
-    /// auto (changes first), changed or head. Use with --symbol or --at-cursor.
+    /// Use the merge base or head for an outline, search or prompt. Cursor lookup follows the selection.
+    #[facet(args::named)]
+    pub side: Option<DiffSide>,
+    /// auto (changes first), changed, base or head. Use with --symbol or --at-cursor.
     #[facet(args::named)]
     pub scope: Option<DefinitionScope>,
     /// Return from a pinned preview to the selected definition.
     #[facet(args::named, default)]
     pub resume: bool,
-    /// Look up the head identifier at the current selection or line and column.
+    /// Look up the identifier at the current selection or line and column.
     #[facet(args::named, default)]
     pub at_cursor: bool,
-    /// Ask local teamy-llm to compare open results with the current head line.
+    /// Ask local teamy-llm to compare open results with the source line on the selected side.
     #[facet(args::named, default)]
     pub rank: bool,
     /// List named declarations in the selected changed file.
@@ -68,6 +72,15 @@ impl WindowDefinitionArgs {
             "Choose --scope with --symbol or --at-cursor."
         );
         let scope = self.scope.unwrap_or_default();
+        eyre::ensure!(
+            self.side.is_none()
+                || !(self.at_cursor
+                    || self.resume
+                    || self.rank
+                    || self.pick.is_some()
+                    || self.dismiss),
+            "Use --side with an outline, symbol or prompt. --at-cursor follows the selection."
+        );
         let action = if self.resume {
             eyre::ensure!(
                 self.symbol.is_none()
@@ -105,16 +118,26 @@ impl WindowDefinitionArgs {
             DefinitionAction::Rank
         } else {
             match (self.symbol, self.outline, self.pick, self.dismiss, revision) {
-                (None, false, None, false, None) => DefinitionAction::Prompt,
+                (None, false, None, false, None) => {
+                    self.side.map_or(DefinitionAction::Prompt, |side| {
+                        DefinitionAction::PromptOn { side }
+                    })
+                }
                 (Some(symbol), false, None, false, jump_if_unique) => DefinitionAction::Search {
+                    side: self.side.or(scope.pinned_side()).unwrap_or_default(),
                     scope,
                     symbol,
                     jump_if_unique,
                 },
                 (None, true, None, false, None) => {
-                    self.query.map_or(DefinitionAction::Outline, |query| {
-                        DefinitionAction::FilterOutline { query }
-                    })
+                    if self.side.is_none() && self.query.is_none() {
+                        DefinitionAction::Outline
+                    } else {
+                        DefinitionAction::FilterOutline {
+                            side: self.side,
+                            query: self.query.unwrap_or_default(),
+                        }
+                    }
                 }
                 (None, false, Some(number), false, Some(expected_view_revision)) if number > 0 => {
                     DefinitionAction::Pick {

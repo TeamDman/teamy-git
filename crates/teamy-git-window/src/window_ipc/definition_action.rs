@@ -1,4 +1,5 @@
 use crate::domain::DefinitionScope;
+use crate::domain::DiffSide;
 use crate::domain::Revision;
 use facet::Facet;
 
@@ -15,6 +16,8 @@ pub enum DefinitionAction {
     },
     Search {
         #[facet(default)]
+        side: DiffSide,
+        #[facet(default)]
         scope: DefinitionScope,
         symbol: String,
         /// Follow the only match if a caller supplied its view revision.
@@ -22,6 +25,8 @@ pub enum DefinitionAction {
     },
     Outline,
     FilterOutline {
+        #[facet(default)]
+        side: Option<DiffSide>,
         query: String,
     },
     Rank,
@@ -30,4 +35,7 @@ pub enum DefinitionAction {
         expected_view_revision: Revision,
     },
     Dismiss,
+    PromptOn {
+        side: DiffSide,
+    },
 }
