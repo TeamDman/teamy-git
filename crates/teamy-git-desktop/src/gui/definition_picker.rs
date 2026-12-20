@@ -271,6 +271,7 @@ fn typing_a_symbol_and_pressing_enter_submits_once() {
 fn declaration_cards_have_a_fixed_height_and_arrows_wrap_to_the_last_row() {
     use crate::domain::BlobId;
     use crate::domain::ComparisonIdentity;
+    use crate::domain::DefinitionScope;
     use crate::domain::GitObjectId;
     use crate::domain::RepoRelativePath;
     use crate::domain::SessionId;
@@ -283,6 +284,7 @@ fn declaration_cards_have_a_fixed_height_and_arrows_wrap_to_the_last_row() {
     theme::configure(&ctx);
     let id = GitObjectId::parse("a".repeat(40)).unwrap();
     let hit = DefinitionMatch {
+        unchanged: false,
         path: RepoRelativePath::parse(format!("{}.java", "long/path/".repeat(15))).unwrap(),
         blob_id: BlobId::parse(id.as_str()).unwrap(),
         declaration: Declaration {
@@ -316,6 +318,9 @@ fn declaration_cards_have_a_fixed_height_and_arrows_wrap_to_the_last_row() {
         },
         symbol: Some("execute".into()),
         path: None,
+        scope: DefinitionScope::Auto,
+        searched_unchanged: false,
+        skipped_unchanged: 0,
         files_searched: 173,
         recommendation: None,
         definitions: vec![hit; 173],

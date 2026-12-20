@@ -728,11 +728,20 @@ Use `back_count` and `forward_count` to check availability. Each visit through t
 ```powershell
 teamy-git files definitions --session projections --symbol onInputStatementExecution
 teamy-git files definitions --session projections --path main/java/ca/teamdman/sfml/ast/InputStatement.java
+teamy-git files definitions --session editor --symbol SFMContextActionsOpenAction --scope head
 ```
 
-The first command finds exact, case-sensitive declaration names. The second lists the selected file’s outline. Use both arguments to search inside a single changed file. Results are in path and source order. Each includes a pinned head blob, one-based line and column, and half-open UTF-8 byte offsets for the name. Columns count Unicode scalar values.
+The first command finds exact, case-sensitive declaration names. The second lists the selected file’s outline. Use both arguments to search inside a single file. Results are in path and source order. Each includes a pinned head blob, one-based line and column, and half-open UTF-8 byte offsets for the name. Columns count Unicode scalar values.
 
-Arborium parses Java, Rust, JavaScript and TypeScript. Lookup covers named declarations such as types, methods, fields and functions in changed UTF-8 head files. It skips deleted files, links and binaries. The `files_searched` count describes this scope. An empty result can mean a definition lives in an unchanged file or a dependency. Overloads and names in tests can yield several candidates.
+Arborium finds named declarations in regular UTF-8 Java, Rust, JavaScript and TypeScript files. A declaration is a candidate. Overloads and names in tests can yield several matches. Lookup consults only the saved commits.
+
+| `--scope` | Files searched |
+|---|---|
+| `auto` (default) | Try the changes first. If no declaration matches in a Git review, include unchanged files in the pinned head. |
+| `changed` | Stay within changed head files. This is also the extent of folder and JAR snapshots. |
+| `head` | Search both changed and unchanged files in the pinned Git head, even if a changed file already matches. |
+
+`files_searched` counts readable sources. `searched_unchanged` records whether the search widened. Matches outside the diff have `unchanged: true` and can be inspected with `files preview`. Unchanged sources must pass the preview limits of 2 MiB and 100,000 lines. `skipped_unchanged` counts unsupported content and oversized sources. A wide scan stops above 100,000 regular files or 128 MiB of eligible unchanged sources. Use `--path` to narrow it.
 
 In the reader, press Ctrl+T to search or Ctrl+Shift+O for the current file’s outline. Ctrl+click a name in head text, or put the caret on it and press F12. A single match opens immediately. For multiple matches, use ↑ and ↓ to choose, Enter to open and Esc to dismiss.
 

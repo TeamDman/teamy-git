@@ -379,6 +379,18 @@ impl GitReviewReader {
                 "preview needs a regular file, not a directory, symlink or submodule",
             ));
         }
+        self.measure_blob(id).map(Some)
+    }
+
+    /// Inspect the uncompressed size before allocating the blob's contents.
+    /// Used for regular files from a pinned tree traversal.
+    pub(crate) fn listed_blob(&self, id: &GitObjectId) -> Result<(BlobId, u64), Error> {
+        let id = ObjectId::from_hex(id.as_str().as_bytes())
+            .map_err(|e| Error::invalid(e.to_string()))?;
+        self.measure_blob(id)
+    }
+
+    fn measure_blob(&self, id: ObjectId) -> Result<(BlobId, u64), Error> {
         let header = self
             .repo
             .find_header(id)
@@ -387,7 +399,7 @@ impl GitReviewReader {
             return Err(Error::invalid("file entry does not reference a blob"));
         }
         let blob_id = BlobId::parse(id.to_string()).map_err(|e| Error::invalid(e.to_string()))?;
-        Ok(Some((blob_id, header.size())))
+        Ok((blob_id, header.size()))
     }
 
     pub(crate) fn read_text(&self, blob_id: &BlobId) -> Result<String, Error> {

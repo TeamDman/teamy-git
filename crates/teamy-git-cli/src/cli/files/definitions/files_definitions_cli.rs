@@ -1,4 +1,5 @@
 use crate::cli::output::CliOutput;
+use crate::domain::DefinitionScope;
 use crate::domain::RepoRelativePath;
 use crate::domain::SessionId;
 use crate::operations::FilesDefinitionsOperation;
@@ -8,7 +9,7 @@ use arbitrary::Arbitrary;
 use facet::Facet;
 use figue as args;
 
-/// Find exact declarations in changed head files or list a single file’s symbols.
+/// Find exact declarations at the pinned head or list a file’s symbols.
 #[derive(Arbitrary, Debug, Facet, PartialEq)]
 #[facet(rename_all = "kebab-case")]
 pub struct FilesDefinitionsArgs {
@@ -18,7 +19,10 @@ pub struct FilesDefinitionsArgs {
     /// Exact, case-sensitive symbol name. Omit with --path for a file outline.
     #[facet(args::named)]
     pub symbol: Option<String>,
-    /// Search just this changed path.
+    /// auto (default) tries changes first, changed stays in the diff, head includes unchanged files.
+    #[facet(args::named)]
+    pub scope: Option<DefinitionScope>,
+    /// Search just this path in the selected scope.
     #[facet(args::named)]
     pub path: Option<String>,
     /// Ask local teamy-llm for a suggestion among 2–20 matches.
@@ -48,11 +52,12 @@ impl FilesDefinitionsArgs {
             }
         };
         let store = SessionStore::new(AppHome::resolve()?);
-        let report = FilesDefinitionsOperation::execute(
+        let report = FilesDefinitionsOperation::search(
             &store,
             SessionId::parse(self.session)?,
             self.symbol,
             self.path.map(RepoRelativePath::parse).transpose()?,
+            self.scope.unwrap_or_default(),
         )?;
         let report = match origin {
             Some((from, line)) => {

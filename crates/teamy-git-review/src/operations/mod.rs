@@ -296,6 +296,7 @@ pub use session_mark_report::SessionMarkReport;
 mod definition_match;
 pub use definition_match::DefinitionMatch;
 mod files_definitions_operation;
+mod unchanged_definitions;
 pub use files_definitions_operation::FilesDefinitionsOperation;
 mod files_definitions_report;
 pub use files_definitions_report::FilesDefinitionsReport;

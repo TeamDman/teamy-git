@@ -4,6 +4,7 @@ use super::PendingScreen;
 use super::ReviewPicker;
 use super::ReviewWindowState;
 use super::Screen;
+use crate::domain::DefinitionScope;
 use crate::domain::DiffSide;
 use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
@@ -142,7 +143,13 @@ impl AttachedReviewSession {
             "Searching changed source files…",
             None,
             move || {
-                let report = FilesDefinitionsOperation::execute(&store, session, symbol, path)?;
+                let report = FilesDefinitionsOperation::search(
+                    &store,
+                    session,
+                    symbol,
+                    path,
+                    DefinitionScope::Changed,
+                )?;
                 Ok(Screen::Definitions(Box::new(report), revision))
             },
         )))

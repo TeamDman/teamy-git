@@ -7,6 +7,9 @@ use teamy_git_symbols::Declaration;
 pub struct DefinitionMatch {
     pub path: RepoRelativePath,
     pub blob_id: BlobId,
+    /// True for a declaration outside the diff, opened as a pinned preview.
+    #[facet(default)]
+    pub unchanged: bool,
     #[facet(flatten)]
     pub declaration: Declaration,
 }

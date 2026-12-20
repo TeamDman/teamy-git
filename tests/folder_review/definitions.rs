@@ -1,0 +1,216 @@
+use super::ok;
+use super::run;
+use super::source;
+use std::fs;
+use std::path::Path;
+use teamy_git::domain::DefinitionScope;
+use teamy_git::operations::FilesDefinitionsReport;
+use teamy_git::operations::FilesPreviewReport;
+use teamy_git_fixtures::commit;
+use teamy_git_fixtures::init;
+use teamy_git_fixtures::snapshot;
+use tempfile::TempDir;
+
+const FIND: &[&str] = &["files", "definitions", "--session", "book"];
+
+fn definitions(root: &Path, args: &[&str]) -> FilesDefinitionsReport {
+    facet_json::from_slice(&ok(root, &[FIND, args].concat())).unwrap()
+}
+
+fn review(root: &Path) {
+    let repo = root.join("repo");
+    fs::create_dir(&repo).unwrap();
+    init(&repo);
+    source(
+        root,
+        "repo",
+        &[
+            (
+                "a/Stable.java",
+                b"class Stable {\r\n  void help() {}\r\n  void run() {}\r\n}",
+            ),
+            ("src/Call.java", b"class Call {}"),
+            ("doc.md", b"function help() {}"),
+            ("weird.ts", b"\xff function help(){}"),
+            ("binary.rs", b"\0fn help(){}"),
+            ("long.js", &vec![b'a'; 2 * 1024 * 1024 + 1]),
+            ("many.ts", &vec![b'\n'; 100_001]),
+        ],
+    );
+    let base = commit(&repo);
+    fs::write(
+        repo.join("src/Call.java"),
+        "class Call { void run() { help(); } }",
+    )
+    .unwrap();
+    let head = commit(&repo);
+    ok(
+        root,
+        &[
+            "review",
+            "open",
+            "--session",
+            "book",
+            "--repo",
+            "repo",
+            "--base",
+            &base,
+            "--head",
+            &head,
+        ],
+    );
+    source(
+        root,
+        "repo",
+        &[
+            ("a/Stable.java", b"class NotInTheReview {}"),
+            ("untracked.ts", b"function help() {}"),
+        ],
+    );
+}
+
+#[test]
+fn changes_first_and_full_head_use_only_the_saved_commit() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    review(root);
+    let before = snapshot(&root.join("repo"));
+    let pick = definitions(root, &["--symbol", "run"]);
+    assert_eq!(pick.scope, DefinitionScope::Auto);
+    assert!(!pick.searched_unchanged);
+    assert_eq!(pick.files_searched, 1);
+    assert_eq!(pick.definitions.len(), 1);
+    assert!(!pick.definitions[0].unchanged);
+    let changed = definitions(root, &["--symbol", "help", "--scope", "changed"]);
+    assert_eq!(changed.scope, DefinitionScope::Changed);
+    assert!(!changed.searched_unchanged);
+    assert_eq!(changed.definitions, []);
+
+    let wider = definitions(root, &["--symbol", "help"]);
+    assert!(wider.searched_unchanged);
+    assert_eq!(wider.files_searched, 2);
+    assert_eq!(wider.skipped_unchanged, 4);
+    assert_eq!(wider.definitions.len(), 1);
+    let hit = &wider.definitions[0];
+    assert!(hit.unchanged);
+    assert_eq!(hit.path.as_str(), "a/Stable.java");
+    assert_eq!(hit.declaration.qualified_name(), "Stable.help");
+    assert_eq!(hit.declaration.line, 2);
+    let preview: FilesPreviewReport = facet_json::from_slice(&ok(
+        root,
+        &[
+            "files",
+            "preview",
+            "--session",
+            "book",
+            "--path",
+            hit.path.as_str(),
+        ],
+    ))
+    .unwrap();
+    assert_eq!(preview.blob_id, hit.blob_id);
+    assert_eq!(preview.commit, wider.comparison.head);
+    assert_eq!(preview.lines[1].text, "  void help() {}");
+
+    let full = definitions(root, &["--symbol", "run", "--scope", "head"]);
+    assert_eq!(full.scope, DefinitionScope::Head);
+    assert!(full.searched_unchanged);
+    assert_eq!(full.files_searched, 2);
+    assert_eq!(full.definitions.len(), 2);
+    assert_eq!(
+        full.definitions[0].declaration.qualified_name(),
+        "Stable.run"
+    );
+    assert_eq!(full.definitions[1], pick.definitions[0]);
+    assert_eq!(
+        definitions(root, &["--symbol", "NotInTheReview"]).definitions,
+        []
+    );
+    assert_eq!(before, snapshot(&root.join("repo")));
+}
+
+#[test]
+fn single_path_outlines_do_not_scan_other_files_or_read_checkout_only_entries() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    review(root);
+    let outline = definitions(root, &["--path", "a/Stable.java"]);
+    assert_eq!(outline.files_searched, 1);
+    assert_eq!(outline.skipped_unchanged, 0);
+    assert_eq!(outline.definitions.len(), 3);
+    assert!(outline.definitions.iter().all(|m| m.unchanged));
+    let narrow = definitions(
+        root,
+        &[
+            "--path",
+            "a/Stable.java",
+            "--symbol",
+            "help",
+            "--scope",
+            "head",
+        ],
+    );
+    assert_eq!(narrow.definitions, outline.definitions[1..2]);
+    let changed = definitions(
+        root,
+        &[
+            "--scope",
+            "head",
+            "--path",
+            "src/Call.java",
+            "--symbol",
+            "help",
+        ],
+    );
+    assert_eq!(changed.files_searched, 1);
+    assert_eq!(changed.definitions, []);
+    let omitted = run(
+        root,
+        &[FIND, &["--scope", "changed", "--path", "a/Stable.java"]].concat(),
+    );
+    assert!(!omitted.status.success());
+    for path in [
+        "long.js",
+        "many.ts",
+        "weird.ts",
+        "binary.rs",
+        "untracked.ts",
+        "doc.md",
+        "../bad.ts",
+    ] {
+        let result = run(root, &[FIND, &["--path", path]].concat());
+        assert!(!result.status.success(), "unexpected outline of {path}");
+    }
+}
+
+#[test]
+fn folder_snapshots_never_widen_to_the_live_source() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    for name in ["base", "head"] {
+        source(root, name, &[("same.ts", b"function help() {}")]);
+    }
+    source(root, "head", &[("call.ts", b"help()")]);
+    ok(
+        root,
+        &[
+            "review",
+            "folders",
+            "--base",
+            "base",
+            "--head",
+            "head",
+            "--session",
+            "book",
+        ],
+    );
+    let auto = definitions(root, &["--symbol", "help"]);
+    assert!(!auto.searched_unchanged);
+    assert_eq!(auto.definitions, []);
+    let denied = run(
+        root,
+        &[FIND, &["--scope", "head", "--symbol", "help"]].concat(),
+    );
+    assert!(!denied.status.success());
+    assert!(String::from_utf8_lossy(&denied.stderr).contains("only changed paths"));
+}

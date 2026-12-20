@@ -1,3 +1,5 @@
+mod definition_scope;
+pub use definition_scope::DefinitionScope;
 mod method_coverage;
 pub use method_coverage::MethodCoverage;
 mod java_source_status;

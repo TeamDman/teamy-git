@@ -4,6 +4,8 @@ mod batch;
 mod browse;
 #[path = "folder_review/content.rs"]
 mod content;
+#[path = "folder_review/definitions.rs"]
+mod definitions;
 #[path = "folder_review/eol.rs"]
 mod eol;
 #[path = "folder_review/git_base.rs"]
