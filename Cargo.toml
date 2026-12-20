@@ -133,8 +133,19 @@ required-features = ["inline-terminal"]
 name = "windows_tray_probe"
 required-features = ["windows-foundation"]
 
+# Both entry points are exercised as real executables by integration tests.
+# An empty main.rs test harness links without the native renderer, triggering
+# MSVC's unused delay-load warning. Keep unit tests in the library.
+[[bin]]
+name = "teamy-git"
+path = "src/main.rs"
+test = false
+bench = false
+
 [[bin]]
 name = "ui-child-fixture"
+test = false
+bench = false
 path = "tests/support/ui_child_fixture.rs"
 required-features = ["ui-process-fixtures"]
 
