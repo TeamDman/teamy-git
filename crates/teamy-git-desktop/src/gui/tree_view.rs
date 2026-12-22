@@ -7,6 +7,7 @@ use super::jar_filter;
 use super::theme;
 use crate::domain::ExplorerAction as Action;
 use crate::domain::ExplorerLayout;
+use crate::domain::ExplorerSort;
 use crate::domain::FileChangeKind;
 use crate::operations::TreeEntry;
 use crate::operations::TreeRow;
@@ -32,12 +33,8 @@ impl ChangedFiles {
     pub(super) fn menu(ui: &mut Ui, state: &mut ReviewWindowState, notice: &mut Option<String>) {
         let layout = state.view.explorer_layout;
         let mut action = None;
-        let label = if layout == ExplorerLayout::List {
-            "List"
-        } else {
-            "Tree"
-        };
-        ui.menu_button(label, |ui| {
+        ui.menu_button("View & sort", |ui| {
+            ui.label("Layout");
             for (value, text) in [
                 (ExplorerLayout::List, "Flat list"),
                 (ExplorerLayout::Tree, "Folder tree"),
@@ -48,6 +45,19 @@ impl ChangedFiles {
                     .clicked()
                 {
                     action = Some(Action::Layout(value));
+                }
+            }
+            ui.separator();
+            ui.label("Sort by");
+            for (value, label) in [
+                (ExplorerSort::Name, "Name"),
+                (ExplorerSort::Status, "Change status"),
+            ] {
+                if ui
+                    .selectable_label(state.view.explorer_sort == value, label)
+                    .clicked()
+                {
+                    action = Some(Action::Sort(value));
                 }
             }
             ui.separator();
@@ -152,11 +162,11 @@ impl ChangedFiles {
                     };
                     state.configure_explorer(action, state.view.view_revision)
                 }
-                TreeEntry::File { .. } if selected != Some(&path) => state.select_file(path, None),
+                TreeEntry::File { .. } if selected != Some(&path) => state.preview_file(path),
                 TreeEntry::File { .. } => Ok(()),
             }
         } else if open_first && let Some(file) = state.files.first() {
-            state.select_file(file.path.clone(), None)
+            state.preview_file(file.path.clone())
         } else {
             Ok(())
         };

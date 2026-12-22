@@ -17,6 +17,7 @@ pub mod init;
 pub mod output;
 pub mod repo;
 pub mod review;
+pub mod serve;
 pub mod session;
 pub mod view;
 pub mod window;
@@ -30,6 +31,7 @@ use crate::cli::init::InitArgs;
 use crate::cli::output::CliOutput;
 use crate::cli::repo::RepoArgs;
 use crate::cli::review::ReviewArgs;
+use crate::cli::serve::ServeArgs;
 use crate::cli::session::SessionArgs;
 use crate::cli::view::ViewArgs;
 use crate::cli::window::WindowArgs;
@@ -158,6 +160,8 @@ pub enum Command {
     Home(HomeArgs),
     /// Scaffold a new Teamy Rust CLI repository.
     Init(InitArgs),
+    /// Serve one pinned folder review to the Android client over a private proxy.
+    Serve(ServeArgs),
 }
 
 impl Command {
@@ -184,6 +188,7 @@ impl Command {
             Command::Draft(args) => args.invoke(),
             Command::Home(args) => args.invoke(),
             Command::Init(args) => args.invoke(host.source_dir),
+            Command::Serve(args) => args.invoke(cancellation).await,
         }
     }
 }

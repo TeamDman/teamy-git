@@ -1,5 +1,6 @@
 use super::ExplorerLayout;
 use super::ExplorerScroll;
+use super::ExplorerSort;
 use super::RepoRelativePath;
 use facet::Facet;
 
@@ -10,6 +11,7 @@ use facet::Facet;
 pub enum ExplorerAction {
     Visibility(bool),
     Layout(ExplorerLayout),
+    Sort(ExplorerSort),
     Expand(RepoRelativePath),
     Collapse(RepoRelativePath),
     ExpandAll,

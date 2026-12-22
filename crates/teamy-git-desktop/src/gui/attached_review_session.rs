@@ -49,6 +49,7 @@ use tokio::sync::mpsc;
 pub struct AttachedReviewSession {
     pub(super) state: ReviewWindowState,
     save_requested: bool,
+    pub(super) sfm_definition: super::sfm_definition_pane::SfmDefinitionPane,
     pub(super) explorer: ChangedFiles,
     pub(super) picker: Option<ReviewPicker>,
     pub(super) last_browser: Option<Box<TreeBrowser>>,
@@ -75,6 +76,7 @@ impl AttachedReviewSession {
             state,
             explorer: ChangedFiles::default(),
             save_requested: false,
+            sfm_definition: super::sfm_definition_pane::SfmDefinitionPane::default(),
             picker: None,
             picker_action: None,
             definitions: Arc::default(),
@@ -110,6 +112,7 @@ impl AttachedReviewSession {
             .show(ui, |ui| self.status(ui, notice, commands, compare));
         self.state.show_find(ui, notice);
         self.side_panels(ui, notice);
+        self.show_sfm_definition(ui);
         // TextEdit must see any last keystrokes in the same input frame before saving.
         if mem::take(&mut self.save_requested) && ui.is_enabled() {
             self.action(UiAction::SaveDraft, notice);
@@ -246,6 +249,18 @@ impl AttachedReviewSession {
         for action in actions {
             if action == UiAction::SaveDraft {
                 self.save_requested = true;
+            } else if matches!(action, UiAction::Back | UiAction::Forward)
+                && self
+                    .sfm_definition
+                    .navigate_focused(ctx, action == UiAction::Forward)
+            {
+                continue;
+            } else if action == UiAction::GoToDefinition
+                && let Some(result) = self.sfm_definition.jump_from_preview(ctx)
+            {
+                if let Err(error) = result {
+                    *notice = Some(error);
+                }
             } else {
                 self.action(action, notice);
             }
@@ -282,6 +297,9 @@ impl AttachedReviewSession {
             | UiAction::FileOutline
             | UiAction::FindSymbol
             | UiAction::GoToDefinition => {
+                if matches!(action, UiAction::GoToDefinition) && self.pin_sfm_definition() {
+                    return;
+                }
                 self.picker_action = Some(self.open_picker(action));
                 return;
             }

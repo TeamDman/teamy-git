@@ -23,6 +23,17 @@ teamy-git window reload --window $windowId
 
 Opening the palette from the CLI never runs the selected command. Show, capture and resize leave the palette open. A direct action like `window reload` closes it. Reload refreshes recent sessions in the launcher or reads the attached session and view again.
 
+## Preview tabs
+
+A single click in Changed files opens an italic preview. The next file can
+reuse that slot. Double-click the tab title or choose **Keep open** to keep the
+file open with a nonitalic title. The saved review remembers the preview tab.
+The toolbar **Find** button toggles the search bar; Ctrl+F still focuses it.
+
+For automation, use **window tab --action preview --path PATH**, **window tab
+--action keep**, or **window find --toggle**. Tab changes require the current
+view revision.
+
 ## Capture screenshots in the background
 
 Run `teamy-git gui --headless` in a terminal. The process runs the same launcher or latest review without opening a desktop window. You can also start a specific review with `teamy-git review gui --headless --session example`. Use the same app home in the controlling terminal.

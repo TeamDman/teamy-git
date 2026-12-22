@@ -5,6 +5,7 @@ use super::ViewSplitRatios;
 use crate::domain::DiffSettings;
 use crate::domain::ExplorerAnchor;
 use crate::domain::ExplorerLayout;
+use crate::domain::ExplorerSort;
 use crate::domain::RenderMode;
 use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
@@ -25,11 +26,15 @@ pub struct StoredView {
     pub drafts_visible: bool,
     #[facet(default, skip_serializing_if = ExplorerLayout::is_list)]
     pub explorer_layout: ExplorerLayout,
+    #[facet(default, skip_serializing_if = ExplorerSort::is_name)]
+    pub explorer_sort: ExplorerSort,
     #[facet(default,skip_serializing_if=Option::is_none)]
     pub explorer_anchor: Option<ExplorerAnchor>,
     pub expanded_dirs: Vec<RepoRelativePath>,
     pub selected_file: Option<RepoRelativePath>,
     pub open_tabs: Vec<RepoRelativePath>,
+    #[facet(default, skip_serializing_if = Option::is_none)]
+    pub preview_tab: Option<RepoRelativePath>,
     pub render_mode: RenderMode,
     #[facet(default,skip_serializing_if=DiffSettings::is_default)]
     pub diff: DiffSettings,
@@ -60,6 +65,15 @@ impl StoredView {
             .chain(self.explorer_anchor.iter().map(|anchor| &anchor.path))
         {
             RepoRelativePath::parse(path.as_str()).map_err(StoreError::invalid)?;
+        }
+        if self
+            .preview_tab
+            .as_ref()
+            .is_some_and(|path| !self.open_tabs.contains(path))
+        {
+            return Err(StoreError::Validation {
+                detail: "preview must name an open tab".into(),
+            });
         }
         self.split_ratios.validate()
     }

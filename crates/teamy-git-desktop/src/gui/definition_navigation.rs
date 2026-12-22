@@ -122,6 +122,39 @@ impl AttachedReviewSession {
             } => {
                 return self.pick_definition(ctx, number, expected_view_revision);
             }
+            Action::RebuildSfm {
+                expected_view_revision,
+            } => {
+                self.state.require_view(expected_view_revision)?;
+                self.sfm_definition
+                    .start_rebuild(ctx)
+                    .map_err(|detail| OperationError::InvalidInput { detail })?;
+                return Ok(None);
+            }
+            Action::PickSfm {
+                number,
+                expected_view_revision,
+            } => {
+                self.state.require_view(expected_view_revision)?;
+                self.sfm_definition
+                    .choose(number, ctx)
+                    .map_err(|detail| OperationError::InvalidInput { detail })?;
+                return Ok(None);
+            }
+            Action::FollowSfm {
+                tab,
+                path,
+                line,
+                column,
+                split,
+                expected_view_revision,
+            } => {
+                self.state.require_view(expected_view_revision)?;
+                self.sfm_definition
+                    .follow_from_preview(tab, &path, line, column, split)
+                    .map_err(|detail| OperationError::InvalidInput { detail })?;
+                return Ok(None);
+            }
             Action::Rank => return self.rank_declarations(ctx),
             Action::Outline => return self.outline(ctx, None, String::new()),
             Action::FilterOutline { side, query } => return self.outline(ctx, side, query),
@@ -129,6 +162,12 @@ impl AttachedReviewSession {
                 scope,
                 jump_if_unique,
             } => {
+                if let Some(revision) = jump_if_unique {
+                    self.state.require_view(revision)?;
+                }
+                if scope == DefinitionScope::Auto && self.pin_sfm_definition() {
+                    return Ok(None);
+                }
                 let (side, symbol) =
                     self.state
                         .current_symbol()

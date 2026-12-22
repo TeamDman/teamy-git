@@ -32,7 +32,7 @@ impl ExplorerRowsOperation {
     ) -> Result<ExplorerRowsReport, OperationError> {
         page.validate()?;
         let view = store.load_view(&request.session_id, &request.view_id)?;
-        let list = FilesListOperation::execute(
+        let mut list = FilesListOperation::execute(
             store,
             FilesListRequest {
                 session_id: request.session_id,
@@ -41,9 +41,21 @@ impl ExplorerRowsOperation {
         let view = ViewShowReport::saved(list.session_revision, view);
         let tree;
         let items = match view.explorer_layout {
-            ExplorerLayout::List => ExplorerItems::List(&list.files),
+            ExplorerLayout::List => {
+                let sort = view.explorer_sort;
+                list.files.sort_unstable_by(|a, b| {
+                    sort.rank(a.change_kind)
+                        .cmp(&sort.rank(b.change_kind))
+                        .then_with(|| a.path.cmp(&b.path))
+                });
+                ExplorerItems::List(&list.files)
+            }
             ExplorerLayout::Tree => {
-                tree = FileTree::new(&list.files).visible(Some(&view.expanded_dirs));
+                tree = FileTree::new(&list.files).sorted_visible(
+                    Some(&view.expanded_dirs),
+                    view.explorer_sort,
+                    false,
+                );
                 ExplorerItems::Tree(&tree)
             }
         };

@@ -146,7 +146,7 @@ impl ReviewWindowState {
             && let Some(row) = self.explorer_row(index)
             && self.view.selected_file.as_ref() != Some(&row.path)
         {
-            self.select_file(row.path, Some(self.view.view_revision))?;
+            self.preview_file(row.path)?;
         }
         Ok(index)
     }

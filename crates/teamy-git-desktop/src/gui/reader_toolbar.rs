@@ -68,7 +68,9 @@ impl AttachedReviewSession {
                     self.action(UiAction::ToggleExplorer, notice);
                 }
                 if ui.add_enabled(self.state.document.is_some(),Button::selectable(self.state.find_bar.is_some(),"Find")).on_hover_text("Find in this file   Ctrl+F").clicked(){
-                    self.action(UiAction::FindText,notice);
+                    if let Err(error) = self.state.find(crate::window_ipc::FindAction::Toggle) {
+                        *notice = Some(error.to_string());
+                    }
                 }
                 if ui.button("Checks")
                     .on_hover_text("Review questions for the filtered files   F8")
@@ -79,6 +81,13 @@ impl AttachedReviewSession {
                 if self.state.markdown().is_some() && ui.button("Links")
                     .on_hover_text("Browse links   Ctrl+K\nJump to a heading   Ctrl+Shift+O\nFollow a link   Ctrl+click").clicked(){
                     self.action(UiAction::ShowLinks,notice);
+                }
+                if (self.state.sfm_definition_available() || self.sfm_definition.open)
+                    && ui.add(Button::selectable(self.sfm_definition.open, "Definition"))
+                        .on_hover_text("Follow the Java caret using SFM")
+                        .clicked()
+                {
+                    self.sfm_definition.open = !self.sfm_definition.open;
                 }
                 if self.state.supports_definitions() &&
                     ui.button("Symbols")
@@ -256,6 +265,10 @@ impl AttachedReviewSession {
                                     width - 18.,
                                 );
                                 let mut label = RichText::new(name).font(FontId::proportional(14.));
+                                let preview = self.state.view.preview_tab.as_ref() == Some(tab);
+                                if preview {
+                                    label = label.italics();
+                                }
                                 if active {
                                     label = label.color(theme::ACCENT);
                                 }
@@ -264,10 +277,17 @@ impl AttachedReviewSession {
                                     .frame_when_inactive(false)
                                     .wrap_mode(TextWrapMode::Extend);
                                 let response = ui.add(name).on_hover_text(tab.as_str());
+                                if preview && response.double_clicked() {
+                                    action = Some(TabAction::Keep(Some(tab.clone())));
+                                }
                                 if response.clicked() && !active {
                                     chosen = Some(tab.clone());
                                 }
                                 response.context_menu(|ui| {
+                                    if preview && ui.button("Keep open").clicked() {
+                                        action = Some(TabAction::Keep(Some(tab.clone())));
+                                        ui.close();
+                                    }
                                     if ui.button("Close tab").clicked() {
                                         action = Some(TabAction::Close(Some(tab.clone())));
                                         ui.close();

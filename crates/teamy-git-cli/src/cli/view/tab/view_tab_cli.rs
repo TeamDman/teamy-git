@@ -21,10 +21,10 @@ pub struct ViewTabArgs {
     /// View ID (defaults to default).
     #[facet(args::named)]
     pub view: Option<String>,
-    /// One of next, previous, close, close-others or close-all.
+    /// One of next, previous, preview, keep, close, close-others or close-all.
     #[facet(args::named)]
     pub action: String,
-    /// Target of close or close-others (default is the selected tab).
+    /// Target of preview, keep, close or close-others (default is the selected tab).
     #[facet(args::named)]
     pub path: Option<String>,
     /// Expected view revision.

@@ -333,7 +333,9 @@ impl ReviewWindowState {
         if !switching && view.open_tabs != self.view.open_tabs {
             self.history.switch_tab(None, &self.view, &view);
         }
-        let rebuild = self.view.expanded_dirs != view.expanded_dirs
+        let sort_changed = self.view.explorer_sort != view.explorer_sort;
+        let rebuild = sort_changed
+            || self.view.expanded_dirs != view.expanded_dirs
             || self.view.explorer_layout != view.explorer_layout;
         self.reveal_tree |= self.view.selected_file != view.selected_file
             || self.view.explorer_layout != view.explorer_layout
@@ -354,6 +356,9 @@ impl ReviewWindowState {
         }
         let relayout = self.view.diff != view.diff;
         self.view = view;
+        if sort_changed {
+            self.rebuild_matches();
+        }
         if relayout {
             self.reset_source_rows();
             self.navigator.recenter();
@@ -424,6 +429,11 @@ impl ReviewWindowState {
         )?;
         self.apply_view(view)
     }
+    pub(super) fn preview_file(&mut self, path: RepoRelativePath) -> Result<(), OperationError> {
+        let view = self.select_view_with_intent(path, self.view.view_revision, None, true)?;
+        self.apply_view(view)
+    }
+
     /// A jump to another file or into a Markdown preview is a single visit.
     /// Save the requested file and source mode under the same revision check.
     pub(super) fn visit_source(
@@ -440,7 +450,7 @@ impl ReviewWindowState {
                 .class_selection()
                 .is_some_and(|selection| selection != ClassSelection::default());
         let from = switch.then(|| self.location()).flatten();
-        let view = self.select_view(path, revision, mode)?;
+        let view = self.select_view_with_intent(path, revision, mode, switch)?;
         self.replace_view(view)?;
         // Cross-file targets use default listing coordinates. A cached tab
         // can restore an individual method, Java or raw offsets instead.
@@ -462,6 +472,15 @@ impl ReviewWindowState {
         expected_revision: Revision,
         mode: Option<RenderMode>,
     ) -> Result<ViewShowReport, OperationError> {
+        self.select_view_with_intent(path, expected_revision, mode, false)
+    }
+    pub(super) fn select_view_with_intent(
+        &self,
+        path: RepoRelativePath,
+        expected_revision: Revision,
+        mode: Option<RenderMode>,
+        preview: bool,
+    ) -> Result<ViewShowReport, OperationError> {
         ViewSelectFileOperation::select_listed(
             &self.store,
             ViewSelectFileRequest {
@@ -473,6 +492,7 @@ impl ReviewWindowState {
             &self.session,
             &self.files,
             mode,
+            preview,
         )
     }
     /// # Errors
@@ -586,6 +606,14 @@ impl ReviewWindowState {
                 }
             }
         }
+        let sort = self.view.explorer_sort;
+        self.matching_files.sort_unstable_by(|&a, &b| {
+            let a = &self.files[a];
+            let b = &self.files[b];
+            sort.rank(a.change_kind)
+                .cmp(&sort.rank(b.change_kind))
+                .then_with(|| a.path.cmp(&b.path))
+        });
     }
 
     pub(super) fn display_mode(&self) -> RenderMode {
@@ -638,7 +666,8 @@ impl ReviewWindowState {
             (false, Ok(i) | Err(i)) => i.checked_sub(1).unwrap_or(len - 1),
         };
         let file = &self.files[self.matching_files[next]];
-        self.select_file(file.path.clone(), Some(revision))
+        let view = self.select_view_with_intent(file.path.clone(), revision, None, true)?;
+        self.apply_view(view)
     }
     fn detail(&self, draft_id: DraftId) -> Result<DraftDetail, OperationError> {
         let detail = DraftGetOperation::execute(
@@ -899,6 +928,34 @@ mod tests {
     fn fixture() -> (TempDir, ReviewWindowState) {
         markdown_fixture("Passage\n")
     }
+    #[test]
+    fn preview_slot_is_reused_until_kept_and_find_toggles() {
+        let (_dir, mut state) = fixture();
+        let a = state.files[0].path.clone();
+        let b = state.files[1].path.clone();
+        let rev = state.view.view_revision;
+        state.tab(TabAction::CloseAll, rev).unwrap();
+        state.preview_file(a.clone()).unwrap();
+        assert_eq!(state.view.preview_tab, Some(a.clone()));
+        state.preview_file(b.clone()).unwrap();
+        assert_eq!(state.view.open_tabs, [b.clone()]);
+        assert_eq!(state.view.preview_tab, Some(b.clone()));
+        state
+            .tab(TabAction::Keep(None), state.view.view_revision)
+            .unwrap();
+        state.preview_file(a.clone()).unwrap();
+        assert_eq!(state.view.open_tabs, [b, a.clone()]);
+        let stored = state
+            .store
+            .load_view(&state.view.session_id, &state.view.view_id)
+            .unwrap();
+        assert_eq!(stored.preview_tab, Some(a));
+        state.find(crate::window_ipc::FindAction::Toggle).unwrap();
+        assert!(state.find_bar.is_some());
+        state.find(crate::window_ipc::FindAction::Toggle).unwrap();
+        assert!(state.find_bar.is_none());
+    }
+
     #[test]
     fn snapshots_keep_editor_and_view_on_one_revision_across_external_writes() {
         let (_dir, mut state) = fixture();

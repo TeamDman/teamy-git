@@ -23,7 +23,12 @@ teamy-git-github = { path = "../teamy-git-github" }
 teamy-git-projects = { path = "../teamy-git-projects" }
 teamy-git-review = { path = "../teamy-git-review" }
 teamy-git-window = { path = "../teamy-git-window" }
-tokio = { workspace = true, features = ["rt-multi-thread"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "sync", "time"] }
+
+http-body-util = "0.1"
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+subtle = "2.6"
 
 [lints]
 workspace = true

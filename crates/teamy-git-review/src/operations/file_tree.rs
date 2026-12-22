@@ -1,6 +1,7 @@
 use super::ChangedFileReport;
 use super::TreeEntry;
 use super::TreeRow;
+use crate::domain::ExplorerSort;
 use crate::domain::RepoRelativePath;
 use std::collections::BTreeSet;
 
@@ -83,6 +84,55 @@ impl FileTree {
                 row
             })
             .collect()
+    }
+
+    /// Order a flat list or a compact tree, retaining folder ancestry.
+    #[must_use]
+    pub fn sorted_visible(
+        &self,
+        expanded: Option<&[RepoRelativePath]>,
+        sort: ExplorerSort,
+        flat: bool,
+    ) -> Vec<TreeRow> {
+        let mut rows = self.visible(expanded);
+        let rank = |row: &TreeRow| match row.entry {
+            TreeEntry::Folder { .. } => 0,
+            TreeEntry::File { change_kind } => sort.rank(change_kind),
+        };
+        if flat {
+            rows.retain(|row| !row.is_folder());
+            rows.sort_unstable_by(|a, b| rank(a).cmp(&rank(b)).then_with(|| a.path.cmp(&b.path)));
+        } else if !sort.is_name() {
+            // Reorder siblings, not the preorder array: a folder and its
+            // descendants must remain contiguous after sorting.
+            let mut children = vec![Vec::new(); rows.len() + 1];
+            let mut parents = vec![0];
+            for (index, row) in rows.iter().enumerate() {
+                parents.truncate(row.depth + 1);
+                if let Some(&parent) = parents.last() {
+                    children[parent].push(index);
+                }
+                if row.is_folder() {
+                    parents.push(index + 1);
+                }
+            }
+            for group in &mut children {
+                group.sort_unstable_by(|&a, &b| {
+                    rank(&rows[a])
+                        .cmp(&rank(&rows[b]))
+                        .then_with(|| rows[a].path.cmp(&rows[b].path))
+                });
+            }
+            let mut stack = Vec::new();
+            stack.extend(children[0].iter().rev().copied());
+            let mut ordered = Vec::with_capacity(rows.len());
+            while let Some(index) = stack.pop() {
+                ordered.push(rows[index].clone());
+                stack.extend(children[index + 1].iter().rev().copied());
+            }
+            return ordered;
+        }
+        rows
     }
 
     /// Resolve movement without cloning the tree or its evidence.
@@ -209,6 +259,38 @@ mod tests {
         assert_eq!(
             facet_json::from_str::<Vec<TreeRow>>(&json).unwrap(),
             visible
+        );
+    }
+
+    #[test]
+    fn sort_by_status_preserves_tree_ancestry_and_orders_flat_matches() {
+        let changed = |name, kind| TreeRow::file(&path(name), kind);
+        let tree = FileTree::build(vec![
+            changed("a/alpha", FileChangeKind::Deleted),
+            changed("a/beta", FileChangeKind::Added),
+            changed("b/alpha", FileChangeKind::Modified),
+            changed("root", FileChangeKind::Added),
+        ]);
+        let names = |rows: Vec<TreeRow>| {
+            rows.into_iter()
+                .map(|row| row.path.to_string())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            names(tree.sorted_visible(None, ExplorerSort::Name, true)),
+            ["a/alpha", "a/beta", "b/alpha", "root"]
+        );
+        assert_eq!(
+            names(tree.sorted_visible(None, ExplorerSort::Status, true)),
+            ["a/beta", "root", "b/alpha", "a/alpha"]
+        );
+        assert_eq!(
+            names(tree.sorted_visible(None, ExplorerSort::Status, false)),
+            ["a", "a/beta", "a/alpha", "b", "b/alpha", "root"]
+        );
+        assert_eq!(
+            names(tree.sorted_visible(Some(&[path("a")]), ExplorerSort::Status, false)),
+            ["a", "a/beta", "a/alpha", "b", "root"]
         );
     }
 

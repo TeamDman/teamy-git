@@ -22,6 +22,7 @@ use crate::domain::ClassSelection;
 use crate::domain::DiffSettings;
 use crate::domain::ExplorerAnchor;
 use crate::domain::ExplorerLayout;
+use crate::domain::ExplorerSort;
 use crate::domain::FileFilter;
 use crate::domain::FolderRevision;
 use crate::domain::JarChange;
@@ -91,6 +92,8 @@ pub struct LiveWindowSnapshot {
     pub explorer_visible: bool,
     #[facet(default)]
     pub explorer_layout: Option<ExplorerLayout>,
+    #[facet(default, skip_serializing_if = Option::is_none)]
+    pub explorer_sort: Option<ExplorerSort>,
     #[facet(default,skip_serializing_if=Option::is_none)]
     pub explorer_anchor: Option<ExplorerAnchor>,
     #[facet(default,skip_serializing_if=Option::is_none)]
@@ -120,6 +123,8 @@ pub struct LiveWindowSnapshot {
     pub progress: Option<ReviewProgress>,
     #[facet(default)]
     pub definition_picker: Option<DefinitionPickerSnapshot>,
+    #[facet(default, skip_serializing_if = Option::is_none)]
+    pub sfm_definition: Option<super::SfmDefinitionSnapshot>,
     #[facet(default)]
     pub check_picker: Option<CheckPickerSnapshot>,
     #[facet(default)]
@@ -136,6 +141,8 @@ pub struct LiveWindowSnapshot {
     pub browser: Option<Box<BrowseSnapshot>>,
     pub selected_file: Option<RepoRelativePath>,
     pub open_tabs: Vec<RepoRelativePath>,
+    #[facet(default, skip_serializing_if = Option::is_none)]
+    pub preview_tab: Option<RepoRelativePath>,
     #[facet(default)]
     pub back_count: usize,
     #[facet(default)]

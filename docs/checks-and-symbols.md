@@ -106,6 +106,53 @@ teamy-git window definition --window $windowId --at-cursor
 teamy-git window definition --window $windowId --outline --side base --query "openReviewSurface"
 ```
 
+## SFM Java definition pane
+
+In a folder review of complete SFM projections, open **Definition** and
+put the caret on a Java identifier. The pane follows the caret after a short
+pause. Ctrl+click, F12 or the pane's **Pin** control keep the definition visible
+without changing the diff tab. **Base** and **Candidate** use their own
+projection roots. The installed `sfm` executable is located on PATH; the app
+does not run Gradle or automatically acquire missing dependency sources.
+
+`window definition --at-cursor` with the default scope uses the same pane for
+SFM Java. Use `window show` to inspect its `sfm_definition` state. An explicit
+definition search or a non-default scope still uses the existing pinned
+declaration lookup.
+
+For a review made from tracked exports, launch Teamy Git with
+`TEAMY_GIT_SFM_BASE_PROJECT` and/or `TEAMY_GIT_SFM_HEAD_PROJECT` set to the
+actual absolute projection folders inside the SFM checkout. An override must
+match the saved review's toolchain lock and the caller's pinned bytes.
+Definition previews are labeled **Live source** and accepted only below the
+selected projection and when the source hash still agrees with SFM's result.
+When SFM cannot fully resolve a call, the pane labels declarations as
+**candidates**. If several match, choose by qualified name, JVM descriptor when
+available, path, and line; the pane will not select one automatically. Only
+sources inside the selected projection can be previewed.
+
+The **Follow** tab previews the diff caret. Ctrl+click or F12 opens an
+italic preview tab. The same shortcuts work inside the syntax-highlighted
+definition. A preview reuses its tab and gains Back and Forward controls (Alt+Left and Alt+Right while its source has focus).
+Double-click a tab or choose **Keep open** to make its title nonitalic and
+keep its current source while the next jump opens a fresh preview.
+Right-click another tab and choose **Split below** or **Split right**, then drag
+the divider. Definition tabs belong to the open window, not the saved review.
+
+Use **Definitions → Actions → Rebuild SFM index…** and confirm to rebuild the index for the side shown
+above the preview. SFM may fetch dependency sources into its configured cache.
+The diff does not change, and the pane retries the lookup after a successful
+rebuild. It does not build the mod.
+
+```powershell
+$state = teamy-git window show --window $windowId | ConvertFrom-Json
+teamy-git window definition --window $windowId --sfm-pick 2 --if-revision $state.view_revision
+teamy-git window definition --window $windowId --rebuild-sfm-index --if-revision $state.view_revision
+# Follow a symbol in the active preview at the desired physical source coordinates.
+$preview = $state.sfm_definition
+teamy-git window definition --window $windowId --sfm-tab $preview.tab --sfm-from $preview.path --sfm-line $line --sfm-column $column --sfm-split --if-revision $state.view_revision
+```
+
 ## Compare possible definitions locally
 
 When a name has 2–20 results, select **Suggest locally** to ask the native Julia model which declaration fits the call site. The picker keeps the original order and selects a suggestion only if both candidate orders yield the same single winner. **No agreement** leaves the choice to you. Even an agreed suggestion can be wrong. Press Enter to follow the selection or choose another result.

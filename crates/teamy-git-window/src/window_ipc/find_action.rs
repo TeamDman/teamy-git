@@ -11,4 +11,5 @@ pub enum FindAction {
     Next,
     Previous,
     Dismiss,
+    Toggle,
 }

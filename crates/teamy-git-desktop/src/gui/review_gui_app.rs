@@ -317,6 +317,7 @@ impl ReviewGuiApp {
             displayed_source_rows: rows.map(SourceRows::len),
             hidden_context_lines: rows.map(|r| r.hidden),
             explorer_layout: active.map(|r| r.view.explorer_layout),
+            explorer_sort: active.map(|r| r.view.explorer_sort),
             explorer_focus: active.and_then(|r| r.cursor.row.clone()),
             explorer_anchor: active.and_then(|r| r.view.explorer_anchor.clone()),
             expanded_dirs: active.map_or_else(Vec::new, |r| r.view.expanded_dirs.clone()),
@@ -359,6 +360,7 @@ impl ReviewGuiApp {
                 .and_then(ReviewPicker::checks)
                 .map(CheckPicker::snapshot),
             source_position: active.and_then(ReviewWindowState::source_position),
+            sfm_definition: self.active.as_ref().and_then(|active| active.sfm_definition.snapshot()),
             find: active
                 .and_then(|r| r.find_bar.as_ref())
                 .map(FindBar::snapshot),
@@ -366,6 +368,7 @@ impl ReviewGuiApp {
             back_count: active.map_or(0, |state| state.history.back.len()),
             forward_count: active.map_or(0, |state| state.history.forward.len()),
             open_tabs: active.map_or_else(Vec::new, |r| r.view.open_tabs.clone()),
+            preview_tab: active.and_then(|r| r.view.preview_tab.clone()),
             render_mode: active.map(ReviewWindowState::display_mode),
             dirty_draft_editor: self.dirty(),
             editor: self.editor_snapshot(),
@@ -794,13 +797,13 @@ impl ReviewGuiApp {
                     .definition_to_open
                     .take()
                     .map(|(side, symbol)| {
-                        PickerAction::Definition(DefinitionAction::Search {
+                        (!active.pin_sfm_definition()).then_some(PickerAction::Definition(DefinitionAction::Search {
                             side,
                             scope: DefinitionScope::Auto,
                             symbol,
                             jump_if_unique: Some(revision),
-                        })
-                    })
+                        }))
+                    }).flatten()
             })
             .or_else(|| {
                 active

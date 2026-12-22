@@ -204,7 +204,7 @@ impl ChangedFiles {
         if let Some(i) = chosen {
             let path = &state.files[state.matching_files[i]].path;
             if Some(path) != state.view.selected_file.as_ref()
-                && let Err(error) = state.select_file(path.clone(), None)
+                && let Err(error) = state.preview_file(path.clone())
             {
                 *notice = Some(error.to_string());
             }

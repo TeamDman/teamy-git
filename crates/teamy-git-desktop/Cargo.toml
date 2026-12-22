@@ -9,7 +9,10 @@ repository = "https://github.com/TeamDman/teamy-git"
 publish = false
 
 [dependencies]
+blake3 = "1.8.7"
 chrono.workspace = true
+facet.workspace = true
+facet-json.workspace = true
 eframe.workspace = true
 eyre.workspace = true
 image.workspace = true
@@ -20,7 +23,7 @@ teamy-git-raster = { path = "../teamy-git-raster" }
 teamy-git-review = { path = "../teamy-git-review" }
 teamy-git-symbols = { path = "../teamy-git-symbols" }
 teamy-git-window = { path = "../teamy-git-window", features = ["eframe"] }
-tokio = { workspace = true, features = ["fs", "rt", "sync", "time"] }
+tokio = { workspace = true, features = ["fs", "io-util", "process", "rt", "sync", "time"] }
 tracing.workspace = true
 
 [target.'cfg(windows)'.dependencies]

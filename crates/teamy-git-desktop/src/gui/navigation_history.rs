@@ -103,7 +103,12 @@ impl ReviewWindowState {
             }
         })?;
         let from = self.location();
-        let next = self.select_view(destination.path.clone(), revision, Some(destination.mode))?;
+        let next = self.select_view_with_intent(
+            destination.path.clone(),
+            revision,
+            Some(destination.mode),
+            true,
+        )?;
         // Back and Forward move entries between stacks only after a successful
         // view change. A rejected revision must leave both directions intact.
         self.replace_view(next)?;

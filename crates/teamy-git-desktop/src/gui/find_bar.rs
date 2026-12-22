@@ -81,6 +81,13 @@ impl FindBar {
 impl ReviewWindowState {
     pub(super) fn find(&mut self, action: Action) -> Result<(), OperationError> {
         match action {
+            Action::Toggle => {
+                return self.find(if self.find_bar.is_some() {
+                    Action::Dismiss
+                } else {
+                    Action::Prompt
+                });
+            }
             Action::Dismiss => {
                 self.find_bar = None;
                 return Ok(());

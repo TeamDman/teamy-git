@@ -73,6 +73,7 @@ impl ViewOpenOperation {
             explorer_visible: true,
             drafts_visible: false,
             explorer_layout: ExplorerLayout::default(),
+            explorer_sort: Default::default(),
             diff: DiffSettings {
                 context: jars.map(|_| 5),
                 ..DiffSettings::default()
@@ -81,6 +82,7 @@ impl ViewOpenOperation {
                 .as_ref()
                 .map_or_else(Vec::new, RepoRelativePath::parent_dirs),
             open_tabs: selected_file.iter().cloned().collect(),
+            preview_tab: None,
             selected_file,
             render_mode,
             scroll_anchor: None,

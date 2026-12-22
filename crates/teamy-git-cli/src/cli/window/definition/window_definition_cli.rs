@@ -1,6 +1,7 @@
 use crate::cli::output::CliOutput;
 use crate::domain::DefinitionScope;
 use crate::domain::DiffSide;
+use crate::domain::RepoRelativePath;
 use crate::domain::Revision;
 use crate::domain::WindowId;
 use crate::paths::AppHome;
@@ -48,6 +49,27 @@ pub struct WindowDefinitionArgs {
     /// Jump to a one-based result in the open picker.
     #[facet(args::named)]
     pub pick: Option<usize>,
+    /// Choose a one-based candidate in the SFM Definition pane.
+    #[facet(args::named)]
+    pub sfm_pick: Option<usize>,
+    /// Rebuild the active SFM projection dependency index. May download sources.
+    #[facet(args::named, default)]
+    pub rebuild_sfm_index: bool,
+    /// Active SFM definition tab from window show.
+    #[facet(args::named)]
+    pub sfm_tab: Option<u64>,
+    /// Currently displayed SFM preview path from window show.
+    #[facet(args::named)]
+    pub sfm_from: Option<String>,
+    /// Absolute one-based source line inside that preview.
+    #[facet(args::named)]
+    pub sfm_line: Option<usize>,
+    /// One-based Unicode character column of an identifier.
+    #[facet(args::named)]
+    pub sfm_column: Option<usize>,
+    /// Keep the originating definition in a split beside the new lookup.
+    #[facet(args::named, default)]
+    pub sfm_split: bool,
     /// Dismiss the picker without changing files.
     #[facet(args::named, default)]
     pub dismiss: bool,
@@ -81,7 +103,57 @@ impl WindowDefinitionArgs {
                     || self.dismiss),
             "Use --side with an outline, symbol or prompt. --at-cursor follows the selection."
         );
-        let action = if self.resume {
+        let follow = (self.sfm_tab, self.sfm_from, self.sfm_line, self.sfm_column);
+        let following = !matches!(follow, (None, None, None, None));
+        eyre::ensure!(
+            !self.sfm_split || following,
+            "Use --sfm-split with a definition preview position."
+        );
+        let action = if self.rebuild_sfm_index || self.sfm_pick.is_some() || following {
+            eyre::ensure!(
+                self.symbol.is_none()
+                    && !self.at_cursor
+                    && !self.resume
+                    && !self.outline
+                    && !self.rank
+                    && self.pick.is_none()
+                    && !self.dismiss
+                    && self.side.is_none()
+                    && self.scope.is_none()
+                    && self.query.is_none(),
+                "Use the SFM action by itself with --if-revision."
+            );
+            let expected_view_revision =
+                revision.ok_or_else(|| eyre::eyre!("SFM actions require --if-revision"))?;
+            match (self.rebuild_sfm_index, self.sfm_pick, follow) {
+                (true, None, (None, None, None, None)) => DefinitionAction::RebuildSfm {
+                    expected_view_revision,
+                },
+                (false, Some(number), (None, None, None, None)) if number > 0 => {
+                    DefinitionAction::PickSfm {
+                        number,
+                        expected_view_revision,
+                    }
+                }
+                (false, None, (Some(tab), Some(path), Some(line), Some(column)))
+                    if line > 0 && column > 0 =>
+                {
+                    DefinitionAction::FollowSfm {
+                        tab,
+                        path: RepoRelativePath::parse(&path)?,
+                        line,
+                        column,
+                        split: self.sfm_split,
+                        expected_view_revision,
+                    }
+                }
+                _ => {
+                    eyre::bail!(
+                        "Choose --rebuild-sfm-index, --sfm-pick NUMBER, or all of --sfm-tab --sfm-from --sfm-line --sfm-column"
+                    );
+                }
+            }
+        } else if self.resume {
             eyre::ensure!(
                 self.symbol.is_none()
                     && !self.at_cursor

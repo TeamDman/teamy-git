@@ -34,6 +34,8 @@ mod pane_divider;
 use pane_divider::PaneDivider;
 mod markdown_click;
 mod side_panels;
+mod sfm_definition;
+mod sfm_definition_pane;
 use markdown_click::MarkdownClick;
 mod export_preview;
 use export_preview::ExportPreview;

@@ -25,7 +25,11 @@ impl ReviewWindowState {
     pub(super) fn refresh_tree(&mut self) {
         if self.view.explorer_layout == ExplorerLayout::Tree {
             let index = self.tree.get_or_insert_with(|| FileTree::new(&self.files));
-            self.tree_rows = index.visible(Some(&self.view.expanded_dirs));
+            self.tree_rows = index.sorted_visible(
+                Some(&self.view.expanded_dirs),
+                self.view.explorer_sort,
+                false,
+            );
         } else {
             self.tree_rows.clear();
         }
@@ -88,8 +92,8 @@ impl ReviewWindowState {
                 .position(|row| anchor.matches(&row.path, row.is_folder()))
         } else {
             self.matching_files
-                .binary_search_by(|&i| self.files[i].path.cmp(&anchor.path))
-                .ok()
+                .iter()
+                .position(|&i| self.files[i].path == anchor.path)
                 .filter(|_| !anchor.folder)
         }
     }

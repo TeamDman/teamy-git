@@ -19,8 +19,17 @@ impl ViewSelectFileOperation {
     ) -> Result<ViewShowReport, OperationError> {
         let session = store.load_session(&request.session_id)?;
         FilesListOperation::change(&session, &request.path)?;
-        Self::save(store, request, session.revision, None)
+        Self::save(store, request, session.revision, None, false)
     }
+    pub(super) fn preview(
+        store: &SessionStore,
+        request: ViewSelectFileRequest,
+    ) -> Result<ViewShowReport, OperationError> {
+        let session = store.load_session(&request.session_id)?;
+        FilesListOperation::change(&session, &request.path)?;
+        Self::save(store, request, session.revision, None, true)
+    }
+
     /// A live review already owns the full change list for one immutable
     /// comparison. Check the saved pins before reusing its membership.
     /// # Errors
@@ -31,6 +40,7 @@ impl ViewSelectFileOperation {
         loaded: &SessionShowReport,
         files: &[ChangedFileReport],
         mode: Option<RenderMode>,
+        preview: bool,
     ) -> Result<ViewShowReport, OperationError> {
         let session = store.load_session(&request.session_id)?;
         if session.session_id != loaded.session_id
@@ -44,7 +54,7 @@ impl ViewSelectFileOperation {
         if !files.iter().any(|file| file.path == request.path) {
             return Err(OperationError::missing("changed file", request.path));
         }
-        Self::save(store, request, session.revision, mode)
+        Self::save(store, request, session.revision, mode, preview)
     }
 
     fn save(
@@ -52,6 +62,7 @@ impl ViewSelectFileOperation {
         request: ViewSelectFileRequest,
         session_revision: Revision,
         mode: Option<RenderMode>,
+        preview: bool,
     ) -> Result<ViewShowReport, OperationError> {
         let (view, ()) = store.mutate_view(
             &request.session_id,
@@ -65,7 +76,18 @@ impl ViewSelectFileOperation {
                     view.scroll_anchor = None;
                 }
                 if !view.open_tabs.contains(&request.path) {
-                    view.open_tabs.push(request.path.clone());
+                    let slot = preview
+                        .then(|| view.preview_tab.as_ref())
+                        .flatten()
+                        .and_then(|path| view.open_tabs.iter().position(|p| p == path));
+                    if let Some(index) = slot {
+                        view.open_tabs[index] = request.path.clone();
+                    } else {
+                        view.open_tabs.push(request.path.clone());
+                    }
+                    if preview {
+                        view.preview_tab = Some(request.path.clone());
+                    }
                 }
                 view.selected_file = Some(request.path);
                 view.reveal_selection();

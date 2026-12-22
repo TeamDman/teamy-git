@@ -95,6 +95,13 @@ impl ViewExplorerOperation {
                 view.explorer_visible = true;
                 return Ok(());
             }
+            Action::Sort(sort) => {
+                if view.explorer_sort != *sort {
+                    view.explorer_anchor = None;
+                }
+                view.explorer_sort = *sort;
+                return Ok(());
+            }
             Action::Scroll(scroll) => {
                 return Self::scroll(view, tree, scroll);
             }
@@ -166,7 +173,8 @@ impl ViewExplorerOperation {
         }
         let expanded =
             (view.explorer_layout == ExplorerLayout::Tree).then_some(view.expanded_dirs.as_slice());
-        let target = scroll.resolve(tree.order(expanded), view.explorer_anchor.as_ref())
+        let rows = tree.sorted_visible(expanded, view.explorer_sort, expanded.is_none());
+        let target = scroll.resolve(rows.iter().map(|row| (&row.path, row.is_folder())), view.explorer_anchor.as_ref())
             .ok_or_else(|| StoreError::Validation {
                 detail: "No matching Explorer row. Check the current layout and expand its parents or use --reveal-path.".into()
             })?;

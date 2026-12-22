@@ -1,6 +1,7 @@
 use super::ExplorerVisibilityArg;
 use crate::domain::ExplorerAction;
 use crate::domain::ExplorerLayout;
+use crate::domain::ExplorerSort;
 use crate::domain::RepoRelativePath;
 use arbitrary::Arbitrary;
 use facet::Facet;
@@ -16,6 +17,9 @@ pub struct ExplorerOptions {
     /// Show a flat list or a compact folder tree.
     #[facet(args::named)]
     pub layout: Option<ExplorerLayout>,
+    /// Order changed files by path name or Git change status.
+    #[facet(args::named)]
+    pub sort: Option<ExplorerSort>,
     /// Open a changed folder and its parents in the tree.
     #[facet(args::named)]
     pub expand: Option<String>,
@@ -44,6 +48,7 @@ impl ExplorerOptions {
             self.visibility
                 .map(|v| ExplorerAction::Visibility(matches!(v, ExplorerVisibilityArg::Show))),
             self.layout.map(ExplorerAction::Layout),
+            self.sort.map(ExplorerAction::Sort),
             self.expand
                 .map(RepoRelativePath::parse)
                 .transpose()?
@@ -64,7 +69,7 @@ impl ExplorerOptions {
         .flatten();
         let (Some(action), None) = (choices.next(), choices.next()) else {
             eyre::bail!(
-                "Choose one of --visibility, --layout, --expand, --collapse, --expand-all, --collapse-all, --reveal or --reveal-path."
+                "Choose one of --visibility, --layout, --sort, --expand, --collapse, --expand-all, --collapse-all, --reveal or --reveal-path."
             );
         };
         Ok(action)

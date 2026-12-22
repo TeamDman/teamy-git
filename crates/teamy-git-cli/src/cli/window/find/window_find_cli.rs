@@ -33,6 +33,9 @@ pub struct WindowFindArgs {
     /// Close the find bar.
     #[facet(args::named, default)]
     pub dismiss: bool,
+    /// Open or close the find bar, like the toolbar button.
+    #[facet(args::named, default)]
+    pub toggle: bool,
 }
 
 impl WindowFindArgs {
@@ -45,26 +48,37 @@ impl WindowFindArgs {
             self.text.is_some() || (!self.case_sensitive && !self.whole_word),
             "--case-sensitive and --whole-word require --text"
         );
-        let action = match (
-            self.text,
-            self.direction.as_deref(),
-            self.pick,
-            self.dismiss,
-        ) {
-            (Some(text), None, None, false) => FindAction::Search(FindOptions {
-                text,
-                case_sensitive: self.case_sensitive,
-                whole_word: self.whole_word,
-            }),
-            (None, Some("next"), None, false) => FindAction::Next,
-            (None, Some("previous"), None, false) => FindAction::Previous,
-            (None, None, Some(number), false) if number > 0 => FindAction::Pick(number),
-            (None, None, None, true) => FindAction::Dismiss,
-            (None, None, None, false) => FindAction::Prompt,
-            _ => {
-                eyre::bail!(
-                    "Choose --text TEXT, --direction next or previous, --pick NUMBER, or --dismiss."
-                );
+        let action = if self.toggle {
+            eyre::ensure!(
+                self.text.is_none()
+                    && self.direction.is_none()
+                    && self.pick.is_none()
+                    && !self.dismiss,
+                "Use --toggle by itself."
+            );
+            FindAction::Toggle
+        } else {
+            match (
+                self.text,
+                self.direction.as_deref(),
+                self.pick,
+                self.dismiss,
+            ) {
+                (Some(text), None, None, false) => FindAction::Search(FindOptions {
+                    text,
+                    case_sensitive: self.case_sensitive,
+                    whole_word: self.whole_word,
+                }),
+                (None, Some("next"), None, false) => FindAction::Next,
+                (None, Some("previous"), None, false) => FindAction::Previous,
+                (None, None, Some(number), false) if number > 0 => FindAction::Pick(number),
+                (None, None, None, true) => FindAction::Dismiss,
+                (None, None, None, false) => FindAction::Prompt,
+                _ => {
+                    eyre::bail!(
+                        "Choose --text TEXT, --direction next or previous, --pick NUMBER, or --dismiss."
+                    );
+                }
             }
         };
         Ok(CliOutput::facet(client.find(&id, action).await?))
