@@ -271,7 +271,8 @@ impl ReviewGuiApp {
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
-        reason = "Viewport extents are rounded nonnegative physical pixels"
+        clippy::too_many_lines,
+        reason = "Viewport extents are rounded nonnegative physical pixels and snapshot maps every live UI field directly"
     )]
     fn snapshot(&self) -> LiveWindowSnapshot {
         let window_id = self.server.window_id();
@@ -800,7 +801,7 @@ impl ReviewGuiApp {
                     .navigator
                     .definition_to_open
                     .take()
-                    .map(|(side, symbol)| {
+                    .and_then(|(side, symbol)| {
                         (!active.pin_sfm_definition()).then_some(PickerAction::Definition(
                             DefinitionAction::Search {
                                 side,
@@ -810,7 +811,6 @@ impl ReviewGuiApp {
                             },
                         ))
                     })
-                    .flatten()
             })
             .or_else(|| {
                 active

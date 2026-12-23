@@ -104,6 +104,19 @@ fn visit(
     Some(())
 }
 
+fn is_simple_identifier(s: &str) -> bool {
+    !s.is_empty()
+        && s.bytes()
+            .next()
+            .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
+        && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        && s != "self"
+}
+
+fn is_qualified_import(s: &str) -> bool {
+    s.split("::").all(is_simple_identifier)
+}
+
 /// Only straightforward, unadorned imports in unchanged order are normalized.
 /// Aliases, globs, nested groups, comments, self imports, and public imports stay exact.
 fn simple_imports(text: &str) -> Option<Vec<String>> {
@@ -127,19 +140,8 @@ fn simple_imports(text: &str) -> Option<Vec<String>> {
         return None;
     }
     let compact: String = path.chars().filter(|c| !c.is_ascii_whitespace()).collect();
-    fn identifier(s: &str) -> bool {
-        !s.is_empty()
-            && s.bytes()
-                .next()
-                .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
-            && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
-            && s != "self"
-    }
-    fn qualified(s: &str) -> bool {
-        s.split("::").all(identifier)
-    }
     if let Some((prefix, group)) = compact.split_once("::{") {
-        if !qualified(prefix) {
+        if !is_qualified_import(prefix) {
             return None;
         }
         let members = group.strip_suffix('}')?;
@@ -149,10 +151,10 @@ fn simple_imports(text: &str) -> Option<Vec<String>> {
         }
         members
             .split(',')
-            .map(|member| identifier(member).then(|| format!("{prefix}::{member}")))
+            .map(|member| is_simple_identifier(member).then(|| format!("{prefix}::{member}")))
             .collect()
     } else {
-        qualified(&compact).then_some(vec![compact])
+        is_qualified_import(&compact).then_some(vec![compact])
     }
 }
 

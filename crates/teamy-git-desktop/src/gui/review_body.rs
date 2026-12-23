@@ -42,6 +42,10 @@ use eframe::egui::text_edit::TextEditOutput;
 use eframe::egui::{self};
 
 #[derive(Debug)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "Independent render-pass flags for read-only, seek, deletion and changes-only state"
+)]
 pub(super) struct ReviewBody<'a> {
     pub(super) drafts: Vec<&'a DraftSummary>,
     reveal: Option<egui::Rect>,
@@ -226,31 +230,7 @@ impl ReviewBody<'_> {
         self.seek_source = seek && (position.source.is_some() || position.deletion.is_some());
         let source = doc.render_mode == RenderMode::PlainSource;
         let changes_only = self.changes_only && !source;
-        let visible = changes_only.then(|| {
-            let target = self.target.map(|t| t.block);
-            let find = self
-                .find
-                .as_ref()
-                .and_then(|bar| bar.hits.get(bar.current))
-                .map(|hit| hit.row);
-            let draft_ranges: Vec<_> = self
-                .drafts
-                .iter()
-                .filter(|d| d.side == DiffSide::Head)
-                .map(|d| d.byte_range)
-                .collect();
-            let source_hit = self
-                .source_match
-                .and_then(|range| MarkdownTarget::at_byte(blocks, range.start))
-                .map(|target| target.block);
-            visible_markdown_blocks(
-                blocks,
-                source_len,
-                added,
-                &[target, find, source_hit],
-                &draft_ranges,
-            )
-        });
+        let visible = changes_only.then(|| self.visible_blocks(blocks, source_len, added));
         let mut scroll = ScrollArea::vertical()
             .animated(false)
             .auto_shrink([false, false])
@@ -317,6 +297,37 @@ impl ReviewBody<'_> {
         position.offset = output.state.offset.y;
         position.target = self.target;
         position.deletion_visible = self.deletion_visible;
+    }
+
+    fn visible_blocks(
+        &self,
+        blocks: &[DocumentBlock],
+        source_len: usize,
+        added: &[ByteRange],
+    ) -> Vec<bool> {
+        let target = self.target.map(|t| t.block);
+        let find = self
+            .find
+            .as_ref()
+            .and_then(|bar| bar.hits.get(bar.current))
+            .map(|hit| hit.row);
+        let draft_ranges: Vec<_> = self
+            .drafts
+            .iter()
+            .filter(|d| d.side == DiffSide::Head)
+            .map(|d| d.byte_range)
+            .collect();
+        let source_hit = self
+            .source_match
+            .and_then(|range| MarkdownTarget::at_byte(blocks, range.start))
+            .map(|target| target.block);
+        visible_markdown_blocks(
+            blocks,
+            source_len,
+            added,
+            &[target, find, source_hit],
+            &draft_ranges,
+        )
     }
 
     fn empty_state(ui: &mut Ui, state: &ReviewWindowState) {
@@ -828,7 +839,12 @@ mod preview_filter_tests {
     #[test]
     fn rendered_changes_only_hides_unchanged_text_and_full_restores_it() {
         use crate::domain::DiffUpdate;
-        use eframe::egui::{Context, Pos2, RawInput, Rect, Shape, vec2};
+        use eframe::egui::Context;
+        use eframe::egui::Pos2;
+        use eframe::egui::RawInput;
+        use eframe::egui::Rect;
+        use eframe::egui::Shape;
+        use eframe::egui::vec2;
         let (_dir, mut state) = markdown_change(
             Some("# Example\n\nKeep this paragraph.\n\nOld prose.\n"),
             "# Example\n\nKeep this paragraph.\n\nNew prose.\n",

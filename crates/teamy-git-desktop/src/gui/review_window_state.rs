@@ -639,8 +639,8 @@ impl ReviewWindowState {
     pub(super) fn file_position(&self) -> Option<usize> {
         let path = self.view.selected_file.as_ref()?;
         self.matching_files
-            .binary_search_by(|&i| self.files[i].path.cmp(path))
-            .ok()
+            .iter()
+            .position(|&i| &self.files[i].path == path)
     }
 
     pub fn step_changed_file(&mut self, forward: bool) {
@@ -656,10 +656,28 @@ impl ReviewWindowState {
                 detail: "No files match this filter.".into(),
             });
         }
-        let position = self.view.selected_file.as_ref().map_or(Err(0), |path| {
-            self.matching_files
-                .binary_search_by(|&i| self.files[i].path.cmp(path))
-        });
+        let sort = self.view.explorer_sort;
+        let position = match self.view.selected_file.as_ref() {
+            None => Err(0),
+            Some(path) => {
+                if let Some(exact) = self
+                    .matching_files
+                    .iter()
+                    .position(|&i| &self.files[i].path == path)
+                {
+                    Ok(exact)
+                } else if let Some(current) = self.current_file() {
+                    self.matching_files.binary_search_by(|&i| {
+                        let item = &self.files[i];
+                        sort.rank(item.change_kind)
+                            .cmp(&sort.rank(current.change_kind))
+                            .then_with(|| item.path.cmp(&current.path))
+                    })
+                } else {
+                    Err(0)
+                }
+            }
+        };
         // A progress filter can hide the selected file immediately after it
         // is marked. Continue from that place in the sorted file list.
         let next = match (forward, position) {
@@ -931,7 +949,77 @@ mod tests {
         markdown_fixture("Passage\n")
     }
     #[test]
+    fn status_sort_preserves_file_position_and_stepping_order() {
+        use crate::domain::ExplorerAction;
+        use crate::domain::ExplorerSort;
+        use crate::domain::FileChangeKind;
+        use crate::gui::test_review::source_changes;
+
+        let (_dir, mut state) = source_changes(
+            Some("before\n"),
+            "after\n",
+            &["a_deleted.md", "b_modified.md", "c_added.md"],
+        );
+        state.files[0].change_kind = FileChangeKind::Deleted;
+        state.files[1].change_kind = FileChangeKind::Modified;
+        state.files[2].change_kind = FileChangeKind::Added;
+        state
+            .configure_explorer(
+                ExplorerAction::Sort(ExplorerSort::Status),
+                state.view.view_revision,
+            )
+            .unwrap();
+        let ordered: Vec<&str> = state
+            .matching_files
+            .iter()
+            .map(|&i| state.files[i].path.as_str())
+            .collect();
+        assert_eq!(ordered, ["c_added.md", "b_modified.md", "a_deleted.md"]);
+
+        state
+            .select_file(RepoRelativePath::parse("c_added.md").unwrap(), None)
+            .unwrap();
+        assert_eq!(state.file_position(), Some(0));
+
+        state.step_changed_file(true);
+        assert_eq!(
+            state
+                .view
+                .selected_file
+                .as_ref()
+                .map(RepoRelativePath::as_str),
+            Some("b_modified.md")
+        );
+        assert_eq!(state.file_position(), Some(1));
+
+        state.step_changed_file(true);
+        assert_eq!(
+            state
+                .view
+                .selected_file
+                .as_ref()
+                .map(RepoRelativePath::as_str),
+            Some("a_deleted.md")
+        );
+        assert_eq!(state.file_position(), Some(2));
+
+        state.step_changed_file(false);
+        assert_eq!(
+            state
+                .view
+                .selected_file
+                .as_ref()
+                .map(RepoRelativePath::as_str),
+            Some("b_modified.md")
+        );
+        assert_eq!(state.file_position(), Some(1));
+    }
+
+    #[test]
     fn preview_slot_is_reused_until_kept_and_find_toggles() {
+        use crate::window_ipc::FindAction;
+        use std::slice;
+
         let (_dir, mut state) = fixture();
         let a = state.files[0].path.clone();
         let b = state.files[1].path.clone();
@@ -940,7 +1028,7 @@ mod tests {
         state.preview_file(a.clone()).unwrap();
         assert_eq!(state.view.preview_tab, Some(a.clone()));
         state.preview_file(b.clone()).unwrap();
-        assert_eq!(state.view.open_tabs, [b.clone()]);
+        assert_eq!(state.view.open_tabs, slice::from_ref(&b));
         assert_eq!(state.view.preview_tab, Some(b.clone()));
         state
             .tab(TabAction::Keep(None), state.view.view_revision)
@@ -952,9 +1040,9 @@ mod tests {
             .load_view(&state.view.session_id, &state.view.view_id)
             .unwrap();
         assert_eq!(stored.preview_tab, Some(a));
-        state.find(crate::window_ipc::FindAction::Toggle).unwrap();
+        state.find(FindAction::Toggle).unwrap();
         assert!(state.find_bar.is_some());
-        state.find(crate::window_ipc::FindAction::Toggle).unwrap();
+        state.find(FindAction::Toggle).unwrap();
         assert!(state.find_bar.is_none());
     }
 

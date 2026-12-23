@@ -184,7 +184,10 @@ impl ChangedFiles {
                 TreeEntry::File { .. } if selected != Some(&path) => state.preview_file(path),
                 TreeEntry::File { .. } => Ok(()),
             }
-        } else if open_first && let Some(file) = state.files.first() {
+        } else if open_first
+            && let Some(&index) = state.matching_files.first()
+            && let Some(file) = state.files.get(index)
+        {
             state.preview_file(file.path.clone())
         } else {
             Ok(())

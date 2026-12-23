@@ -5836,6 +5836,7 @@ dependencies = [
  "teamy-git-review",
  "teamy-git-window",
  "tokio",
+ "tracing",
 ]
 
 [[package]]

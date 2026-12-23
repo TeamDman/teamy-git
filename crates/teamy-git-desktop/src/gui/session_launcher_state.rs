@@ -285,6 +285,7 @@ mod tests {
     use crate::domain::ComparisonIdentity;
     use crate::domain::DiffSettings;
     use crate::domain::ExplorerLayout;
+    use crate::domain::ExplorerSort;
     use crate::domain::GitObjectId;
     use crate::domain::RenderMode;
     use crate::domain::ReviewSource;
@@ -330,7 +331,7 @@ mod tests {
             explorer_visible: true,
             drafts_visible: false,
             explorer_layout: ExplorerLayout::default(),
-            explorer_sort: Default::default(),
+            explorer_sort: ExplorerSort::default(),
             explorer_hover_preview: false,
             diff: DiffSettings::default(),
             expanded_dirs: vec![],

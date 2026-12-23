@@ -217,14 +217,25 @@ fn moving_focus_at_fractional_scales_keeps_the_whole_row_inside_the_clip() {
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    clippy::cast_precision_loss,
+    reason = "End-to-end hover preview frame test exercises both list and tree layouts against pixel bounds"
+)]
 fn wheel_only_hover_preview_follows_rows_in_both_layouts() {
     use super::ChangedFiles;
     use super::test_review::source_changes;
     use super::theme;
-    use crate::domain::{ExplorerAction, ExplorerLayout};
-    use eframe::egui::{
-        Context, Event, Modifiers, MouseWheelUnit, Pos2, RawInput, TouchPhase, vec2,
-    };
+    use crate::domain::ExplorerAction;
+    use crate::domain::ExplorerLayout;
+    use eframe::egui::Context;
+    use eframe::egui::Event;
+    use eframe::egui::Modifiers;
+    use eframe::egui::MouseWheelUnit;
+    use eframe::egui::Pos2;
+    use eframe::egui::RawInput;
+    use eframe::egui::TouchPhase;
+    use eframe::egui::vec2;
     for layout in [ExplorerLayout::List, ExplorerLayout::Tree] {
         let names: Vec<String> = (0..24).map(|i| format!("file{i:02}.md")).collect();
         let paths: Vec<&str> = names.iter().map(String::as_str).collect();
@@ -266,10 +277,18 @@ fn wheel_only_hover_preview_follows_rows_in_both_layouts() {
         let row = first.rows.values().nth(2).unwrap();
         let pointer = Pos2::new(
             f32::from(
-                i16::try_from((row.visible_bounds.left + row.visible_bounds.right) / 2).unwrap(),
+                i16::try_from(i32::midpoint(
+                    row.visible_bounds.left,
+                    row.visible_bounds.right,
+                ))
+                .unwrap(),
             ),
             f32::from(
-                i16::try_from((row.visible_bounds.top + row.visible_bounds.bottom) / 2).unwrap(),
+                i16::try_from(i32::midpoint(
+                    row.visible_bounds.top,
+                    row.visible_bounds.bottom,
+                ))
+                .unwrap(),
             ),
         );
         frame(

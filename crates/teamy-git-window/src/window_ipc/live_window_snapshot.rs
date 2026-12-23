@@ -40,7 +40,10 @@ use facet::Facet;
 use teamy_git_review::store::ViewSplitRatios;
 
 #[derive(Clone, Debug, Facet, PartialEq)]
-
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "Wire snapshot reports independent live UI visibility and hover flags"
+)]
 pub struct LiveWindowSnapshot {
     pub window_id: WindowId,
     #[facet(default)]

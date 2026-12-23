@@ -77,7 +77,7 @@ impl ViewSelectFileOperation {
                 }
                 if !view.open_tabs.contains(&request.path) {
                     let slot = preview
-                        .then(|| view.preview_tab.as_ref())
+                        .then_some(view.preview_tab.as_ref())
                         .flatten()
                         .and_then(|path| view.open_tabs.iter().position(|p| p == path));
                     if let Some(index) = slot {

@@ -1,7 +1,7 @@
 mod change_content;
-mod rust_formatting;
 mod file_hunk_summary;
 mod pinned_listing;
+mod rust_formatting;
 pub(crate) use change_content::ChangeContent;
 mod blob_pair;
 pub(crate) use blob_pair::BlobPair;

@@ -5,6 +5,7 @@ use super::ViewShowReport;
 use crate::domain::ChangedFile;
 use crate::domain::DiffSettings;
 use crate::domain::ExplorerLayout;
+use crate::domain::ExplorerSort;
 use crate::domain::GitFileMode;
 use crate::domain::JarPair;
 use crate::domain::RenderMode;
@@ -73,7 +74,7 @@ impl ViewOpenOperation {
             explorer_visible: true,
             drafts_visible: false,
             explorer_layout: ExplorerLayout::default(),
-            explorer_sort: Default::default(),
+            explorer_sort: ExplorerSort::default(),
             explorer_hover_preview: false,
             diff: DiffSettings {
                 context: jars.map(|_| 5),

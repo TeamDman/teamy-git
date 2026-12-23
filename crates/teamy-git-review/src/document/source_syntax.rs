@@ -97,6 +97,7 @@ impl SourceDiff {
         }
     }
 
+    #[must_use]
     pub fn source_tokens(path: &RepoRelativePath, text: &str) -> Vec<Vec<SyntaxSpan>> {
         if text.is_empty() || u32::try_from(text.len()).is_err() {
             return Vec::new();

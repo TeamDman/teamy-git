@@ -39,6 +39,7 @@ use eframe::egui::WidgetType;
 use eframe::egui::text::LayoutJob;
 use eframe::egui::text::TextWrapping;
 use eframe::egui::vec2;
+use std::time::Duration;
 
 #[derive(Debug, Default)]
 pub(super) struct ChangedFiles {
@@ -553,7 +554,7 @@ impl ChangedFiles {
         let remaining = 0.12 - (now - start);
         if remaining > 0.0 {
             ui.ctx()
-                .request_repaint_after(std::time::Duration::from_secs_f64(remaining));
+                .request_repaint_after(Duration::from_secs_f64(remaining));
             None
         } else {
             Some(path)

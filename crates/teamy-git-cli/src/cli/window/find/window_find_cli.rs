@@ -11,6 +11,10 @@ use figue as args;
 /// Find literal text in the current source diff or rendered Markdown.
 #[derive(Arbitrary, Debug, Facet, PartialEq)]
 #[facet(rename_all = "kebab-case")]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "Independent CLI switches are validated into a single FindAction"
+)]
 pub struct WindowFindArgs {
     /// Live window ID from window list.
     #[facet(args::named)]

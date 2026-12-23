@@ -4,6 +4,10 @@ use facet::Facet;
 
 /// A live SFM definition pane. The source body stays in the reader.
 #[derive(Clone, Debug, Facet, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "Wire snapshot exposes independent boolean flags from the live SFM definition pane"
+)]
 pub struct SfmDefinitionSnapshot {
     #[facet(default)]
     pub tab: u64,

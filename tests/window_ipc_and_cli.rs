@@ -179,6 +179,10 @@ fn png() -> Vec<u8> {
     bytes
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "Test IPC fixture constructs a complete LiveWindowSnapshot and handler loop"
+)]
 fn host(dir: &TempDir) -> (WindowIpcServerHandle, Arc<AtomicUsize>) {
     let (tx, mut rx) = mpsc::channel(16);
     let wakes = Arc::new(AtomicUsize::new(0));

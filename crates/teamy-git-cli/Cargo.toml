@@ -24,6 +24,7 @@ teamy-git-projects = { path = "../teamy-git-projects" }
 teamy-git-review = { path = "../teamy-git-review" }
 teamy-git-window = { path = "../teamy-git-window" }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "sync", "time"] }
+tracing.workspace = true
 
 http-body-util = "0.1"
 hyper = { version = "1", features = ["server", "http1"] }

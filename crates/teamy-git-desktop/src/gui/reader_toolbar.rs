@@ -11,6 +11,7 @@ use super::theme;
 use crate::domain::RepoRelativePath;
 use crate::domain::ReviewStatus;
 use crate::domain::TabAction;
+use crate::window_ipc::FindAction;
 use eframe::egui::Align;
 use eframe::egui::Button;
 use eframe::egui::Checkbox;
@@ -67,10 +68,16 @@ impl AttachedReviewSession {
                 {
                     self.action(UiAction::ToggleExplorer, notice);
                 }
-                if ui.add_enabled(self.state.document.is_some(),Button::selectable(self.state.find_bar.is_some(),"Find")).on_hover_text("Find in this file   Ctrl+F").clicked(){
-                    if let Err(error) = self.state.find(crate::window_ipc::FindAction::Toggle) {
-                        *notice = Some(error.to_string());
-                    }
+                if ui
+                    .add_enabled(
+                        self.state.document.is_some(),
+                        Button::selectable(self.state.find_bar.is_some(), "Find"),
+                    )
+                    .on_hover_text("Find in this file   Ctrl+F")
+                    .clicked()
+                    && let Err(error) = self.state.find(FindAction::Toggle)
+                {
+                    *notice = Some(error.to_string());
                 }
                 if ui.button("Checks")
                     .on_hover_text("Review questions for the filtered files   F8")
@@ -116,6 +123,20 @@ impl AttachedReviewSession {
                 });
             });
         });
+        Self::show_toolbar_notice(
+            ui,
+            notice,
+            self.state.selection_error.as_deref(),
+            self.state.view.drafts_visible,
+        );
+    }
+
+    fn show_toolbar_notice(
+        ui: &mut Ui,
+        notice: &mut Option<String>,
+        selection_error: Option<&str>,
+        drafts_visible: bool,
+    ) {
         if let Some(message) = notice.as_ref() {
             if ui
                 .horizontal_wrapped(|ui| {
@@ -126,8 +147,8 @@ impl AttachedReviewSession {
             {
                 *notice = None;
             }
-        } else if let Some(error) = &self.state.selection_error
-            && !self.state.view.drafts_visible
+        } else if let Some(error) = selection_error
+            && !drafts_visible
         {
             ui.colored_label(theme::WARNING, error);
         }

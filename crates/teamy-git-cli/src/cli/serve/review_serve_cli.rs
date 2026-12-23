@@ -1,12 +1,14 @@
 use super::mobile_review::MobileReview;
 use crate::cli::output::CliOutput;
 use arbitrary::Arbitrary;
-use eyre::{Context, ensure};
+use eyre::Context;
+use eyre::ensure;
 use facet::Facet;
 use figue as args;
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
-use hyper_util::rt::{TokioIo, TokioTimer};
+use hyper_util::rt::TokioIo;
+use hyper_util::rt::TokioTimer;
 use std::convert::Infallible;
 use std::net::Ipv4Addr;
 use std::sync::Arc;
@@ -14,6 +16,8 @@ use std::time::Duration;
 use teamy_cancellation::CancellationScope;
 use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
+use tokio::task::spawn_blocking;
+use tokio::time::timeout;
 
 #[derive(Arbitrary, Debug, Facet, PartialEq)]
 #[facet(rename_all = "kebab-case")]
@@ -37,7 +41,7 @@ impl ServeArgs {
         ensure!(self.port != 0, "port must be between 1 and 65535");
         let port = self.port;
         let app = Arc::new(
-            tokio::task::spawn_blocking(move || MobileReview::load(self))
+            spawn_blocking(move || MobileReview::load(self))
                 .await
                 .wrap_err("could not prepare the saved review")??,
         );
@@ -67,12 +71,20 @@ impl ServeArgs {
                     .max_headers(32)
                     .max_buf_size(8192)
                     .keep_alive(false);
-                let result = tokio::time::timeout(
+                match timeout(
                     Duration::from_secs(8),
                     http.serve_connection(TokioIo::new(socket), service),
                 )
-                .await;
-                drop(result);
+                .await
+                {
+                    Ok(Ok(())) => {}
+                    Ok(Err(error)) => {
+                        tracing::debug!(%error, "Loopback mobile review connection ended with HTTP error");
+                    }
+                    Err(_elapsed) => {
+                        tracing::debug!("Loopback mobile review connection timed out after 8s");
+                    }
+                }
                 drop(permit);
             });
         }

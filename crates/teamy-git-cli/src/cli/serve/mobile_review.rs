@@ -1,17 +1,34 @@
-use super::mobile_wire::{ContextPage, DiffPage, File, PageGap, Review, Row};
+use super::mobile_wire::ContextPage;
+use super::mobile_wire::DiffPage;
+use super::mobile_wire::File;
+use super::mobile_wire::PageGap;
+use super::mobile_wire::Review;
+use super::mobile_wire::Row;
 use super::review_serve_cli::ServeArgs;
-use crate::domain::{EolMode, FileChangeKind, SessionId};
-use crate::operations::{DiffOptions, FilesDiffOperation, FilesListOperation, FilesListRequest};
+use crate::domain::EolMode;
+use crate::domain::FileChangeKind;
+use crate::domain::SessionId;
+use crate::operations::DiffOptions;
+use crate::operations::FilesDiffOperation;
+use crate::operations::FilesListOperation;
+use crate::operations::FilesListRequest;
 use crate::paths::AppHome;
 use crate::store::SessionStore;
-use eyre::{Context, ensure};
+use eyre::Context;
+use eyre::ensure;
 use http_body_util::Full;
+use hyper::Method;
+use hyper::Request;
+use hyper::Response;
+use hyper::StatusCode;
 use hyper::body::Bytes;
-use hyper::header::{
-    AUTHORIZATION, CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE, TRANSFER_ENCODING,
-    X_CONTENT_TYPE_OPTIONS,
-};
-use hyper::{Method, Request, Response, StatusCode};
+use hyper::header::AUTHORIZATION;
+use hyper::header::CACHE_CONTROL;
+use hyper::header::CONTENT_LENGTH;
+use hyper::header::CONTENT_TYPE;
+use hyper::header::TRANSFER_ENCODING;
+use hyper::header::X_CONTENT_TYPE_OPTIONS;
+use std::fmt::Display;
 use std::fs;
 use std::io::Read;
 use std::ops::Range;
@@ -307,10 +324,21 @@ fn parse_token(bytes: &[u8]) -> eyre::Result<[u8; 64]> {
     Ok(bytes.try_into()?)
 }
 
-fn json<E>(encoded: Result<Vec<u8>, E>) -> Response<Full<Bytes>> {
+fn json<E: Display>(encoded: Result<Vec<u8>, E>) -> Response<Full<Bytes>> {
     match encoded {
         Ok(body) if body.len() <= MAX_RESPONSE => response(StatusCode::OK, Bytes::from(body)),
-        _ => failure(StatusCode::INTERNAL_SERVER_ERROR),
+        Ok(body) => {
+            tracing::warn!(
+                bytes = body.len(),
+                max_bytes = MAX_RESPONSE,
+                "Mobile review JSON response exceeded maximum response size"
+            );
+            failure(StatusCode::INTERNAL_SERVER_ERROR)
+        }
+        Err(error) => {
+            tracing::warn!(%error, "Failed to encode mobile review JSON response");
+            failure(StatusCode::INTERNAL_SERVER_ERROR)
+        }
     }
 }
 
@@ -334,6 +362,7 @@ fn response(status: StatusCode, body: Bytes) -> Response<Full<Bytes>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::str::from_utf8;
 
     fn request(uri: &str, token: bool) -> Request<()> {
         let mut request = Request::builder().uri(uri);
@@ -388,12 +417,12 @@ mod tests {
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(response.headers()[CACHE_CONTROL], "no-store");
         let body = response.into_body().collect().await.unwrap().to_bytes();
-        let body = core::str::from_utf8(&body).unwrap();
+        let body = from_utf8(&body).unwrap();
         assert!(body.contains(r#""next_offset":100"#));
         assert_eq!(body.matches(r#""kind":"added""#).count(), PAGE_ROWS);
         let response = api.respond(&request("/v1/diff/0?offset=100", true));
         let body = response.into_body().collect().await.unwrap().to_bytes();
-        let body = core::str::from_utf8(&body).unwrap();
+        let body = from_utf8(&body).unwrap();
         assert!(body.contains(r#""next_offset":null"#));
         assert_eq!(body.matches(r#""kind":"added""#).count(), 1);
     }
@@ -458,11 +487,7 @@ mod tests {
             .await
             .unwrap()
             .to_bytes();
-        assert!(
-            core::str::from_utf8(&body)
-                .unwrap()
-                .contains(r#""gaps":[]"#)
-        );
+        assert!(from_utf8(&body).unwrap().contains(r#""gaps":[]"#));
         assert_eq!(
             api.respond(&request("/v1/context/0/1", false)).status(),
             StatusCode::UNAUTHORIZED
@@ -478,7 +503,7 @@ mod tests {
             .await
             .unwrap()
             .to_bytes();
-        let body = core::str::from_utf8(&body).unwrap();
+        let body = from_utf8(&body).unwrap();
         assert_eq!(body.matches(r#""kind":"context""#).count(), 11);
         assert!(body.contains(r#""base_line":16,"head_line":18"#));
         assert!(body.contains(r#""base_line":26,"head_line":28,"text":"static void handle(""#));
@@ -486,8 +511,18 @@ mod tests {
 
     #[test]
     fn rejects_invalid_credential_shape() {
-        assert!(parse_token(&[b'a'; 64]).is_ok());
-        assert!(parse_token(&[b'a'; 65]).is_err());
-        assert!(parse_token(&[b'q'; 64]).is_err());
+        parse_token(&[b'a'; 64]).unwrap();
+        assert!(
+            parse_token(&[b'a'; 65])
+                .unwrap_err()
+                .to_string()
+                .contains("64 hex characters")
+        );
+        assert!(
+            parse_token(&[b'q'; 64])
+                .unwrap_err()
+                .to_string()
+                .contains("64 hex characters")
+        );
     }
 }

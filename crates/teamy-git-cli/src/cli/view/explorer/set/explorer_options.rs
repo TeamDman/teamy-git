@@ -1,3 +1,4 @@
+use super::ExplorerHoverPreviewArg;
 use super::ExplorerVisibilityArg;
 use crate::domain::ExplorerAction;
 use crate::domain::ExplorerLayout;
@@ -22,7 +23,7 @@ pub struct ExplorerOptions {
     pub sort: Option<ExplorerSort>,
     /// Preview the hovered file without clicking (on/off).
     #[facet(args::named)]
-    pub hover_preview: Option<bool>,
+    pub hover_preview: Option<ExplorerHoverPreviewArg>,
     /// Open a changed folder and its parents in the tree.
     #[facet(args::named)]
     pub expand: Option<String>,
@@ -52,7 +53,8 @@ impl ExplorerOptions {
                 .map(|v| ExplorerAction::Visibility(matches!(v, ExplorerVisibilityArg::Show))),
             self.layout.map(ExplorerAction::Layout),
             self.sort.map(ExplorerAction::Sort),
-            self.hover_preview.map(ExplorerAction::HoverPreview),
+            self.hover_preview
+                .map(|v| ExplorerAction::HoverPreview(matches!(v, ExplorerHoverPreviewArg::On))),
             self.expand
                 .map(RepoRelativePath::parse)
                 .transpose()?
