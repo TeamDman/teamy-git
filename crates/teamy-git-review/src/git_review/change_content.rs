@@ -66,13 +66,28 @@ impl ChangeContent {
         (None, spacing)
     }
 
+    pub fn rust_formatting(&self, file: &ChangedFile) -> bool {
+        file.path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("rs"))
+            && self
+                .modified_text(file)
+                .is_some_and(|(before, after, _)| super::rust_formatting::equivalent(before, after))
+    }
+
     pub fn matches(&self, file: &ChangedFile, filter: ContentFilter) -> bool {
         let spacing = matches!(
             filter,
             ContentFilter::JavaSpacing | ContentFilter::Unclassified
         );
         let (exact, formatting) = self.classify(file, spacing);
-        filter.matches(exact, formatting)
+        let rust_formatting = exact.is_none()
+            && matches!(
+                filter,
+                ContentFilter::RustFormatting | ContentFilter::Unclassified
+            )
+            && self.rust_formatting(file);
+        filter.matches(exact, formatting, rust_formatting)
     }
 
     pub fn base_anchorable(&self, file: &ChangedFile) -> bool {

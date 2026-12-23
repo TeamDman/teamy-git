@@ -19,8 +19,10 @@ pub enum ContentFilter {
     Endings,
     /// Only changes between matching Java tokens, with or without a banner.
     JavaSpacing,
-    /// Everything remaining after excluding banner, endings and Java spacing.
+    /// Everything remaining after excluding recognized formatting changes.
     Unclassified,
+    /// Matching Rust syntax, with selected formatting transformations.
+    RustFormatting,
 }
 
 impl ContentFilter {
@@ -29,11 +31,13 @@ impl ContentFilter {
         self,
         evidence: Option<TextEquivalence>,
         spacing: Option<JavaFormatting>,
+        rust_formatting: bool,
     ) -> bool {
         match self {
             Self::Other => evidence.is_none(),
             Self::JavaSpacing => spacing.is_some(),
-            Self::Unclassified => evidence.is_none() && spacing.is_none(),
+            Self::RustFormatting => rust_formatting,
+            Self::Unclassified => evidence.is_none() && spacing.is_none() && !rust_formatting,
             Self::Equivalent => evidence.is_some(),
             Self::Banner => evidence.is_some_and(|detail| detail.banner_side.is_some()),
             Self::Endings => evidence.is_some_and(|detail| detail.banner_side.is_none()),

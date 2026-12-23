@@ -55,6 +55,7 @@ pub(super) struct ReviewBody<'a> {
     click: Option<MarkdownClick>,
     pub(super) find: Option<&'a mut FindBar>,
     pub(super) selection: Option<ReaderSelection>,
+    changes_only: bool,
 }
 
 impl ReviewBody<'_> {
@@ -77,6 +78,7 @@ impl ReviewBody<'_> {
             reveal: None,
             navigation: &doc.navigation,
             reference: false,
+            changes_only: state.view.diff.context == Some(0),
             target: None,
             seek_source: false,
             source_match: None,
@@ -197,6 +199,7 @@ impl ReviewBody<'_> {
             reveal: None,
             navigation,
             reference: true,
+            changes_only: false,
             target: None,
             seek_source: false,
             source_match: None,
@@ -208,23 +211,50 @@ impl ReviewBody<'_> {
     }
 
     fn page(&mut self, ui: &mut Ui, doc: &ReviewDocument, position: &mut MarkdownPosition) {
-        let (blocks, trailing) = match &doc.state {
+        let (blocks, trailing, added, source_len) = match &doc.state {
             DocumentContentState::NonAnchorable { .. } => return,
             DocumentContentState::Anchorable {
                 blocks,
                 trailing_deletions,
-                ..
-            } => (blocks, trailing_deletions),
+                added_byte_ranges,
+                source,
+            } => (blocks, trailing_deletions, added_byte_ranges, source.len()),
         };
         let seek = position.prepare(blocks, &doc.navigation, ui.available_size());
         self.target = position.target;
         self.deletion = position.deletion;
         self.seek_source = seek && (position.source.is_some() || position.deletion.is_some());
         let source = doc.render_mode == RenderMode::PlainSource;
+        let changes_only = self.changes_only && !source;
+        let visible = changes_only.then(|| {
+            let target = self.target.map(|t| t.block);
+            let find = self
+                .find
+                .as_ref()
+                .and_then(|bar| bar.hits.get(bar.current))
+                .map(|hit| hit.row);
+            let draft_ranges: Vec<_> = self
+                .drafts
+                .iter()
+                .filter(|d| d.side == DiffSide::Head)
+                .map(|d| d.byte_range)
+                .collect();
+            let source_hit = self
+                .source_match
+                .and_then(|range| MarkdownTarget::at_byte(blocks, range.start))
+                .map(|target| target.block);
+            visible_markdown_blocks(
+                blocks,
+                source_len,
+                added,
+                &[target, find, source_hit],
+                &draft_ranges,
+            )
+        });
         let mut scroll = ScrollArea::vertical()
             .animated(false)
             .auto_shrink([false, false])
-            .id_salt(("reader", &doc.path, &doc.blob_id, source));
+            .id_salt(("reader", &doc.path, &doc.blob_id, source, changes_only));
         if position.restore {
             scroll = scroll.vertical_scroll_offset(position.offset);
             position.restore = false;
@@ -232,6 +262,20 @@ impl ReviewBody<'_> {
         let output = scroll.show(ui, |ui| {
             let mut i = 0;
             while i < blocks.len() {
+                if let Some(visible) = &visible
+                    && !visible[i]
+                {
+                    let count = visible[i..].iter().take_while(|&&show| !show).count();
+                    ui.label(
+                        theme::secondary(format!(
+                            "⋯ {count} unchanged Markdown block{} hidden",
+                            if count == 1 { "" } else { "s" }
+                        ))
+                        .size(12.),
+                    );
+                    i += count;
+                    continue;
+                }
                 let block = &blocks[i];
                 let used = ui
                     .push_id((&doc.blob_id, source, i), |ui| {
@@ -408,15 +452,11 @@ impl ReviewBody<'_> {
     ) -> usize {
         let columns = columns.max(1).min(blocks.len());
         let mut weights = vec![1_f32; columns];
-        let mut count = 0;
-        for (r, row) in blocks.chunks(columns).enumerate() {
-            if row.len()!=columns || row.iter().any(|b|!matches!(b.kind, Kind::TableCell{columns:n,header} if n==columns && (r==0|| !header))){
-                break;
-            }
+        let count = table_span(blocks, columns);
+        for row in blocks[..count].chunks(columns) {
             for (weight, cell) in weights.iter_mut().zip(row) {
                 *weight = weight.max((cell.char_mappings.len() as f32).sqrt());
             }
-            count += columns;
         }
         if count == 0 {
             return 1;
@@ -655,5 +695,203 @@ impl ReviewBody<'_> {
             },
             ..Default::default()
         }
+    }
+}
+
+/// Keep entire rendered blocks and tables, with headings as context. Source and
+/// comment coordinates always remain the original document's block indices.
+fn visible_markdown_blocks(
+    blocks: &[DocumentBlock],
+    source_len: usize,
+    added: &[ByteRange],
+    targets: &[Option<usize>],
+    drafts: &[ByteRange],
+) -> Vec<bool> {
+    let mut keep: Vec<_> = blocks
+        .iter()
+        .enumerate()
+        .map(|(i, block)| {
+            let start = if i == 0 { 0 } else { block.source_start };
+            let end = blocks.get(i + 1).map_or(source_len, |b| b.source_start);
+            let range = ByteRange { start, end };
+            block.has_added_chars()
+                || !block.deletions_before.is_empty()
+                || added.iter().any(|added| range.overlaps(added))
+                || drafts.iter().any(|draft| block.overlaps_byte_range(draft))
+                || targets.contains(&Some(i))
+        })
+        .collect();
+
+    // Filtering never cuts a table's cell sequence or loses a deletion marker.
+    let mut i = 0;
+    while i < blocks.len() {
+        if let Kind::TableCell { columns, .. } = blocks[i].kind {
+            let n = table_span(&blocks[i..], columns).max(1);
+            if keep[i..i + n].contains(&true) {
+                keep[i..i + n].fill(true);
+            }
+            i += n;
+        } else {
+            i += 1;
+        }
+    }
+    let mut headings: Vec<(u8, usize)> = Vec::new();
+    for (i, block) in blocks.iter().enumerate() {
+        if let Kind::Heading { level } = block.kind {
+            headings.retain(|(previous, _)| *previous < level);
+            if keep[i] {
+                for &(_, heading) in &headings {
+                    keep[heading] = true;
+                }
+            }
+            headings.push((level, i));
+        } else if keep[i] {
+            for &(_, heading) in &headings {
+                keep[heading] = true;
+            }
+        }
+    }
+    keep
+}
+
+/// Match the same complete-table boundary in both the renderer and filter.
+fn table_span(blocks: &[DocumentBlock], columns: usize) -> usize {
+    let columns = columns.max(1).min(blocks.len());
+    if columns == 0 {
+        return 0;
+    }
+    let mut count = 0;
+    for (r, row) in blocks.chunks(columns).enumerate() {
+        if row.len() != columns || row.iter().any(|b| !matches!(b.kind, Kind::TableCell { columns: n, header } if n == columns && (r == 0 || !header))) {
+            break;
+        }
+        count += columns;
+    }
+    count
+}
+
+#[cfg(test)]
+mod preview_filter_tests {
+    use super::*;
+    use crate::gui::test_review::markdown_change;
+
+    #[test]
+    fn changed_blocks_keep_original_indices_tables_headings_and_deletions() {
+        let before = "# Top\n\nUnchanged introduction.\n\n## Edited section\n\nold wording\n\n| Name | Value |\n| --- | --- |\n| A | old |\n| B | stable |\n\n## Other section\n\nUnchanged body.\n\nRemoved final paragraph.\n";
+        let after = "# Top\n\nUnchanged introduction.\n\n## Edited section\n\nnew wording\n\n| Name | Value |\n| --- | --- |\n| A | new |\n| B | stable |\n\n## Other section\n\nUnchanged body.\n";
+        let (_dir, state) = markdown_change(Some(before), after);
+        let doc = state.document.as_ref().unwrap();
+        let DocumentContentState::Anchorable {
+            source,
+            blocks,
+            added_byte_ranges,
+            trailing_deletions,
+        } = &doc.state
+        else {
+            panic!("expected anchorable Markdown");
+        };
+        let keep = visible_markdown_blocks(blocks, source.len(), added_byte_ranges, &[], &[]);
+        let index = |text: &str| blocks.iter().position(|b| b.text == text).unwrap();
+        assert!(!keep[index("Unchanged introduction.")]);
+        assert!(keep[index("Edited section")]);
+        assert!(keep[index("new wording")]);
+        assert!(
+            blocks
+                .iter()
+                .enumerate()
+                .filter(|(_, b)| matches!(b.kind, Kind::TableCell { .. }))
+                .all(|(i, _)| keep[i])
+        );
+        assert!(
+            !trailing_deletions.is_empty()
+                || blocks
+                    .iter()
+                    .enumerate()
+                    .any(|(i, b)| keep[i] && !b.deletions_before.is_empty())
+        );
+        let original = index("Unchanged introduction.");
+        let target = visible_markdown_blocks(
+            blocks,
+            source.len(),
+            added_byte_ranges,
+            &[Some(original)],
+            &[],
+        );
+        assert!(target[original]);
+        let block = &blocks[original];
+        let range = block.resolve_selection(0..9).unwrap().0;
+        assert_eq!(&source[range.start..range.end], "Unchanged");
+        let draft = visible_markdown_blocks(blocks, source.len(), added_byte_ranges, &[], &[range]);
+        assert!(draft[original]);
+    }
+
+    #[test]
+    fn rendered_changes_only_hides_unchanged_text_and_full_restores_it() {
+        use crate::domain::DiffUpdate;
+        use eframe::egui::{Context, Pos2, RawInput, Rect, Shape, vec2};
+        let (_dir, mut state) = markdown_change(
+            Some("# Example\n\nKeep this paragraph.\n\nOld prose.\n"),
+            "# Example\n\nKeep this paragraph.\n\nNew prose.\n",
+        );
+        let ctx = Context::default();
+        theme::configure(&ctx);
+        let frame = |state: &mut ReviewWindowState| {
+            let mut output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(900., 800.))),
+                    ..RawInput::default()
+                },
+                |ui| {
+                    let mut notice = None;
+                    state.source_controls(ui, &mut notice);
+                    assert!(notice.is_none());
+                    ReviewBody::show(ui, state);
+                },
+            );
+            output.textures_delta.clear();
+            let texts: Vec<String> = output
+                .shapes
+                .iter()
+                .filter_map(|shape| {
+                    if let Shape::Text(text) = &shape.shape {
+                        Some(text.galley.text().to_owned())
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            texts
+        };
+        let full = frame(&mut state);
+        assert!(full.iter().any(|s| s.contains("Keep this paragraph.")));
+        assert!(full.iter().any(|s| s.contains("Changes only")));
+        state
+            .set_diff(
+                DiffUpdate {
+                    context: Some(0),
+                    ..DiffUpdate::default()
+                },
+                state.view.view_revision,
+            )
+            .unwrap();
+        let filtered = frame(&mut state);
+        assert!(!filtered.iter().any(|s| s.contains("Keep this paragraph.")));
+        assert!(filtered.iter().any(|s| s.contains("New prose.")));
+        assert!(
+            filtered
+                .iter()
+                .any(|s| s.contains("unchanged Markdown block"))
+        );
+        state
+            .set_diff(
+                DiffUpdate {
+                    full: true,
+                    ..DiffUpdate::default()
+                },
+                state.view.view_revision,
+            )
+            .unwrap();
+        let restored = frame(&mut state);
+        assert!(restored.iter().any(|s| s.contains("Keep this paragraph.")));
     }
 }

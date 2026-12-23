@@ -52,6 +52,7 @@ pub(super) struct ChangedFiles {
     pub(super) previous_filter: FileFilter,
     pub(super) viewport_height: f32,
     pub(super) scroll_y: f32,
+    pub(super) hovered_file: Option<(RepoRelativePath, f64)>,
 }
 
 impl ChangedFiles {
@@ -190,18 +191,30 @@ impl ChangedFiles {
             scroll = scroll.vertical_scroll_offset(offset);
         }
         let mut chosen = open_first.then_some(0);
+        let mut hovered = None;
         let shown = scroll.show_rows(ui, Self::HEIGHT, state.matching_files.len(), |ui, rows| {
             for i in rows {
                 let file = &state.files[state.matching_files[i]];
                 let selected = Some(&file.path) == state.view.selected_file.as_ref();
-                if self.row(ui, i, file, selected) {
+                let (clicked, hover) = self.row(ui, i, file, selected);
+                if clicked {
                     chosen = Some(i);
+                }
+                if hover {
+                    hovered = Some(file.path.clone());
                 }
             }
         });
         self.scroll_y = shown.state.offset.y;
         state.explorer_first = self.first;
-        if let Some(i) = chosen {
+        let hover = self.hover_target(
+            ui,
+            hovered,
+            state.view.explorer_hover_preview && chosen.is_none(),
+        );
+        if let Some(path) = hover {
+            self.preview_hovered(state, path, notice);
+        } else if let Some(i) = chosen {
             let path = &state.files[state.matching_files[i]].path;
             if Some(path) != state.view.selected_file.as_ref()
                 && let Err(error) = state.preview_file(path.clone())
@@ -447,6 +460,9 @@ impl ChangedFiles {
         if let Some(jar) = &file.jar {
             return jar_filter::label(jar).to_owned();
         }
+        if file.rust_formatting {
+            return "Rust format".to_owned();
+        }
         if file.java_spacing.is_some() {
             return "Spacing".to_owned();
         }
@@ -516,7 +532,59 @@ impl ChangedFiles {
         (rect, response)
     }
 
-    fn row(&mut self, ui: &mut Ui, index: usize, file: &ChangedFileReport, selected: bool) -> bool {
+    pub(super) fn hover_target(
+        &mut self,
+        ui: &Ui,
+        path: Option<RepoRelativePath>,
+        enabled: bool,
+    ) -> Option<RepoRelativePath> {
+        let Some(path) = path.filter(|_| enabled && !ui.input(|i| i.pointer.any_down())) else {
+            self.hovered_file = None;
+            return None;
+        };
+        let now = ui.input(|i| i.time);
+        let start = match &self.hovered_file {
+            Some((old, start)) if old == &path => *start,
+            _ => {
+                self.hovered_file = Some((path.clone(), now));
+                now
+            }
+        };
+        let remaining = 0.12 - (now - start);
+        if remaining > 0.0 {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_secs_f64(remaining));
+            None
+        } else {
+            Some(path)
+        }
+    }
+
+    pub(super) fn preview_hovered(
+        &mut self,
+        state: &mut ReviewWindowState,
+        path: RepoRelativePath,
+        notice: &mut Option<String>,
+    ) {
+        if state.view.selected_file.as_ref() != Some(&path) {
+            if let Err(error) = state.preview_file(path.clone()) {
+                *notice = Some(error.to_string());
+            } else {
+                // A hover preview must not pull the scroll area away from the pointer.
+                self.revealed = Some(path);
+                state.reveal_tree = false;
+                state.explorer_target = None;
+            }
+        }
+    }
+
+    fn row(
+        &mut self,
+        ui: &mut Ui,
+        index: usize,
+        file: &ChangedFileReport,
+        selected: bool,
+    ) -> (bool, bool) {
         let focused = self.focused_index == Some(index);
         let (rect, response) =
             Self::row_button(ui, &file.path, selected, focused, Self::HEIGHT, 6.);
@@ -611,7 +679,11 @@ impl ChangedFiles {
                 },
             );
         }
-        response.on_hover_text(Self::file_tip(file)).clicked()
+        let hovered = response.hovered();
+        (
+            response.on_hover_text(Self::file_tip(file)).clicked(),
+            hovered,
+        )
     }
 
     fn file_tip(file: &ChangedFileReport) -> String {
@@ -625,7 +697,11 @@ impl ChangedFiles {
         let evidence = file
             .text_equivalence
             .map(Self::equivalence_hint)
-            .or_else(|| file.java_spacing.map(Self::spacing_hint));
+            .or_else(|| file.java_spacing.map(Self::spacing_hint))
+            .or_else(|| {
+                file.rust_formatting
+                    .then(|| "Recognized Rust formatting; not semantic proof".to_owned())
+            });
         if let Some(detail) = evidence {
             format!(
                 "{path}\n{}\n+{}  −{}",

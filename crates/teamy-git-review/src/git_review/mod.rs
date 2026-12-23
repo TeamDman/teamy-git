@@ -1,4 +1,5 @@
 mod change_content;
+mod rust_formatting;
 mod file_hunk_summary;
 mod pinned_listing;
 pub(crate) use change_content::ChangeContent;

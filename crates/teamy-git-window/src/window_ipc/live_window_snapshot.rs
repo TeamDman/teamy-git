@@ -94,6 +94,8 @@ pub struct LiveWindowSnapshot {
     pub explorer_layout: Option<ExplorerLayout>,
     #[facet(default, skip_serializing_if = Option::is_none)]
     pub explorer_sort: Option<ExplorerSort>,
+    #[facet(default)]
+    pub explorer_hover_preview: bool,
     #[facet(default,skip_serializing_if=Option::is_none)]
     pub explorer_anchor: Option<ExplorerAnchor>,
     #[facet(default,skip_serializing_if=Option::is_none)]

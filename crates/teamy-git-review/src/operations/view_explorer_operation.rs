@@ -102,6 +102,10 @@ impl ViewExplorerOperation {
                 view.explorer_sort = *sort;
                 return Ok(());
             }
+            Action::HoverPreview(enabled) => {
+                view.explorer_hover_preview = *enabled;
+                return Ok(());
+            }
             Action::Scroll(scroll) => {
                 return Self::scroll(view, tree, scroll);
             }

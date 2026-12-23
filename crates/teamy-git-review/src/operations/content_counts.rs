@@ -2,13 +2,15 @@ use super::ChangedFileReport;
 use facet::Facet;
 
 /// Partition of the matching paths before applying the content selection.
-/// Banner and endings sum to equivalent. Java spacing and unclassified sum to other.
+/// Banner and endings sum to equivalent. Java spacing, Rust formatting, and unclassified sum to other.
 #[derive(Clone, Copy, Debug, Default, Facet, PartialEq, Eq)]
 pub struct ContentCounts {
     pub total: usize,
     pub other: usize,
     #[facet(default)]
     pub java_spacing: usize,
+    #[facet(default)]
+    pub rust_formatting: usize,
     #[facet(default)]
     pub unclassified: usize,
     pub equivalent: usize,
@@ -30,6 +32,8 @@ impl ContentCounts {
             self.other += 1;
             if file.java_spacing.is_some() {
                 self.java_spacing += 1;
+            } else if file.rust_formatting {
+                self.rust_formatting += 1;
             } else {
                 self.unclassified += 1;
             }

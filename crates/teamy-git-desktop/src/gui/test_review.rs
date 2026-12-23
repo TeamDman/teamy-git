@@ -28,6 +28,14 @@ pub(super) fn source_change(
     source: &str,
     names: [&str; 2],
 ) -> (TempDir, ReviewWindowState) {
+    source_changes(original, source, &names)
+}
+
+pub(super) fn source_changes(
+    original: Option<&str>,
+    source: &str,
+    names: &[&str],
+) -> (TempDir, ReviewWindowState) {
     let dir = TempDir::new().unwrap();
     let repo = dir.path().join("repo");
     fs::create_dir(&repo).unwrap();

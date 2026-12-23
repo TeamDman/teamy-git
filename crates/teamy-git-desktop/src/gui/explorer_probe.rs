@@ -215,3 +215,117 @@ fn moving_focus_at_fractional_scales_keeps_the_whole_row_inside_the_clip() {
         }
     }
 }
+
+#[test]
+fn wheel_only_hover_preview_follows_rows_in_both_layouts() {
+    use super::ChangedFiles;
+    use super::test_review::source_changes;
+    use super::theme;
+    use crate::domain::{ExplorerAction, ExplorerLayout};
+    use eframe::egui::{
+        Context, Event, Modifiers, MouseWheelUnit, Pos2, RawInput, TouchPhase, vec2,
+    };
+    for layout in [ExplorerLayout::List, ExplorerLayout::Tree] {
+        let names: Vec<String> = (0..24).map(|i| format!("file{i:02}.md")).collect();
+        let paths: Vec<&str> = names.iter().map(String::as_str).collect();
+        let (_dir, mut state) = source_changes(None, "Sample\n", &paths);
+        state
+            .configure_explorer(ExplorerAction::Layout(layout), state.view.view_revision)
+            .unwrap();
+        state
+            .configure_explorer(ExplorerAction::HoverPreview(true), state.view.view_revision)
+            .unwrap();
+        let pinned = state.view.open_tabs.clone();
+        let drafts = state.session.drafts.clone();
+        let ctx = Context::default();
+        theme::configure(&ctx);
+        let mut explorer = ChangedFiles::default();
+        let mut now = 1.0;
+        let mut frame =
+            |state: &mut ReviewWindowState, explorer: &mut ChangedFiles, events: Vec<Event>| {
+                now += 0.2;
+                ctx.run_ui(
+                    RawInput {
+                        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(320., 450.))),
+                        time: Some(now),
+                        events,
+                        ..RawInput::default()
+                    },
+                    |ui| {
+                        explorer.probe = Some(ExplorerProbe::new(state));
+                        let mut notice = None;
+                        explorer.show(ui, state, &mut notice);
+                        assert!(notice.is_none(), "{notice:?}");
+                    },
+                )
+                .textures_delta
+                .clear();
+                explorer.probe.take().unwrap().measurement
+            };
+        let first = frame(&mut state, &mut explorer, vec![]);
+        let row = first.rows.values().nth(2).unwrap();
+        let pointer = Pos2::new(
+            f32::from(
+                i16::try_from((row.visible_bounds.left + row.visible_bounds.right) / 2).unwrap(),
+            ),
+            f32::from(
+                i16::try_from((row.visible_bounds.top + row.visible_bounds.bottom) / 2).unwrap(),
+            ),
+        );
+        frame(
+            &mut state,
+            &mut explorer,
+            vec![Event::PointerMoved(pointer)],
+        );
+        frame(&mut state, &mut explorer, vec![]);
+        let initial = state.view.selected_file.clone();
+        let wheel = |delta| Event::MouseWheel {
+            unit: MouseWheelUnit::Point,
+            delta: vec2(0., delta),
+            phase: TouchPhase::Move,
+            modifiers: Modifiers::NONE,
+        };
+        let settle = |state: &mut ReviewWindowState,
+                      explorer: &mut ChangedFiles,
+                      frame: &mut dyn FnMut(
+            &mut ReviewWindowState,
+            &mut ChangedFiles,
+            Vec<Event>,
+        ) -> ExplorerMeasurement| {
+            let mut result = ExplorerMeasurement::default();
+            for _ in 0..12 {
+                result = frame(state, explorer, vec![]);
+            }
+            result
+        };
+        frame(&mut state, &mut explorer, vec![wheel(-160.)]);
+        let after = settle(&mut state, &mut explorer, &mut frame);
+        let hovered = after
+            .rows
+            .iter()
+            .find(|(_, row)| {
+                let b = row.visible_bounds;
+                pointer.y >= b.top as f32 && pointer.y < b.bottom as f32
+            })
+            .map(|(&i, _)| state.explorer_row(i).unwrap().path)
+            .unwrap();
+        assert_eq!(state.view.selected_file.as_ref(), Some(&hovered));
+        assert_ne!(state.view.selected_file, initial);
+        let down = state.view.selected_file.clone();
+        frame(&mut state, &mut explorer, vec![wheel(96.)]);
+        settle(&mut state, &mut explorer, &mut frame);
+        assert_ne!(state.view.selected_file, down);
+        assert!(pinned.iter().all(|p| state.view.open_tabs.contains(p)));
+        assert_eq!(state.session.drafts, drafts);
+        state
+            .configure_explorer(
+                ExplorerAction::HoverPreview(false),
+                state.view.view_revision,
+            )
+            .unwrap();
+        let selected = state.view.selected_file.clone();
+        frame(&mut state, &mut explorer, vec![wheel(-160.)]);
+        settle(&mut state, &mut explorer, &mut frame);
+        assert_eq!(state.view.selected_file, selected);
+    }
+}

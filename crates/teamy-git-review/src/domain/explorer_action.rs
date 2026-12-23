@@ -19,4 +19,5 @@ pub enum ExplorerAction {
     Reveal,
     RevealPath(RepoRelativePath),
     Scroll(ExplorerScroll),
+    HoverPreview(bool),
 }

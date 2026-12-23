@@ -93,7 +93,7 @@ impl FilesListOperation {
         files.retain(|file| filter.matches_jar(file.jar.as_ref()));
         let content_counts = files.iter().collect();
         if let Some(want) = filter.content {
-            files.retain(|f| want.matches(f.text_equivalence, f.java_spacing));
+            files.retain(|f| want.matches(f.text_equivalence, f.java_spacing, f.rust_formatting));
         }
         Ok(FilesListReport {
             session_id: request.session_id,
@@ -117,6 +117,7 @@ impl FilesListOperation {
             let content = reader.read_change(&mut file)?;
             let base_anchorable = content.base_anchorable(&file);
             let (text_equivalence, java_spacing) = content.classify(&file, true);
+            let rust_formatting = text_equivalence.is_none() && content.rust_formatting(&file);
             let non_anchorable_reason = match content.head {
                 LoadedBlobContent::Utf8Text { .. } => None,
                 LoadedBlobContent::NonAnchorable { reason, .. } => Some(reason),
@@ -136,6 +137,7 @@ impl FilesListOperation {
                 base_anchorable,
                 text_equivalence,
                 java_spacing,
+                rust_formatting,
                 jar: content.jar,
                 anchorable: non_anchorable_reason.is_none(),
                 non_anchorable_reason,

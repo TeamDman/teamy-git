@@ -51,6 +51,7 @@ fn content_filter_keeps_the_reader_and_review_marks_untouched() {
         total: 4,
         other: 2,
         java_spacing: 1,
+        rust_formatting: 0,
         unclassified: 1,
         equivalent: 2,
         banner: 1,

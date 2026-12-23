@@ -29,6 +29,8 @@ pub struct ChangedFileReport {
     pub text_equivalence: Option<TextEquivalence>,
     #[facet(default,skip_serializing_if=Option::is_none)]
     pub java_spacing: Option<JavaFormatting>,
+    #[facet(default)]
+    pub rust_formatting: bool,
     pub added_line_count: usize,
     /// Number of contiguous deletion ranges, retained for existing clients.
     pub deletion_count: usize,

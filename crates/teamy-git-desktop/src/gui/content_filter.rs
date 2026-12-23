@@ -15,16 +15,21 @@ impl ChangedFiles {
         selection: &mut Option<Filter>,
         counts: ContentCounts,
     ) {
-        if counts.equivalent == 0 && counts.java_spacing == 0 && selection.is_none() {
+        if counts.equivalent == 0
+            && counts.java_spacing == 0
+            && counts.rust_formatting == 0
+            && selection.is_none()
+        {
             return;
         }
         let compact = ui.available_width() < 205.;
         let title = match selection {
             None if compact => "All content".to_owned(),
-            None if counts.java_spacing > 0 => format!(
+            None if counts.java_spacing + counts.rust_formatting > 0 => format!(
                 "All   ·   {} formatting changes",
-                counts.java_spacing + counts.equivalent
+                counts.java_spacing + counts.rust_formatting + counts.equivalent
             ),
+            Some(Filter::RustFormatting) => "Rust formatting".to_owned(),
             Some(Filter::JavaSpacing) => "Java spacing".to_owned(),
             Some(Filter::Unclassified) => "Unclassified".to_owned(),
             None if counts.banner == 0 => format!("All   ·   {} EOL only", counts.endings),
@@ -51,14 +56,18 @@ impl ChangedFiles {
                     "Hide files whose only changes are a generated banner or line endings",
                 );
             }
-            if counts.java_spacing > 0 {
+            if counts.java_spacing + counts.rust_formatting > 0 {
                 let remaining = format!("Unclassified   {}", counts.unclassified);
                 let choice = ui.selectable_value(selection, Some(Filter::Unclassified), remaining);
                 choice.on_hover_text(
-                    "Hide banners, line endings and Java spacing. Keep unverified files.",
+                    "Hide recognized formatting changes. Keep unclassified files.",
                 );
             }
             ui.separator();
+            if counts.rust_formatting > 0 {
+                ui.selectable_value(selection, Some(Filter::RustFormatting), format!("Rust formatting   {}", counts.rust_formatting))
+                    .on_hover_text("Matching Rust syntax with selected formatting transformations. Not a semantic proof.");
+            }
             if counts.java_spacing > 0 {
                 let spacing = format!("Java spacing   {}", counts.java_spacing);
                 let choice = ui.selectable_value(selection, Some(Filter::JavaSpacing), spacing);
@@ -80,8 +89,8 @@ impl ChangedFiles {
             }
         });
         choices.response.on_hover_text(format!(
-            "{title}\nBanner or line endings only   {}\nJava spacing   {}\nFiltering leaves the original diff and review marks intact.",
-            counts.equivalent, counts.java_spacing
+            "{title}\nBanner or line endings only   {}\nJava spacing   {}\nRust formatting   {}\nFiltering leaves the original diff and review marks intact.",
+            counts.equivalent, counts.java_spacing, counts.rust_formatting
         ));
     }
 
@@ -98,6 +107,7 @@ impl ChangedFiles {
         for (label, n) in [
             ("Banner / EOL", counts.equivalent),
             ("Java spacing", counts.java_spacing),
+            ("Rust formatting", counts.rust_formatting),
         ] {
             if n > 0 {
                 ui.label(theme::secondary(format!("{label}   {n}")).size(13.));

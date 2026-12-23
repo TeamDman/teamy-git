@@ -3,6 +3,7 @@ use super::source_rows::SourceRows;
 use super::theme;
 use crate::document::SourceDiff;
 use crate::domain::DiffSide;
+use crate::domain::DiffUpdate;
 use crate::domain::RenderMode;
 use crate::domain::SourcePosition;
 use crate::domain::SourceTarget;
@@ -295,6 +296,18 @@ impl ReviewWindowState {
     }
 
     fn preview_jump(&mut self, ui: &mut Ui, notice: &mut Option<String>) {
+        let changes = self.view.diff.context == Some(0);
+        if ui.add(Button::selectable(changes, "Changes only"))
+            .on_hover_text("Collapse unchanged Markdown blocks. Keep whole changed tables, headings and deletion markers.")
+            .clicked()
+            && let Err(error) = self.set_diff(DiffUpdate {
+                context: (!changes).then_some(0),
+                full: changes,
+                ..DiffUpdate::default()
+            }, self.view.view_revision)
+        {
+            *notice = Some(error.to_string());
+        }
         if self.navigator.input.is_some() {
             if let Some(target) = self.navigator.field(ui, notice)
                 && let Err(error) = self.reveal_source(target, self.view.view_revision)

@@ -19,7 +19,7 @@ pub struct FileFilterArgs {
     /// Limit to pending or reviewed paths.
     #[facet(args::named)]
     pub status: Option<ReviewStatus>,
-    /// Choose banner, endings, equivalent (either), other, java-spacing or unclassified.
+    /// Choose banner, endings, equivalent (either), other, java-spacing, rust-formatting or unclassified.
     #[facet(args::named)]
     pub content: Option<ContentFilter>,
     /// Filter JARs by bytecode, signature, line-numbers-only, resource, class-added, class-removed, unclassified or archive-metadata.

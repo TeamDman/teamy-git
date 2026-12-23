@@ -74,6 +74,7 @@ impl ViewOpenOperation {
             drafts_visible: false,
             explorer_layout: ExplorerLayout::default(),
             explorer_sort: Default::default(),
+            explorer_hover_preview: false,
             diff: DiffSettings {
                 context: jars.map(|_| 5),
                 ..DiffSettings::default()

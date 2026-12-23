@@ -331,6 +331,7 @@ mod tests {
             drafts_visible: false,
             explorer_layout: ExplorerLayout::default(),
             explorer_sort: Default::default(),
+            explorer_hover_preview: false,
             diff: DiffSettings::default(),
             expanded_dirs: vec![],
             selected_file: None,

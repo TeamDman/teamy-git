@@ -28,6 +28,8 @@ pub struct StoredView {
     pub explorer_layout: ExplorerLayout,
     #[facet(default, skip_serializing_if = ExplorerSort::is_name)]
     pub explorer_sort: ExplorerSort,
+    #[facet(default)]
+    pub explorer_hover_preview: bool,
     #[facet(default,skip_serializing_if=Option::is_none)]
     pub explorer_anchor: Option<ExplorerAnchor>,
     pub expanded_dirs: Vec<RepoRelativePath>,

@@ -597,11 +597,13 @@ impl ReviewWindowState {
                     continue;
                 }
                 self.content_counts.record(file);
-                if self
-                    .file_filter
-                    .content
-                    .is_none_or(|want| want.matches(file.text_equivalence, file.java_spacing))
-                {
+                if self.file_filter.content.is_none_or(|want| {
+                    want.matches(
+                        file.text_equivalence,
+                        file.java_spacing,
+                        file.rust_formatting,
+                    )
+                }) {
                     self.matching_files.push(index);
                 }
             }

@@ -28,7 +28,11 @@ impl SearchDocument {
     ) -> Result<Option<Self>, OperationError> {
         let class = reader.is_class(&file.path);
         let metadata = reader.is_metadata(&file.path);
-        if (class || metadata) && filter.content.is_some_and(|kind| !kind.matches(None, None)) {
+        if (class || metadata)
+            && filter
+                .content
+                .is_some_and(|kind| !kind.matches(None, None, false))
+        {
             return Ok(None);
         }
         if class {

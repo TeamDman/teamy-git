@@ -20,6 +20,9 @@ pub struct ExplorerOptions {
     /// Order changed files by path name or Git change status.
     #[facet(args::named)]
     pub sort: Option<ExplorerSort>,
+    /// Preview the hovered file without clicking (on/off).
+    #[facet(args::named)]
+    pub hover_preview: Option<bool>,
     /// Open a changed folder and its parents in the tree.
     #[facet(args::named)]
     pub expand: Option<String>,
@@ -49,6 +52,7 @@ impl ExplorerOptions {
                 .map(|v| ExplorerAction::Visibility(matches!(v, ExplorerVisibilityArg::Show))),
             self.layout.map(ExplorerAction::Layout),
             self.sort.map(ExplorerAction::Sort),
+            self.hover_preview.map(ExplorerAction::HoverPreview),
             self.expand
                 .map(RepoRelativePath::parse)
                 .transpose()?
@@ -69,7 +73,7 @@ impl ExplorerOptions {
         .flatten();
         let (Some(action), None) = (choices.next(), choices.next()) else {
             eyre::bail!(
-                "Choose one of --visibility, --layout, --sort, --expand, --collapse, --expand-all, --collapse-all, --reveal or --reveal-path."
+                "Choose one of --visibility, --layout, --sort, --hover-preview, --expand, --collapse, --expand-all, --collapse-all, --reveal or --reveal-path."
             );
         };
         Ok(action)

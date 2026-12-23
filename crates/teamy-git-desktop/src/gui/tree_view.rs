@@ -48,6 +48,11 @@ impl ChangedFiles {
                 }
             }
             ui.separator();
+            let mut hover = state.view.explorer_hover_preview;
+            if ui.checkbox(&mut hover, "Preview on hover").on_hover_text("Preview the file under the pointer after a short pause; folders still require a click.").changed() {
+                action = Some(Action::HoverPreview(hover));
+            }
+            ui.separator();
             ui.label("Sort by");
             for (value, label) in [
                 (ExplorerSort::Name, "Name"),
@@ -106,6 +111,7 @@ impl ChangedFiles {
         let rows = &state.tree_rows;
         let selected = state.view.selected_file.as_ref();
         let mut chosen = None;
+        let mut hovered = None;
         let mut scroll = ScrollArea::vertical()
             .id_salt("changed-tree")
             .auto_shrink([false, false])
@@ -143,13 +149,26 @@ impl ChangedFiles {
             for i in visible {
                 let row = &rows[i];
                 let current = Some(&row.path) == selected && !row.is_folder();
-                if self.tree_row(ui, i, row, current) {
+                let (clicked, hover) = self.tree_row(ui, i, row, current);
+                if clicked {
                     chosen = Some(i);
+                }
+                if hover && !row.is_folder() {
+                    hovered = Some(row.path.clone());
                 }
             }
         });
         self.scroll_y = shown.state.offset.y;
         state.explorer_first = self.first;
+        let hover = self.hover_target(
+            ui,
+            hovered,
+            state.view.explorer_hover_preview && chosen.is_none() && !open_first,
+        );
+        if let Some(path) = hover {
+            self.preview_hovered(state, path, notice);
+            return;
+        }
         let result = if let Some(i) = chosen {
             let row = &rows[i];
             let path = row.path.clone();
@@ -179,7 +198,13 @@ impl ChangedFiles {
         clippy::cast_precision_loss,
         reason = "Indentation is capped to keep file names visible"
     )]
-    fn tree_row(&mut self, ui: &mut Ui, index: usize, row: &TreeRow, selected: bool) -> bool {
+    fn tree_row(
+        &mut self,
+        ui: &mut Ui,
+        index: usize,
+        row: &TreeRow,
+        selected: bool,
+    ) -> (bool, bool) {
         let focused = self.focused_index == Some(index);
         let (rect, response) =
             Self::row_button(ui, &row.path, selected, focused, Self::TREE_HEIGHT, 5.);
@@ -268,7 +293,11 @@ impl ChangedFiles {
             );
         }
         painter.galley(start - vec2(0., galley.size().y / 2.), galley, text_color);
-        response.on_hover_text(Self::tree_tip(row)).clicked()
+        let hovered = response.hovered();
+        (
+            response.on_hover_text(Self::tree_tip(row)).clicked(),
+            hovered,
+        )
     }
 
     fn tree_tip(row: &TreeRow) -> String {

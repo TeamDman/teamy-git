@@ -27,6 +27,8 @@ pub struct ViewShowReport {
     pub explorer_layout: ExplorerLayout,
     #[facet(default)]
     pub explorer_sort: ExplorerSort,
+    #[facet(default)]
+    pub explorer_hover_preview: bool,
     #[facet(default,skip_serializing_if=Option::is_none)]
     pub explorer_anchor: Option<ExplorerAnchor>,
     pub expanded_dirs: Vec<RepoRelativePath>,
@@ -53,6 +55,7 @@ impl ViewShowReport {
             drafts_visible: view.drafts_visible,
             explorer_layout: view.explorer_layout,
             explorer_sort: view.explorer_sort,
+            explorer_hover_preview: view.explorer_hover_preview,
             expanded_dirs: view.expanded_dirs,
             explorer_anchor: view.explorer_anchor,
             selected_file: view.selected_file,
