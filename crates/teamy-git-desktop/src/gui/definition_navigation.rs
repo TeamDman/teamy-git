@@ -122,38 +122,8 @@ impl AttachedReviewSession {
             } => {
                 return self.pick_definition(ctx, number, expected_view_revision);
             }
-            Action::RebuildSfm {
-                expected_view_revision,
-            } => {
-                self.state.require_view(expected_view_revision)?;
-                self.sfm_definition
-                    .start_rebuild(ctx)
-                    .map_err(|detail| OperationError::InvalidInput { detail })?;
-                return Ok(None);
-            }
-            Action::PickSfm {
-                number,
-                expected_view_revision,
-            } => {
-                self.state.require_view(expected_view_revision)?;
-                self.sfm_definition
-                    .choose(number, ctx)
-                    .map_err(|detail| OperationError::InvalidInput { detail })?;
-                return Ok(None);
-            }
-            Action::FollowSfm {
-                tab,
-                path,
-                line,
-                column,
-                split,
-                expected_view_revision,
-            } => {
-                self.state.require_view(expected_view_revision)?;
-                self.sfm_definition
-                    .follow_from_preview(tab, &path, line, column, split)
-                    .map_err(|detail| OperationError::InvalidInput { detail })?;
-                return Ok(None);
+            Action::RebuildSfm { .. } | Action::PickSfm { .. } | Action::FollowSfm { .. } => {
+                return self.sfm_action(ctx, action);
             }
             Action::Rank => return self.rank_declarations(ctx),
             Action::Outline => return self.outline(ctx, None, String::new()),
@@ -200,6 +170,47 @@ impl AttachedReviewSession {
             revision,
             String::new(),
         )))
+    }
+
+    fn sfm_action(
+        &mut self,
+        ctx: &Context,
+        action: Action,
+    ) -> Result<Option<PendingScreen>, OperationError> {
+        match action {
+            Action::RebuildSfm {
+                expected_view_revision,
+            } => {
+                self.state.require_view(expected_view_revision)?;
+                self.sfm_definition
+                    .start_rebuild(ctx)
+                    .map_err(|detail| OperationError::InvalidInput { detail })?;
+            }
+            Action::PickSfm {
+                number,
+                expected_view_revision,
+            } => {
+                self.state.require_view(expected_view_revision)?;
+                self.sfm_definition
+                    .choose(number, ctx)
+                    .map_err(|detail| OperationError::InvalidInput { detail })?;
+            }
+            Action::FollowSfm {
+                tab,
+                path,
+                line,
+                column,
+                split,
+                expected_view_revision,
+            } => {
+                self.state.require_view(expected_view_revision)?;
+                self.sfm_definition
+                    .follow_from_preview(tab, &path, line, column, split)
+                    .map_err(|detail| OperationError::InvalidInput { detail })?;
+            }
+            _ => unreachable!("only SFM actions are dispatched to sfm_action"),
+        }
+        Ok(None)
     }
 
     fn outline(

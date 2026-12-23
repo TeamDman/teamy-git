@@ -273,6 +273,7 @@ impl ReviewBody<'_> {
                 && let Some(pos) = response.interact_pointer_pos()
             {
                 let cursor = output.galley.cursor_from_pos(pos - output.galley_pos);
+                navigator.column = Some(cursor.index.0 + 1);
                 navigator.definition_to_open =
                     symbol_at(&line.text, cursor.index.0).map(|symbol| (selected, symbol));
             }

@@ -112,7 +112,7 @@ impl AttachedReviewSession {
             .show(ui, |ui| self.status(ui, notice, commands, compare));
         self.state.show_find(ui, notice);
         self.side_panels(ui, notice);
-        self.show_sfm_definition(ui);
+        self.show_sfm_definition(ui, notice);
         // TextEdit must see any last keystrokes in the same input frame before saving.
         if mem::take(&mut self.save_requested) && ui.is_enabled() {
             self.action(UiAction::SaveDraft, notice);
@@ -254,7 +254,6 @@ impl AttachedReviewSession {
                     .sfm_definition
                     .navigate_focused(ctx, action == UiAction::Forward)
             {
-                continue;
             } else if action == UiAction::GoToDefinition
                 && let Some(result) = self.sfm_definition.jump_from_preview(ctx)
             {

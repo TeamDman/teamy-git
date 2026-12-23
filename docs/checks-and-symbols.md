@@ -120,10 +120,18 @@ SFM Java. Use `window show` to inspect its `sfm_definition` state. An explicit
 definition search or a non-default scope still uses the existing pinned
 declaration lookup.
 
-For a review made from tracked exports, launch Teamy Git with
+For a review made from a `src` subfolder pair (`--pair mc-1.21.1/src` or
+`--all-sources`), the pane resolves the parent projection root containing
+`sfm-toolchain.lock.json`. For a review made from a temporary snapshot or
+tracked export, Teamy Git checks the review's own checkout catalog when one
+side references an SFM checkout, or you can launch Teamy Git with
 `TEAMY_GIT_SFM_BASE_PROJECT` and/or `TEAMY_GIT_SFM_HEAD_PROJECT` set to the
-actual absolute projection folders inside the SFM checkout. An override must
-match the saved review's toolchain lock and the caller's pinned bytes.
+actual absolute projection folders inside the SFM checkout. When both the
+reviewed folder and override contain `sfm-toolchain.lock.json`, their locks
+must match; in all cases, the live caller file must match the caller's pinned
+bytes. If `sfm-toolchain.lock.json` is missing or the `sfm` CLI fails, the pane
+and `window show` report the searched paths or captured subprocess error
+output directly.
 Definition previews are labeled **Live source** and accepted only below the
 selected projection and when the source hash still agrees with SFM's result.
 When SFM cannot fully resolve a call, the pane labels declarations as
