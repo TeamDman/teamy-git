@@ -2,7 +2,9 @@
 use eframe::egui::FontId;
 use eframe::egui::Ui;
 use std::borrow::Cow;
+#[cfg(test)]
 use std::collections::BTreeMap;
+#[cfg(test)]
 use std::collections::BTreeSet;
 
 pub(super) fn fit<'s>(ui: &Ui, text: &'s str, font: &FontId, available: f32) -> Cow<'s, str> {
@@ -159,6 +161,7 @@ fn compact_file_names_keep_nested_classes_distinct() {
 /// Takes the sorted file names in one directory.
 /// Leave full names and already distinct compact names alone. For aliases
 /// like Client…Screen.java, prefer the words which differ between siblings.
+#[cfg(test)]
 pub(super) fn siblings(
     names: &[&str],
     width: f32,
@@ -206,6 +209,7 @@ pub(super) fn siblings(
     labels
 }
 
+#[cfg(test)]
 fn common_start(a: &str, b: &str) -> usize {
     a.chars()
         .zip(b.chars())
@@ -214,6 +218,7 @@ fn common_start(a: &str, b: &str) -> usize {
         .sum()
 }
 
+#[cfg(test)]
 fn common_end(a: &str, b: &str) -> usize {
     a.chars()
         .rev()
@@ -223,6 +228,7 @@ fn common_end(a: &str, b: &str) -> usize {
         .sum()
 }
 
+#[cfg(test)]
 fn distinct(
     name: &str,
     prefix: usize,
@@ -300,6 +306,7 @@ fn distinct(
     excerpt(&starts, at, xs.len() - 1, fits, label)
 }
 
+#[cfg(test)]
 fn excerpt(
     starts: &[usize],
     at: usize,
@@ -356,6 +363,7 @@ fn excerpt(
     None
 }
 
+#[cfg(test)]
 fn word_break(previous: Option<char>, c: char, next: Option<char>) -> bool {
     let Some(p) = previous else { return true };
     !p.is_alphanumeric()

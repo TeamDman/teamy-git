@@ -35,6 +35,7 @@ use pane_divider::PaneDivider;
 mod markdown_click;
 mod sfm_definition;
 mod sfm_definition_pane;
+#[cfg(test)]
 mod side_panels;
 use markdown_click::MarkdownClick;
 mod export_preview;
@@ -120,14 +121,19 @@ use close_state::CloseState;
 mod attached_review_session;
 mod changed_files;
 mod explorer_cursor;
+#[cfg(test)]
 mod explorer_keys;
+#[cfg(test)]
 mod explorer_names;
+#[cfg(test)]
 use explorer_names::ExplorerNames;
 mod explorer_probe;
 use explorer_cursor::ExplorerCursor;
 use explorer_probe::ExplorerProbe;
+#[cfg(test)]
 use explorer_probe::PaintedRow;
 use explorer_probe::PendingExplorerPage;
+#[cfg(test)]
 mod content_filter;
 mod jar_filter;
 mod live_editor;
@@ -196,6 +202,11 @@ use screen::Screen;
 use selection_list::SelectionList;
 mod review_gui_launcher;
 pub use review_gui_launcher::ReviewGuiLauncher;
+mod teamy_git_changed_file_row;
+mod teamy_git_changed_file_row_details;
+mod teamy_git_changed_files_view;
+mod teamy_git_folder_node;
+mod teamy_git_folder_tree_table;
 mod teamy_git_review_row;
 mod teamy_git_review_row_details;
 mod teamy_git_review_section;

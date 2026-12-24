@@ -29,6 +29,7 @@ use crate::domain::ChoiceAction;
 use crate::domain::DefinitionScope;
 use crate::domain::LauncherMode;
 use crate::domain::LauncherPicker;
+use crate::domain::RepoRelativePath;
 use crate::domain::SessionId;
 use crate::domain::StateProvenance;
 use crate::domain::ViewId;
@@ -94,6 +95,10 @@ pub struct ReviewGuiApp {
     pub(super) shell_actions: Vec<LauncherAction>,
     pub(super) shell_opens: Vec<ShellTabOpen<TeamyGitRoute>>,
     pub(super) selected_reviews: HashMap<Id, bool>,
+    pub(super) selected_changed_files: HashMap<Id, bool>,
+    pub(super) folder_tree_expanded: HashMap<SessionId, HashSet<String>>,
+    pub(super) folder_tree_initialized: HashSet<SessionId>,
+    pub(super) hover_preview_candidate: Option<(RepoRelativePath, f64)>,
     previous: Option<(SessionId, ViewId)>,
     pub(super) pending: Option<PendingScreen>,
     resize: Option<PendingResize>,
@@ -215,15 +220,8 @@ impl ReviewGuiApp {
     /// Keep `self.active` aligned with the active shell tab while caching other open
     /// review tabs in `self.open_reviews` for multi-review tabs and split views.
     pub(super) fn sync_active_tab_session(&mut self) {
-        let target_session = match self.tabs.active() {
-            TeamyGitRoute::Review { session_id, .. } => Some(session_id.clone()),
-            TeamyGitRoute::Home
-            | TeamyGitRoute::CreateReview(_)
-            | TeamyGitRoute::Reviews
-            | TeamyGitRoute::Workspace
-            | TeamyGitRoute::Themes
-            | TeamyGitRoute::Theme { .. } => None,
-        };
+        let active_route = self.tabs.active().clone();
+        let target_session = active_route.session_id().cloned();
         let current_session = self
             .active
             .as_ref()
@@ -232,7 +230,14 @@ impl ReviewGuiApp {
             if self.dirty() {
                 // Keep dirty draft edits attached until saved or discarded.
                 if let Some(current_id) = current_session {
-                    let route = TeamyGitRoute::review(current_id);
+                    let route = match self
+                        .active
+                        .as_ref()
+                        .and_then(|active| active.state.view.selected_file.clone())
+                    {
+                        Some(path) => TeamyGitRoute::review_file(current_id, path),
+                        None => TeamyGitRoute::review(current_id),
+                    };
                     self.tabs.open_kept(route);
                     self.notice = Some(Self::DIRTY_HINT.into());
                 }
@@ -247,13 +252,18 @@ impl ReviewGuiApp {
                 self.active = self.open_reviews.remove(&next_id);
             }
         }
+        if let TeamyGitRoute::ReviewFile { path, .. } = active_route
+            && !self.dirty()
+            && let Some(active) = &mut self.active
+            && active.state.view.selected_file.as_ref() != Some(&path)
+            && let Err(error) = active.state.select_file(path, None)
+        {
+            self.notice = Some(error.to_string());
+        }
         let open_ids: HashSet<SessionId> = self
             .tabs
             .iter()
-            .filter_map(|(_, tab, _)| match tab.target() {
-                TeamyGitRoute::Review { session_id, .. } => Some(session_id.clone()),
-                _ => None,
-            })
+            .filter_map(|(_, tab, _)| tab.target().session_id().cloned())
             .collect();
         self.open_reviews.retain(|id, _| open_ids.contains(id));
     }
@@ -327,6 +337,10 @@ impl ReviewGuiApp {
             shell_actions: Vec::new(),
             shell_opens: Vec::new(),
             selected_reviews: HashMap::new(),
+            selected_changed_files: HashMap::new(),
+            folder_tree_expanded: HashMap::new(),
+            folder_tree_initialized: HashSet::new(),
+            hover_preview_candidate: None,
             store,
             launcher: LauncherScreen {
                 form: launcher,
@@ -1200,11 +1214,27 @@ impl ReviewGuiApp {
                 }
                 let session_id = review.session.session_id.clone();
                 self.open_reviews.remove(&session_id);
-                self.active = Some(AttachedReviewSession::attach(*review, &self.ctx));
-                self.tabs.open_kept(TeamyGitRoute::review(session_id));
+                let mut attached = AttachedReviewSession::attach(*review, &self.ctx);
+                if let TeamyGitRoute::ReviewFile {
+                    session_id: active_id,
+                    path,
+                } = self.tabs.active().clone()
+                    && active_id == session_id
+                {
+                    if let Err(error) = attached.state.select_file(path, None) {
+                        self.notice = Some(error.to_string());
+                    }
+                    self.active = Some(attached);
+                } else {
+                    let already_viewing = self.tabs.active().session_id() == Some(&session_id);
+                    self.active = Some(attached);
+                    if !already_viewing {
+                        self.tabs.open_kept(TeamyGitRoute::review(session_id));
+                    }
+                    self.notice = None;
+                }
                 self.launcher.picker = None;
                 self.launcher.form.session_id.clear();
-                self.notice = None;
                 Response::Snapshot(self.snapshot())
             }
             Ok(Screen::Launcher(launcher)) => {
@@ -1229,7 +1259,7 @@ impl ReviewGuiApp {
                         | TeamyGitRoute::Workspace
                         | TeamyGitRoute::Themes
                         | TeamyGitRoute::Theme { .. } => self.tabs.active().clone(),
-                        TeamyGitRoute::Review { .. } => {
+                        TeamyGitRoute::Review { .. } | TeamyGitRoute::ReviewFile { .. } => {
                             TeamyGitRoute::CreateReview(launcher.form.mode)
                         }
                     }

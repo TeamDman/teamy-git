@@ -36,7 +36,7 @@ impl AttachedReviewSession {
                 .exact_size(size)
                 .frame(
                     Frame::new()
-                        .fill(palette.sidebar_color())
+                        .fill(palette.canvas_color())
                         .inner_margin(Margin::symmetric(12, 12)),
                 )
                 .resizable(false)
@@ -57,7 +57,7 @@ impl AttachedReviewSession {
                 .exact_size(size)
                 .frame(
                     Frame::new()
-                        .fill(palette.sidebar_color())
+                        .fill(palette.canvas_color())
                         .inner_margin(Margin::symmetric(16, 12)),
                 )
                 .resizable(false)

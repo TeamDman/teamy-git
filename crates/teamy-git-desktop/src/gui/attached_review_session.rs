@@ -49,6 +49,7 @@ use tokio::sync::mpsc;
 pub struct AttachedReviewSession {
     pub(super) state: ReviewWindowState,
     save_requested: bool,
+    pub(super) inline_drafts_open: bool,
     pub(super) sfm_definition: super::sfm_definition_pane::SfmDefinitionPane,
     pub(super) explorer: ChangedFiles,
     pub(super) picker: Option<ReviewPicker>,
@@ -56,6 +57,7 @@ pub struct AttachedReviewSession {
     pub(super) last_search: Option<Box<SearchPicker>>,
     pub(super) definitions: Arc<Mutex<DefinitionCache>>,
     pub(super) picker_action: Option<PickerAction>,
+    #[cfg(test)]
     pub(super) last_painted_tab: Option<(RepoRelativePath, f32)>,
     pub(super) watcher_rx: mpsc::Receiver<()>,
     pub(super) _watcher: StoreChangeWatcher,
@@ -76,18 +78,21 @@ impl AttachedReviewSession {
             state,
             explorer: ChangedFiles::default(),
             save_requested: false,
+            inline_drafts_open: false,
             sfm_definition: super::sfm_definition_pane::SfmDefinitionPane::default(),
             picker: None,
             picker_action: None,
             definitions: Arc::default(),
             last_search: None,
             last_browser: None,
+            #[cfg(test)]
             last_painted_tab: None,
             watcher_rx,
             _watcher: watcher,
         }
     }
 
+    #[cfg(test)]
     pub(super) fn show_reader(
         &mut self,
         ui: &mut Ui,
@@ -162,6 +167,143 @@ impl AttachedReviewSession {
         }
 
         false
+    }
+
+    /// Compute the next or previous changed file in the current review order
+    /// without mutating view state so shell tab navigation owns the transition.
+    #[must_use]
+    pub(super) fn adjacent_changed_file(&self, forward: bool) -> Option<RepoRelativePath> {
+        let len = self.state.matching_files.len();
+        if len == 0 {
+            return None;
+        }
+        let sort = self.state.view.explorer_sort;
+        let position = match self.state.view.selected_file.as_ref() {
+            None => Err(0),
+            Some(path) => {
+                if let Some(exact) = self
+                    .state
+                    .matching_files
+                    .iter()
+                    .position(|&i| &self.state.files[i].path == path)
+                {
+                    Ok(exact)
+                } else if let Some(current) = self.state.current_file() {
+                    self.state.matching_files.binary_search_by(|&i| {
+                        let item = &self.state.files[i];
+                        sort.rank(item.change_kind)
+                            .cmp(&sort.rank(current.change_kind))
+                            .then_with(|| item.path.cmp(&current.path))
+                    })
+                } else {
+                    Err(0)
+                }
+            }
+        };
+        let next = match (forward, position) {
+            (true, Ok(i)) => (i + 1) % len,
+            (true, Err(i)) => i % len,
+            (false, Ok(i) | Err(i)) => i.checked_sub(1).unwrap_or(len - 1),
+        };
+        Some(
+            self.state.files[self.state.matching_files[next]]
+                .path
+                .clone(),
+        )
+    }
+
+    /// Full-width single-file diff reader hosted inside a Portal Shell tab
+    /// (`TeamyGitRoute::ReviewFile`), with no duplicate inner file tabs or explorer rail.
+    pub(super) fn show_file_reader(&mut self, ui: &mut Ui, notice: &mut Option<String>) {
+        let palette = theme::palette(ui);
+        Self::show_toolbar_notice(
+            ui,
+            notice,
+            self.state.selection_error.as_deref(),
+            self.inline_drafts_open,
+        );
+        self.state.show_find(ui, notice);
+        self.show_sfm_definition(ui, notice);
+        if mem::take(&mut self.save_requested) && ui.is_enabled() {
+            self.action(UiAction::SaveDraft, notice);
+        }
+        if self.inline_drafts_open {
+            let max_width = (ui.available_width() * 0.45).max(240.0);
+            Panel::right("inline-file-drafts")
+                .resizable(true)
+                .default_size(300.0)
+                .min_size(220.0)
+                .max_size(max_width)
+                .frame(
+                    Frame::new()
+                        .fill(palette.canvas_color())
+                        .inner_margin(Margin::symmetric(16, 12)),
+                )
+                .show(ui, |ui| {
+                    egui::ScrollArea::vertical()
+                        .id_salt("inline-file-drafts-scroll")
+                        .show(ui, |ui| self.comments(ui, notice));
+                });
+        }
+        let narrow = ui.available_width() < 470.0;
+        Panel::top("file-diff-controls")
+            .frame(
+                Frame::new()
+                    .fill(palette.canvas_color())
+                    .inner_margin(Margin::symmetric(if narrow { 10 } else { 18 }, 6)),
+            )
+            .show(ui, |ui| {
+                self.show_file_diff_controls(ui, notice);
+                if let Some(action) = self.state.class_controls(ui) {
+                    self.picker_action = Some(action);
+                }
+            });
+        let click = CentralPanel::default()
+            .frame(
+                Frame::new()
+                    .fill(palette.canvas_color())
+                    .inner_margin(Margin::symmetric(
+                        if narrow { 8 } else { 20 },
+                        if narrow { 8 } else { 14 },
+                    )),
+            )
+            .show(ui, |ui| ReviewBody::show(ui, &mut self.state))
+            .inner;
+        self.apply_markdown_click(click, notice);
+    }
+
+    pub(super) fn apply_markdown_click(
+        &mut self,
+        click: Option<MarkdownClick>,
+        notice: &mut Option<String>,
+    ) {
+        match click {
+            Some(MarkdownClick::Link(number)) => {
+                self.picker_action = Some(PickerAction::Links(LinkAction::Follow {
+                    number,
+                    expected_view_revision: self.state.view.view_revision,
+                    repo: None,
+                }));
+            }
+            Some(MarkdownClick::Resize(percent)) => {
+                let update = LayoutUpdate {
+                    source_percent: Some(percent),
+                    ..LayoutUpdate::default()
+                };
+                if let Err(e) = self.state.set_layout(update, self.state.view.view_revision) {
+                    *notice = Some(e.to_string());
+                }
+            }
+            Some(MarkdownClick::Deletion(line)) => {
+                if let Err(error) = self
+                    .state
+                    .reveal_source(SourceTarget::Base(line), self.state.view.view_revision)
+                {
+                    *notice = Some(error.to_string());
+                }
+            }
+            None => {}
+        }
     }
 
     /// Review Overview section rendered inside the Resource workspace.
@@ -376,6 +518,10 @@ impl AttachedReviewSession {
             }
         }
     }
+    #[expect(
+        clippy::too_many_lines,
+        reason = "Dispatches every UiAction variant in one flat match"
+    )]
     pub(super) fn action(&mut self, action: UiAction, notice: &mut Option<String>) {
         let state = &mut self.state;
         let result = match action {
@@ -453,7 +599,10 @@ impl AttachedReviewSession {
             UiAction::ToggleExplorer => {
                 state.set_explorer_visible(!state.view.explorer_visible, None)
             }
-            UiAction::ToggleDrafts => state.set_drafts_visible(!state.view.drafts_visible, None),
+            UiAction::ToggleDrafts => {
+                self.inline_drafts_open = !self.inline_drafts_open;
+                state.set_drafts_visible(!state.view.drafts_visible, None)
+            }
             UiAction::ToggleRenderMode | UiAction::ToggleMarkdownSplit => {
                 if !state.can_preview_markdown() {
                     return;

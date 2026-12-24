@@ -1,6 +1,7 @@
 use super::AttachedReviewSession;
 use super::CommandPalette;
 use super::ReviewGuiApp;
+#[cfg(test)]
 use super::ReviewIcon;
 use super::UiAction;
 use super::compact_name;
@@ -8,25 +9,32 @@ use super::markdown_panes;
 use super::theme;
 use crate::domain::RepoRelativePath;
 use crate::domain::ReviewStatus;
+#[cfg(test)]
 use crate::domain::TabAction;
 use crate::window_ipc::FindAction;
 use eframe::egui::Align;
 use eframe::egui::Button;
 use eframe::egui::Checkbox;
 use eframe::egui::FontId;
+#[cfg(test)]
 use eframe::egui::Frame;
 use eframe::egui::Key;
 use eframe::egui::Label;
 use eframe::egui::Layout;
 use eframe::egui::Modifiers;
+#[cfg(test)]
 use eframe::egui::RichText;
+#[cfg(test)]
 use eframe::egui::ScrollArea;
+#[cfg(test)]
 use eframe::egui::TextWrapMode;
 use eframe::egui::Ui;
+#[cfg(test)]
 use eframe::egui::vec2;
 
 impl AttachedReviewSession {
-    /// Right-aligned review actions rendered cleanly inside the shell Resource Header.
+    /// Right-aligned review actions rendered cleanly inside the shell Resource Header
+    /// for review-level sections (`Overview`, `Files`, `Drafts`, `Checks`).
     pub(super) fn show_resource_header_actions(
         &mut self,
         ui: &mut Ui,
@@ -55,27 +63,60 @@ impl AttachedReviewSession {
         if !in_files_section {
             return;
         }
+        if ui
+            .add(Button::new("Search files").frame_when_inactive(false))
+            .on_hover_text("Search text across changed files   Ctrl+Shift+F")
+            .clicked()
+        {
+            self.action(UiAction::SearchFiles, notice);
+        }
+        if ui
+            .add(Button::new("Browse all").frame_when_inactive(false))
+            .on_hover_text("Browse pinned files, including unchanged files   Ctrl+U")
+            .clicked()
+        {
+            self.action(UiAction::BrowseHead, notice);
+        }
+    }
+
+    /// Right-aligned single-file actions rendered inside the `ReviewFile` Resource Header.
+    /// Returns a destination path when the user clicks `← Prev` or `Next →` so the shell
+    /// updates the active tab cleanly.
+    pub(super) fn show_file_header_actions(
+        &mut self,
+        ui: &mut Ui,
+        notice: &mut Option<String>,
+        commands: &mut bool,
+        compare: &mut bool,
+    ) -> Option<RepoRelativePath> {
+        let compact = ui.available_width() < 560.;
+        *commands = CommandPalette::button(ui, compact);
+        *compare = ui
+            .add_enabled(
+                !self.state.editor.dirty,
+                Button::new(if compact { "F6" } else { "Compare" }).frame_when_inactive(false),
+            )
+            .on_disabled_hover_text(ReviewGuiApp::DIRTY_HINT)
+            .on_hover_text("Compare saved reviews   F6")
+            .clicked();
+        if ui
+            .add(Button::new("Reload").frame_when_inactive(false))
+            .on_hover_text("Reload saved state   Ctrl+R")
+            .clicked()
+        {
+            self.action(UiAction::ReloadFromStore, notice);
+        }
         let draft_count = self.state.session.drafts.len();
         let marker = if self.state.editor.dirty { " *" } else { "" };
         if ui
             .add(Button::selectable(
-                self.state.view.drafts_visible,
+                self.inline_drafts_open,
                 format!("Drafts {draft_count}{marker}"),
             ))
-            .on_hover_text("Toggle local drafts drawer   Ctrl+Shift+D")
+            .on_hover_text("Toggle local drafts drawer beside this file   Ctrl+Shift+D")
             .clicked()
         {
-            self.action(UiAction::ToggleDrafts, notice);
-        }
-        if ui
-            .add(Button::selectable(
-                self.state.view.explorer_visible,
-                format!("Files {}", self.state.files.len()),
-            ))
-            .on_hover_text("Toggle changed files rail   Ctrl+Shift+E")
-            .clicked()
-        {
-            self.action(UiAction::ToggleExplorer, notice);
+            self.inline_drafts_open = !self.inline_drafts_open;
         }
         if ui
             .add_enabled(
@@ -133,6 +174,92 @@ impl AttachedReviewSession {
         {
             self.start_comment(notice);
         }
+        if let Some(status) = self.state.review_progress().selected {
+            let mut reviewed = status == ReviewStatus::Reviewed;
+            let dirty = self.state.editor.dirty;
+            if ui
+                .add_enabled(!dirty, Checkbox::new(&mut reviewed, "Reviewed"))
+                .on_hover_text("Toggle reviewed for this file   V")
+                .on_disabled_hover_text("Finish editing the draft before marking the file.")
+                .changed()
+            {
+                self.action(UiAction::ToggleReviewed, notice);
+            }
+        }
+        self.show_file_header_stepper(ui)
+    }
+
+    fn show_file_header_stepper(&self, ui: &mut Ui) -> Option<RepoRelativePath> {
+        let mut step_to = None;
+        // Shell-driven Prev / Next file stepper (note right-to-left layout order).
+        let can_step = !self.state.matching_files.is_empty() && !self.state.editor.dirty;
+        if ui
+            .add_enabled(can_step, Button::new("Next →").frame_when_inactive(false))
+            .on_hover_text("Next changed file   Backtick")
+            .clicked()
+        {
+            step_to = self.adjacent_changed_file(true);
+        }
+        let count = self.state.matching_files.len();
+        let position = self.state.file_position().map_or_else(
+            || {
+                if count == 1 {
+                    "1 file".to_owned()
+                } else {
+                    format!("{count} files")
+                }
+            },
+            |i| format!("{} / {count}", i + 1),
+        );
+        ui.label(theme::secondary(position).size(12.))
+            .on_hover_text("Position in the changed file list");
+        if ui
+            .add_enabled(can_step, Button::new("← Prev").frame_when_inactive(false))
+            .on_hover_text("Previous changed file   Shift+Backtick")
+            .clicked()
+        {
+            step_to = self.adjacent_changed_file(false);
+        }
+        step_to
+    }
+
+    /// Compact diff-controls strip above a single-file diff (no inner file tabs or inner history).
+    pub(super) fn show_file_diff_controls(&mut self, ui: &mut Ui, notice: &mut Option<String>) {
+        let Some(current) = self.state.view.selected_file.clone() else {
+            return;
+        };
+        let narrow = ui.available_width() < 625.0 && self.state.source_position().is_some();
+        ui.horizontal(|ui| {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if !narrow {
+                    self.state.source_controls(ui, notice);
+                }
+                self.line_totals(ui);
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    let shown = compact_name::path(
+                        ui,
+                        current.as_str(),
+                        &FontId::proportional(13.5),
+                        ui.available_width() - 4.0,
+                    );
+                    ui.add(Label::new(theme::secondary(shown)).truncate())
+                        .on_hover_text(current.as_str())
+                        .context_menu(|ui| {
+                            if ui.button("Copy path").clicked() {
+                                ui.ctx().copy_text(current.as_str().to_owned());
+                                ui.close();
+                            }
+                        });
+                });
+            });
+        });
+        if narrow {
+            ui.horizontal(|ui| {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    self.state.source_controls(ui, notice);
+                });
+            });
+        }
     }
 
     pub(super) fn show_toolbar_notice(
@@ -160,16 +287,16 @@ impl AttachedReviewSession {
     }
 
     pub(super) fn start_comment(&mut self, notice: &mut Option<String>) {
+        self.inline_drafts_open = true;
         if !self.state.view.drafts_visible {
             self.action(UiAction::ToggleDrafts, notice);
         }
-        if self.state.view.drafts_visible
-            && let Some(anchor) = &self.state.active_selection
-        {
+        if let Some(anchor) = &self.state.active_selection {
             self.state.editor.start_new(anchor.clone());
         }
     }
 
+    #[cfg(test)]
     fn file_tabs(&mut self, ui: &mut Ui, notice: &mut Option<String>, current: &RepoRelativePath) {
         let palette = theme::palette(ui);
         let mut chosen = None;
@@ -269,6 +396,7 @@ impl AttachedReviewSession {
         }
     }
 
+    #[cfg(test)]
     fn history_buttons(&mut self, ui: &mut Ui, notice: &mut Option<String>) {
         ui.scope(|ui| {
             ui.spacing_mut().button_padding.x = 5.;
@@ -343,6 +471,7 @@ impl AttachedReviewSession {
         }
     }
 
+    #[cfg(test)]
     fn file_stepper(&mut self, ui: &mut Ui, notice: &mut Option<String>) {
         if ui
             .add_enabled(
@@ -379,6 +508,7 @@ impl AttachedReviewSession {
         }
     }
 
+    #[cfg(test)]
     pub(super) fn tabs(&mut self, ui: &mut Ui, notice: &mut Option<String>) {
         ui.horizontal(|ui| {
             self.history_buttons(ui, notice);

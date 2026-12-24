@@ -1,6 +1,7 @@
 use super::ReviewLabel;
 use super::teamy_git_review_section::TeamyGitReviewSection;
 use crate::domain::LauncherMode;
+use crate::domain::RepoRelativePath;
 use crate::domain::SessionId;
 use crate::operations::SessionListEntry;
 use cloud_terrastodon_ui_shell::portal_route::PortalRoute;
@@ -25,6 +26,10 @@ pub(super) enum TeamyGitRoute {
         session_id: SessionId,
         section: TeamyGitReviewSection,
     },
+    ReviewFile {
+        session_id: SessionId,
+        path: RepoRelativePath,
+    },
 }
 
 impl PortalRoute for TeamyGitRoute {
@@ -34,7 +39,7 @@ impl PortalRoute for TeamyGitRoute {
 
     fn fallback_after_delete(&self) -> Self {
         match self {
-            Self::Review { .. } => Self::Reviews,
+            Self::Review { .. } | Self::ReviewFile { .. } => Self::Reviews,
             Self::Theme { .. } => Self::Themes,
             Self::Home | Self::CreateReview(_) | Self::Reviews | Self::Workspace | Self::Themes => {
                 Self::Home
@@ -62,6 +67,26 @@ impl TeamyGitRoute {
         Self::Review {
             session_id,
             section: TeamyGitReviewSection::Files,
+        }
+    }
+
+    #[must_use]
+    pub(super) fn review_file(session_id: SessionId, path: RepoRelativePath) -> Self {
+        Self::ReviewFile { session_id, path }
+    }
+
+    #[must_use]
+    pub(super) fn session_id(&self) -> Option<&SessionId> {
+        match self {
+            Self::Review { session_id, .. } | Self::ReviewFile { session_id, .. } => {
+                Some(session_id)
+            }
+            Self::Home
+            | Self::CreateReview(_)
+            | Self::Reviews
+            | Self::Workspace
+            | Self::Themes
+            | Self::Theme { .. } => None,
         }
     }
 
@@ -104,6 +129,13 @@ impl TeamyGitRoute {
                     )
                 }
             }
+            Self::ReviewFile { session_id, path } => {
+                if path.as_str().chars().any(char::is_whitespace) {
+                    format!("teamy-git review show {session_id} --file \"{path}\"")
+                } else {
+                    format!("teamy-git review show {session_id} --file {path}")
+                }
+            }
         }
     }
 
@@ -136,6 +168,12 @@ impl TeamyGitRoute {
                     vec![Self::Home, Self::Reviews, root, self.clone()]
                 }
             }
+            Self::ReviewFile { session_id, .. } => vec![
+                Self::Home,
+                Self::Reviews,
+                Self::review(session_id.clone()),
+                self.clone(),
+            ],
         }
     }
 
@@ -210,26 +248,7 @@ impl TeamyGitRoute {
                 } else {
                     &tokens[1..]
                 };
-                if let Some(target) = rest.first() {
-                    let section = parse_section_tokens(&rest[1..]).unwrap_or_default();
-                    if let Some(entry) = sessions
-                        .iter()
-                        .find(|entry| entry.session_id.as_str().eq_ignore_ascii_case(target))
-                    {
-                        return ShellOmnibarResolution::Navigate(Self::Review {
-                            session_id: entry.session_id.clone(),
-                            section,
-                        });
-                    }
-                    if let Ok(session_id) = SessionId::parse(target) {
-                        return ShellOmnibarResolution::Navigate(Self::Review {
-                            session_id,
-                            section,
-                        });
-                    }
-                    return ShellOmnibarResolution::Error(format!("Unknown review ID: {target}"));
-                }
-                return ShellOmnibarResolution::Navigate(Self::Reviews);
+                return Self::parse_review_command(normalized, rest, sessions);
             }
             _ => {}
         }
@@ -246,6 +265,35 @@ impl TeamyGitRoute {
         ShellOmnibarResolution::Error(format!(
             "No route or saved review matched \"{trimmed}\". Try: home, create-review, reviews, workspace, themes, or review show <id>"
         ))
+    }
+
+    fn parse_review_command(
+        normalized: &str,
+        rest: &[&str],
+        sessions: &[SessionListEntry],
+    ) -> ShellOmnibarResolution<Self> {
+        let Some(target) = rest.first() else {
+            return ShellOmnibarResolution::Navigate(Self::Reviews);
+        };
+        let resolved_id = sessions
+            .iter()
+            .find(|entry| entry.session_id.as_str().eq_ignore_ascii_case(target))
+            .map(|entry| entry.session_id.clone())
+            .or_else(|| SessionId::parse(target).ok());
+        let Some(session_id) = resolved_id else {
+            return ShellOmnibarResolution::Error(format!("Unknown review ID: {target}"));
+        };
+        if let Some(raw_file) = parse_file_arg(normalized) {
+            return match RepoRelativePath::parse(raw_file) {
+                Ok(path) => ShellOmnibarResolution::Navigate(Self::ReviewFile { session_id, path }),
+                Err(error) => ShellOmnibarResolution::Error(error.to_string()),
+            };
+        }
+        let section = parse_section_tokens(&rest[1..]).unwrap_or_default();
+        ShellOmnibarResolution::Navigate(Self::Review {
+            session_id,
+            section,
+        })
     }
 }
 
@@ -276,6 +324,24 @@ fn parse_mode(raw: &str) -> Option<LauncherMode> {
         "jars" | "jar" => Some(LauncherMode::Jars),
         "github" | "gh" | "pr" => Some(LauncherMode::Github),
         _ => None,
+    }
+}
+
+fn parse_file_arg(normalized: &str) -> Option<&str> {
+    let tail = if let Some((_, after)) = normalized.split_once("--file=") {
+        after.trim()
+    } else if let Some((_, after)) = normalized.split_once("--file ") {
+        after.trim()
+    } else {
+        return None;
+    };
+    if tail.is_empty() {
+        return None;
+    }
+    if let Some(quoted) = tail.strip_prefix('"') {
+        quoted.split('"').next()
+    } else {
+        Some(tail.split(" --").next().unwrap_or(tail).trim())
     }
 }
 
@@ -349,8 +415,16 @@ mod tests {
                 section: TeamyGitReviewSection::Overview,
             },
             TeamyGitRoute::Review {
-                session_id: session,
+                session_id: session.clone(),
                 section: TeamyGitReviewSection::Drafts,
+            },
+            TeamyGitRoute::ReviewFile {
+                session_id: session.clone(),
+                path: RepoRelativePath::parse("src/main.rs").unwrap(),
+            },
+            TeamyGitRoute::ReviewFile {
+                session_id: session,
+                path: RepoRelativePath::parse("docs/with spaces/guide.md").unwrap(),
             },
         ];
         for route in routes {
@@ -385,9 +459,19 @@ mod tests {
                 TeamyGitRoute::Reviews,
                 TeamyGitRoute::review(session.clone()),
                 TeamyGitRoute::Review {
-                    session_id: session,
+                    session_id: session.clone(),
                     section: TeamyGitReviewSection::Checks,
                 },
+            ]
+        );
+        let file_path = RepoRelativePath::parse("crates/app/src/lib.rs").unwrap();
+        assert_eq!(
+            TeamyGitRoute::review_file(session.clone(), file_path.clone()).hierarchy(),
+            [
+                TeamyGitRoute::Home,
+                TeamyGitRoute::Reviews,
+                TeamyGitRoute::review(session.clone()),
+                TeamyGitRoute::review_file(session, file_path),
             ]
         );
     }

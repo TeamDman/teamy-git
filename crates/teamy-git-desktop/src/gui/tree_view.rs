@@ -1,33 +1,59 @@
 use super::ChangedFiles;
+#[cfg(test)]
 use super::PaintedRow;
+#[cfg(test)]
 use super::ReviewIcon;
+#[cfg(test)]
 use super::ReviewWindowState;
+#[cfg(test)]
 use super::compact_name;
+#[cfg(test)]
 use super::jar_filter;
+#[cfg(test)]
 use super::theme;
+#[cfg(test)]
 use crate::domain::ExplorerAction as Action;
+#[cfg(test)]
 use crate::domain::ExplorerLayout;
+#[cfg(test)]
 use crate::domain::ExplorerSort;
 use crate::domain::FileChangeKind;
+#[cfg(test)]
 use crate::operations::TreeEntry;
+#[cfg(test)]
 use crate::operations::TreeRow;
 use cloud_terrastodon_ui_shell::shell_theme_palette::ShellThemePalette;
+#[cfg(test)]
 use eframe::egui;
+#[cfg(test)]
 use eframe::egui::Align2;
+#[cfg(test)]
 use eframe::egui::Button;
 use eframe::egui::Color32;
+#[cfg(test)]
 use eframe::egui::FontId;
+#[cfg(test)]
 use eframe::egui::Painter;
+#[cfg(test)]
 use eframe::egui::Pos2;
+#[cfg(test)]
 use eframe::egui::Rect;
+#[cfg(test)]
 use eframe::egui::ScrollArea;
+#[cfg(test)]
 use eframe::egui::Stroke;
+#[cfg(test)]
 use eframe::egui::Ui;
+#[cfg(test)]
 use eframe::egui::text::LayoutJob;
+#[cfg(test)]
 use eframe::egui::text::TextWrapping;
+#[cfg(test)]
 use eframe::egui::vec2;
+#[cfg(test)]
 use std::mem;
 
+#[cfg(test)]
 impl ChangedFiles {
     const TREE_HEIGHT: f32 = 30.;
 
@@ -370,7 +396,9 @@ impl ChangedFiles {
 
         (start, end, count)
     }
+}
 
+impl ChangedFiles {
     pub(super) const fn marker(
         kind: FileChangeKind,
         palette: &ShellThemePalette,

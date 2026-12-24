@@ -1,19 +1,25 @@
 use super::AttachedReviewSession;
 use super::ReviewWindowState;
 use crate::domain::FileFilter;
+#[cfg(test)]
 use crate::domain::RepoRelativePath;
 use crate::domain::WindowId;
+#[cfg(test)]
 use crate::operations::ExplorerBounds;
 use crate::operations::ExplorerItems;
 use crate::operations::ExplorerMeasurement;
 use crate::operations::ExplorerPage;
 use crate::operations::ExplorerRowsOperation;
+#[cfg(test)]
 use crate::operations::ExplorerViewport;
+#[cfg(test)]
 use crate::operations::RowPaint;
 use crate::window_ipc::ReviewIdentity;
 use crate::window_ipc::WindowRpcErrorKind as Kind;
 use crate::window_ipc::WindowRpcResponse as Response;
+#[cfg(test)]
 use eframe::egui::Rect;
+#[cfg(test)]
 use eframe::egui::Ui;
 use std::process;
 use tokio::sync::oneshot;
@@ -52,6 +58,7 @@ pub(super) struct ExplorerProbe {
     measurement: ExplorerMeasurement,
 }
 
+#[cfg(test)]
 pub(super) struct PaintedRow<'a> {
     pub path: &'a RepoRelativePath,
     pub folder: bool,
@@ -99,10 +106,12 @@ impl ExplorerProbe {
 
     // A scroll can leave focus on an offscreen row. Expanded reports must
     // still identify it even though no rectangle was painted for that row.
+    #[cfg(test)]
     pub(super) fn focus(&mut self, focused: Option<usize>) {
         self.measurement.focused = focused;
     }
 
+    #[cfg(test)]
     pub(super) fn visible_bounds(ui: &Ui, rect: Rect) -> Option<ExplorerBounds> {
         let intersection = rect
             .intersect(ui.clip_rect())
@@ -111,6 +120,7 @@ impl ExplorerProbe {
         (pixels.left < pixels.right && pixels.top < pixels.bottom).then_some(pixels)
     }
 
+    #[cfg(test)]
     pub(super) fn record(&mut self, ui: &Ui, index: usize, row: PaintedRow<'_>) {
         let Some(visible_bounds) = Self::visible_bounds(ui, row.rect) else {
             return;
@@ -144,6 +154,7 @@ impl ExplorerProbe {
     }
 }
 
+#[cfg(test)]
 #[expect(
     clippy::cast_possible_truncation,
     reason = "Round to the same pixel edges used by the renderer"

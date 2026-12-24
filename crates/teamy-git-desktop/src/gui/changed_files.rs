@@ -1,65 +1,111 @@
+#[cfg(test)]
 use super::ExplorerNames;
 use super::ExplorerProbe;
+#[cfg(test)]
 use super::PaintedRow;
+#[cfg(test)]
 use super::ReviewIcon;
+#[cfg(test)]
 use super::ReviewWindowState;
+#[cfg(test)]
 use super::compact_name;
+#[cfg(test)]
 use super::jar_filter;
+#[cfg(test)]
 use super::theme;
+#[cfg(test)]
 use crate::domain::ExplorerFocus;
+#[cfg(test)]
 use crate::domain::ExplorerRowAction;
 use crate::domain::FileChangeKind;
+#[cfg(test)]
 use crate::domain::FileFilter;
+#[cfg(test)]
 use crate::domain::GitFileMode;
+#[cfg(test)]
 use crate::domain::RepoRelativePath;
+#[cfg(test)]
 use crate::domain::ReviewStatus;
+#[cfg(test)]
 use crate::operations::ChangedFileReport;
+#[cfg(test)]
 use eframe::egui::Align;
+#[cfg(test)]
 use eframe::egui::Align2;
+#[cfg(test)]
 use eframe::egui::Button;
+#[cfg(test)]
 use eframe::egui::Color32;
 use eframe::egui::ComboBox;
+#[cfg(test)]
 use eframe::egui::FontId;
+#[cfg(test)]
 use eframe::egui::Key;
+#[cfg(test)]
 use eframe::egui::Label;
+#[cfg(test)]
 use eframe::egui::Layout;
+#[cfg(test)]
 use eframe::egui::Modifiers;
+#[cfg(test)]
 use eframe::egui::Pos2;
+#[cfg(test)]
 use eframe::egui::ProgressBar;
+#[cfg(test)]
 use eframe::egui::Rect;
+#[cfg(test)]
 use eframe::egui::Response;
+#[cfg(test)]
 use eframe::egui::RichText;
+#[cfg(test)]
 use eframe::egui::ScrollArea;
+#[cfg(test)]
 use eframe::egui::Sense;
+#[cfg(test)]
 use eframe::egui::Stroke;
+#[cfg(test)]
 use eframe::egui::StrokeKind;
+#[cfg(test)]
 use eframe::egui::TextEdit;
 use eframe::egui::Ui;
+#[cfg(test)]
 use eframe::egui::WidgetInfo;
+#[cfg(test)]
 use eframe::egui::WidgetType;
+#[cfg(test)]
 use eframe::egui::text::LayoutJob;
+#[cfg(test)]
 use eframe::egui::text::TextWrapping;
+#[cfg(test)]
 use eframe::egui::vec2;
+#[cfg(test)]
 use std::time::Duration;
 
 #[derive(Debug, Default)]
 pub(super) struct ChangedFiles {
     pub focus: bool,
+    #[cfg(test)]
     pub(super) names: ExplorerNames,
+    #[cfg(test)]
     pub(super) first: Option<usize>,
+    #[cfg(test)]
     pub(super) focused_index: Option<usize>,
+    #[cfg(test)]
     pub(super) reveal_cursor: bool,
     pub(super) probe: Option<ExplorerProbe>,
+    #[cfg(test)]
     pub(super) revealed: Option<RepoRelativePath>,
+    #[cfg(test)]
     pub(super) previous_filter: FileFilter,
+    #[cfg(test)]
     pub(super) viewport_height: f32,
+    #[cfg(test)]
     pub(super) scroll_y: f32,
+    #[cfg(test)]
     pub(super) hovered_file: Option<(RepoRelativePath, f64)>,
 }
 
 impl ChangedFiles {
-    const HEIGHT: f32 = 49.;
-
     const KINDS: [(Option<FileChangeKind>, &'static str); 5] = [
         (None, "All changes"),
         (Some(FileChangeKind::Added), "Added"),
@@ -67,11 +113,7 @@ impl ChangedFiles {
         (Some(FileChangeKind::Renamed), "Renamed"),
         (Some(FileChangeKind::Deleted), "Deleted"),
     ];
-    const STATUSES: [(Option<ReviewStatus>, &'static str); 3] = [
-        (None, "All files"),
-        (Some(ReviewStatus::Pending), "Pending"),
-        (Some(ReviewStatus::Reviewed), "Reviewed"),
-    ];
+
     fn label<T: PartialEq + Copy>(
         choices: &[(Option<T>, &'static str)],
         selection: Option<T>,
@@ -93,6 +135,17 @@ impl ChangedFiles {
                 }
             });
     }
+}
+
+#[cfg(test)]
+impl ChangedFiles {
+    const HEIGHT: f32 = 49.;
+
+    const STATUSES: [(Option<ReviewStatus>, &'static str); 3] = [
+        (None, "All files"),
+        (Some(ReviewStatus::Pending), "Pending"),
+        (Some(ReviewStatus::Reviewed), "Reviewed"),
+    ];
 
     pub fn show(
         &mut self,

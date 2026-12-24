@@ -2,8 +2,10 @@ use super::LauncherAction;
 use super::ReviewGuiApp;
 use super::ReviewIcon;
 use super::ReviewLabel;
+use super::teamy_git_changed_file_row::TeamyGitChangedFileRow;
 use super::teamy_git_review_section::TeamyGitReviewSection;
 use super::teamy_git_route::TeamyGitRoute;
+use crate::domain::RepoRelativePath;
 use crate::domain::SessionId;
 use crate::window_ipc::CompareAction;
 use crate::window_ipc::LauncherOptions;
@@ -97,6 +99,36 @@ impl ReviewGuiApp {
             .iter()
             .find(|entry| entry.session_id == *session_id)
             .map(|entry| ReviewLabel::new(&entry.session_id, &entry.source).title)
+    }
+
+    fn review_file_metadata_for(
+        &self,
+        session_id: &SessionId,
+        path: &RepoRelativePath,
+    ) -> Vec<String> {
+        let attached = self
+            .active
+            .as_ref()
+            .filter(|a| a.state.session.session_id == *session_id)
+            .or_else(|| self.open_reviews.get(session_id));
+        let mut items = Vec::new();
+        if let Some(review) = attached {
+            if let Some(file) = review.state.files.iter().find(|file| file.path == *path) {
+                items.push(TeamyGitChangedFileRow::change_label(file.change_kind).to_owned());
+                items.push(format!(
+                    "+{} −{}",
+                    file.added_line_count, file.deleted_line_count
+                ));
+                items.push(TeamyGitChangedFileRow::review_state_label(file.status).to_owned());
+            }
+            let progress = review.state.review_progress();
+            items.push(format!(
+                "{}/{} reviewed",
+                progress.reviewed_count, progress.file_count
+            ));
+        }
+        items.push("Read-only".to_owned());
+        items
     }
 
     fn review_metadata_for(&self, session_id: &SessionId) -> Vec<String> {
@@ -215,6 +247,7 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
                     Cow::Borrowed(session_id.as_str())
                 }
             }
+            TeamyGitRoute::ReviewFile { path, .. } => Cow::Borrowed(path.file_name()),
         }
     }
 
@@ -248,6 +281,7 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
                     section_icon(*section)
                 }
             }
+            TeamyGitRoute::ReviewFile { .. } => ShellIcon::from_vector(paint_drafts),
         }
     }
 
@@ -283,6 +317,24 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
                     .with_metadata(self.review_metadata_for(session_id)),
                 )
             }
+            TeamyGitRoute::ReviewFile { session_id, path } => {
+                let review_title = self
+                    .review_label_for(session_id)
+                    .unwrap_or_else(|| session_id.as_str().to_owned());
+                let subtitle = path
+                    .as_str()
+                    .rsplit_once('/')
+                    .map_or("Changed file · Root", |(dir, _)| dir);
+                Some(
+                    ShellResourceHeader::new(
+                        ShellIcon::from_vector(paint_drafts),
+                        path.file_name(),
+                        subtitle,
+                    )
+                    .with_parent(review_title, TeamyGitRoute::review(session_id.clone()))
+                    .with_metadata(self.review_file_metadata_for(session_id, path)),
+                )
+            }
             TeamyGitRoute::Theme { theme_id, .. } => {
                 Some(theme_resource_header(&self.ctx, theme_id))
             }
@@ -302,34 +354,67 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
         _tab: PortalTabId,
         route: &TeamyGitRoute,
     ) {
-        let TeamyGitRoute::Review {
-            session_id,
-            section,
-        } = route
-        else {
-            return;
-        };
         let mut commands = false;
         let mut compare = false;
-        let in_files = *section == TeamyGitReviewSection::Files;
-        if let Some(active) = &mut self.active
-            && active.state.session.session_id == *session_id
-        {
-            active.show_resource_header_actions(
-                ui,
-                &mut self.notice,
-                &mut commands,
-                &mut compare,
-                in_files,
-            );
-        } else if let Some(other) = self.open_reviews.get_mut(session_id) {
-            other.show_resource_header_actions(
-                ui,
-                &mut self.notice,
-                &mut commands,
-                &mut compare,
-                in_files,
-            );
+        let mut step_file = None;
+        match route {
+            TeamyGitRoute::Review {
+                session_id,
+                section,
+            } => {
+                let in_files = *section == TeamyGitReviewSection::Files;
+                if let Some(active) = &mut self.active
+                    && active.state.session.session_id == *session_id
+                {
+                    active.show_resource_header_actions(
+                        ui,
+                        &mut self.notice,
+                        &mut commands,
+                        &mut compare,
+                        in_files,
+                    );
+                } else if let Some(other) = self.open_reviews.get_mut(session_id) {
+                    other.show_resource_header_actions(
+                        ui,
+                        &mut self.notice,
+                        &mut commands,
+                        &mut compare,
+                        in_files,
+                    );
+                }
+            }
+            TeamyGitRoute::ReviewFile { session_id, .. } => {
+                if let Some(active) = &mut self.active
+                    && active.state.session.session_id == *session_id
+                {
+                    step_file = active.show_file_header_actions(
+                        ui,
+                        &mut self.notice,
+                        &mut commands,
+                        &mut compare,
+                    );
+                } else if let Some(other) = self.open_reviews.get_mut(session_id) {
+                    step_file = other.show_file_header_actions(
+                        ui,
+                        &mut self.notice,
+                        &mut commands,
+                        &mut compare,
+                    );
+                }
+                if let Some(next_path) = step_file {
+                    self.shell_opens
+                        .push(ShellTabOpen::Current(TeamyGitRoute::review_file(
+                            session_id.clone(),
+                            next_path,
+                        )));
+                }
+            }
+            TeamyGitRoute::Home
+            | TeamyGitRoute::CreateReview(_)
+            | TeamyGitRoute::Reviews
+            | TeamyGitRoute::Workspace
+            | TeamyGitRoute::Themes
+            | TeamyGitRoute::Theme { .. } => return,
         }
         if compare && ui.is_enabled() {
             self.compare_action(CompareAction::Resume, None);
@@ -363,12 +448,14 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
                 | TeamyGitRoute::Themes
                 | TeamyGitRoute::Theme { .. }
                 | TeamyGitRoute::Review { .. }
+                | TeamyGitRoute::ReviewFile { .. }
         )
     }
 
     fn refresh(&mut self, ui: &mut Ui, _tab: PortalTabId, route: &TeamyGitRoute) {
         match route {
-            TeamyGitRoute::Review { session_id, .. } => {
+            TeamyGitRoute::Review { session_id, .. }
+            | TeamyGitRoute::ReviewFile { session_id, .. } => {
                 if let Some(active) = &mut self.active
                     && active.state.session.session_id == *session_id
                     && let Err(error) =
@@ -438,7 +525,9 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
     fn has_resource_nav(&self, route: &TeamyGitRoute) -> bool {
         matches!(
             route,
-            TeamyGitRoute::Review { .. } | TeamyGitRoute::Theme { .. }
+            TeamyGitRoute::Review { .. }
+                | TeamyGitRoute::ReviewFile { .. }
+                | TeamyGitRoute::Theme { .. }
         )
     }
 
@@ -456,43 +545,9 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
             TeamyGitRoute::Review {
                 session_id,
                 section,
-            } => {
-                let mut sidebar = self.tabs.pane_resource_navigation(pane);
-                let sidebar_fill = ShellThemeResource::active(ui).palette.sidebar_color();
-                let open = sidebar.show_resource(
-                    ui,
-                    "review navigation",
-                    156.0,
-                    Frame::new().fill(sidebar_fill),
-                    |ui, show_labels| {
-                        let mut destination = None;
-                        for candidate in TeamyGitReviewSection::ALL {
-                            if let Some(open) = navigation_tile(
-                                ui,
-                                candidate.label(),
-                                section_icon(candidate),
-                                *section == candidate,
-                                show_labels,
-                                || TeamyGitRoute::Review {
-                                    session_id: session_id.clone(),
-                                    section: candidate,
-                                },
-                            ) {
-                                destination = Some(open);
-                            }
-                        }
-                        destination
-                    },
-                );
-                self.tabs.set_pane_resource_navigation(pane, sidebar);
-                if let Some(ShellTabOpen::Current(TeamyGitRoute::Review {
-                    session_id: next_id,
-                    section: next_section,
-                })) = &open
-                {
-                    self.apply_review_section(next_id, *next_section);
-                }
-                open
+            } => self.show_review_resource_nav(ui, pane, session_id, *section),
+            TeamyGitRoute::ReviewFile { session_id, .. } => {
+                self.show_review_resource_nav(ui, pane, session_id, TeamyGitReviewSection::Files)
             }
             TeamyGitRoute::Home
             | TeamyGitRoute::CreateReview(_)
@@ -507,7 +562,8 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
             TeamyGitRoute::Review {
                 section: TeamyGitReviewSection::Files,
                 ..
-            } => Margin::ZERO,
+            }
+            | TeamyGitRoute::ReviewFile { .. } => Margin::ZERO,
             TeamyGitRoute::Review { .. }
             | TeamyGitRoute::Home
             | TeamyGitRoute::CreateReview(_)
@@ -573,7 +629,7 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
         &mut self,
         ui: &mut Ui,
         window: PortalWindowId,
-        _pane: PortalPaneId,
+        pane: PortalPaneId,
         _tab: PortalTabId,
         route: &TeamyGitRoute,
     ) {
@@ -647,66 +703,126 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
             } => {
                 self.show_review_view(ui, session_id, section);
             }
+            TeamyGitRoute::ReviewFile { session_id, path } => {
+                self.show_review_file_view(ui, pane, session_id, &path);
+            }
         }
     }
 }
 
 impl ReviewGuiApp {
+    fn show_review_resource_nav(
+        &mut self,
+        ui: &mut Ui,
+        pane: PortalPaneId,
+        session_id: &SessionId,
+        active_section: TeamyGitReviewSection,
+    ) -> Option<ShellTabOpen<TeamyGitRoute>> {
+        let mut sidebar = self.tabs.pane_resource_navigation(pane);
+        let canvas_fill = ShellThemeResource::active(ui).palette.canvas_color();
+        let open = sidebar.show_resource(
+            ui,
+            "review navigation",
+            156.0,
+            Frame::new().fill(canvas_fill),
+            |ui, show_labels| {
+                let mut destination = None;
+                for candidate in TeamyGitReviewSection::ALL {
+                    if let Some(open) = navigation_tile(
+                        ui,
+                        candidate.label(),
+                        section_icon(candidate),
+                        active_section == candidate,
+                        show_labels,
+                        || TeamyGitRoute::Review {
+                            session_id: session_id.clone(),
+                            section: candidate,
+                        },
+                    ) {
+                        destination = Some(open);
+                    }
+                }
+                destination
+            },
+        );
+        self.tabs.set_pane_resource_navigation(pane, sidebar);
+        if let Some(ShellTabOpen::Current(TeamyGitRoute::Review {
+            session_id: next_id,
+            section: next_section,
+        })) = &open
+        {
+            self.apply_review_section(next_id, *next_section);
+        }
+        open
+    }
+
     fn show_review_view(
         &mut self,
         ui: &mut Ui,
         session_id: SessionId,
         section: TeamyGitReviewSection,
     ) {
-        let mut commands = false;
-        let mut compare = false;
-        let mut to_launcher = false;
         let mut switch_section = None;
+        let mut to_launcher = false;
         let is_active = self
             .active
             .as_ref()
             .is_some_and(|active| active.state.session.session_id == session_id);
-        let target_review = if is_active {
-            self.active.as_mut()
-        } else {
-            self.open_reviews.get_mut(&session_id)
-        };
-        if let Some(review) = target_review {
-            match section {
-                TeamyGitReviewSection::Overview => {
-                    review.show_overview(ui, &mut self.notice, &mut switch_section);
-                }
-                TeamyGitReviewSection::Files => {
-                    if is_active {
-                        review.explorer.probe = self
-                            .inspect
-                            .as_ref()
-                            .map(|_| super::ExplorerProbe::new(&review.state));
-                    }
-                    to_launcher =
-                        review.show_reader(ui, &mut self.notice, &mut commands, &mut compare)
-                            || (ui.is_enabled()
-                                && ui.input_mut(|input| {
-                                    !input.modifiers.shift
-                                        && input.consume_key(Modifiers::COMMAND, Key::O)
-                                }));
-                }
-                TeamyGitReviewSection::Drafts => {
-                    review.show_drafts_section(ui, &mut self.notice);
-                }
-                TeamyGitReviewSection::Checks => {
-                    review.show_checks_section(ui, &mut self.notice);
-                }
-            }
-        } else {
+        let has_review = is_active || self.open_reviews.contains_key(&session_id);
+        if !has_review {
             ui.vertical_centered(|ui| {
                 ui.add_space(32.0);
                 ui.spinner();
                 ui.label(format!("Opening review {session_id}…"));
             });
             if self.pending.is_none() {
-                self.shell_actions
-                    .push(LauncherAction::Resume(session_id.clone()));
+                self.shell_actions.push(LauncherAction::Resume(session_id));
+            }
+            return;
+        }
+        match section {
+            TeamyGitReviewSection::Files => {
+                if is_active && let Some(review) = &mut self.active {
+                    review.explorer.probe = self
+                        .inspect
+                        .as_ref()
+                        .map(|_| super::ExplorerProbe::new(&review.state));
+                }
+                self.show_changed_files_view(ui, &session_id);
+                to_launcher = ui.is_enabled()
+                    && ui.input_mut(|input| {
+                        !input.modifiers.shift && input.consume_key(Modifiers::COMMAND, Key::O)
+                    });
+            }
+            TeamyGitReviewSection::Overview => {
+                let target_review = if is_active {
+                    self.active.as_mut()
+                } else {
+                    self.open_reviews.get_mut(&session_id)
+                };
+                if let Some(review) = target_review {
+                    review.show_overview(ui, &mut self.notice, &mut switch_section);
+                }
+            }
+            TeamyGitReviewSection::Drafts => {
+                let target_review = if is_active {
+                    self.active.as_mut()
+                } else {
+                    self.open_reviews.get_mut(&session_id)
+                };
+                if let Some(review) = target_review {
+                    review.show_drafts_section(ui, &mut self.notice);
+                }
+            }
+            TeamyGitReviewSection::Checks => {
+                let target_review = if is_active {
+                    self.active.as_mut()
+                } else {
+                    self.open_reviews.get_mut(&session_id)
+                };
+                if let Some(review) = target_review {
+                    review.show_checks_section(ui, &mut self.notice);
+                }
             }
         }
         if let Some(next_section) = switch_section {
@@ -714,11 +830,100 @@ impl ReviewGuiApp {
                 session_id,
                 section: next_section,
             });
-        } else if compare && ui.is_enabled() {
-            self.compare_action(CompareAction::Resume, None);
-        } else if commands && ui.is_enabled() {
-            self.commands = Some(super::CommandPalette::new(String::new()));
         } else if to_launcher && self.pending.is_none() && ui.is_enabled() {
+            if self.dirty() {
+                self.notice = Some(Self::DIRTY_HINT.into());
+            } else {
+                self.return_to_launcher(LauncherOptions::default(), None);
+            }
+        }
+    }
+
+    fn show_review_file_view(
+        &mut self,
+        ui: &mut Ui,
+        pane: PortalPaneId,
+        session_id: SessionId,
+        path: &RepoRelativePath,
+    ) {
+        let is_active_review = self
+            .active
+            .as_ref()
+            .is_some_and(|active| active.state.session.session_id == session_id);
+        let has_review = is_active_review || self.open_reviews.contains_key(&session_id);
+        if !has_review {
+            ui.vertical_centered(|ui| {
+                ui.add_space(32.0);
+                ui.spinner();
+                ui.label(format!("Opening {}…", path.file_name()));
+            });
+            if self.pending.is_none() {
+                self.shell_actions.push(LauncherAction::Resume(session_id));
+            }
+            return;
+        }
+        let is_active_pane = self.tabs.active_pane() == pane;
+        let active_conflicts = !is_active_pane
+            && matches!(
+                self.tabs.active(),
+                TeamyGitRoute::ReviewFile {
+                    session_id: active_session,
+                    path: active_path,
+                } if active_session == &session_id && active_path != path
+            );
+        if active_conflicts {
+            let palette = super::theme::palette(ui);
+            Frame::new()
+                .fill(palette.canvas_color())
+                .inner_margin(Margin::symmetric(24, 24))
+                .show(ui, |ui| {
+                    ui.label(super::theme::title(path.file_name(), 18.0));
+                    ui.label(super::theme::secondary(path.as_str()));
+                    ui.add_space(8.0);
+                    if ui.button("Focus pane to view this diff").clicked()
+                        && let Some(tab_id) = self.tabs.pane_active(pane)
+                        && let Some(index) = self.tabs.index_of(tab_id)
+                    {
+                        self.tabs.select(index);
+                    }
+                });
+            return;
+        }
+
+        let target_review = if is_active_review {
+            self.active.as_mut()
+        } else {
+            self.open_reviews.get_mut(&session_id)
+        };
+        let Some(review) = target_review else {
+            return;
+        };
+        if !review.state.editor.dirty
+            && review.state.view.selected_file.as_ref() != Some(path)
+            && let Err(error) = review.state.select_file(path.clone(), None)
+        {
+            self.notice = Some(error.to_string());
+        }
+        review.show_file_reader(ui, &mut self.notice);
+
+        // If an internal action (Go-to-Definition, Backtick stepper, Search picker, Link follow)
+        // switched the loaded file inside the active pane, keep the shell tab route in sync.
+        if is_active_pane
+            && let Some(updated_path) = review.state.view.selected_file.clone()
+            && &updated_path != path
+        {
+            self.shell_opens
+                .push(ShellTabOpen::Current(TeamyGitRoute::review_file(
+                    session_id,
+                    updated_path,
+                )));
+        }
+
+        let to_launcher = ui.is_enabled()
+            && ui.input_mut(|input| {
+                !input.modifiers.shift && input.consume_key(Modifiers::COMMAND, Key::O)
+            });
+        if to_launcher && self.pending.is_none() {
             if self.dirty() {
                 self.notice = Some(Self::DIRTY_HINT.into());
             } else {
@@ -865,7 +1070,13 @@ mod tests {
         );
         app.display = WindowDisplay::Headless;
 
-        // 1. Initial review tab renders Resource Header ABOVE Resource nav + Status bar.
+        let first_file = app
+            .active
+            .as_ref()
+            .and_then(|active| active.state.files.first().map(|file| file.path.clone()))
+            .expect("markdown fixture has at least one changed file");
+
+        // 1. Initial review tab renders Resource Header ABOVE Resource nav + reflected Changed files table + Status bar.
         let review_out = run_shell_frame(&ctx, &mut app);
         let review_texts = texts(&review_out);
         assert!(
@@ -874,15 +1085,47 @@ mod tests {
                 .any(|t| t.contains(session_id.as_str()) || t.contains("teamy-git review show")),
             "Review Omnibar missing: {review_texts:?}"
         );
-        assert!(
-            review_texts.iter().any(|t| t.contains("Read-only")),
-            "Status bar missing: {review_texts:?}"
-        );
+        for expected in [
+            "Read-only",
+            "Flat list",
+            "Folder tree",
+            "Preview on hover",
+            "Group by · None",
+            "+ Add filter",
+        ] {
+            assert!(
+                review_texts.iter().any(|t| t.contains(expected)),
+                "Expected {expected:?} in Changed files view: {review_texts:?}"
+            );
+        }
         let subtitle_y = text_y(&review_out, "Review").expect("Resource header subtitle missing");
         let checks_nav_y = text_y(&review_out, "Checks").expect("Resource nav Checks missing");
         assert!(
             subtitle_y < checks_nav_y,
             "Resource header ({subtitle_y}) must render above Resource nav ({checks_nav_y})"
+        );
+
+        // 1b. Opening a changed file navigates the shell tab to ReviewFile without duplicate inner tabs.
+        app.tabs_mut().navigate_current(TeamyGitRoute::review_file(
+            session_id.clone(),
+            first_file.clone(),
+        ));
+        app.sync_active_tab_session();
+        let file_out = run_shell_frame(&ctx, &mut app);
+        let file_texts = texts(&file_out);
+        assert!(
+            file_texts
+                .iter()
+                .any(|t| t.contains("--file") && t.contains(first_file.as_str())),
+            "ReviewFile Omnibar missing --file: {file_texts:?}"
+        );
+        assert!(
+            file_texts.iter().any(|t| t.contains("Reviewed")),
+            "ReviewFile Reviewed toggle missing: {file_texts:?}"
+        );
+        assert!(
+            !file_texts.iter().any(|t| t == "View & sort"),
+            "Legacy cramped Changed files rail must not appear in ReviewFile: {file_texts:?}"
         );
 
         // 2. Render all primary routes including Review Overview, Themes, and Theme detail.
