@@ -34,7 +34,9 @@ use eframe::egui::Painter;
 use eframe::egui::Panel;
 use eframe::egui::Rect;
 use eframe::egui::RichText;
+use eframe::egui::TextWrapMode;
 use eframe::egui::Ui;
+use eframe::egui::UiBuilder;
 use eframe::egui::vec2;
 use std::collections::HashMap;
 use std::collections::HashSet;
@@ -310,8 +312,31 @@ fn show_hover_preview_pane(
                 .inner_margin(Margin::symmetric(14, 8)),
         )
         .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let show_title = |ui: &mut Ui, review: &AttachedReviewSession| {
+                ui.style_mut().wrap_mode = Some(TextWrapMode::Truncate);
+                ui.label(
+                    RichText::new(current.file_name())
+                        .strong()
+                        .color(palette.text_color()),
+                )
+                .on_hover_text(current.as_str());
+                if let Some(file) = review.state.current_file() {
+                    if file.added_line_count > 0 {
+                        ui.colored_label(
+                            palette.added_color(),
+                            format!("+{}", file.added_line_count),
+                        );
+                    }
+                    if file.deleted_line_count > 0 {
+                        ui.colored_label(
+                            palette.removed_color(),
+                            format!("−{}", file.deleted_line_count),
+                        );
+                    }
+                }
+            };
+            let mut show_actions =
+                |ui: &mut Ui, review: &mut AttachedReviewSession, notice: &mut Option<String>| {
                     let open_link = ui.link("Open full tab →");
                     if let Some(open) = ShellTabOpen::from_navigation_response(&open_link, || {
                         TeamyGitRoute::review_file(session_id.clone(), current.clone())
@@ -330,30 +355,29 @@ fn show_hover_preview_pane(
                             review.action(UiAction::ToggleReviewed, notice);
                         }
                     }
-                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                        ui.label(
-                            RichText::new(current.file_name())
-                                .strong()
-                                .color(palette.text_color()),
-                        )
-                        .on_hover_text(current.as_str());
-                        if let Some(file) = review.state.current_file() {
-                            if file.added_line_count > 0 {
-                                ui.colored_label(
-                                    palette.added_color(),
-                                    format!("+{}", file.added_line_count),
-                                );
-                            }
-                            if file.deleted_line_count > 0 {
-                                ui.colored_label(
-                                    palette.removed_color(),
-                                    format!("−{}", file.deleted_line_count),
-                                );
-                            }
-                        }
+                };
+            if ui.available_width() < 400.0 {
+                ui.horizontal(|ui| show_title(ui, review));
+                ui.horizontal(|ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        show_actions(ui, review, notice);
                     });
                 });
-            });
+            } else {
+                ui.horizontal(|ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        show_actions(ui, review, notice);
+                        let left_rect = ui.available_rect_before_wrap();
+                        let mut left_ui = ui.new_child(
+                            UiBuilder::new()
+                                .max_rect(left_rect)
+                                .layout(Layout::left_to_right(Align::Center)),
+                        );
+                        left_ui.shrink_clip_rect(left_rect);
+                        show_title(&mut left_ui, review);
+                    });
+                });
+            }
         });
     let click = CentralPanel::default()
         .frame(
