@@ -75,6 +75,7 @@ impl ReviewGuiLauncher {
                 }
             }
         }
+        let persistence_path = app_home.0.join("egui_shell_state.ron");
         let create = move |ctx: Context| -> Result<ReviewGuiApp, WindowIpcError> {
             let (tx, ipc_rx) = mpsc::channel(32);
             theme::configure(&ctx);
@@ -100,6 +101,7 @@ impl ReviewGuiLauncher {
         let options = eframe::NativeOptions {
             viewport,
             persist_window: false,
+            persistence_path: Some(persistence_path),
             window_builder: Some(Box::new(move |builder| {
                 clear_eframe_persisted_window_geometry(builder, [size.x, size.y])
             })),

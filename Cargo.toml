@@ -32,7 +32,7 @@ windows = "0.62.2"
 getrandom = "0.4"
 arbitrary = { version = "1.4.1", features = ["derive"] }
 tokio = "1.49.0"
-arborium = { version = "2.18.2", default-features = false, features = ["lang-java", "lang-javascript", "lang-json", "lang-markdown", "lang-rust", "lang-toml", "lang-typescript"] }
+arborium = { version = "2.18.2", default-features = false, features = ["lang-hcl", "lang-java", "lang-javascript", "lang-json", "lang-markdown", "lang-rust", "lang-toml", "lang-typescript"] }
 facet-json = { package = "teamy-facet-json", version = "=0.50.0-rc.13" }
 gix = { version = "0.91", default-features = false, features = ["sha1", "sha256", "revision", "blob-diff", "pack-cache-lru-static", "auto-chain-error"] }
 chrono = "0.4"

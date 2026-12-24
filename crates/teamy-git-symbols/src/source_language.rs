@@ -6,6 +6,7 @@ use arborium::tree_sitter::Parser;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SourceLanguage {
+    Hcl,
     Java,
     Rust,
     JavaScript,
@@ -19,6 +20,7 @@ impl SourceLanguage {
     #[must_use]
     pub fn for_extension(ext: &str) -> Option<Self> {
         Some(match ext.to_ascii_lowercase().as_str() {
+            "hcl" | "tf" | "tfvars" | "tofu" => Self::Hcl,
             "java" => Self::Java,
             "rs" => Self::Rust,
             "toml" => Self::Toml,
@@ -33,6 +35,7 @@ impl SourceLanguage {
     #[must_use]
     pub const fn grammar(self) -> &'static str {
         match self {
+            Self::Hcl => "hcl",
             Self::Java => "java",
             Self::Rust => "rust",
             Self::JavaScript => "javascript",

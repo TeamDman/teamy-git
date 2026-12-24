@@ -2,6 +2,7 @@ use super::CURRENT_SCHEMA_VERSION;
 use super::FileLockGuard;
 use super::SessionStore;
 use super::StoreError;
+use crate::domain::SessionId;
 use facet::Facet;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -55,7 +56,7 @@ impl StoredWorkspace {
             }
         }
         for id in &self.archived_reviews {
-            crate::domain::SessionId::parse(id).map_err(StoreError::invalid)?;
+            SessionId::parse(id).map_err(StoreError::invalid)?;
         }
         Ok(())
     }

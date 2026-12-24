@@ -413,4 +413,48 @@ mod tests {
             assert_eq!(&line.syntax, expected);
         }
     }
+
+    #[test]
+    fn terraform_and_hcl_files_highlight_blocks_attributes_strings_functions_and_comments() {
+        let input = concat!(
+            "# Azure storage account\n",
+            "resource \"azurerm_storage_account\" \"main\" {\n",
+            "  name                     = lower(var.account_name)\n",
+            "  min_tls_version          = \"TLS1_2\"\n",
+            "  https_traffic_only       = true\n",
+            "  retention_days           = 30\n",
+            "}\n"
+        );
+        for file in [
+            "infra/main.tf",
+            "infra/dev.tfvars",
+            "infra/module.hcl",
+            "infra/stack.tofu",
+        ] {
+            let path = RepoRelativePath::parse(file).unwrap();
+            let rows = SourceDiff::source_tokens(&path, input);
+            assert_eq!(rows.len(), 7, "{file}");
+            let has = |row: usize, kind: SyntaxKind, needle: &str| {
+                let line = input.lines().nth(row).unwrap();
+                rows[row]
+                    .iter()
+                    .any(|span| span.kind == kind && span.bytes.slice_utf8(line).unwrap() == needle)
+            };
+            assert!(
+                has(0, SyntaxKind::Comment, "# Azure storage account"),
+                "{file}"
+            );
+            assert!(has(1, SyntaxKind::Keyword, "resource"), "{file}");
+            assert!(
+                has(1, SyntaxKind::Literal, "\"azurerm_storage_account\""),
+                "{file}"
+            );
+            assert!(has(2, SyntaxKind::Field, "name"), "{file}");
+            assert!(has(2, SyntaxKind::Function, "lower"), "{file}");
+            assert!(has(2, SyntaxKind::Field, "account_name"), "{file}");
+            assert!(has(3, SyntaxKind::Literal, "\"TLS1_2\""), "{file}");
+            assert!(has(4, SyntaxKind::Number, "true"), "{file}");
+            assert!(has(5, SyntaxKind::Number, "30"), "{file}");
+        }
+    }
 }

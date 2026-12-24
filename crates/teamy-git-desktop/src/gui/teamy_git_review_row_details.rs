@@ -25,11 +25,20 @@ impl<'a> TeamyGitReviewRowDetails<'a> {
     }
 }
 
-impl<'row> ReflectedTableRowDetails<'row, ShellTabOpen<TeamyGitRoute>>
-    for TeamyGitReviewRowDetails<'_>
+impl<'a: 'row, 'row> ReflectedTableRowDetails<'row, ShellTabOpen<TeamyGitRoute>>
+    for TeamyGitReviewRowDetails<'a>
 {
     fn height(&self, _row: ReflectedValue<'row>) -> f32 {
         118.0
+    }
+
+    fn inspectable_value(&self, row: ReflectedValue<'row>) -> Option<ReflectedValue<'row>> {
+        let entry_row = row.get::<TeamyGitReviewRow>()?;
+        self.sessions
+            .iter()
+            .find(|session| session.session_id.as_str() == entry_row.session_id)
+            .map(ReflectedValue::new)
+            .or(Some(row))
     }
 
     fn show(
