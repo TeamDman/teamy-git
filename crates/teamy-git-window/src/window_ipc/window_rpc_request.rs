@@ -12,6 +12,7 @@ use super::PreviewAction;
 use super::ReviewAction;
 use super::RevisionPickerRequest;
 use super::SearchAction;
+use super::ShellRailsUpdate;
 use crate::domain::ChoiceAction;
 use crate::domain::SessionId;
 use crate::domain::ViewId;
@@ -48,6 +49,7 @@ pub enum WindowRpcRequest {
         width: u16,
         height: u16,
     },
+    Rails(ShellRailsUpdate),
     Attach {
         session_id: SessionId,
         view_id: Option<ViewId>,
@@ -71,6 +73,7 @@ impl WindowRpcRequest {
                 | Self::Capture
                 | Self::CaptureWithoutTooltips
                 | Self::Resize { .. }
+                | Self::Rails(_)
                 | Self::Commands { .. }
         )
     }

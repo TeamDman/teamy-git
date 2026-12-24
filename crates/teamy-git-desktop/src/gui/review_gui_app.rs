@@ -48,6 +48,8 @@ use crate::window_ipc::LauncherOptions;
 use crate::window_ipc::LiveEditorSnapshot;
 use crate::window_ipc::LiveWindowSnapshot;
 use crate::window_ipc::ReviewAction;
+use crate::window_ipc::ShellRailMode;
+use crate::window_ipc::ShellRailsUpdate;
 use crate::window_ipc::WindowDisplay;
 use crate::window_ipc::WindowIpcServerHandle;
 use crate::window_ipc::WindowRpcErrorKind as Kind;
@@ -59,6 +61,7 @@ use cloud_terrastodon_ui_shell::portal_shell::PortalShell;
 use cloud_terrastodon_ui_shell::portal_shell_host::PortalShellHost;
 use cloud_terrastodon_ui_shell::portal_tabs::PortalTabs;
 use cloud_terrastodon_ui_shell::shell_tab_open::ShellTabOpen;
+use cloud_terrastodon_ui_shell::sidebar_state::SidebarState;
 use cloud_terrastodon_ui_shell::window_placement::WindowPlacement;
 use cloud_terrastodon_ui_shell::window_placement_tracker::WindowPlacementTracker;
 #[cfg(windows)]
@@ -597,7 +600,7 @@ impl ReviewGuiApp {
             {
                 Some("Close the open picker before moving Explorer focus.")
             }
-            Request::Compare(_) | Request::Resize { .. } => None,
+            Request::Compare(_) | Request::Resize { .. } | Request::Rails(_) => None,
             _ if self.compare.picker.is_some() => {
                 Some("Close the comparison first with window compare --dismiss")
             }
@@ -636,6 +639,10 @@ impl ReviewGuiApp {
         None
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "Dispatches every WindowRpcRequest variant in one flat match"
+    )]
     fn dispatch(&mut self) {
         while let Some(IncomingWindowRequest {
             request,
@@ -699,6 +706,11 @@ impl ReviewGuiApp {
                     self.resize = PendingResize::begin(&self.ctx, width, height, reply);
                     continue;
                 }
+                Request::Rails(update) => {
+                    self.apply_shell_rails(update);
+                    let _ = reply.send(Response::Snapshot(self.snapshot()));
+                    continue;
+                }
                 Request::Attach {
                     session_id,
                     view_id,
@@ -736,6 +748,32 @@ impl ReviewGuiApp {
             };
             self.picker_action(picker, Some(reply));
         }
+    }
+
+    fn apply_shell_rails(&mut self, update: ShellRailsUpdate) {
+        let pane = self.tabs.active_pane();
+        let resolve = |mode: ShellRailMode, current: SidebarState| match mode {
+            ShellRailMode::Expanded => SidebarState::expanded(),
+            ShellRailMode::Icons => SidebarState::icons_only(),
+            ShellRailMode::Hidden => SidebarState {
+                expanded: current.expanded,
+                collapsed_vertically: true,
+            },
+        };
+        if let Some(mode) = update.tabs {
+            let current = self.tabs.pane_tabs_rail(pane);
+            self.tabs.set_pane_tabs_rail(pane, resolve(mode, current));
+        }
+        if let Some(mode) = update.main {
+            let current = PortalShell::main_nav_state(self, pane);
+            PortalShell::set_main_nav_state(self, pane, resolve(mode, current));
+        }
+        if let Some(mode) = update.resource {
+            let current = self.tabs.pane_resource_navigation(pane);
+            self.tabs
+                .set_pane_resource_navigation(pane, resolve(mode, current));
+        }
+        self.ctx.request_repaint();
     }
 
     fn cancel_work(&self, kind: WorkKind) -> Response {

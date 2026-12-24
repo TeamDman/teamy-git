@@ -16,6 +16,7 @@ use super::PreviewAction;
 use super::ReviewAction;
 use super::RevisionPickerRequest;
 use super::SearchAction;
+use super::ShellRailsUpdate;
 use super::WINDOW_IPC_PROTOCOL_VERSION;
 use super::WindowCaptureReport;
 use super::WindowIpcCodec as Codec;
@@ -142,6 +143,15 @@ impl WindowIpcClient {
     ) -> Result<LiveWindowSnapshot, Error> {
         self.snapshot(window_id, Request::Resize { width, height })
             .await
+    }
+    /// # Errors
+    /// Fails if the window is unavailable or refuses the rail update.
+    pub async fn set_rails(
+        &self,
+        window_id: &WindowId,
+        update: ShellRailsUpdate,
+    ) -> Result<LiveWindowSnapshot, Error> {
+        self.snapshot(window_id, Request::Rails(update)).await
     }
     /// # Errors
     /// Requires the launcher form and reports validation or loading errors.

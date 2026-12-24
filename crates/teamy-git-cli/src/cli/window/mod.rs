@@ -26,6 +26,7 @@ pub mod mark;
 pub mod methods;
 pub mod navigate;
 pub mod preview;
+pub mod rails;
 pub mod reload;
 pub mod render_mode;
 pub mod resize;

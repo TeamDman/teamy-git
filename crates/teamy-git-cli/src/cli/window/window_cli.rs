@@ -26,6 +26,7 @@ use super::mark::WindowMarkArgs;
 use super::methods::WindowMethodsArgs;
 use super::navigate::WindowNavigateArgs;
 use super::preview::WindowPreviewArgs;
+use super::rails::WindowRailsArgs;
 use super::reload::WindowReloadArgs;
 use super::render_mode::WindowRenderModeArgs;
 use super::resize::WindowResizeArgs;
@@ -105,6 +106,8 @@ pub enum WindowCommand {
     Tab(WindowTabArgs),
     /// Resize the live window in logical points and wait for its new viewport.
     Resize(WindowResizeArgs),
+    /// Expand, collapse to icons, or hide the shell navigation rails.
+    Rails(WindowRailsArgs),
     /// Jump to a head line, base line or change in the current source diff.
     Jump(WindowJumpArgs),
     /// Show or hide the drafts panel in a review.
@@ -157,6 +160,7 @@ impl WindowArgs {
             WindowCommand::Submit(args) => args.invoke().await,
             WindowCommand::Tab(args) => args.invoke().await,
             WindowCommand::Resize(args) => args.invoke().await,
+            WindowCommand::Rails(args) => args.invoke().await,
             WindowCommand::Jump(args) => args.invoke().await,
             WindowCommand::Drafts(args) => args.invoke().await,
             WindowCommand::List(args) => args.invoke().await,
