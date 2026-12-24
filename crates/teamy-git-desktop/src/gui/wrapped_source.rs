@@ -68,7 +68,14 @@ impl ReviewBody<'_> {
             .auto_shrink([false, false])
             .animated(false);
         let jump = navigator.prepare_wrap(available, reflow);
-        if jump && let Some(index) = navigator.row {
+        let target_row = if jump {
+            navigator
+                .row
+                .or_else(|| navigator.initial_scroll_row.take())
+        } else {
+            None
+        };
+        if let Some(index) = target_row {
             // Measure a screenful above the target before calculating its
             // exact offset. This also handles paragraphs taller than the pane.
             let row = rows.position(index);

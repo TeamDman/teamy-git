@@ -1,6 +1,7 @@
 use super::ReviewWindowState;
 use super::source_rows::SourceRows;
 use super::theme;
+use crate::document::ReviewDocument;
 use crate::document::SourceDiff;
 use crate::domain::DiffSide;
 use crate::domain::DiffUpdate;
@@ -19,6 +20,9 @@ use std::mem;
 pub(super) struct SourceNavigator {
     pub definition_to_open: Option<(DiffSide, String)>,
     pub row: Option<usize>,
+    /// One-shot initial scroll target used to center the first changed line when
+    /// opening a partially modified file without setting an explicit jump cursor.
+    pub initial_scroll_row: Option<usize>,
     pub side: Option<DiffSide>,
     pub column: Option<usize>,
     pub offset: Option<Vec2>,
@@ -41,6 +45,31 @@ impl SourceNavigator {
             reveal: true,
             ..Self::default()
         }
+    }
+
+    /// Build a fresh navigator for a newly opened document, centering the first
+    /// changed line only when the file is partially changed (neither wholly added,
+    /// wholly removed, wholly rewritten, nor completely unchanged).
+    #[must_use]
+    pub fn for_document(doc: Option<&ReviewDocument>) -> Self {
+        let initial_scroll_row = doc
+            .and_then(|document| document.source_diff.as_ref())
+            .and_then(Self::initial_change_row);
+        Self {
+            initial_scroll_row,
+            reveal: true,
+            ..Self::default()
+        }
+    }
+
+    #[must_use]
+    pub fn initial_change_row(diff: &SourceDiff) -> Option<usize> {
+        if diff.base_text_unavailable {
+            return None;
+        }
+        let first_change = *diff.changes.first()?;
+        let has_unchanged_context = diff.lines.iter().any(|line| !line.is_change());
+        has_unchanged_context.then_some(first_change)
     }
 
     pub fn target(&self, diff: &SourceDiff) -> Option<SourceTarget> {
@@ -92,7 +121,14 @@ impl SourceNavigator {
         let mut adjust = mem::take(&mut self.reveal);
         let fresh = adjust && self.offset.is_none();
         let mut offset = self.offset.unwrap_or_default();
-        if let Some(row) = self.row {
+        let target_row = self.row.or_else(|| {
+            if fresh {
+                self.initial_scroll_row.take()
+            } else {
+                None
+            }
+        });
+        if let Some(row) = target_row {
             let middle = (rows.position(row) as f32 + 0.5) * row_height;
             let relative = middle - offset.y;
             let clipped = available.y < previous.y
@@ -105,6 +141,7 @@ impl SourceNavigator {
             // Use the actual glyph position, including tabs and font fallback.
             // Only perform the extra layout for a jump or a shrinking viewport.
             if let Some(column) = self.column
+                && self.row.is_some()
                 && (fresh || available.x < previous.x)
             {
                 let (x, end) = column_x(row, column);
@@ -509,4 +546,77 @@ fn reveal_the_whole_match_when_the_start_already_fits() {
         .unwrap();
     assert!(offset.x > 0. && offset.x <= 218.);
     assert!(offset.x + 365. >= 448.);
+}
+
+#[test]
+fn partially_changed_file_centers_first_change_while_whole_file_changes_stay_at_top() {
+    use crate::domain::DiffLine;
+    use crate::domain::DiffSettings;
+    use crate::domain::LineEnding;
+
+    let make_line = |base: Option<usize>, head: Option<usize>| DiffLine {
+        base_line: base,
+        head_line: head,
+        base_bytes: None,
+        head_bytes: None,
+        text: "line".into(),
+        ending: LineEnding::Lf,
+        base_ending: None,
+        syntax: Vec::new(),
+        inline: None,
+    };
+
+    // Partially modified file: 49 unchanged lines, then change at row index 49.
+    let mut partial = SourceDiff::default();
+    for n in 1..=49 {
+        partial.lines.push(make_line(Some(n), Some(n)));
+    }
+    partial.changes.push(49);
+    partial.lines.push(make_line(Some(50), None));
+    partial.lines.push(make_line(None, Some(50)));
+    assert_eq!(SourceNavigator::initial_change_row(&partial), Some(49));
+
+    let mut nav = SourceNavigator {
+        initial_scroll_row: SourceNavigator::initial_change_row(&partial),
+        reveal: true,
+        ..SourceNavigator::default()
+    };
+    let rows = SourceRows::build(&partial, DiffSettings::default());
+    let offset = nav
+        .scroll_offset(&rows, 20., Vec2::new(500., 600.), |_, _| unreachable!())
+        .expect("initial scroll offset");
+    // Row 49 center = 49.5 * 20 = 990; centered in 600px viewport -> 990 - 300 = 690.
+    assert_eq!(offset, Vec2::new(0., 690.));
+    assert_eq!(
+        nav.row, None,
+        "initial scroll must not set an explicit jump row"
+    );
+    assert_eq!(
+        nav.initial_scroll_row, None,
+        "one-shot initial scroll is consumed"
+    );
+
+    // Wholly added file: no unchanged context lines -> stay at top.
+    let added = SourceDiff {
+        lines: vec![make_line(None, Some(1)), make_line(None, Some(2))],
+        changes: vec![0],
+        ..SourceDiff::default()
+    };
+    assert_eq!(SourceNavigator::initial_change_row(&added), None);
+
+    // Wholly removed file: no unchanged context lines -> stay at top.
+    let deleted = SourceDiff {
+        lines: vec![make_line(Some(1), None), make_line(Some(2), None)],
+        changes: vec![0],
+        ..SourceDiff::default()
+    };
+    assert_eq!(SourceNavigator::initial_change_row(&deleted), None);
+
+    // Wholly rewritten file (every line removed and replaced): stay at top.
+    let rewritten = SourceDiff {
+        lines: vec![make_line(Some(1), None), make_line(None, Some(1))],
+        changes: vec![0],
+        ..SourceDiff::default()
+    };
+    assert_eq!(SourceNavigator::initial_change_row(&rewritten), None);
 }

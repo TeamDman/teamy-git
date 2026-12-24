@@ -14,7 +14,6 @@ use cloud_terrastodon_ui_shell::portal_search::portal_search_with_id;
 use cloud_terrastodon_ui_shell::shell_tab_open::ShellTabOpen;
 use cloud_terrastodon_ui_shell::shell_theme_palette::ShellThemePalette;
 use eframe::egui::Align;
-use eframe::egui::Button;
 use eframe::egui::Color32;
 use eframe::egui::CursorIcon;
 use eframe::egui::FontId;
@@ -37,7 +36,11 @@ const CHANGE_COL_WIDTH: f32 = 104.0;
 const STATE_COL_WIDTH: f32 = 108.0;
 const ADDED_COL_WIDTH: f32 = 66.0;
 const REMOVED_COL_WIDTH: f32 = 72.0;
-const TREE_INDENT_STEP: f32 = 18.0;
+const CELL_PAD_X: f32 = 6.0;
+const TREE_ITEM_GAP: f32 = 6.0;
+const CHEVRON_WIDTH: f32 = 12.0;
+const CHEVRON_SLOT: f32 = CHEVRON_WIDTH + TREE_ITEM_GAP;
+const TREE_INDENT_STEP: f32 = 20.0;
 const ROW_HEIGHT: f32 = 28.0;
 
 /// Persistent per-session filter and sort state for the folder tree table.
@@ -253,12 +256,27 @@ impl<'a> TeamyGitFolderTreeTable<'a> {
         width: f32,
         content: impl FnOnce(&mut Ui),
     ) {
-        let cell = Rect::from_min_size(pos2(*x, row_rect.top()), vec2(width, row_rect.height()));
+        Self::draw_cell_indented(ui, row_rect, x, width, 0.0, content);
+    }
+
+    fn draw_cell_indented(
+        ui: &mut Ui,
+        row_rect: Rect,
+        x: &mut f32,
+        width: f32,
+        left_indent: f32,
+        content: impl FnOnce(&mut Ui),
+    ) {
+        let mut inner =
+            Rect::from_min_size(pos2(*x, row_rect.top()), vec2(width, row_rect.height()))
+                .shrink2(vec2(CELL_PAD_X, 2.0));
+        inner.min.x = (inner.min.x + left_indent).min(inner.max.x);
         let mut child = ui.new_child(
             UiBuilder::new()
-                .max_rect(cell.shrink2(vec2(6.0, 2.0)))
+                .max_rect(inner)
                 .layout(Layout::left_to_right(Align::Center)),
         );
+        child.spacing_mut().item_spacing.x = TREE_ITEM_GAP;
         content(&mut child);
         *x += width;
     }
@@ -275,8 +293,9 @@ impl<'a> TeamyGitFolderTreeTable<'a> {
         palette: &ShellThemePalette,
     ) {
         let stroke = Stroke::new(1.0, palette.line_color());
+        let base_x = name_col_left + CELL_PAD_X + CHEVRON_WIDTH * 0.5;
         for level in 0..depth {
-            let guide_x = name_col_left + 12.0 + level as f32 * TREE_INDENT_STEP;
+            let guide_x = (base_x + level as f32 * TREE_INDENT_STEP).round();
             ui.painter().line_segment(
                 [
                     pos2(guide_x, row_rect.top()),
@@ -327,10 +346,10 @@ impl<'a> TeamyGitFolderTreeTable<'a> {
                     } else {
                         palette.muted_color()
                     });
-                if ui
-                    .add(Button::new(text).frame_when_inactive(false))
-                    .clicked()
-                {
+                let response = ui
+                    .add(Label::new(text).sense(Sense::click()).selectable(false))
+                    .on_hover_cursor(CursorIcon::PointingHand);
+                if response.clicked() {
                     sort.toggle(col_kind);
                 }
             });
@@ -371,7 +390,7 @@ impl<'a> TeamyGitFolderTreeTable<'a> {
     }
 
     fn paint_chevron(ui: &mut Ui, expanded: bool, color: Color32) {
-        let (rect, _) = ui.allocate_exact_size(vec2(12.0, 12.0), Sense::hover());
+        let (rect, _) = ui.allocate_exact_size(vec2(CHEVRON_WIDTH, CHEVRON_WIDTH), Sense::hover());
         let center = rect.center();
         let points = if expanded {
             [vec2(-3.5, -1.5), vec2(0.0, 2.0), vec2(3.5, -1.5)]
@@ -453,10 +472,6 @@ impl<'a> TeamyGitFolderTreeTable<'a> {
         if response.hovered() {
             ui.painter().rect_filled(rect, 0.0, palette.hover_color());
         }
-        ui.painter().line_segment(
-            [rect.left_bottom(), rect.right_bottom()],
-            Stroke::new(1.0, palette.line_color()),
-        );
         let all_reviewed = folder.file_count > 0 && folder.reviewed_count == folder.file_count;
         let folder_tint = if all_reviewed {
             palette.added_color()
@@ -481,22 +496,26 @@ impl<'a> TeamyGitFolderTreeTable<'a> {
             );
         });
         Self::paint_tree_guides(ui, rect, x, depth, palette);
-        Self::draw_cell(ui, rect, &mut x, name_w, |ui| {
-            ui.style_mut().wrap_mode = Some(TextWrapMode::Truncate);
-            if depth > 0 {
-                ui.add_space(depth as f32 * TREE_INDENT_STEP);
-            }
-            Self::paint_chevron(ui, is_expanded, folder_tint);
-            ReviewIcon::Folder.inline(ui, 15.0, folder_tint);
-            ui.add(
-                Label::new(
-                    RichText::new(&folder.label)
-                        .strong()
-                        .color(palette.text_color()),
-                )
-                .selectable(false),
-            );
-        });
+        Self::draw_cell_indented(
+            ui,
+            rect,
+            &mut x,
+            name_w,
+            depth as f32 * TREE_INDENT_STEP,
+            |ui| {
+                ui.style_mut().wrap_mode = Some(TextWrapMode::Truncate);
+                Self::paint_chevron(ui, is_expanded, folder_tint);
+                ReviewIcon::Folder.inline(ui, 15.0, folder_tint);
+                ui.add(
+                    Label::new(
+                        RichText::new(&folder.label)
+                            .strong()
+                            .color(palette.text_color()),
+                    )
+                    .selectable(false),
+                );
+            },
+        );
         Self::draw_cell(ui, rect, &mut x, state_w, |ui| {
             let (text, color) = if all_reviewed {
                 ("✓ Reviewed".to_owned(), palette.added_color())
@@ -553,10 +572,6 @@ impl<'a> TeamyGitFolderTreeTable<'a> {
         } else if row_hovered {
             ui.painter().rect_filled(rect, 0.0, palette.hover_color());
         }
-        ui.painter().line_segment(
-            [rect.left_bottom(), rect.right_bottom()],
-            Stroke::new(1.0, palette.line_color()),
-        );
         if row_hovered && let Ok(path) = RepoRelativePath::parse(&row.path) {
             outcome.hovered_file = Some(path);
         }
@@ -573,26 +588,36 @@ impl<'a> TeamyGitFolderTreeTable<'a> {
             ui.label(RichText::new(&row.change).color(color));
         });
         Self::paint_tree_guides(ui, rect, x, depth, palette);
-        Self::draw_cell(ui, rect, &mut x, name_w, |ui| {
-            if depth > 0 {
-                ui.add_space(depth as f32 * TREE_INDENT_STEP);
-            }
-            self.show_file_link_cell(ui, row, palette, outcome);
-        });
+        Self::draw_cell_indented(
+            ui,
+            rect,
+            &mut x,
+            name_w,
+            depth as f32 * TREE_INDENT_STEP + CHEVRON_SLOT,
+            |ui| {
+                self.show_file_link_cell(ui, row, palette, outcome);
+            },
+        );
         Self::draw_cell(ui, rect, &mut x, state_w, |ui| {
             let (label, color, next_status) = if row.is_reviewed() {
                 ("✓ Reviewed", palette.added_color(), ReviewStatus::Pending)
             } else {
                 ("Pending", palette.muted_color(), ReviewStatus::Reviewed)
             };
-            if ui
-                .add_enabled(
-                    !self.dirty,
-                    Button::new(RichText::new(label).color(color)).frame_when_inactive(false),
-                )
-                .on_hover_text("Toggle reviewed state")
-                .on_disabled_hover_text("Save or discard draft edits first.")
-                .clicked()
+            let response = ui.add_enabled(
+                !self.dirty,
+                Label::new(RichText::new(label).color(color))
+                    .sense(Sense::click())
+                    .selectable(false),
+            );
+            let response = if self.dirty {
+                response.on_disabled_hover_text("Save or discard draft edits first.")
+            } else {
+                response
+                    .on_hover_cursor(CursorIcon::PointingHand)
+                    .on_hover_text("Toggle reviewed state")
+            };
+            if response.clicked()
                 && let Ok(path) = RepoRelativePath::parse(&row.path)
             {
                 outcome.status_updates.push((path, next_status));
@@ -666,6 +691,7 @@ mod tests {
     use eframe::egui::CentralPanel;
     use eframe::egui::Context;
     use eframe::egui::Event;
+    use eframe::egui::FullOutput;
     use eframe::egui::Modifiers;
     use eframe::egui::PointerButton;
     use eframe::egui::Pos2;
@@ -688,6 +714,36 @@ mod tests {
         }
     }
 
+    fn click_at(pos: Pos2) -> Vec<Event> {
+        vec![
+            Event::PointerMoved(pos),
+            Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed: true,
+                modifiers: Modifiers::NONE,
+            },
+            Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed: false,
+                modifiers: Modifiers::NONE,
+            },
+        ]
+    }
+
+    fn text_rects(out: &FullOutput, label: &str) -> Vec<Rect> {
+        out.shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                Shape::Text(text) if text.galley.text() == label => {
+                    Some(text.visual_bounding_rect())
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
     #[test]
     fn clicking_folder_text_toggles_expansion_without_repeating_column_headers() {
         let ctx = Context::default();
@@ -699,9 +755,7 @@ mod tests {
         ];
         let mut filters = TeamyGitFolderTreeFilters::default();
         let root = TeamyGitFolderNode::build_root(&rows, filters.sort);
-        let mut expanded = HashSet::new();
-        expanded.insert("sub/aafc/rg".to_owned());
-        expanded.insert("sub/aafc/rg/aks".to_owned());
+        let mut expanded = HashSet::from(["sub/aafc/rg".to_owned(), "sub/aafc/rg/aks".to_owned()]);
 
         let run = |events: Vec<Event>,
                    expanded: &mut HashSet<String>,
@@ -730,68 +784,29 @@ mod tests {
         };
 
         let out = run(vec![], &mut expanded, &mut filters);
-        let change_headers = out
-            .shapes
-            .iter()
-            .filter(|shape| match &shape.shape {
-                Shape::Text(text) => text.galley.text() == "Change",
-                _ => false,
-            })
-            .count();
-        assert_eq!(
-            change_headers, 1,
-            "Column header must render once at the top, never repeated on expanded layers"
-        );
-
-        let folder_text_center = out
-            .shapes
-            .iter()
-            .find_map(|shape| match &shape.shape {
-                Shape::Text(text) if text.galley.text() == "sub/aafc/rg" => {
-                    Some(text.visual_bounding_rect().center())
-                }
-                _ => None,
-            })
-            .expect("folder label text painted");
-
-        let click_events = |pos: Pos2| {
-            vec![
-                Event::PointerMoved(pos),
-                Event::PointerButton {
-                    pos,
-                    button: PointerButton::Primary,
-                    pressed: true,
-                    modifiers: Modifiers::NONE,
-                },
-                Event::PointerButton {
-                    pos,
-                    button: PointerButton::Primary,
-                    pressed: false,
-                    modifiers: Modifiers::NONE,
-                },
-            ]
-        };
-
-        // First click on the folder label text collapses it.
-        let _ = run(
-            click_events(folder_text_center),
-            &mut expanded,
-            &mut filters,
-        );
+        assert_eq!(text_rects(&out, "Change").len(), 1);
+        let parent_left = text_rects(&out, "aks")[0].left();
+        let child_file_left = text_rects(&out, "main.tf")[0].left();
         assert!(
-            !expanded.contains("sub/aafc/rg"),
-            "Clicking folder text must collapse an expanded folder"
+            child_file_left >= parent_left + TREE_INDENT_STEP - 2.0,
+            "Child file ({child_file_left}) must indent clearly inside parent folder ({parent_left})"
         );
+        let pending_xs: Vec<f32> = text_rects(&out, "Pending")
+            .into_iter()
+            .map(|r| r.left())
+            .collect();
+        assert!(pending_xs.len() >= 2);
+        for &x in &pending_xs[1..] {
+            assert!(
+                (x - pending_xs[0]).abs() < 0.5,
+                "Review state column must align vertically across folders and files: {pending_xs:?}"
+            );
+        }
 
-        // Second click on the folder label text expands it again.
-        let _ = run(
-            click_events(folder_text_center),
-            &mut expanded,
-            &mut filters,
-        );
-        assert!(
-            expanded.contains("sub/aafc/rg"),
-            "Clicking folder text must expand a collapsed folder"
-        );
+        let folder_text_center = text_rects(&out, "sub/aafc/rg")[0].center();
+        let _ = run(click_at(folder_text_center), &mut expanded, &mut filters);
+        assert!(!expanded.contains("sub/aafc/rg"));
+        let _ = run(click_at(folder_text_center), &mut expanded, &mut filters);
+        assert!(expanded.contains("sub/aafc/rg"));
     }
 }

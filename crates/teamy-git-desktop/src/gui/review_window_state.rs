@@ -121,6 +121,7 @@ impl ReviewWindowState {
         let session = snapshot.session;
         let mut tab_syntax = TabSyntax::default();
         let document = Self::read_document(&session, &view, &files, &mut tab_syntax)?;
+        let navigator = SourceNavigator::for_document(document.as_ref());
         let mut state = Self {
             tree: None,
             source_rows: SourceRows::default(),
@@ -141,7 +142,7 @@ impl ReviewWindowState {
             document,
             java_source: None,
             history: NavigationHistory::default(),
-            navigator: SourceNavigator::default(),
+            navigator,
             markdown_position: MarkdownPosition::default(),
             find_bar: None,
             active_selection: None,
@@ -257,8 +258,9 @@ impl ReviewWindowState {
     pub(super) fn replace_document(&mut self, doc: Option<ReviewDocument>) {
         self.document = doc;
         self.find_bar = None;
-        // Override any egui scroll memory for a previously closed tab.
-        self.navigator = SourceNavigator::at(None, None, None);
+        // Center the first changed line for partially modified files and
+        // override any egui scroll memory for a previously closed tab.
+        self.navigator = SourceNavigator::for_document(self.document.as_ref());
         self.markdown_position = MarkdownPosition::jump(None);
         self.reset_source_rows();
         self.active_selection = None;
