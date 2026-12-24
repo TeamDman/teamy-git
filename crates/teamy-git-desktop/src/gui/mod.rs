@@ -206,6 +206,7 @@ mod teamy_git_changed_file_row;
 mod teamy_git_changed_file_row_details;
 mod teamy_git_changed_files_view;
 mod teamy_git_folder_node;
+mod teamy_git_folder_tree_layout;
 mod teamy_git_folder_tree_table;
 mod teamy_git_review_row;
 mod teamy_git_review_row_details;

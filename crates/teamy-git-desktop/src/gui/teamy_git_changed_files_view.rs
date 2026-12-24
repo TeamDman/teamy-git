@@ -493,21 +493,34 @@ impl ReviewGuiApp {
                         explorer_action = Some(ExplorerAction::HoverPreview(preview_enabled));
                     }
 
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.label(
-                            theme::secondary(format!(
-                                "{}/{} reviewed",
-                                progress.reviewed_count, progress.file_count
-                            ))
-                            .size(12.5),
-                        );
-                        if total_removed > 0 {
-                            ui.colored_label(
-                                palette.removed_color(),
-                                RichText::new(format!("−{total_removed}"))
-                                    .font(FontId::monospace(12.5)),
-                            );
-                        }
+                    let files_summary = if all_rows.len() == 1 {
+                        "1 file".to_owned()
+                    } else {
+                        format!("{} files", all_rows.len())
+                    };
+                    let reviewed_summary =
+                        format!("{}/{} reviewed", progress.reviewed_count, progress.file_count);
+                    if ui.available_size_before_wrap().x >= 220.0 {
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            ui.label(theme::secondary(&reviewed_summary).size(12.5));
+                            if total_removed > 0 {
+                                ui.colored_label(
+                                    palette.removed_color(),
+                                    RichText::new(format!("−{total_removed}"))
+                                        .font(FontId::monospace(12.5)),
+                                );
+                            }
+                            if total_added > 0 {
+                                ui.colored_label(
+                                    palette.added_color(),
+                                    RichText::new(format!("+{total_added}"))
+                                        .font(FontId::monospace(12.5)),
+                                );
+                            }
+                            ui.label(theme::secondary(&files_summary).size(12.5));
+                        });
+                    } else {
+                        ui.label(theme::secondary(&files_summary).size(12.5));
                         if total_added > 0 {
                             ui.colored_label(
                                 palette.added_color(),
@@ -515,13 +528,15 @@ impl ReviewGuiApp {
                                     .font(FontId::monospace(12.5)),
                             );
                         }
-                        let files_summary = if all_rows.len() == 1 {
-                            "1 file".to_owned()
-                        } else {
-                            format!("{} files", all_rows.len())
-                        };
-                        ui.label(theme::secondary(files_summary).size(12.5));
-                    });
+                        if total_removed > 0 {
+                            ui.colored_label(
+                                palette.removed_color(),
+                                RichText::new(format!("−{total_removed}"))
+                                    .font(FontId::monospace(12.5)),
+                            );
+                        }
+                        ui.label(theme::secondary(&reviewed_summary).size(12.5));
+                    }
                 });
             });
 
@@ -557,17 +572,17 @@ impl ReviewGuiApp {
         };
 
         if hover_preview {
-            let split_default = (ui.available_width() * 0.54).clamp(360.0, 820.0);
-            let split_max = (ui.available_width() - 280.0).max(360.0);
+            let split_default = (ui.available_width() * 0.42).clamp(240.0, 560.0);
+            let split_max = (ui.available_width() - 280.0).max(200.0);
             Panel::left("changed-files-table-pane")
                 .resizable(true)
                 .default_size(split_default)
-                .min_size(320.0)
+                .min_size(200.0)
                 .max_size(split_max)
                 .frame(
                     Frame::new()
                         .fill(palette.canvas_color())
-                        .inner_margin(Margin::symmetric(16, 10)),
+                        .inner_margin(Margin::symmetric(12, 10)),
                 )
                 .show(ui, |ui| {
                     let Some(review) = (if is_active {

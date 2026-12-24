@@ -783,28 +783,48 @@ impl ReviewGuiApp {
             );
             return;
         }
-        let next_layout = match &action {
-            ReviewAction::Explorer {
-                action: ExplorerAction::Layout(layout),
-                ..
-            } => Some(*layout),
+        let explorer_sync = match &action {
+            ReviewAction::Explorer { action, .. } => match action {
+                ExplorerAction::Layout(layout) => Some((Some(*layout), false)),
+                ExplorerAction::ExpandAll
+                | ExplorerAction::CollapseAll
+                | ExplorerAction::Expand(_)
+                | ExplorerAction::Collapse(_) => Some((None, true)),
+                _ => None,
+            },
             _ => None,
         };
         let response = match &mut self.active {
             None => Response::error(Kind::NoReviewAttached, "no review attached"),
             Some(active) => match active.update_state(|state| state.apply_action(action)) {
                 Ok(()) => {
-                    if let Some(layout) = next_layout
-                        && let TeamyGitRoute::Review {
-                            session_id,
-                            section,
-                        } = self.tabs.active().clone()
-                        && section.is_changes_view()
-                    {
-                        self.tabs.replace_current(TeamyGitRoute::review_section(
-                            session_id,
-                            TeamyGitReviewSection::for_layout(layout),
-                        ));
+                    if let Some((next_layout, sync_expanded)) = explorer_sync {
+                        if sync_expanded {
+                            let session_id = active.state.session.session_id.clone();
+                            self.folder_tree_initialized.insert(session_id.clone());
+                            self.folder_tree_expanded.insert(
+                                session_id,
+                                active
+                                    .state
+                                    .view
+                                    .expanded_dirs
+                                    .iter()
+                                    .map(|dir| dir.as_str().to_owned())
+                                    .collect(),
+                            );
+                        }
+                        if let Some(layout) = next_layout
+                            && let TeamyGitRoute::Review {
+                                session_id,
+                                section,
+                            } = self.tabs.active().clone()
+                            && section.is_changes_view()
+                        {
+                            self.tabs.replace_current(TeamyGitRoute::review_section(
+                                session_id,
+                                TeamyGitReviewSection::for_layout(layout),
+                            ));
+                        }
                     }
                     Response::Snapshot(self.snapshot())
                 }
