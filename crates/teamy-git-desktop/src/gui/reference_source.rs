@@ -6,6 +6,7 @@ use crate::domain::DiffLine;
 use crate::domain::LineRange;
 use crate::domain::WordWrap;
 use crate::operations::FilesPreviewReport;
+use cloud_terrastodon_ui_shell::shell_theme_palette::ShellThemePalette;
 use eframe::egui::Align2;
 use eframe::egui::FontId;
 use eframe::egui::Galley;
@@ -35,8 +36,8 @@ pub(super) struct ReferenceSource {
     max_width: f32,
 }
 
-fn layout(ui: &Ui, line: &DiffLine, width: f32) -> Arc<Galley> {
-    let mut job = source_job(line, iter::empty());
+fn layout(ui: &Ui, line: &DiffLine, width: f32, palette: &ShellThemePalette) -> Arc<Galley> {
+    let mut job = source_job(line, iter::empty(), palette);
     job.wrap.max_width = width;
     ui.fonts_mut(|fonts| fonts.layout_job(job))
 }
@@ -58,6 +59,7 @@ impl ReferenceSource {
             ui.label(theme::secondary("This file is empty."));
             return;
         }
+        let palette = theme::palette(ui);
         let font = FontId::monospace(FONT_SIZE);
         let (advance, height) = ui.fonts_mut(|fonts| {
             (
@@ -92,7 +94,11 @@ impl ReferenceSource {
         if reveal {
             let row = focus.unwrap_or(0);
             self.heights.measure(row.saturating_sub(2)..row + 1, |i| {
-                layout(ui, &report.lines[i], width).size().y.ceil() + 4.
+                layout(ui, &report.lines[i], width, &palette)
+                    .size()
+                    .y
+                    .ceil()
+                    + 4.
             });
             // Leave at most two lines of context, even after a very long paragraph.
             let context = (height * 2.).min(size.y * 0.25);
@@ -111,7 +117,11 @@ impl ReferenceSource {
             let first = self.heights.at(viewport.top());
             let end = (first + self.heights.span(viewport.height())).min(count);
             self.heights.measure(first..end, |i| {
-                layout(ui, &report.lines[i], width).size().y.ceil() + 4.
+                layout(ui, &report.lines[i], width, &palette)
+                    .size()
+                    .y
+                    .ceil()
+                    + 4.
             });
             ui.set_height(self.heights.total());
             ui.add_space(self.heights.top(first));
@@ -125,13 +135,13 @@ impl ReferenceSource {
                     self.focus_visible = viewport.top() <= top + height && top < viewport.bottom();
                 }
                 let active = self.focus.is_some_and(|range| range.contains_line(i + 1));
-                let galley = layout(ui, line, width);
+                let galley = layout(ui, line, width, &palette);
                 if !wrap {
                     self.max_width = self.max_width.max(gutter + galley.size().x + 12.);
                 }
                 let row_size = vec2(size.x, self.heights.height(i));
                 let (row, _) = ui.allocate_exact_size(row_size, Sense::hover());
-                paint_line(ui, row, i, active, galley, gutter, advance);
+                paint_line(ui, row, i, active, galley, gutter, advance, &palette);
             }
             if !wrap {
                 ui.set_min_width(self.max_width);
@@ -142,6 +152,10 @@ impl ReferenceSource {
 }
 
 /// Keep line numbers fixed when scrolling the source horizontally.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Explicit line paint parameters without an artificial parameter bag"
+)]
 fn paint_line(
     ui: &mut Ui,
     mut row: Rect,
@@ -150,6 +164,7 @@ fn paint_line(
     galley: Arc<Galley>,
     gutter: f32,
     advance: f32,
+    palette: &ShellThemePalette,
 ) {
     let text = Rect::from_min_size(row.left_top() + vec2(gutter, 2.), galley.size());
     let left = ui.clip_rect().left();
@@ -157,14 +172,18 @@ fn paint_line(
     row.set_left(left);
     row.set_right(left + width);
     if active {
-        ui.painter().rect_filled(row, 0., theme::SELECTED);
+        ui.painter().rect_filled(row, 0., palette.selected_color());
     }
     ui.painter().text(
         row.left_top() + vec2(gutter - advance, 2.),
         Align2::RIGHT_TOP,
         (index + 1).to_string(),
         FontId::monospace(FONT_SIZE),
-        if active { theme::ACCENT } else { theme::MUTED },
+        if active {
+            palette.accent_color()
+        } else {
+            palette.muted_color()
+        },
     );
     let mut cell = ui.new_child(UiBuilder::new().id_salt(index).max_rect(text));
     row.set_left(left + gutter);

@@ -80,6 +80,7 @@ impl CommandPalette {
             location: entry.shortcut,
             tip: entry.unavailable.unwrap_or(entry.cli),
         };
+        let palette = theme::palette(ui);
         let detail = theme::secondary(entry.cli).monospace().size(13.);
         if let Some(reason) = entry.unavailable {
             ui.add_enabled_ui(false, |ui| {
@@ -87,11 +88,11 @@ impl CommandPalette {
                     location: &format!("{reason}    {}", entry.shortcut),
                     ..row
                 }
-                .styled(ui, selected, theme::MUTED, detail.into())
+                .styled(ui, selected, palette.muted_color(), detail.into())
             });
             false
         } else {
-            row.styled(ui, selected, theme::ACCENT, detail.into())
+            row.styled(ui, selected, palette.accent_color(), detail.into())
         }
     }
 
@@ -101,11 +102,12 @@ impl CommandPalette {
         launcher: &SessionLauncherState,
         review: Option<&ReviewWindowState>,
     ) -> Option<PaletteAction> {
+        let palette = theme::palette_from_ctx(ctx);
         let modal = theme::picker_modal(ctx, "command-palette")
             .frame(
                 Frame::window(&ctx.global_style())
                     .inner_margin(20.)
-                    .fill(theme::CANVAS),
+                    .fill(palette.canvas_color()),
             )
             .show(ctx, |ui| {
                 ui.set_width((ctx.viewport_rect().width() - 108.).min(694.));

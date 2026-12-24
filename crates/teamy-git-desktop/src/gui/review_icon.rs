@@ -22,6 +22,10 @@ pub(super) enum ReviewIcon {
     Archive,
     File,
     History,
+    #[expect(
+        dead_code,
+        reason = "Retained read-only icon glyph while PortalShell status bar displays read-only state"
+    )]
     Lock,
     Check,
 }
@@ -121,15 +125,16 @@ impl ReviewIcon {
     }
 
     pub fn button(self, ui: &mut Ui, hint: &str) -> Response {
+        let palette = theme::palette(ui);
         let icon = Id::new(hint);
         let response = Button::new(Atom::custom(icon, [18., 18.]))
             .frame_when_inactive(false)
             .atom_ui(ui);
         if let Some(rect) = response.rect(icon) {
             let color = if response.response.hovered() {
-                theme::ACCENT
+                palette.accent_color()
             } else {
-                theme::MUTED
+                palette.muted_color()
             };
             self.paint(ui.painter(), rect, color);
         }
@@ -142,14 +147,20 @@ impl ReviewIcon {
     }
 
     pub fn brand(ui: &mut Ui) {
+        let palette = theme::palette(ui);
         let (rect, _) = ui.allocate_exact_size(vec2(36., 36.), Sense::hover());
-        ui.painter().rect_filled(rect, 10., theme::ACCENT);
-        Self::Branch.paint(ui.painter(), rect.shrink(5.5), theme::INK);
+        ui.painter().rect_filled(rect, 10., palette.accent_color());
+        Self::Branch.paint(ui.painter(), rect.shrink(5.5), palette.accent_ink_color());
     }
 
     pub fn tab(self, ui: &mut Ui, text: &str, width: f32, selected: bool) -> Response {
+        let palette = theme::palette(ui);
         let icon = Id::new(text);
-        let color = if selected { theme::ACCENT } else { theme::TEXT };
+        let color = if selected {
+            palette.accent_color()
+        } else {
+            palette.text_color()
+        };
         let mut button = Button::new((
             Atom::custom(icon, [20., 20.]),
             theme::title(text, 15.).color(color),
@@ -158,8 +169,8 @@ impl ReviewIcon {
         .selected(selected);
         if selected {
             button = button
-                .fill(theme::SELECTED)
-                .stroke(Stroke::new(1.3, theme::ACCENT));
+                .fill(palette.selected_color())
+                .stroke(Stroke::new(1.3, palette.accent_color()));
         }
         let response = button.atom_ui(ui);
         if let Some(rect) = response.rect(icon) {

@@ -1,81 +1,49 @@
-//! Shared native palette and sizing for the launcher and document reader.
+//! Shared native palette bridge and sizing for Teamy Git views.
+//!
+//! Colors are resolved live from the active `cloud_terrastodon_ui_shell`
+//! [`ShellThemeResource`] so Light, Dark, Auto, Teamy Slate, High Contrast,
+//! and user-forked themes stay coherent across every window and split pane.
+use cloud_terrastodon_ui_shell::shell_theme_palette::ShellThemePalette;
+use cloud_terrastodon_ui_shell::shell_theme_resource::ShellThemeResource;
 use eframe::egui::Align2;
 use eframe::egui::Button;
-use eframe::egui::Color32;
 use eframe::egui::Context;
 use eframe::egui::FontDefinitions;
 use eframe::egui::FontFamily;
-use eframe::egui::FontId;
 use eframe::egui::Id;
 use eframe::egui::Label;
 use eframe::egui::Modal;
 use eframe::egui::Response;
 use eframe::egui::RichText;
 use eframe::egui::Stroke;
-use eframe::egui::TextStyle;
-use eframe::egui::Theme;
 use eframe::egui::Ui;
-use eframe::egui::Visuals;
 use eframe::egui::vec2;
 use std::path::Path;
-
-pub(super) const CANVAS: Color32 = Color32::from_rgb(21, 26, 34);
-pub(super) const RAIL: Color32 = Color32::from_rgb(15, 20, 27);
-pub(super) const SURFACE: Color32 = Color32::from_rgb(30, 37, 48);
-pub(super) const HOVER: Color32 = Color32::from_rgb(41, 52, 66);
-pub(super) const LINE: Color32 = Color32::from_rgb(49, 61, 75);
-pub(super) const OUTLINE: Color32 = Color32::from_rgb(74, 91, 110);
-pub(super) const TEXT: Color32 = Color32::from_rgb(238, 243, 249);
-pub(super) const MUTED: Color32 = Color32::from_rgb(163, 178, 197);
-pub(super) const ACCENT: Color32 = Color32::from_rgb(86, 222, 188);
-pub(super) const ADDED: Color32 = Color32::from_rgb(92, 212, 145);
-pub(super) const ADDED_FILL: Color32 = Color32::from_rgb(25, 56, 47);
-pub(super) const SELECTED: Color32 = Color32::from_rgb(24, 59, 59);
-pub(super) const INK: Color32 = Color32::from_rgb(7, 37, 34);
-pub(super) const WARNING: Color32 = Color32::from_rgb(255, 198, 111);
-pub(super) const ERROR: Color32 = Color32::from_rgb(255, 148, 144);
 
 /// Make room for the primary action when the native window is short.
 pub(super) fn compact(ui: &Ui) -> bool {
     ui.ctx().viewport_rect().height() < 560.
 }
 
-pub(super) fn dark_visuals() -> Visuals {
-    let mut v = Visuals::dark();
-    v.disabled_alpha = 0.7;
-    v.panel_fill = CANVAS;
-    v.window_fill = SURFACE;
-    v.window_stroke = Stroke::new(1., LINE);
-    v.window_corner_radius = 10.into();
-    v.extreme_bg_color = RAIL;
-    v.faint_bg_color = SURFACE;
-    v.text_edit_bg_color = Some(RAIL);
-    v.code_bg_color = SURFACE;
-    v.warn_fg_color = WARNING;
-    v.error_fg_color = ERROR;
-    v.hyperlink_color = ACCENT;
-    v.selection.bg_fill = Color32::from_rgb(37, 92, 120);
-    v.selection.stroke = Stroke::new(1.5, ACCENT);
-    let w = &mut v.widgets;
-    for (widget, fill, edge) in [
-        (&mut w.noninteractive, CANVAS, LINE),
-        (&mut w.inactive, SURFACE, OUTLINE),
-        (&mut w.hovered, HOVER, MUTED),
-        (&mut w.active, SELECTED, ACCENT),
-        (&mut w.open, SELECTED, ACCENT),
-    ] {
-        widget.bg_fill = fill;
-        widget.weak_bg_fill = fill;
-        widget.fg_stroke = Stroke::new(1.3, TEXT);
-        widget.bg_stroke = Stroke::new(1., edge);
-        widget.corner_radius = 6.into();
-        widget.expansion = 0.;
-    }
-    v
+/// Active theme palette for widgets drawn inside `ui`.
+pub(super) fn palette(ui: &Ui) -> ShellThemePalette {
+    ShellThemeResource::active(ui).palette
+}
+
+/// Active theme palette for modals or helpers that only have an `egui::Context`.
+pub(super) fn palette_from_ctx(ctx: &Context) -> ShellThemePalette {
+    ShellThemeResource::active_from_ctx(ctx)
+        .unwrap_or_else(|| {
+            if ctx.global_style().visuals.dark_mode {
+                ShellThemeResource::teamy_slate()
+            } else {
+                ShellThemeResource::azure_light()
+            }
+        })
+        .palette
 }
 
 pub(super) fn configure(ctx: &Context) {
-    ctx.set_theme(Theme::Dark);
     let mut fonts = FontDefinitions::default();
     #[cfg(windows)]
     install_native_fonts(&mut fonts);
@@ -86,23 +54,15 @@ pub(super) fn configure(ctx: &Context) {
         .or_default()
         .extend(fallback);
     ctx.set_fonts(fonts);
+    let fallback_theme = ShellThemeResource::teamy_slate();
+    ShellThemeResource::install_active(ctx, fallback_theme.clone());
     ctx.global_style_mut(|style| {
-        for (role, size) in [
-            (TextStyle::Body, 15.),
-            (TextStyle::Small, 13.),
-            (TextStyle::Button, 14.),
-            (TextStyle::Heading, 21.),
-        ] {
-            style.text_styles.insert(role, FontId::proportional(size));
-        }
-        style
-            .text_styles
-            .insert(TextStyle::Monospace, FontId::monospace(14.));
+        fallback_theme.typography.apply_to_style(style);
         let spacing = &mut style.spacing;
         spacing.item_spacing = vec2(8., 6.);
         spacing.button_padding = vec2(12., 6.);
         spacing.interact_size.y = 26.;
-        style.visuals = dark_visuals();
+        style.visuals = fallback_theme.to_visuals();
     });
 }
 
@@ -141,9 +101,10 @@ pub(super) fn heading_family() -> FontFamily {
 }
 
 pub(super) fn path_tail(ui: &mut Ui, raw: &str, depth: usize) {
+    let link = palette(ui).link_color();
     let path = Path::new(raw);
     if path.has_root() && (path.parent().is_none() || path.components().count() <= depth) {
-        ui.add(Label::new(secondary(raw).color(ACCENT)).truncate())
+        ui.add(Label::new(secondary(raw).color(link)).truncate())
             .on_hover_text(raw);
         return;
     }
@@ -154,7 +115,7 @@ pub(super) fn path_tail(ui: &mut Ui, raw: &str, depth: usize) {
         .map(|c| c.as_os_str().to_string_lossy())
         .collect();
     parts.reverse();
-    ui.add(Label::new(secondary(parts.join("  /  ")).color(ACCENT)).truncate())
+    ui.add(Label::new(secondary(parts.join("  /  ")).color(link)).truncate())
         .on_hover_text(raw);
 }
 
@@ -176,21 +137,19 @@ pub(super) fn compact_repo_path(path: &str, limit: usize) -> String {
 }
 
 pub(super) fn title(text: impl Into<String>, size: f32) -> RichText {
-    RichText::new(text)
-        .size(size)
-        .family(heading_family())
-        .color(TEXT)
+    RichText::new(text).size(size).family(heading_family())
 }
 
 pub(super) fn secondary(text: impl Into<String>) -> RichText {
-    RichText::new(text).color(MUTED).size(14.)
+    RichText::new(text).weak().size(14.)
 }
 
 pub(super) fn primary(ui: &mut Ui, text: &str, enabled: bool) -> Response {
+    let p = palette(ui);
     ui.add_enabled(
         enabled,
-        Button::new(title(text, 15.).color(INK))
-            .fill(ACCENT)
+        Button::new(title(text, 15.).color(p.accent_ink_color()))
+            .fill(p.accent_color())
             .stroke(Stroke::NONE)
             .min_size(vec2(146., 40.)),
     )

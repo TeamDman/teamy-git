@@ -111,11 +111,12 @@ impl MethodPicker {
         class: &ClassDisplay,
         revision: Revision,
     ) -> Option<Action> {
+        let palette = theme::palette_from_ctx(ctx);
         let modal = theme::modal("changed-methods")
             .frame(
                 Frame::window(&ctx.global_style())
                     .inner_margin(20.)
-                    .fill(theme::CANVAS),
+                    .fill(palette.canvas_color()),
             )
             .show(ctx, |ui| {
                 ui.set_width((ctx.viewport_rect().width() - 108.).min(764.));
@@ -172,7 +173,7 @@ impl MethodPicker {
                     )));
                 });
                 if let Some(message) = &self.error {
-                    ui.colored_label(theme::WARNING, message);
+                    ui.colored_label(palette.warning_color(), message);
                 }
                 if self.visible.is_empty() {
                     ui.label(theme::secondary(
@@ -225,12 +226,13 @@ fn row(ui: &mut Ui, class: &ClassDisplay, index: usize, signature: &str, selecte
     } else {
         "Whole class".into()
     };
+    let palette = theme::palette(ui);
     let tint = match method.kind {
-        MethodKind::Removed => theme::ERROR,
-        MethodKind::Added => theme::ADDED,
-        MethodKind::Unclassified | MethodKind::ReferencedConstant => theme::WARNING,
-        MethodKind::LineNumbersOnly => theme::MUTED,
-        _ => theme::ACCENT,
+        MethodKind::Removed => palette.error_color(),
+        MethodKind::Added => palette.added_color(),
+        MethodKind::Unclassified | MethodKind::ReferencedConstant => palette.warning_color(),
+        MethodKind::LineNumbersOnly => palette.muted_color(),
+        _ => palette.accent_color(),
     };
     let kind = method.code_changes.label(method.kind);
     let tip = format!(

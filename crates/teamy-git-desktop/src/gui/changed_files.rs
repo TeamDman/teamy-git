@@ -24,6 +24,7 @@ use eframe::egui::Key;
 use eframe::egui::Label;
 use eframe::egui::Layout;
 use eframe::egui::Modifiers;
+use eframe::egui::Pos2;
 use eframe::egui::ProgressBar;
 use eframe::egui::Rect;
 use eframe::egui::Response;
@@ -270,13 +271,14 @@ impl ChangedFiles {
         let marked = state.session.reviewed_files.len();
         let total = state.files.len();
         if marked > 0 && total > 0 {
+            let palette = theme::palette(ui);
             ui.label(theme::secondary(format!("{marked} of {total} reviewed")).size(13.));
             ui.scope(|ui| {
-                ui.visuals_mut().extreme_bg_color = theme::LINE;
+                ui.visuals_mut().extreme_bg_color = palette.line_color();
                 ui.add(
                     ProgressBar::new(marked as f32 / total as f32)
                         .desired_height(4.)
-                        .fill(theme::ACCENT),
+                        .fill(palette.accent_color()),
                 );
             });
         }
@@ -435,14 +437,15 @@ impl ChangedFiles {
                 );
             }
             if n > 0 {
+                let palette = theme::palette(ui);
                 ui.label(
                     RichText::new(format!("+{plus}"))
-                        .color(theme::ADDED)
+                        .color(palette.added_color())
                         .size(13.),
                 );
                 ui.label(
                     RichText::new(format!("−{minus}"))
-                        .color(theme::ERROR)
+                        .color(palette.error_color())
                         .size(13.),
                 );
             }
@@ -510,15 +513,16 @@ impl ChangedFiles {
         response.widget_info(|| {
             WidgetInfo::selected(WidgetType::Button, ui.is_enabled(), selected, path.as_str())
         });
+        let palette = theme::palette(ui);
         let painter = ui.painter();
         if selected || response.hovered() || focused {
             painter.rect_filled(
                 rect,
                 radius,
                 if selected {
-                    theme::SELECTED
+                    palette.selected_color()
                 } else {
-                    theme::HOVER
+                    palette.hover_color()
                 },
             );
         }
@@ -526,7 +530,7 @@ impl ChangedFiles {
             painter.rect_stroke(
                 rect,
                 radius,
-                Stroke::new(1.5, theme::ACCENT),
+                Stroke::new(1.5, palette.accent_color()),
                 StrokeKind::Inside,
             );
         }
@@ -579,6 +583,29 @@ impl ChangedFiles {
         }
     }
 
+    fn draw_row_text(
+        &self,
+        ui: &Ui,
+        pos: Pos2,
+        text: String,
+        width: f32,
+        font: FontId,
+        tint: Color32,
+    ) -> Option<String> {
+        if width < 36. {
+            return None;
+        }
+        let mut row = LayoutJob::simple_singleline(text, font, tint);
+        row.wrap = TextWrapping::truncate_at_width(width.max(1.));
+        let galley = ui.fonts_mut(|fonts| fonts.layout_job(row));
+        let label = self
+            .probe
+            .as_ref()
+            .and_then(|_| galley.rows.first().map(|row| row.text()));
+        ui.painter().galley(pos, galley, tint);
+        label
+    }
+
     fn row(
         &mut self,
         ui: &mut Ui,
@@ -590,8 +617,9 @@ impl ChangedFiles {
         let (rect, response) =
             Self::row_button(ui, &file.path, selected, focused, Self::HEIGHT, 6.);
         self.track_first(ui, index, rect);
+        let palette = theme::palette(ui);
         let painter = ui.painter();
-        let (label, color) = Self::marker(file.change_kind);
+        let (label, color) = Self::marker(file.change_kind, &palette);
         let top = rect.left_top();
         painter.text(
             top + vec2(9., 5.),
@@ -604,37 +632,24 @@ impl ChangedFiles {
             ReviewIcon::Check.paint(
                 painter,
                 Rect::from_min_size(top + vec2(5., 25.), vec2(16., 16.)),
-                theme::ACCENT,
+                palette.accent_color(),
             );
         }
-        let draw = |pos, text: String, width: f32, font: FontId, tint: Color32| {
-            if width < 36. {
-                return None;
-            }
-            let mut row = LayoutJob::simple_singleline(text, font, tint);
-            row.wrap = TextWrapping::truncate_at_width(width.max(1.));
-            let galley = ui.fonts_mut(|fonts| fonts.layout_job(row));
-            let label = self
-                .probe
-                .as_ref()
-                .and_then(|_| galley.rows.first().map(|row| row.text()));
-            painter.galley(pos, galley, tint);
-            label
-        };
         let width = rect.width() - 34.;
         let font = FontId::new(14., theme::heading_family());
         let title = self.names.file(ui, &file.path, &font, width - 3.);
-        let label = draw(
+        let label = self.draw_row_text(
+            ui,
             top + vec2(26., 3.),
             title,
             width,
             font,
             if selected {
-                theme::ACCENT
+                palette.accent_color()
             } else if file.status == ReviewStatus::Reviewed {
-                theme::MUTED
+                palette.muted_color()
             } else {
-                theme::TEXT
+                palette.text_color()
             },
         );
         let stats = if let Some(jar) = &file.jar
@@ -644,18 +659,21 @@ impl ChangedFiles {
         } else {
             Self::stats(file)
         };
+        let stat_color = file.jar.as_ref().map_or_else(
+            || palette.muted_color(),
+            |change| jar_filter::tint(change.kind, &palette),
+        );
+        let stat_font = if file.jar.is_some() {
+            FontId::proportional(12.5)
+        } else {
+            FontId::monospace(12.)
+        };
         let stat_rect = painter.text(
             rect.right_bottom() - vec2(8., 5.),
             Align2::RIGHT_BOTTOM,
             &stats,
-            if file.jar.is_some() {
-                FontId::proportional(12.5)
-            } else {
-                FontId::monospace(12.)
-            },
-            file.jar
-                .as_ref()
-                .map_or(theme::MUTED, |change| jar_filter::tint(change.kind)),
+            stat_font,
+            stat_color,
         );
         let parent = file
             .path
@@ -665,7 +683,14 @@ impl ChangedFiles {
         let room = width - stat_rect.width() - 8.;
         let font = FontId::proportional(12.5);
         let parent = compact_name::path(ui, parent, &font, room - 3.).into_owned();
-        let parent = draw(top + vec2(26., 24.), parent, room, font, theme::MUTED);
+        let parent = self.draw_row_text(
+            ui,
+            top + vec2(26., 24.),
+            parent,
+            room,
+            font,
+            palette.muted_color(),
+        );
         if let Some(probe) = &mut self.probe {
             probe.record(
                 ui,

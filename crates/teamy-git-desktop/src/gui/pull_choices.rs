@@ -30,7 +30,11 @@ impl PullPicker {
                 if compact { 20. } else { 24. },
             ));
             ui.add(
-                Label::new(theme::secondary(self.repo.to_string()).color(theme::ACCENT)).truncate(),
+                Label::new(
+                    theme::secondary(self.repo.to_string())
+                        .color(theme::palette(ui).accent_color()),
+                )
+                .truncate(),
             );
         });
         ui.add_space(if compact { 2. } else { 10. });

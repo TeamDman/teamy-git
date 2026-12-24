@@ -97,11 +97,12 @@ impl CheckPicker {
     }
 
     pub fn show(&mut self, ctx: &Context, revision: Revision) -> Option<Action> {
+        let palette = theme::palette_from_ctx(ctx);
         let modal = theme::modal("review-checks")
             .frame(
                 Frame::window(&ctx.global_style())
                     .inner_margin(20.)
-                    .fill(theme::CANVAS),
+                    .fill(palette.canvas_color()),
             )
             .show(ctx, |ui| {
                 ui.set_width((ctx.viewport_rect().width() - 108.).min(716.));
@@ -134,8 +135,11 @@ impl CheckPicker {
                 let (request, editing) = self.focus_input(ui);
                 action = action.or(request);
                 if let Some(error) = &self.error {
-                    ui.add(Label::new(theme::secondary(error).color(theme::WARNING)).truncate())
-                        .on_hover_text(error);
+                    ui.add(
+                        Label::new(theme::secondary(error).color(palette.warning_color()))
+                            .truncate(),
+                    )
+                    .on_hover_text(error);
                 }
                 if self.visible.is_empty() {
                     ui.add_space(12.);

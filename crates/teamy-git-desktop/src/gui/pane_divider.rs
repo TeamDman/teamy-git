@@ -97,10 +97,11 @@ impl PaneDivider {
         }
         let active = response.hovered() || response.dragged();
         if active || self == Self::Source {
+            let palette = theme::palette(ui);
             let stroke = if active {
-                Stroke::new(2., theme::ACCENT)
+                Stroke::new(2., palette.accent_color())
             } else {
-                Stroke::new(1., theme::OUTLINE)
+                Stroke::new(1., palette.outline_color())
             };
             let divider = edge(shown).round();
             if stacked {

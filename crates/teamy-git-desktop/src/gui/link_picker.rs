@@ -101,31 +101,37 @@ impl LinkPicker {
         let Some(summary) = self.validation.as_ref() else {
             return;
         };
+        let palette = theme::palette(ui);
         let mut changed = false;
         ui.horizontal_wrapped(|ui| {
             for (status, name, count, color) in [
-                (LinkFilter::All, "All", summary.results.len(), theme::TEXT),
+                (
+                    LinkFilter::All,
+                    "All",
+                    summary.results.len(),
+                    palette.text_color(),
+                ),
                 (
                     LinkFilter::Verified,
                     "Verified",
                     summary.verified,
-                    theme::ADDED,
+                    palette.added_color(),
                 ),
                 (
                     LinkFilter::Problems,
                     "Problems",
                     summary.problems,
-                    theme::ERROR,
+                    palette.error_color(),
                 ),
                 (
                     LinkFilter::Unchecked,
                     "Unchecked",
                     summary.unchecked,
-                    theme::WARNING,
+                    palette.warning_color(),
                 ),
             ] {
                 let text = theme::secondary(format!("{name}   {count}")).color(if count == 0 {
-                    theme::MUTED
+                    palette.muted_color()
                 } else {
                     color
                 });
@@ -266,9 +272,10 @@ impl LinkPicker {
         let Some(nav) = state.markdown() else {
             return Some(Action::Dismiss);
         };
+        let palette = theme::palette_from_ctx(ctx);
         let frame = Frame::window(&ctx.global_style())
             .inner_margin(20.)
-            .fill(theme::CANVAS);
+            .fill(palette.canvas_color());
         let modal = theme::modal("document-links").frame(frame).show(ctx, |ui| {
             ui.set_width((ctx.viewport_rect().width() - 108.).min(750.));
             let mut source = false;
@@ -338,12 +345,12 @@ impl LinkPicker {
             }
             if nav.links_truncated && !self.headings {
                 ui.colored_label(
-                    theme::WARNING,
+                    palette.warning_color(),
                     "This document exceeded the link limit. Only the first links are shown.",
                 );
             }
             if let Some(error) = &self.error {
-                ui.colored_label(theme::WARNING, error);
+                ui.colored_label(palette.warning_color(), error);
             }
             self.results(ui, nav, state.view.view_revision)
         });
@@ -452,13 +459,14 @@ impl LinkPicker {
         let Some(check) = check else {
             return row.show(ui, selected);
         };
+        let palette = theme::palette(ui);
         let status = check.status;
         let color = if status.is_problem() {
-            theme::ERROR
+            palette.error_color()
         } else if status == LinkStatus::Verified {
-            theme::ADDED
+            palette.added_color()
         } else {
-            theme::WARNING
+            palette.warning_color()
         };
         let (kind, message) = match status {
             LinkStatus::Verified => ("Verified", String::new()),

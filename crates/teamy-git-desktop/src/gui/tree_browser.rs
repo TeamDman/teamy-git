@@ -138,9 +138,10 @@ impl TreeBrowser {
         if !self.current(state) {
             return Some(Action::Dismiss);
         }
+        let palette = theme::palette_from_ctx(ctx);
         let frame = Frame::window(&ctx.global_style())
             .inner_margin(18.)
-            .fill(theme::CANVAS);
+            .fill(palette.canvas_color());
         let modal = theme::picker_modal(ctx, "browse-head")
             .frame(frame)
             .show(ctx, |ui| {
@@ -149,7 +150,7 @@ impl TreeBrowser {
                 let navigation = self.path(ui);
                 let search = self.search(ui);
                 if let Some(error) = &self.error {
-                    ui.colored_label(theme::WARNING, error);
+                    ui.colored_label(palette.warning_color(), error);
                 }
                 let page = self.summary(ui);
                 let pick = self.results(ui, state);
@@ -310,11 +311,12 @@ impl TreeBrowser {
         change: Option<FileChangeKind>,
         recursive: bool,
     ) -> bool {
+        let palette = theme::palette(ui);
         let folder = entry.kind == PinnedEntryKind::Directory;
         let (icon, color) = if folder {
-            (ReviewIcon::Folder, theme::ACCENT)
+            (ReviewIcon::Folder, palette.accent_color())
         } else {
-            (ReviewIcon::File, theme::MUTED)
+            (ReviewIcon::File, palette.muted_color())
         };
         let mut frame = Frame::new()
             .corner_radius(4)
@@ -326,7 +328,7 @@ impl TreeBrowser {
             ui.set_height(32.);
             ui.label(
                 RichText::new(format!("{:>3}", entry.number))
-                    .color(theme::MUTED)
+                    .color(palette.muted_color())
                     .monospace()
                     .size(12.),
             );
@@ -336,10 +338,10 @@ impl TreeBrowser {
                     ui.label(theme::secondary("→"));
                 } else if let Some(kind) = change {
                     let (status, tint) = match kind {
-                        FileChangeKind::Added => ("Added", theme::ADDED),
-                        FileChangeKind::Modified => ("Modified", theme::WARNING),
-                        FileChangeKind::Renamed => ("Renamed", theme::ACCENT),
-                        FileChangeKind::Deleted => ("Deleted", theme::ERROR),
+                        FileChangeKind::Added => ("Added", palette.added_color()),
+                        FileChangeKind::Modified => ("Modified", palette.warning_color()),
+                        FileChangeKind::Renamed => ("Renamed", palette.accent_color()),
+                        FileChangeKind::Deleted => ("Deleted", palette.error_color()),
                     };
                     ui.label(RichText::new(status).color(tint).size(13.));
                 } else if entry.kind == PinnedEntryKind::Executable {
@@ -350,13 +352,13 @@ impl TreeBrowser {
                     job.append(
                         entry.path.file_name(),
                         0.,
-                        TextFormat::simple(FontId::proportional(15.), theme::TEXT),
+                        TextFormat::simple(FontId::proportional(15.), palette.text_color()),
                     );
                     if recursive && let Some((parent, _)) = entry.path.as_str().rsplit_once('/') {
                         job.append(
                             parent,
                             12.,
-                            TextFormat::simple(FontId::proportional(13.), theme::MUTED),
+                            TextFormat::simple(FontId::proportional(13.), palette.muted_color()),
                         );
                     }
                     ui.add(Label::new(job).selectable(false).truncate());
@@ -373,11 +375,11 @@ impl TreeBrowser {
             )
         });
         frame.frame.fill = if response.hovered() || response.has_focus() {
-            theme::HOVER
+            palette.hover_color()
         } else if selected {
-            theme::SELECTED
+            palette.selected_color()
         } else {
-            theme::SURFACE
+            palette.surface_color()
         };
         frame.paint(ui);
         response

@@ -30,7 +30,8 @@ impl PickerRow<'_> {
 
     pub fn show(self, ui: &mut Ui, selected: bool) -> bool {
         let detail = theme::secondary(self.detail).size(13.);
-        self.styled(ui, selected, theme::ACCENT, detail.into())
+        let accent = theme::palette(ui).accent_color();
+        self.styled(ui, selected, accent, detail.into())
     }
 
     pub fn styled(
@@ -44,7 +45,8 @@ impl PickerRow<'_> {
     }
 
     pub fn wrapped(self, ui: &mut Ui, selected: bool) -> bool {
-        self.paint(ui, selected, theme::ACCENT, None)
+        let accent = theme::palette(ui).accent_color();
+        self.paint(ui, selected, accent, None)
     }
 
     fn paint(
@@ -62,6 +64,7 @@ impl PickerRow<'_> {
             tip,
             detail,
         } = self;
+        let palette = theme::palette(ui);
         let mut card = Frame::new()
             .corner_radius(5)
             .inner_margin(Margin::symmetric(10, 6))
@@ -102,7 +105,7 @@ impl PickerRow<'_> {
                 let mut job = LayoutJob::simple(
                     detail.to_owned(),
                     FontId::proportional(13.),
-                    theme::MUTED,
+                    palette.muted_color(),
                     ui.available_width().max(1.),
                 );
                 job.wrap.max_rows = 2;
@@ -115,11 +118,11 @@ impl PickerRow<'_> {
             WidgetInfo::selected(WidgetType::Button, ui.is_enabled(), selected, title)
         });
         card.frame.fill = if response.hovered() || response.has_focus() {
-            theme::HOVER
+            palette.hover_color()
         } else if selected {
-            theme::SELECTED
+            palette.selected_color()
         } else {
-            theme::SURFACE
+            palette.surface_color()
         };
         card.paint(ui);
 

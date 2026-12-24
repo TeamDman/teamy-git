@@ -157,6 +157,7 @@ impl ProjectPicker {
                 ((self.selected as f32 + 0.5) * pitch - available / 2.).max(0.),
             );
         }
+        let text_color = theme::palette(ui).text_color();
         area.show_rows(ui, height, self.matches.len(), |ui, rows| {
             for i in rows {
                 let value = &self.paths[self.matches[i]];
@@ -166,7 +167,7 @@ impl ProjectPicker {
                 let button = Button::selectable(
                     self.selected == i,
                     (
-                        RichText::new(name).strong().color(theme::TEXT),
+                        RichText::new(name).strong().color(text_color),
                         Atom::grow(),
                         theme::secondary(parent).size(13.),
                     ),

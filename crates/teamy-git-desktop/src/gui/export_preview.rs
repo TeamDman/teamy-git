@@ -68,9 +68,10 @@ impl ExportPreview {
     }
 
     pub fn show(&self, ctx: &Context) -> Option<Action> {
+        let palette = theme::palette_from_ctx(ctx);
         let frame = Frame::window(&ctx.global_style())
             .inner_margin(20.)
-            .fill(theme::CANVAS);
+            .fill(palette.canvas_color());
         let modal = theme::modal("export-drafts").frame(frame).show(ctx, |ui| {
             ui.set_width((ctx.viewport_rect().width() - 104.).min(790.));
             ui.horizontal(|ui| {
@@ -94,7 +95,7 @@ impl ExportPreview {
             self.preview(ui);
             ui.add_space(6.);
             if let Some(message) = &self.error {
-                ui.add(Label::new(RichText::new(message).color(theme::ERROR)).truncate())
+                ui.add(Label::new(RichText::new(message).color(palette.error_color())).truncate())
                     .on_hover_text(message);
             }
             action.or(self.footer(ui))
@@ -130,11 +131,12 @@ impl ExportPreview {
     }
 
     fn preview(&self, ui: &mut Ui) {
+        let palette = theme::palette(ui);
         let height = (ui.ctx().viewport_rect().height() - 253.).clamp(84., 558.);
         Frame::new()
             .inner_margin(14.)
             .corner_radius(6.)
-            .fill(theme::RAIL)
+            .fill(palette.sidebar_color())
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ScrollArea::vertical()
@@ -151,7 +153,7 @@ impl ExportPreview {
                             Label::new(
                                 RichText::new(&self.report.markdown)
                                     .monospace()
-                                    .color(theme::TEXT),
+                                    .color(palette.text_color()),
                             )
                             .wrap()
                             .selectable(true),
@@ -189,7 +191,7 @@ impl ExportPreview {
                     .on_disabled_hover_text("Include outdated drafts to copy them.")
                     .clicked();
                 if self.copy_requested {
-                    ui.colored_label(theme::ACCENT, "Sent to clipboard");
+                    ui.colored_label(theme::palette(ui).accent_color(), "Sent to clipboard");
                 } else {
                     ui.label(theme::secondary("Ctrl+Enter"));
                 }

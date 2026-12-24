@@ -12,7 +12,6 @@ use crate::domain::RepoRelativePath;
 use crate::window_ipc::SfmDefinitionCandidateSnapshot;
 use crate::window_ipc::SfmDefinitionSnapshot;
 use eframe::egui::Button;
-use eframe::egui::Color32;
 use eframe::egui::ComboBox;
 use eframe::egui::Context;
 use eframe::egui::CursorIcon;
@@ -561,15 +560,16 @@ fn side_label(side: DiffSide) -> &'static str {
 }
 
 fn show_sfm_error(ui: &mut Ui, id: u64, heading: &str, error: &str) {
+    let palette = theme::palette(ui);
     Frame::new()
-        .fill(Color32::from_rgb(53, 32, 41))
-        .stroke(Stroke::new(1., theme::ERROR))
+        .fill(palette.removed_fill_color())
+        .stroke(Stroke::new(1., palette.error_color()))
         .corner_radius(6.)
         .inner_margin(Margin::same(10))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
-                ui.label(RichText::new(heading).strong().color(theme::ERROR));
+                ui.label(RichText::new(heading).strong().color(palette.error_color()));
                 if ui
                     .small_button("Copy")
                     .on_hover_text("Copy the full error details")
@@ -583,7 +583,7 @@ fn show_sfm_error(ui: &mut Ui, id: u64, heading: &str, error: &str) {
                 .id_salt(("sfm-error", id, heading))
                 .max_height(260.)
                 .show(ui, |ui| {
-                    ui.add(Label::new(RichText::new(error).color(theme::TEXT)).wrap());
+                    ui.add(Label::new(RichText::new(error).color(palette.text_color())).wrap());
                 });
         });
 }
@@ -804,7 +804,8 @@ fn show_pane_body(pane: &mut SfmDefinitionPane, ui: &mut Ui) -> Option<(u64, Sfm
             };
             pane.split_ratio = Some(ratio.clamp(0.15, 0.85));
         }
-        ui.painter().rect_filled(bar.shrink(2.), 0., theme::MUTED);
+        ui.painter()
+            .rect_filled(bar.shrink(2.), 0., theme::palette(ui).muted_color());
         let mut draw = |id, rect| {
             let mut child = ui.new_child(
                 UiBuilder::new()
@@ -1009,6 +1010,7 @@ fn show_preview_code(
     if preview.candidate_only {
         ui.weak("Candidate, not verified by type");
     }
+    let palette = theme::palette(ui);
     let mut jump = None;
     ScrollArea::both()
         .id_salt(("sfm-preview", id, &preview.path, preview.declaration_line))
@@ -1020,15 +1022,17 @@ fn show_preview_code(
                         let number = preview.first_line + u64::try_from(row).unwrap_or_default();
                         let gutter = RichText::new(format!("{number:>4}"))
                             .monospace()
-                            .color(theme::MUTED);
+                            .color(palette.muted_color());
                         ui.label(if number == preview.declaration_line {
-                            gutter.strong().color(theme::TEXT)
+                            gutter.strong().color(palette.text_color())
                         } else {
                             gutter
                         });
                         let mut code = line.text.as_str();
                         let mut layouter = |ui: &Ui, _: &dyn TextBuffer, _: f32| {
-                            ui.fonts_mut(|fonts| fonts.layout_job(source_job(line, iter::empty())))
+                            ui.fonts_mut(|fonts| {
+                                fonts.layout_job(source_job(line, iter::empty(), &palette))
+                            })
                         };
                         let output = TextEdit::singleline(&mut code)
                             .id(ui.make_persistent_id("definition-code"))

@@ -100,9 +100,14 @@ impl CloseState {
 
     fn dialog(ctx: &Context, state: &ReviewWindowState) -> Option<CloseAction> {
         let edit = state.editor.revision?;
+        let palette = theme::palette_from_ctx(ctx);
         let mut action = None;
         let modal = theme::modal("unsaved-draft")
-            .frame(Frame::window(&ctx.global_style()).inner_margin(22.).fill(theme::SURFACE))
+            .frame(
+                Frame::window(&ctx.global_style())
+                    .inner_margin(22.)
+                    .fill(palette.surface_color()),
+            )
             .show(ctx, |ui| {
                 ui.set_width(450.);
                 ui.label(theme::title("Save your draft before closing?", 21.));
@@ -111,7 +116,7 @@ impl CloseState {
                     ui.add(Label::new(theme::secondary(anchor.path.as_str())).truncate());
                 }
                 if let Some(message) = &state.editor.notice {
-                    ui.colored_label(theme::WARNING, message);
+                    ui.colored_label(palette.warning_color(), message);
                 } else {
                     ui.label("Your edits are only in this window. Saving keeps the comment on this device.");
                 }

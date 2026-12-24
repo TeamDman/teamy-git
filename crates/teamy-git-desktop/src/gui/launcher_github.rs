@@ -49,6 +49,7 @@ impl SessionLauncherState {
             self.form_error = None;
         }
         ui.add_space(4.);
+        let palette = theme::palette(ui);
         let link = PullRequestLink::parse(&self.github_url).ok();
         let repo = self.github_repository().ok();
         let browse = || Action::Pick(LauncherPicker::Pulls);
@@ -73,7 +74,7 @@ impl SessionLauncherState {
                 *action = Some(browse());
             }
             if let Some(repo) = &repo {
-                ui.label(theme::secondary(repo.to_string()).color(theme::ACCENT));
+                ui.label(theme::secondary(repo.to_string()).color(palette.accent_color()));
             }
         });
         ui.add_space(4.);
@@ -90,8 +91,10 @@ impl SessionLauncherState {
                 "For example, owner/repository or owner/repository#123.",
             ));
         } else {
-            ui.colored_label(theme::WARNING,
-                "Use a public GitHub link like https://github.com/owner/repository/pull/123 or enter owner/repository.");
+            ui.colored_label(
+                palette.warning_color(),
+                "Use a public GitHub link like https://github.com/owner/repository/pull/123 or enter owner/repository.",
+            );
         }
         ui.label(theme::secondary(
             "Opening a PR downloads a pinned comparison. Saved reviews work offline.",

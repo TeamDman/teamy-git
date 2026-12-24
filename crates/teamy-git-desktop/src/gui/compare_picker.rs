@@ -79,20 +79,25 @@ impl ComparePicker {
         {
             return viewer.show(ctx, &results.report.paths[index], &results.titles, error);
         }
+        let palette = theme::palette_from_ctx(ctx);
         let frame = Frame::window(&ctx.global_style())
             .inner_margin(if ctx.viewport_rect().height() < 560. {
                 14.
             } else {
                 22.
             })
-            .fill(theme::CANVAS);
+            .fill(palette.canvas_color());
         let modal = theme::modal("compare-reviews")
             .frame(frame)
             .show(ctx, |ui| {
                 ui.set_width((ctx.viewport_rect().width() - 90.).min(988.));
                 let mut height = (ctx.viewport_rect().height() - 100.).min(618.);
                 if let Some(message) = error {
-                    height -= ui.colored_label(theme::WARNING, message).rect.height() + 10.;
+                    height -= ui
+                        .colored_label(palette.warning_color(), message)
+                        .rect
+                        .height()
+                        + 10.;
                 }
                 match self {
                     Self::Choose(form) => form.show(ui, height),

@@ -264,9 +264,10 @@ impl ReferenceViewer {
     }
 
     pub fn show(&mut self, ctx: &Context) -> Option<PickerAction> {
+        let palette = theme::palette_from_ctx(ctx);
         let frame = Frame::window(&ctx.global_style())
             .inner_margin(18.)
-            .fill(theme::CANVAS);
+            .fill(palette.canvas_color());
         let show_source = self.mode != RenderMode::RenderedMarkdown;
         let toggle = show_source && ctx.input_mut(|i| i.consume_key(Modifiers::ALT, Key::Z));
         let mut action = toggle.then(|| {
@@ -287,11 +288,11 @@ impl ReferenceViewer {
                     action = Some(jump);
                 }
                 if let Some(error) = &self.error {
-                    ui.colored_label(theme::WARNING, error);
+                    ui.colored_label(palette.warning_color(), error);
                 }
                 ui.add_space(4.);
                 Frame::new()
-                    .fill(theme::RAIL)
+                    .fill(palette.sidebar_color())
                     .corner_radius(6)
                     .inner_margin(Margin::symmetric(8, 6))
                     .show(ui, |ui| {

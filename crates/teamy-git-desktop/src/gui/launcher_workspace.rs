@@ -68,8 +68,9 @@ impl LauncherScreen {
                 }
             });
         });
+        let palette = theme::palette(ui);
         if let Some(error) = &self.form.workspace_error {
-            ui.colored_label(theme::WARNING, error);
+            ui.colored_label(palette.warning_color(), error);
         } else if roots.is_empty() {
             ui.label(theme::secondary("Add folders to search your projects together.").size(14.));
         } else {
@@ -86,7 +87,7 @@ impl LauncherScreen {
                     for root in roots {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().button_padding.y = 4.;
-                            ReviewIcon::Folder.inline(ui, 16., theme::MUTED);
+                            ReviewIcon::Folder.inline(ui, 16., palette.muted_color());
                             let name = Path::new(root)
                                 .file_name()
                                 .and_then(|s| s.to_str())

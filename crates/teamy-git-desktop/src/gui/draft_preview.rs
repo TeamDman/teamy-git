@@ -82,6 +82,7 @@ impl DraftPreview {
     }
 
     fn row(&self, ui: &mut Ui, active: bool) -> bool {
+        let palette = theme::palette(ui);
         let mut card = Frame::new().corner_radius(5).inner_margin(10.).begin(ui);
         let inner = &mut card.content_ui;
         inner.set_width(inner.available_width());
@@ -93,7 +94,7 @@ impl DraftPreview {
             DraftStaleness::StaleFileMissing => Some("File missing"),
         };
         if let Some(reason) = stale {
-            inner.colored_label(theme::WARNING, reason);
+            inner.colored_label(palette.warning_color(), reason);
         }
         let side = self.summary.side;
         let text = match self.summary.lines {
@@ -107,13 +108,13 @@ impl DraftPreview {
             None => format!("{side:?}  ·  {}", self.quote),
         };
         let quote = theme::secondary(text).italics().color(if active {
-            theme::ACCENT
+            palette.accent_color()
         } else {
-            theme::MUTED
+            palette.muted_color()
         });
         inner.add(Label::new(quote).selectable(false).truncate());
         inner.add(
-            Label::new(RichText::new(&self.body).color(theme::TEXT))
+            Label::new(RichText::new(&self.body).color(palette.text_color()))
                 .selectable(false)
                 .truncate(),
         );
@@ -122,11 +123,11 @@ impl DraftPreview {
             WidgetInfo::selected(WidgetType::Button, ui.is_enabled(), active, &self.body)
         });
         card.frame.fill = if response.hovered() || response.has_focus() {
-            theme::HOVER
+            palette.hover_color()
         } else if active {
-            theme::SELECTED
+            palette.selected_color()
         } else {
-            theme::SURFACE
+            palette.surface_color()
         };
         card.paint(ui);
         let range = self.summary.byte_range;

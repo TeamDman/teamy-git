@@ -89,7 +89,15 @@ impl CompareResults {
         }
         ui.separator();
         ui.horizontal(|ui| {
-            ui.label(theme::secondary(format!("{} of {} paths", self.matching.len(), self.report.total_paths)).color(theme::ACCENT));
+            let palette = theme::palette(ui);
+            ui.label(
+                theme::secondary(format!(
+                    "{} of {} paths",
+                    self.matching.len(),
+                    self.report.total_paths
+                ))
+                .color(palette.accent_color()),
+            );
             let progress = format!("{} of {} distinct changes reviewed", self.report.reviewed_changes, self.report.distinct_changes);
             ui.label(theme::secondary(progress)).on_hover_text("Each exact change counts once when reviewed in any of these sessions. Marks stay independent.");
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -356,16 +364,26 @@ impl CompareResults {
             blob(variant.base_blob_id.as_ref()),
             blob(variant.head_blob_id.as_ref())
         );
+        let palette = theme::palette(ui);
         ui.separator();
         ui.horizontal_wrapped(|ui| {
             ui.label(
-                theme::title(format!("{n}   {:?}", variant.change_kind), 14.).color(theme::ACCENT),
+                theme::title(format!("{n}   {:?}", variant.change_kind), 14.)
+                    .color(palette.accent_color()),
             );
             ui.label(theme::secondary(hashes).monospace().size(13.));
             if variant.reviewed_in.is_empty() {
-                ui.label(theme::secondary("Unseen").size(13.).color(theme::WARNING));
+                ui.label(
+                    theme::secondary("Unseen")
+                        .size(13.)
+                        .color(palette.warning_color()),
+                );
             } else {
-                ui.label(theme::secondary("Reviewed").size(13.).color(theme::ADDED));
+                ui.label(
+                    theme::secondary("Reviewed")
+                        .size(13.)
+                        .color(palette.added_color()),
+                );
             }
         });
         if let Some(old) = &variant.old_path {
@@ -391,7 +409,7 @@ impl CompareResults {
                 .truncate()
                 .atom_ui(ui);
             if let Some(rect) = button.rect(icon) {
-                ReviewIcon::Check.paint(ui.painter(), rect, theme::ADDED);
+                ReviewIcon::Check.paint(ui.painter(), rect, theme::palette(ui).added_color());
             }
             button.response
         } else {

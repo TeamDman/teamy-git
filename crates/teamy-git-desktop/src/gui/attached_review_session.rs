@@ -92,24 +92,16 @@ impl AttachedReviewSession {
         &mut self,
         ui: &mut Ui,
         notice: &mut Option<String>,
-        commands: &mut bool,
-        compare: &mut bool,
+        _commands: &mut bool,
+        _compare: &mut bool,
     ) -> bool {
-        let mut sessions = false;
-        Panel::top("toolbar")
-            .frame(
-                Frame::new()
-                    .fill(theme::SURFACE)
-                    .inner_margin(Margin::symmetric(14, 9)),
-            )
-            .show(ui, |ui| self.toolbar(ui, notice, &mut sessions));
-        Panel::bottom("status")
-            .frame(
-                Frame::new()
-                    .fill(theme::RAIL)
-                    .inner_margin(Margin::symmetric(14, 2)),
-            )
-            .show(ui, |ui| self.status(ui, notice, commands, compare));
+        let palette = theme::palette(ui);
+        Self::show_toolbar_notice(
+            ui,
+            notice,
+            self.state.selection_error.as_deref(),
+            self.state.view.drafts_visible,
+        );
         self.state.show_find(ui, notice);
         self.side_panels(ui, notice);
         self.show_sfm_definition(ui, notice);
@@ -121,7 +113,7 @@ impl AttachedReviewSession {
         Panel::top("tabs")
             .frame(
                 Frame::new()
-                    .fill(theme::CANVAS)
+                    .fill(palette.canvas_color())
                     .inner_margin(Margin::symmetric(if narrow { 10 } else { 18 }, 6)),
             )
             .show(ui, |ui| {
@@ -132,10 +124,12 @@ impl AttachedReviewSession {
             });
         let click = CentralPanel::default()
             .frame(
-                Frame::central_panel(ui.style()).inner_margin(Margin::symmetric(
-                    if narrow { 8 } else { 20 },
-                    if narrow { 8 } else { 14 },
-                )),
+                Frame::new()
+                    .fill(palette.canvas_color())
+                    .inner_margin(Margin::symmetric(
+                        if narrow { 8 } else { 20 },
+                        if narrow { 8 } else { 14 },
+                    )),
             )
             .show(ui, |ui| ReviewBody::show(ui, &mut self.state))
             .inner;
@@ -167,7 +161,124 @@ impl AttachedReviewSession {
             None => {}
         }
 
-        sessions
+        false
+    }
+
+    /// Review Overview section rendered inside the Resource workspace.
+    pub(super) fn show_overview(
+        &mut self,
+        ui: &mut Ui,
+        notice: &mut Option<String>,
+        open_section: &mut Option<super::teamy_git_review_section::TeamyGitReviewSection>,
+    ) {
+        let palette = theme::palette(ui);
+        let progress = self.state.review_progress();
+        let draft_count = self.state.session.drafts.len();
+        egui::ScrollArea::vertical()
+            .id_salt("review-overview")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                Self::show_toolbar_notice(ui, notice, self.state.selection_error.as_deref(), true);
+                Frame::new()
+                    .fill(palette.subtle_card_color())
+                    .stroke(egui::Stroke::new(1.0, palette.line_color()))
+                    .corner_radius(8)
+                    .inner_margin(Margin::symmetric(16, 14))
+                    .show(ui, |ui| {
+                        ui.strong("Essentials");
+                        ui.add_space(6.0);
+                        egui::Grid::new("review-essentials-grid")
+                            .num_columns(2)
+                            .spacing([18.0, 6.0])
+                            .show(ui, |ui| {
+                                ui.weak("Session ID");
+                                ui.monospace(self.state.session.session_id.as_str());
+                                ui.end_row();
+
+                                ui.weak("View");
+                                ui.monospace(self.state.view.view_id.as_str());
+                                ui.end_row();
+
+                                ui.weak("Repository / source");
+                                ui.label(&self.state.session.source.repo_path);
+                                ui.end_row();
+
+                                ui.weak("Merge base");
+                                ui.monospace(self.state.session.comparison.merge_base.as_str());
+                                ui.end_row();
+
+                                ui.weak("Head");
+                                ui.monospace(self.state.session.comparison.head.as_str());
+                                ui.end_row();
+
+                                ui.weak("Progress");
+                                ui.label(format!(
+                                    "{} of {} files reviewed · {} local drafts",
+                                    progress.reviewed_count, progress.file_count, draft_count
+                                ));
+                                ui.end_row();
+                            });
+                    });
+                ui.add_space(12.0);
+                ui.horizontal_wrapped(|ui| {
+                    if theme::primary(ui, "Browse files & diff", true).clicked() {
+                        *open_section =
+                            Some(super::teamy_git_review_section::TeamyGitReviewSection::Files);
+                    }
+                    if ui.button(format!("Local drafts ({draft_count})")).clicked() {
+                        *open_section =
+                            Some(super::teamy_git_review_section::TeamyGitReviewSection::Drafts);
+                    }
+                    if ui.button("Run checks (F8)").clicked() {
+                        self.action(UiAction::ReviewChecks, notice);
+                    }
+                    if ui.button("Reload saved state").clicked() {
+                        self.action(UiAction::ReloadFromStore, notice);
+                    }
+                });
+            });
+    }
+
+    /// Full-width Review Drafts section rendered when `Drafts` is selected in Resource nav.
+    pub(super) fn show_drafts_section(&mut self, ui: &mut Ui, notice: &mut Option<String>) {
+        if mem::take(&mut self.save_requested) && ui.is_enabled() {
+            self.action(UiAction::SaveDraft, notice);
+        }
+        egui::ScrollArea::vertical()
+            .id_salt("review-drafts-section")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                Self::show_toolbar_notice(ui, notice, self.state.selection_error.as_deref(), true);
+                self.comments(ui, notice);
+            });
+    }
+
+    /// Review Checks section rendered when `Checks` is selected in Resource nav.
+    pub(super) fn show_checks_section(&mut self, ui: &mut Ui, notice: &mut Option<String>) {
+        let palette = theme::palette(ui);
+        egui::ScrollArea::vertical()
+            .id_salt("review-checks-section")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                Self::show_toolbar_notice(ui, notice, self.state.selection_error.as_deref(), true);
+                Frame::new()
+                    .fill(palette.subtle_card_color())
+                    .stroke(egui::Stroke::new(1.0, palette.line_color()))
+                    .corner_radius(8)
+                    .inner_margin(Margin::symmetric(16, 14))
+                    .show(ui, |ui| {
+                        ui.label(theme::title("Review checks", 18.0));
+                        ui.add_space(4.0);
+                        ui.label(theme::secondary(format!(
+                            "Scan {} filtered changed files for review questions and risk checks.",
+                            self.state.matching_files.len()
+                        )));
+                        ui.add_space(10.0);
+                        if theme::primary(ui, "Open checks (F8)", true).clicked() {
+                            self.action(UiAction::ReviewChecks, notice);
+                        }
+                    });
+            });
     }
     /// An IPC action or a store reload can replace the document underneath
     /// a modal. Link numbers index the old document and cannot be reused.
@@ -532,11 +643,12 @@ impl AttachedReviewSession {
             editor.changed();
         }
         if let Some(message) = &editor.notice {
+            let palette = theme::palette(ui);
             ui.colored_label(
                 if editor.dirty {
-                    theme::WARNING
+                    palette.warning_color()
                 } else {
-                    theme::ACCENT
+                    palette.accent_color()
                 },
                 message,
             );

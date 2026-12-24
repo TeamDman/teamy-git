@@ -200,7 +200,7 @@ impl ReviewChoices {
             .horizontal(|ui| {
                 ui.label(
                     theme::title(format!("{} selected", self.sessions.len()), 15.)
-                        .color(theme::ACCENT),
+                        .color(theme::palette(ui).accent_color()),
                 );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let clicked = theme::primary(ui, "Compare changes", ready).clicked();

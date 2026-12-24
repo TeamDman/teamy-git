@@ -42,6 +42,7 @@ impl LauncherScreen {
         notice: &mut Option<String>,
         previous: bool,
     ) -> Option<Action> {
+        let palette = theme::palette(ui);
         let mut action = None;
         let compact = theme::compact(ui);
         let rail = (ui.available_width() * 0.25).clamp(212., 312.);
@@ -50,7 +51,7 @@ impl LauncherScreen {
             .resizable(false)
             .frame(
                 Frame::new()
-                    .fill(theme::RAIL)
+                    .fill(palette.sidebar_color())
                     .inner_margin(Margin::symmetric(
                         if compact { 12 } else { 18 },
                         if compact { 12 } else { 24 },
@@ -58,7 +59,7 @@ impl LauncherScreen {
             )
             .show(ui, |ui| self.rail(ui, previous, &mut action));
         CentralPanel::default()
-            .frame(Frame::new().fill(theme::CANVAS))
+            .frame(Frame::new().fill(palette.canvas_color()))
             .show(ui, |ui| {
                 let inset = ((ui.available_width() - 710.) / 2.).max(24.);
                 let height = ui.available_height();
@@ -86,7 +87,7 @@ impl LauncherScreen {
                                     let dismissed = ui
                                         .horizontal_wrapped(|ui| {
                                             let dismiss = ui.button("Dismiss").clicked();
-                                            ui.colored_label(theme::WARNING, message);
+                                            ui.colored_label(palette.warning_color(), message);
                                             dismiss
                                         })
                                         .inner;
@@ -171,6 +172,7 @@ impl LauncherScreen {
         {
             *action = Some(Action::Compare);
         }
+        let palette = theme::palette(ui);
         let height = (ui.available_height() - 44.).max(48.);
         ScrollArea::vertical()
             .max_height(height)
@@ -178,12 +180,12 @@ impl LauncherScreen {
             .id_salt("sessions")
             .show(ui, |ui| {
                 if let Some(error) = &self.form.load_error {
-                    ui.colored_label(theme::WARNING, error);
+                    ui.colored_label(palette.warning_color(), error);
                 } else if self.form.sessions.is_empty() {
                     ui.add_space(if height < 135. { 0. } else { 32. });
                     ui.vertical_centered(|ui| {
                         if height > 105. {
-                            ReviewIcon::History.inline(ui, 28., theme::OUTLINE);
+                            ReviewIcon::History.inline(ui, 28., palette.outline_color());
                             ui.add_space(5.);
                         }
                         ui.label(theme::secondary("No reviews yet"));
@@ -231,6 +233,7 @@ impl LauncherScreen {
     }
 
     pub(super) fn recent_folders(&self, ui: &mut Ui) {
+        let palette = theme::palette(ui);
         ui.label(theme::title("Recent folders", 15.));
         ui.label(theme::secondary("Drag into either folder field"));
         let paths = WorkspaceOperation::recent_paths(&self.form.workspace, &self.form.sessions);
@@ -250,7 +253,7 @@ impl LauncherScreen {
                         .unwrap_or(&path);
                     ui.dnd_drag_source(id, RecentFolderDrag(path.clone()), |ui| {
                         ui.horizontal(|ui| {
-                            ReviewIcon::Folder.inline(ui, 16., theme::MUTED);
+                            ReviewIcon::Folder.inline(ui, 16., palette.muted_color());
                             ui.vertical(|ui| {
                                 ui.add(Label::new(theme::title(caption, 14.)).truncate());
                                 theme::path_tail(ui, &path, 3);
@@ -288,6 +291,7 @@ impl LauncherScreen {
         label: &ReviewLabel,
         archived: bool,
     ) -> Option<Action> {
+        let palette = theme::palette(ui);
         let title = &label.title;
         let id = entry.session_id.as_str();
         let row = Frame::new().inner_margin(8).show(ui, |ui| {
@@ -314,7 +318,7 @@ impl LauncherScreen {
                     RichText::new(summary)
                         .monospace()
                         .size(12.)
-                        .color(theme::MUTED),
+                        .color(palette.muted_color()),
                 )
                 .truncate(),
             );
@@ -328,8 +332,11 @@ impl LauncherScreen {
             )
         });
         if response.hovered() || response.has_focus() {
-            ui.painter()
-                .rect_filled(response.rect, 6., theme::ACCENT.gamma_multiply(0.09));
+            ui.painter().rect_filled(
+                response.rect,
+                6.,
+                palette.accent_color().gamma_multiply(0.09),
+            );
         }
         let source = entry
             .source

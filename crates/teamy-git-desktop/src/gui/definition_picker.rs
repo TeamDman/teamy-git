@@ -126,9 +126,14 @@ impl DefinitionPicker {
         full_tree: bool,
         file: Option<&ChangedFileReport>,
     ) -> Option<Action> {
+        let palette = theme::palette_from_ctx(ctx);
         let outline = self.result.as_ref().is_some_and(|r| r.path.is_some());
-        let modal = theme::picker_modal(ctx,"definition-search")
-            .frame(Frame::window(&ctx.global_style()).inner_margin(20.).fill(theme::CANVAS))
+        let modal = theme::picker_modal(ctx, "definition-search")
+            .frame(
+                Frame::window(&ctx.global_style())
+                    .inner_margin(20.)
+                    .fill(palette.canvas_color()),
+            )
             .show(ctx, |ui| {
                 ui.set_width((ctx.viewport_rect().width() - 108.).min(676.));
                 let side = self.header(ui,outline,file);
@@ -152,7 +157,7 @@ impl DefinitionPicker {
                     }
                 }
                 if let Some(error) = &self.error {
-                    ui.colored_label(theme::WARNING, error);
+                    ui.colored_label(palette.warning_color(), error);
                 }
                 if let Some(result) = &self.result {
                     let count = self.matching.len();
@@ -305,7 +310,7 @@ impl DefinitionPicker {
             if count > 1 && result.symbol.is_some() {
                 if let Some(advice) = &result.recommendation {
                     let label = advice.decision.suggested_number.map_or_else(|| "No agreement".to_owned(), |n| format!("Julia suggests #{n}"));
-                    ui.label(theme::secondary(label).color(theme::ACCENT))
+                    ui.label(theme::secondary(label).color(theme::palette(ui).accent_color()))
                         .on_hover_text(format!("Local suggestion for {} line {}. Check the declaration before using it.", advice.from, advice.line));
                 } else {
                     let reason = FilesDefinitionsOperation::can_rank(result).err().map(|e| e.to_string())

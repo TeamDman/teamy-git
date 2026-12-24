@@ -84,7 +84,7 @@ pub struct ReviewGuiApp {
     owner: Option<NonZeroIsize>,
     server: WindowIpcServerHandle,
     ipc_rx: mpsc::Receiver<IncomingWindowRequest>,
-    ctx: Context,
+    pub(super) ctx: Context,
     store: SessionStore,
     pub(super) launcher: LauncherScreen,
     pub(super) active: Option<AttachedReviewSession>,
@@ -220,7 +220,9 @@ impl ReviewGuiApp {
             TeamyGitRoute::Home
             | TeamyGitRoute::CreateReview(_)
             | TeamyGitRoute::Reviews
-            | TeamyGitRoute::Workspace => None,
+            | TeamyGitRoute::Workspace
+            | TeamyGitRoute::Themes
+            | TeamyGitRoute::Theme { .. } => None,
         };
         let current_session = self
             .active
@@ -1224,7 +1226,9 @@ impl ReviewGuiApp {
                         TeamyGitRoute::Home
                         | TeamyGitRoute::CreateReview(_)
                         | TeamyGitRoute::Reviews
-                        | TeamyGitRoute::Workspace => self.tabs.active().clone(),
+                        | TeamyGitRoute::Workspace
+                        | TeamyGitRoute::Themes
+                        | TeamyGitRoute::Theme { .. } => self.tabs.active().clone(),
                         TeamyGitRoute::Review { .. } => {
                             TeamyGitRoute::CreateReview(launcher.form.mode)
                         }

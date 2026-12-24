@@ -60,10 +60,9 @@ impl ReferenceJump {
                     }
                 },
             );
+            let accent = theme::palette(ui).accent_color();
             if ui
-                .add(Button::new(
-                    RichText::new(label).color(theme::ACCENT).monospace(),
-                ))
+                .add(Button::new(RichText::new(label).color(accent).monospace()))
                 .on_hover_text("Go to a line or range in this reference   Ctrl+G")
                 .clicked()
             {

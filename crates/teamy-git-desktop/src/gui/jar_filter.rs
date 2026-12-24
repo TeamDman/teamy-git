@@ -1,8 +1,8 @@
 use super::ChangedFiles;
-use super::theme;
 use crate::domain::JarChange;
 use crate::domain::JarCounts;
 use crate::domain::JarKind;
+use cloud_terrastodon_ui_shell::shell_theme_palette::ShellThemePalette;
 use eframe::egui::Color32;
 use eframe::egui::ComboBox;
 use eframe::egui::Ui;
@@ -18,14 +18,14 @@ const CATEGORIES: [JarKind; 8] = [
     JarKind::ArchiveMetadata,
 ];
 
-pub(super) fn tint(kind: JarKind) -> Color32 {
+pub(super) fn tint(kind: JarKind, palette: &ShellThemePalette) -> Color32 {
     match kind {
-        JarKind::Unclassified => theme::WARNING,
-        JarKind::Bytecode | JarKind::Signature => theme::ACCENT,
-        JarKind::ClassAdded => theme::ADDED,
-        JarKind::ClassRemoved => theme::ERROR,
-        JarKind::LineNumbersOnly => Color32::from_rgb(162, 182, 239),
-        _ => theme::MUTED,
+        JarKind::Unclassified => palette.warning_color(),
+        JarKind::Bytecode | JarKind::Signature => palette.accent_color(),
+        JarKind::ClassAdded => palette.added_color(),
+        JarKind::ClassRemoved => palette.error_color(),
+        JarKind::LineNumbersOnly => palette.syntax_field.to_color32(),
+        _ => palette.muted_color(),
     }
 }
 

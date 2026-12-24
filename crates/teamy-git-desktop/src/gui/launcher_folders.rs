@@ -193,7 +193,8 @@ impl SessionLauncherState {
                     let width = (ui.available_width() - 96.).max(55.);
                     ui.add_sized(
                         [width, 28.],
-                        Label::new(theme::title(key, 15.).color(theme::ACCENT)).truncate(),
+                        Label::new(theme::title(key, 15.).color(theme::palette(ui).accent_color()))
+                            .truncate(),
                     )
                     .on_hover_text(pairs.join("\n"));
                     ui.button("Clear")

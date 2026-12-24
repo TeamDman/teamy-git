@@ -23,6 +23,7 @@ impl AttachedReviewSession {
         let key = Id::new((&view.session_id, &view.view_id, revision));
         let mut update = LayoutUpdate::default();
 
+        let palette = theme::palette(ui);
         if view.explorer_visible {
             let other = if view.drafts_visible { MIN_DRAFTS } else { 0. };
             let min = (width * 0.10).max(162.);
@@ -35,8 +36,8 @@ impl AttachedReviewSession {
                 .exact_size(size)
                 .frame(
                     Frame::new()
-                        .fill(theme::RAIL)
-                        .inner_margin(Margin::symmetric(12, 16)),
+                        .fill(palette.sidebar_color())
+                        .inner_margin(Margin::symmetric(12, 12)),
                 )
                 .resizable(false)
                 .show(ui, |ui| self.explorer.show(ui, &mut self.state, notice))
@@ -56,8 +57,8 @@ impl AttachedReviewSession {
                 .exact_size(size)
                 .frame(
                     Frame::new()
-                        .fill(theme::RAIL)
-                        .inner_margin(Margin::symmetric(16, 16)),
+                        .fill(palette.sidebar_color())
+                        .inner_margin(Margin::symmetric(16, 12)),
                 )
                 .resizable(false)
                 .show(ui, |ui| {

@@ -35,13 +35,14 @@ impl VariantViewer {
         if self.methods.is_some() {
             return self.show_methods(ctx, error).map(CompareAction::Variants);
         }
+        let palette = theme::palette_from_ctx(ctx);
         let frame = Frame::window(&ctx.global_style())
             .inner_margin(if ctx.viewport_rect().height() < 560. {
                 12.
             } else {
                 18.
             })
-            .fill(theme::CANVAS);
+            .fill(palette.canvas_color());
         let modal = theme::modal("version-diff").frame(frame).show(ctx, |ui| {
             ui.set_width((ctx.viewport_rect().width() - 72.).min(1540.));
             ui.set_height((ctx.viewport_rect().height() - 72.).min(990.));
@@ -69,8 +70,10 @@ impl VariantViewer {
                 action = navigation;
             }
             if let Some(message) = error.or(self.notice.as_deref()) {
-                ui.add(Label::new(theme::secondary(message).color(theme::WARNING)).truncate())
-                    .on_hover_text(message);
+                ui.add(
+                    Label::new(theme::secondary(message).color(palette.warning_color())).truncate(),
+                )
+                .on_hover_text(message);
             }
             ui.separator();
             let salt = (
@@ -215,6 +218,7 @@ impl VariantViewer {
     }
 
     fn controls(&mut self, ui: &mut Ui) -> Option<Action> {
+        let palette = theme::palette(ui);
         let summary = &self.info;
         let mut target = None;
         ui.horizontal(|ui| {
@@ -234,14 +238,15 @@ impl VariantViewer {
                 } else {
                     "Same text · Different entries"
                 };
-                ui.label(theme::secondary(label).color(theme::ACCENT));
+                ui.label(theme::secondary(label).color(palette.accent_color()));
             } else {
                 ui.label(
-                    theme::secondary(format!("+{}", summary.added_line_count)).color(theme::ADDED),
+                    theme::secondary(format!("+{}", summary.added_line_count))
+                        .color(palette.added_color()),
                 );
                 ui.label(
                     theme::secondary(format!("−{}", summary.deleted_line_count))
-                        .color(theme::ERROR),
+                        .color(palette.error_color()),
                 );
             }
             if summary.aligned_crlf_lines > 0 {

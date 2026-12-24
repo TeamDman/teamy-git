@@ -209,7 +209,7 @@ impl FolderPicker {
             if self.report.git_marker {
                 ui.label(
                     theme::secondary("Git folder")
-                        .color(theme::ACCENT)
+                        .color(theme::palette(ui).accent_color())
                         .size(13.),
                 )
                 .on_hover_text(
@@ -253,6 +253,7 @@ impl FolderPicker {
             });
             return false;
         }
+        let palette = theme::palette(ui);
         let clicked = self.list.rows(
             ui,
             ("folder-entries", &report.path),
@@ -261,9 +262,9 @@ impl FolderPicker {
             |ui, i, selected| {
                 let (name, kind) = entry(report, i);
                 let (caption, color) = match kind {
-                    ChoiceKind::Folder => ("Folder    ›", theme::MUTED),
-                    ChoiceKind::Repository => ("Git    ›", theme::ACCENT),
-                    ChoiceKind::Jar => ("JAR", theme::ACCENT),
+                    ChoiceKind::Folder => ("Folder    ›", palette.muted_color()),
+                    ChoiceKind::Repository => ("Git    ›", palette.accent_color()),
+                    ChoiceKind::Jar => ("JAR", palette.accent_color()),
                     ChoiceKind::PullRequest => {
                         unreachable!("folder listings contain only filesystem entries")
                     }
@@ -287,7 +288,7 @@ impl FolderPicker {
                 .truncate()
                 .min_size(vec2(ui.available_width(), 36.));
                 if selected {
-                    row = row.fill(theme::SELECTED);
+                    row = row.fill(palette.selected_color());
                 }
                 ui.add(row).on_hover_text(name).clicked()
             },

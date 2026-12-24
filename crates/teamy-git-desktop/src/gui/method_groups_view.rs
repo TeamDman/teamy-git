@@ -27,10 +27,11 @@ impl ComparedMethods {
         targets: &[ReviewIdentity],
         error: Option<&str>,
     ) -> Option<Action> {
+        let palette = theme::palette_from_ctx(ctx);
         let size = ctx.viewport_rect().size();
         let frame = Frame::window(&ctx.global_style())
             .inner_margin(if size.y < 560. { 12. } else { 18. })
-            .fill(theme::CANVAS);
+            .fill(palette.canvas_color());
         let modal = theme::modal("compare-methods")
             .frame(frame)
             .show(ctx, |ui| {
@@ -39,8 +40,11 @@ impl ComparedMethods {
                 self.heading(ui);
                 self.filter(ui);
                 if let Some(message) = error {
-                    ui.add(Label::new(theme::secondary(message).color(theme::WARNING)).truncate())
-                        .on_hover_text(message);
+                    ui.add(
+                        Label::new(theme::secondary(message).color(palette.warning_color()))
+                            .truncate(),
+                    )
+                    .on_hover_text(message);
                 }
                 ui.separator();
                 let height = ui.available_height().max(100.);
@@ -234,7 +238,7 @@ impl ComparedMethods {
                         method.changes.len(),
                         targets.len()
                     ))
-                    .color(theme::ACCENT),
+                    .color(theme::palette(ui).accent_color()),
                 );
                 for (index, change) in method.changes.iter().enumerate() {
                     let id = &change.session_id;

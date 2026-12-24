@@ -79,9 +79,10 @@ impl SearchPicker {
         eol: EolMode,
         jars: bool,
     ) -> Option<Action> {
+        let palette = theme::palette_from_ctx(ctx);
         let frame = Frame::window(&ctx.global_style())
             .inner_margin(20.)
-            .fill(theme::CANVAS);
+            .fill(palette.canvas_color());
         let modal = theme::modal("search-files").frame(frame).show(ctx, |ui| {
             ui.set_width((ctx.viewport_rect().width() - 108.).min(738.));
             ui.horizontal(|ui| {
@@ -104,7 +105,7 @@ impl SearchPicker {
             ui.add_space(6.);
             let action = self.controls(ui);
             if let Some(error) = &self.error {
-                ui.colored_label(theme::WARNING, error);
+                ui.colored_label(palette.warning_color(), error);
             }
             self.results(ui, revision, action, jars)
         });
@@ -134,7 +135,7 @@ impl SearchPicker {
         let limited = result.truncated_listings;
         if limited > 0 {
             ui.colored_label(
-                theme::WARNING,
+                theme::palette(ui).warning_color(),
                 format!("Some bytecode was omitted. Limited listings: {limited}"),
             );
         }
@@ -279,16 +280,17 @@ impl SearchPicker {
             Some(_) => format!("ZIP report   ·   {location}"),
             None => location,
         };
+        let palette = theme::palette(ui);
         let (kind, tint) = match (hit.base_line, hit.head_line) {
-            (Some(_), None) => ("Removed", theme::ERROR),
-            (None, Some(_)) => ("Added", theme::ADDED),
-            _ => ("Context", theme::MUTED),
+            (Some(_), None) => ("Removed", palette.error_color()),
+            (None, Some(_)) => ("Added", palette.added_color()),
+            _ => ("Context", palette.muted_color()),
         };
         let mut caption = LayoutJob::default();
         let font = FontId::monospace(13.);
-        let normal = TextFormat::simple(font.clone(), theme::MUTED);
-        let mut highlight = TextFormat::simple(font, theme::INK);
-        highlight.background = theme::WARNING;
+        let normal = TextFormat::simple(font.clone(), palette.muted_color());
+        let mut highlight = TextFormat::simple(font, palette.accent_ink_color());
+        highlight.background = palette.warning_color();
         let range = hit.preview_bytes;
         let before = hit.preview[..range.start].trim_start();
         let prefix = before

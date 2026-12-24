@@ -23,7 +23,7 @@ impl ReviewBody<'_> {
             && before != after
         {
             ui.colored_label(
-                theme::ACCENT,
+                theme::palette(ui).accent_color(),
                 format!("{}   →   {}", before.description(), after.description()),
             );
         }

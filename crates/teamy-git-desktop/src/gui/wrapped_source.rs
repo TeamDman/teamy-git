@@ -5,8 +5,10 @@ use super::source_grid::SourceGrid;
 use super::source_rows::SourceRows;
 use super::source_view::show_ending;
 use super::source_view::source_job;
+use super::theme;
 use crate::document::SourceDiff;
 use crate::domain::DiffLine;
+use cloud_terrastodon_ui_shell::shell_theme_palette::ShellThemePalette;
 use eframe::egui::Galley;
 use eframe::egui::ScrollArea;
 use eframe::egui::Sense;
@@ -17,16 +19,22 @@ use std::iter;
 use std::mem;
 use std::sync::Arc;
 
-fn layout(ui: &Ui, grid: SourceGrid, line: &DiffLine) -> Arc<Galley> {
-    let mut job = source_job(line, iter::empty());
+fn layout(ui: &Ui, grid: SourceGrid, line: &DiffLine, palette: &ShellThemePalette) -> Arc<Galley> {
+    let mut job = source_job(line, iter::empty(), palette);
     job.wrap.max_width = grid.wrap_width();
     ui.fonts_mut(|fonts| fonts.layout_job(job))
 }
 
-fn measure(ui: &Ui, grid: SourceGrid, diff: &SourceDiff, row: DisplayRow) -> f32 {
+fn measure(
+    ui: &Ui,
+    grid: SourceGrid,
+    diff: &SourceDiff,
+    row: DisplayRow,
+    palette: &ShellThemePalette,
+) -> f32 {
     let height = |index: usize| {
         let line = &diff.lines[index];
-        let text = layout(ui, grid, line).size().y.ceil() + 4.;
+        let text = layout(ui, grid, line, palette).size().y.ceil() + 4.;
         let ending = if show_ending(line) { 17. } else { 0. };
         text.max(grid.height) + ending
     };
@@ -49,6 +57,7 @@ impl ReviewBody<'_> {
         navigator: &mut SourceNavigator,
         rows: &mut SourceRows,
     ) {
+        let palette = theme::palette(ui);
         let mut heights = mem::take(&mut rows.wrapped);
         let previous = navigator.offset.map(|offset| heights.at(offset.y));
         let size = vec2(grid.wrap_width(), grid.height);
@@ -65,10 +74,10 @@ impl ReviewBody<'_> {
             let row = rows.position(index);
             let span = heights.span(available.y);
             heights.measure(row.saturating_sub(span)..row + 1, |i| {
-                measure(ui, grid, diff, rows.row(i))
+                measure(ui, grid, diff, rows.row(i), &palette)
             });
             let character = navigator.column.unwrap_or(1) - 1;
-            let galley = layout(ui, grid, &diff.lines[index]);
+            let galley = layout(ui, grid, &diff.lines[index], &palette);
             let cursor = galley.pos_from_cursor(CCursor::new(character));
             let y = heights.top(row) + 2. + cursor.center().y;
             area = area.vertical_scroll_offset((y - available.y * 0.5).max(0.));
@@ -76,7 +85,9 @@ impl ReviewBody<'_> {
             && let Some((row, clipped)) = navigator.wrapped_top
             && row < rows.len()
         {
-            heights.measure(row..row + 1, |i| measure(ui, grid, diff, rows.row(i)));
+            heights.measure(row..row + 1, |i| {
+                measure(ui, grid, diff, rows.row(i), &palette)
+            });
             area = area.vertical_scroll_offset(heights.top(row) + clipped.min(heights.height(row)));
         } else if reflow && let Some(row) = previous {
             area = area.vertical_scroll_offset(heights.top(row));
@@ -87,7 +98,9 @@ impl ReviewBody<'_> {
         let rendered = area.show_viewport(ui, |ui, viewport| {
             let start = heights.at(viewport.top());
             let end = (start + heights.span(viewport.height())).min(rows.len());
-            heights.measure(start..end, |i| measure(ui, grid, diff, rows.row(i)));
+            heights.measure(start..end, |i| {
+                measure(ui, grid, diff, rows.row(i), &palette)
+            });
             ui.set_height(heights.total());
             ui.set_min_width(grid.width);
             ui.add_space(heights.top(start));

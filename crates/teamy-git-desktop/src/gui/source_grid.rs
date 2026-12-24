@@ -86,9 +86,10 @@ impl SourceGrid {
     }
 
     pub fn header(self, ui: &mut Ui, counts: [usize; 2], labels: [&str; 2]) {
+        let palette = theme::palette(ui);
         let (rect, _) = ui.allocate_exact_size(vec2(self.viewport, 26.), Sense::hover());
         let painter = ui.painter();
-        painter.rect_filled(rect, 3., theme::SURFACE);
+        painter.rect_filled(rect, 3., palette.surface_color());
         for (i, name, n) in [
             (0., labels[0], counts[0]),
             (self.pane, labels[1], counts[1]),
@@ -100,7 +101,7 @@ impl SourceGrid {
                 Align2::LEFT_CENTER,
                 name,
                 FontId::new(13., theme::heading_family()),
-                theme::TEXT,
+                palette.text_color(),
             );
             if self.pane > 142. {
                 let label = if n == 1 {
@@ -113,14 +114,14 @@ impl SourceGrid {
                     Align2::RIGHT_CENTER,
                     label,
                     FontId::proportional(12.),
-                    theme::MUTED,
+                    palette.muted_color(),
                 );
             }
         }
         painter.vline(
             rect.left() + self.pane,
             rect.y_range(),
-            Stroke::new(1., theme::OUTLINE),
+            Stroke::new(1., palette.outline_color()),
         );
     }
 
@@ -171,14 +172,15 @@ impl SourceGrid {
             format!("Show {n} unchanged lines")
         };
         response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ui.is_enabled(), &label));
+        let palette = theme::palette(ui);
         let painter = ui.painter();
         painter.rect_filled(
             rect,
             0.,
             if response.hovered() || response.has_focus() {
-                theme::HOVER
+                palette.hover_color()
             } else {
-                theme::SURFACE
+                palette.surface_color()
             },
         );
         painter.text(
@@ -186,7 +188,7 @@ impl SourceGrid {
             Align2::CENTER_CENTER,
             label,
             FontId::proportional(13.),
-            theme::ACCENT,
+            palette.accent_color(),
         );
         let a = diff.lines[start].head_line.unwrap_or_default();
         let b = diff.lines[end - 1].head_line.unwrap_or_default();
@@ -201,7 +203,7 @@ impl SourceGrid {
                 Align2::LEFT_CENTER,
                 &hint,
                 FontId::monospace(12.),
-                theme::MUTED,
+                palette.muted_color(),
             );
         }
         response.on_hover_text(hint).clicked()

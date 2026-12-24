@@ -58,7 +58,7 @@ impl VariantViewer {
         }
         if class.truncated {
             ui.colored_label(
-                theme::WARNING,
+                theme::palette(ui).warning_color(),
                 "Listing truncated. Select a method for more detail.",
             );
         }

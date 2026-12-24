@@ -106,8 +106,9 @@ impl ReviewWindowState {
             summary(ui, class, jar);
         }
         if class.truncated {
+            let palette = theme::palette(ui);
             ui.colored_label(
-                theme::WARNING,
+                palette.warning_color(),
                 "Output limited. Select a specific method for more detail.",
             );
         }
@@ -173,10 +174,11 @@ fn java_note(ui: &mut Ui, source: &JavaSourceStatus, count: usize) {
     }
     let version = format!("Vineflower {}", info.version);
     notes.push(version);
+    let palette = theme::palette(ui);
     let color = if issues || source.fallback.is_some() {
-        theme::WARNING
+        palette.warning_color()
     } else {
-        theme::MUTED
+        palette.muted_color()
     };
     let text = notes.join("   ·   ");
     let mut help = format!(
@@ -235,7 +237,8 @@ pub(super) fn summary(ui: &mut Ui, class: &ClassDisplay, jar: &JarChange) {
             _ => jar.kind.label().into(),
         }
     };
-    let tint = jar_filter::tint(jar.kind);
+    let palette = theme::palette(ui);
+    let tint = jar_filter::tint(jar.kind, &palette);
     ui.add(Label::new(theme::secondary(label).size(13.).color(tint)).truncate())
         .on_hover_text(detail);
 }
@@ -277,7 +280,7 @@ pub(super) fn method_button(ui: &mut Ui, class: &ClassDisplay) -> bool {
         .inner;
     if let Some(rect) = control.rect(arrow) {
         let point = rect.center();
-        let color = Stroke::new(1.4, theme::TEXT);
+        let color = Stroke::new(1.4, theme::palette(ui).text_color());
         for x in [-4., 4.] {
             ui.painter()
                 .line_segment([point + vec2(x, -2.), point + vec2(0., 2.)], color);

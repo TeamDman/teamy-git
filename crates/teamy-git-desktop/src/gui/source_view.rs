@@ -12,6 +12,7 @@ use crate::domain::DiffLine;
 use crate::domain::DiffSide;
 use crate::domain::LineEnding;
 use crate::domain::SyntaxKind;
+use cloud_terrastodon_ui_shell::shell_theme_palette::ShellThemePalette;
 use eframe::egui::Align;
 use eframe::egui::Align2;
 use eframe::egui::Color32;
@@ -35,9 +36,6 @@ use teamy_git_symbols::identifier_part;
 use teamy_git_symbols::symbol_at;
 
 pub(super) const FONT_SIZE: f32 = 15.;
-const REMOVED_EDIT: Color32 = Color32::from_rgb(115, 47, 59);
-const ADDED_EDIT: Color32 = Color32::from_rgb(25, 91, 65);
-const REMOVED: Color32 = Color32::from_rgb(59, 33, 40);
 
 impl ReviewBody<'_> {
     /// Virtualize by display row and keep each text editor keyed to the
@@ -50,9 +48,10 @@ impl ReviewBody<'_> {
         rows: &mut SourceRows,
         markdown: bool,
     ) {
+        let palette = theme::palette(ui);
         if diff.base_text_unavailable {
             ui.colored_label(
-                theme::WARNING,
+                palette.warning_color(),
                 "The base is binary or invalid UTF-8. Showing head text only.",
             );
         }
@@ -125,6 +124,7 @@ impl ReviewBody<'_> {
         diff: &SourceDiff,
         navigator: &mut SourceNavigator,
     ) -> Option<usize> {
+        let palette = theme::palette(ui);
         match row {
             DisplayRow::Gap { start, end } => {
                 if grid.gap(
@@ -150,13 +150,13 @@ impl ReviewBody<'_> {
                         self.draw_cell(ui, grid, rect, navigator, (i, &diff.lines[i]), Some(side));
                     } else {
                         let (clip, _) = grid.bounds(rect, Some(side));
-                        ui.painter().rect_filled(clip, 0., theme::RAIL);
+                        ui.painter().rect_filled(clip, 0., palette.sidebar_color());
                     }
                 }
                 ui.painter().vline(
                     grid.left + grid.pane,
                     rect.y_range(),
-                    Stroke::new(1., theme::OUTLINE),
+                    Stroke::new(1., palette.outline_color()),
                 );
             }
         }
@@ -173,25 +173,27 @@ impl ReviewBody<'_> {
         (i, line): (usize, &DiffLine),
         side: Option<DiffSide>,
     ) {
+        let palette = theme::palette(ui);
         let (rect, text_rect) = grid.bounds(slot, side);
-        Self::gutter(ui, line, rect, grid, side);
+        Self::gutter(ui, line, rect, grid, side, &palette);
         let current = navigator.row == Some(i)
             && (side.is_none()
                 || line.is_change()
                 || side == Some(navigator.side.unwrap_or(DiffSide::Head)));
         if current {
+            let accent = palette.accent_color();
             ui.painter()
-                .rect_filled(rect, 0., theme::ACCENT.gamma_multiply(0.12));
+                .rect_filled(rect, 0., accent.gamma_multiply(0.12));
             ui.painter().line_segment(
                 [rect.left_top(), rect.left_bottom()],
-                Stroke::new(4., theme::ACCENT),
+                Stroke::new(4., accent),
             );
         }
         if text_rect.left() < rect.left() + grid.gutter - 0.5 {
             ui.painter().vline(
                 rect.left() + grid.gutter - 4.,
                 rect.y_range(),
-                Stroke::new(1., theme::OUTLINE),
+                Stroke::new(1., palette.outline_color()),
             );
         }
         let mut cell = ui.new_child(UiBuilder::new().id_salt((i, side)).max_rect(text_rect));
@@ -199,7 +201,7 @@ impl ReviewBody<'_> {
             rect.min + vec2(grid.gutter, 0.),
             rect.max - vec2(if side == Some(DiffSide::Base) { 6. } else { 0. }, 0.),
         ));
-        let output = self.source_text(&mut cell, i, line, side, grid);
+        let output = self.source_text(&mut cell, i, line, side, grid, &palette);
         let extra = if side == Some(DiffSide::Base) {
             grid.pane
         } else {
@@ -218,14 +220,27 @@ impl ReviewBody<'_> {
         if grid.jumping && output.response.has_focus() {
             output.response.surrender_focus();
         }
-        self.source_cursor(&cell, &output, navigator, (i, line), side, current);
+        self.source_cursor(
+            &cell,
+            &output,
+            navigator,
+            (i, line),
+            side,
+            current,
+            &palette,
+        );
     }
 
     fn word_position(&self, ui: &Ui, diff: &SourceDiff, row: usize, column: usize) -> (f32, f32) {
         let Some(line) = diff.lines.get(row) else {
             return (0., 0.);
         };
-        let job = source_job(line, self.drafts.iter().map(|d| (d.side, d.byte_range)));
+        let palette = theme::palette(ui);
+        let job = source_job(
+            line,
+            self.drafts.iter().map(|d| (d.side, d.byte_range)),
+            &palette,
+        );
         let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
         let start = column - 1;
         let count = self
@@ -248,6 +263,10 @@ impl ReviewBody<'_> {
         (x(start), x(start + count))
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Explicit render cell parameters without an artificial parameter bag"
+    )]
     fn source_cursor(
         &mut self,
         ui: &Ui,
@@ -256,10 +275,9 @@ impl ReviewBody<'_> {
         (row, line): (usize, &DiffLine),
         side: Option<DiffSide>,
         current: bool,
+        palette: &ShellThemePalette,
     ) {
         let response = &output.response;
-        // A shared unified row belongs to head. Deleted rows and the
-        // left pane of a split comparison explicitly use base bytes.
         let selected = side.unwrap_or(if line.head_line.is_some() {
             DiffSide::Head
         } else {
@@ -294,17 +312,25 @@ impl ReviewBody<'_> {
             let at = cursor.translate(output.galley_pos.to_vec2());
             ui.painter().line_segment(
                 [at.left_top(), at.left_bottom()],
-                Stroke::new(2., theme::WARNING),
+                Stroke::new(2., palette.warning_color()),
             );
         }
     }
 
-    fn gutter(ui: &Ui, line: &DiffLine, rect: Rect, grid: SourceGrid, side: Option<DiffSide>) {
+    fn gutter(
+        ui: &Ui,
+        line: &DiffLine,
+        rect: Rect,
+        grid: SourceGrid,
+        side: Option<DiffSide>,
+        palette: &ShellThemePalette,
+    ) {
         let column = grid.column;
+        let muted = palette.muted_color();
         let (sign, accent, fill) = match (line.base_line, line.head_line) {
-            (_, None) => ("−", theme::ERROR, REMOVED),
-            (None, _) => ("+", theme::ADDED, theme::ADDED_FILL),
-            _ => ("", theme::MUTED, Color32::TRANSPARENT),
+            (_, None) => ("−", palette.removed_color(), palette.removed_fill_color()),
+            (None, _) => ("+", palette.added_color(), palette.added_fill_color()),
+            _ => ("", muted, Color32::TRANSPARENT),
         };
         let painter = ui.painter();
         if line.is_change() {
@@ -331,16 +357,16 @@ impl ReviewBody<'_> {
                 DiffSide::Head => line.head_line,
             };
             if let Some(n) = n {
-                label(x + column - 3., n.to_string(), theme::MUTED);
+                label(x + column - 3., n.to_string(), muted);
             }
             label(x + column + 13., sign.into(), accent);
             return;
         }
         if let Some(n) = line.base_line {
-            label(x + column, n.to_string(), theme::MUTED);
+            label(x + column, n.to_string(), muted);
         }
         if let Some(n) = line.head_line {
-            label(x + 2. * column, n.to_string(), theme::MUTED);
+            label(x + 2. * column, n.to_string(), muted);
         }
         label(x + 2. * column + 18., sign.into(), accent);
     }
@@ -352,7 +378,9 @@ impl ReviewBody<'_> {
         line: &DiffLine,
         side: Option<DiffSide>,
         grid: SourceGrid,
+        palette: &ShellThemePalette,
     ) -> TextEditOutput {
+        let palette_copy = *palette;
         let mut layout = |ui: &Ui, _: &dyn TextBuffer, _width: f32| {
             let mut job = source_job(
                 line,
@@ -360,12 +388,13 @@ impl ReviewBody<'_> {
                     .iter()
                     .filter(|d| side.is_none_or(|s| s == d.side))
                     .map(|d| (d.side, d.byte_range)),
+                &palette_copy,
             );
             if grid.wrap {
                 job.wrap.max_width = grid.wrap_width();
             }
             if let Some(find) = self.find.as_ref() {
-                find.highlight(row, &mut job);
+                find.highlight(row, &mut job, &palette_copy);
             }
             ui.fonts_mut(|fonts| fonts.layout_job(job))
         };
@@ -402,7 +431,7 @@ impl ReviewBody<'_> {
                 Align2::LEFT_TOP,
                 ending,
                 FontId::proportional(12.),
-                theme::WARNING,
+                palette.warning_color(),
             );
             ui.expand_to_include_rect(label);
         }
@@ -418,18 +447,19 @@ pub(super) fn show_ending(line: &DiffLine) -> bool {
             .is_some_and(|edits| edits.ending_changed)
 }
 
-fn color(kind: SyntaxKind) -> Color32 {
+pub(super) fn syntax_color(palette: &ShellThemePalette, kind: SyntaxKind) -> Color32 {
     match kind {
-        SyntaxKind::Comment => Color32::from_rgb(159, 181, 190),
-        SyntaxKind::Keyword => Color32::from_rgb(219, 173, 255),
-        SyntaxKind::Type => Color32::from_rgb(107, 225, 210),
-        SyntaxKind::Function | SyntaxKind::Heading => Color32::from_rgb(131, 197, 255),
-        SyntaxKind::Attribute => Color32::from_rgb(255, 205, 133),
-        SyntaxKind::Literal => Color32::from_rgb(199, 226, 148),
-        SyntaxKind::Number => Color32::from_rgb(255, 175, 145),
-        SyntaxKind::Field => Color32::from_rgb(175, 204, 250),
-        SyntaxKind::Template => Color32::from_rgb(245, 182, 115),
-        SyntaxKind::TemplateArgument => Color32::from_rgb(198, 187, 173),
+        SyntaxKind::Comment => palette.syntax_comment.to_color32(),
+        SyntaxKind::Keyword => palette.syntax_keyword.to_color32(),
+        SyntaxKind::Type => palette.syntax_type.to_color32(),
+        SyntaxKind::Function => palette.syntax_function.to_color32(),
+        SyntaxKind::Heading => palette.syntax_heading.to_color32(),
+        SyntaxKind::Attribute => palette.syntax_attribute.to_color32(),
+        SyntaxKind::Literal => palette.syntax_literal.to_color32(),
+        SyntaxKind::Number => palette.syntax_number.to_color32(),
+        SyntaxKind::Field => palette.syntax_field.to_color32(),
+        SyntaxKind::Template => palette.syntax_template.to_color32(),
+        SyntaxKind::TemplateArgument => palette.syntax_template_argument.to_color32(),
     }
 }
 
@@ -438,6 +468,7 @@ fn color(kind: SyntaxKind) -> Color32 {
 pub(super) fn source_job(
     line: &DiffLine,
     drafts: impl Iterator<Item = (DiffSide, ByteRange)>,
+    palette: &ShellThemePalette,
 ) -> LayoutJob {
     let content = line.text.as_str();
     let mut marks = Vec::new();
@@ -477,7 +508,7 @@ pub(super) fn source_job(
         let tint = syntax
             .peek()
             .filter(|s| s.bytes.start <= start)
-            .map_or(theme::TEXT, |s| color(s.kind));
+            .map_or_else(|| palette.text_color(), |s| syntax_color(palette, s.kind));
         let mut format = TextFormat::simple(FontId::monospace(FONT_SIZE), tint);
         while changes.next_if(|edit| edit.end <= start).is_some() {}
         if changes
@@ -485,13 +516,13 @@ pub(super) fn source_job(
             .is_some_and(|edit| edit.start <= start && edit.len() != content.len())
         {
             format.background = if line.head_line.is_some() {
-                ADDED_EDIT
+                palette.added_edit_color()
             } else {
-                REMOVED_EDIT
+                palette.removed_edit_color()
             };
         }
         if marks.iter().any(|m| m.overlaps(&ByteRange { start, end })) {
-            format.underline = Stroke::new(2., theme::WARNING);
+            format.underline = Stroke::new(2., palette.warning_color());
         }
         job.append(&content[start..end], 0., format);
         start = end;
@@ -500,7 +531,7 @@ pub(super) fn source_job(
 }
 
 #[test]
-fn source_styles_and_drafts_preserve_displayed_bytes() {
+fn source_styles_and_drafts_preserve_displayed_bytes_across_light_and_dark_themes() {
     use crate::domain::LineEdits;
     use crate::domain::SyntaxSpan;
     let line = DiffLine {
@@ -521,29 +552,50 @@ fn source_styles_and_drafts_preserve_displayed_bytes() {
             bytes: ByteRange { start: 0, end: 3 },
         }],
     };
-    let job = source_job(
-        &line,
-        [
-            (DiffSide::Base, ByteRange { start: 20, end: 28 }),
-            (DiffSide::Head, ByteRange { start: 21, end: 27 }),
-            (DiffSide::Head, ByteRange { start: 22, end: 35 }),
-        ]
-        .into_iter(),
+    for palette in [
+        ShellThemePalette::teamy_slate(),
+        ShellThemePalette::azure_light(),
+    ] {
+        let job = source_job(
+            &line,
+            [
+                (DiffSide::Base, ByteRange { start: 20, end: 28 }),
+                (DiffSide::Head, ByteRange { start: 21, end: 27 }),
+                (DiffSide::Head, ByteRange { start: 22, end: 35 }),
+            ]
+            .into_iter(),
+            &palette,
+        );
+        assert_eq!(job.text, line.text);
+        assert_eq!(
+            job.sections[0].format.color,
+            syntax_color(&palette, SyntaxKind::Keyword)
+        );
+        assert_eq!(job.sections[0].format.underline, Stroke::NONE);
+        assert_eq!(
+            job.sections[0].format.background,
+            palette.added_edit_color()
+        );
+        assert_eq!(
+            job.sections[1].format.background,
+            palette.added_edit_color()
+        );
+        assert_eq!(
+            job.sections.last().unwrap().format.background,
+            Color32::TRANSPARENT
+        );
+        let underlined: String = job
+            .sections
+            .iter()
+            .filter(|s| !s.format.underline.is_empty())
+            .map(|s| &job.text[s.byte_range.start.0..s.byte_range.end.0])
+            .collect();
+        assert_eq!(underlined, "t 🦀");
+    }
+    let light = ShellThemePalette::azure_light();
+    let dark = ShellThemePalette::teamy_slate();
+    assert_ne!(
+        syntax_color(&light, SyntaxKind::Keyword),
+        syntax_color(&dark, SyntaxKind::Keyword)
     );
-    assert_eq!(job.text, line.text);
-    assert_eq!(job.sections[0].format.color, color(SyntaxKind::Keyword));
-    assert_eq!(job.sections[0].format.underline, Stroke::NONE);
-    assert_eq!(job.sections[0].format.background, ADDED_EDIT);
-    assert_eq!(job.sections[1].format.background, ADDED_EDIT);
-    assert_eq!(
-        job.sections.last().unwrap().format.background,
-        Color32::TRANSPARENT
-    );
-    let underlined: String = job
-        .sections
-        .iter()
-        .filter(|s| !s.format.underline.is_empty())
-        .map(|s| &job.text[s.byte_range.start.0..s.byte_range.end.0])
-        .collect();
-    assert_eq!(underlined, "t 🦀");
 }

@@ -11,6 +11,7 @@ use crate::domain::ExplorerSort;
 use crate::domain::FileChangeKind;
 use crate::operations::TreeEntry;
 use crate::operations::TreeRow;
+use cloud_terrastodon_ui_shell::shell_theme_palette::ShellThemePalette;
 use eframe::egui;
 use eframe::egui::Align2;
 use eframe::egui::Button;
@@ -212,28 +213,30 @@ impl ChangedFiles {
         let (rect, response) =
             Self::row_button(ui, &row.path, selected, focused, Self::TREE_HEIGHT, 5.);
         self.track_first(ui, index, rect);
+        let palette = theme::palette(ui);
         let painter = ui.painter();
         let indent = (row.depth as f32 * 11.).min(rect.width() * 0.23);
         let mut start = rect.left_center() + vec2(6. + indent, 0.);
         let mut end = rect.right() - 6.;
         let reviewed = row.reviewed_count == row.file_count;
         let mut text_color = if selected {
-            theme::ACCENT
+            palette.accent_color()
         } else if reviewed {
-            theme::MUTED
+            palette.muted_color()
         } else {
-            theme::TEXT
+            palette.text_color()
         };
         let mut badge = None;
         match row.entry {
             TreeEntry::Folder { expanded } => {
                 let count;
-                (start, end, count) = Self::draw_folder(painter, row, rect, start, expanded);
+                (start, end, count) =
+                    Self::draw_folder(painter, row, rect, start, expanded, &palette);
                 badge = Some(count);
-                text_color = theme::TEXT;
+                text_color = palette.text_color();
             }
             TreeEntry::File { change_kind } => {
-                let (label, color) = Self::marker(change_kind);
+                let (label, color) = Self::marker(change_kind, &palette);
                 painter.text(
                     start + vec2(4., 0.),
                     Align2::CENTER_CENTER,
@@ -246,7 +249,7 @@ impl ChangedFiles {
                     ReviewIcon::Check.paint(
                         painter,
                         Rect::from_center_size(rect.right_center() - vec2(10., 0.), vec2(15., 15.)),
-                        theme::ADDED,
+                        palette.added_color(),
                     );
                     end -= 16.;
                 }
@@ -258,7 +261,7 @@ impl ChangedFiles {
                         Align2::RIGHT_CENTER,
                         text,
                         FontId::proportional(12.),
-                        jar_filter::tint(jar.kind),
+                        jar_filter::tint(jar.kind, &palette),
                     );
                     end = stats.left() - 5.;
                 }
@@ -328,12 +331,13 @@ impl ChangedFiles {
         rect: Rect,
         mut start: Pos2,
         expanded: bool,
+        palette: &ShellThemePalette,
     ) -> (Pos2, f32, String) {
         let reviewed = row.reviewed_count == row.file_count;
         let color = if reviewed {
-            theme::ADDED
+            palette.added_color()
         } else {
-            theme::ACCENT
+            palette.accent_color()
         };
         let points = if expanded {
             [vec2(0., -2.), vec2(4., 2.), vec2(8., -2.)]
@@ -367,12 +371,15 @@ impl ChangedFiles {
         (start, end, count)
     }
 
-    pub(super) const fn marker(kind: FileChangeKind) -> (&'static str, Color32) {
+    pub(super) const fn marker(
+        kind: FileChangeKind,
+        palette: &ShellThemePalette,
+    ) -> (&'static str, Color32) {
         match kind {
-            FileChangeKind::Added => ("A", theme::ADDED),
-            FileChangeKind::Modified => ("M", theme::WARNING),
-            FileChangeKind::Deleted => ("D", theme::ERROR),
-            FileChangeKind::Renamed => ("R", theme::ACCENT),
+            FileChangeKind::Added => ("A", palette.added_color()),
+            FileChangeKind::Modified => ("M", palette.warning_color()),
+            FileChangeKind::Deleted => ("D", palette.error_color()),
+            FileChangeKind::Renamed => ("R", palette.accent_color()),
         }
     }
 }

@@ -24,11 +24,12 @@ use std::path::Path;
 
 impl SessionLauncherState {
     pub(super) fn setup(&mut self, ui: &mut Ui, action: &mut Option<Action>) {
+        let palette = theme::palette(ui);
         if ui.is_enabled() {
             self.drop_inputs(ui);
             if let Some(error) = &self.form_error {
                 ui.horizontal_wrapped(|ui| {
-                    ui.colored_label(theme::WARNING, error);
+                    ui.colored_label(palette.warning_color(), error);
                 });
                 if ui.button("Dismiss").clicked() {
                     self.form_error = None;
@@ -60,7 +61,7 @@ impl SessionLauncherState {
                     "Compare changes and leave private notes on the source."
                 })
                 .size(16.)
-                .color(theme::MUTED),
+                .color(palette.muted_color()),
             );
             ui.add_space(18.);
         }
@@ -247,10 +248,11 @@ impl SessionLauncherState {
         } else {
             return false;
         };
+        let palette = theme::palette(ui);
         ui.horizontal(|ui| {
             ui.label(theme::secondary(side));
-            ui.label(theme::secondary(kind).color(theme::ACCENT));
-            ui.add(Label::new(theme::secondary(detail).color(theme::TEXT)).truncate())
+            ui.label(theme::secondary(kind).color(palette.accent_color()));
+            ui.add(Label::new(theme::secondary(detail).color(palette.text_color())).truncate())
                 .on_hover_text(tip);
         });
         true
@@ -296,6 +298,7 @@ impl SessionLauncherState {
         target: Picker,
         action: &mut Option<Action>,
     ) -> bool {
+        let palette = theme::palette(ui);
         let revision = matches!(target, Picker::BaseRevision | Picker::HeadRevision);
         let name = ui
             .horizontal(|ui| {
@@ -305,8 +308,8 @@ impl SessionLauncherState {
                     && let Some(version) = ReviewPairsOperation::jar_version(path)
                     && let Some(file) = path.file_name().and_then(|f| f.to_str())
                 {
-                    let caption =
-                        theme::secondary(format!("{version}   ·   {file}")).color(theme::ACCENT);
+                    let caption = theme::secondary(format!("{version}   ·   {file}"))
+                        .color(palette.accent_color());
                     ui.add(Label::new(caption).truncate())
                         .on_hover_text(value.as_str());
                 } else if !revision && !value.is_empty() {
@@ -330,7 +333,7 @@ impl SessionLauncherState {
                     ui.painter().rect_stroke(
                         response.rect,
                         4.,
-                        Stroke::new(2., theme::ACCENT),
+                        Stroke::new(2., palette.accent_color()),
                         StrokeKind::Outside,
                     );
                 }

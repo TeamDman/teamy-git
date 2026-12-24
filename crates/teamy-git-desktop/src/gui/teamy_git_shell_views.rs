@@ -135,10 +135,11 @@ fn section_heading(ui: &mut Ui, heading: &str) {
 
 fn show_notice(ui: &mut Ui, notice: &mut Option<String>) {
     if let Some(message) = notice.as_deref() {
+        let warning = theme::palette(ui).warning_color();
         let dismissed = ui
             .horizontal_wrapped(|ui| {
                 let dismiss = ui.button("Dismiss").clicked();
-                ui.colored_label(theme::WARNING, message);
+                ui.colored_label(warning, message);
                 dismiss
             })
             .inner;
@@ -336,13 +337,14 @@ impl LauncherScreen {
         ui.add_space(6.0);
 
         if let Some(error) = &self.form.load_error {
-            ui.colored_label(theme::WARNING, error);
+            ui.colored_label(theme::palette(ui).warning_color(), error);
             return (actions, None);
         }
         if self.form.sessions.is_empty() {
+            let outline = theme::palette(ui).outline_color();
             section_card(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ReviewIcon::History.inline(ui, 20.0, theme::OUTLINE);
+                    ReviewIcon::History.inline(ui, 20.0, outline);
                     ui.label(theme::secondary(
                         "No reviews yet. Open a comparison to save it here.",
                     ));
@@ -525,13 +527,14 @@ impl LauncherScreen {
     }
 
     fn show_review_list_rows(&self, ui: &mut Ui, limit: usize, action: &mut Option<Action>) {
+        let palette = theme::palette(ui);
         if let Some(error) = &self.form.load_error {
-            ui.colored_label(theme::WARNING, error);
+            ui.colored_label(palette.warning_color(), error);
             return;
         }
         if self.form.sessions.is_empty() {
             ui.horizontal(|ui| {
-                ReviewIcon::History.inline(ui, 20.0, theme::OUTLINE);
+                ReviewIcon::History.inline(ui, 20.0, palette.outline_color());
                 ui.label(theme::secondary(
                     "No reviews yet. Open a comparison to save it here.",
                 ));
@@ -568,8 +571,9 @@ impl LauncherScreen {
     }
 
     fn show_workspace_roots_list(&self, ui: &mut Ui, action: &mut Option<Action>) {
+        let palette = theme::palette(ui);
         if let Some(error) = &self.form.workspace_error {
-            ui.colored_label(theme::WARNING, error);
+            ui.colored_label(palette.warning_color(), error);
         }
         let roots = &self.form.workspace.roots;
         if roots.is_empty() {
@@ -578,7 +582,7 @@ impl LauncherScreen {
         }
         for root in roots {
             ui.horizontal(|ui| {
-                ReviewIcon::Folder.inline(ui, 16.0, theme::MUTED);
+                ReviewIcon::Folder.inline(ui, 16.0, palette.muted_color());
                 let name = Path::new(root)
                     .file_name()
                     .and_then(|s| s.to_str())

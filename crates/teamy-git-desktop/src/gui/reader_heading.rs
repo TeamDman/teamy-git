@@ -24,6 +24,10 @@ fn append(job: &mut LayoutJob, text: &str, font: &FontId, color: Color32) {
     job.append(text, 0., TextFormat::simple(font.clone(), color));
 }
 
+#[expect(
+    dead_code,
+    reason = "Retained compact heading layout while PortalShell renders the resource header"
+)]
 pub(super) fn show(ui: &mut Ui, id: &SessionId, source: &ReviewSource) {
     let space = ui.available_width() - 4.;
     if space < 10. {
@@ -66,6 +70,7 @@ pub(super) fn show(ui: &mut Ui, id: &SessionId, source: &ReviewSource) {
 }
 
 fn repository(ui: &Ui, space: f32, name: &str, pr: Option<u64>) -> LayoutJob {
+    let palette = theme::palette(ui);
     let mut job = LayoutJob::default();
     let mut font = FontId::new(17., theme::heading_family());
     let number = pr.map_or_else(String::new, |n| format!("  #{n}"));
@@ -76,7 +81,7 @@ fn repository(ui: &Ui, space: f32, name: &str, pr: Option<u64>) -> LayoutJob {
     }
     let available = space - width(ui, &number, &font);
     let short = compact_name::fit(ui, repo, &font, available);
-    append(&mut job, &short, &font, theme::TEXT);
+    append(&mut job, &short, &font, palette.text_color());
     append(
         &mut job,
         if short.is_empty() {
@@ -85,12 +90,13 @@ fn repository(ui: &Ui, space: f32, name: &str, pr: Option<u64>) -> LayoutJob {
             &number
         },
         &font,
-        theme::ACCENT,
+        palette.accent_color(),
     );
     job
 }
 
 fn pair(ui: &Ui, space: f32, names: &ComparisonNames) -> LayoutJob {
+    let palette = theme::palette(ui);
     let mut job = LayoutJob::default();
     let mut font = FontId::new(17., theme::heading_family());
     let mut arrow = "  →  ";
@@ -110,14 +116,14 @@ fn pair(ui: &Ui, space: f32, names: &ComparisonNames) -> LayoutJob {
         &mut job,
         &compact_name::fit(ui, &names.base, &font, left),
         &font,
-        theme::TEXT,
+        palette.text_color(),
     );
-    append(&mut job, arrow, &font, theme::ACCENT);
+    append(&mut job, arrow, &font, palette.accent_color());
     append(
         &mut job,
         &compact_name::fit(ui, &names.head, &font, right),
         &font,
-        theme::TEXT,
+        palette.text_color(),
     );
     let detail = FontId::proportional(14.);
     let rest = budget - base - head - width(ui, "    ·    ", &detail);
@@ -129,8 +135,8 @@ fn pair(ui: &Ui, space: f32, names: &ComparisonNames) -> LayoutJob {
             label = first;
         }
         let target = compact_name::fit(ui, label, &detail, rest);
-        append(&mut job, "    ·    ", &detail, theme::MUTED);
-        append(&mut job, &target, &detail, theme::MUTED);
+        append(&mut job, "    ·    ", &detail, palette.muted_color());
+        append(&mut job, &target, &detail, palette.muted_color());
     }
     job
 }

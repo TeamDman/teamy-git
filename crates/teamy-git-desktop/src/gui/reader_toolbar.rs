@@ -2,11 +2,9 @@ use super::AttachedReviewSession;
 use super::CommandPalette;
 use super::ReviewGuiApp;
 use super::ReviewIcon;
-use super::ReviewLabel;
 use super::UiAction;
 use super::compact_name;
 use super::markdown_panes;
-use super::reader_heading;
 use super::theme;
 use crate::domain::RepoRelativePath;
 use crate::domain::ReviewStatus;
@@ -28,119 +26,126 @@ use eframe::egui::Ui;
 use eframe::egui::vec2;
 
 impl AttachedReviewSession {
-    pub(super) fn toolbar(
+    /// Right-aligned review actions rendered cleanly inside the shell Resource Header.
+    pub(super) fn show_resource_header_actions(
         &mut self,
         ui: &mut Ui,
         notice: &mut Option<String>,
-        sessions: &mut bool,
+        commands: &mut bool,
+        compare: &mut bool,
+        in_files_section: bool,
     ) {
-        ui.horizontal(|ui| {
-            ReviewIcon::Branch.inline(ui, 22., theme::ACCENT);
-            *sessions = ui
-                .add_enabled(
-                    !self.state.editor.dirty,
-                    Button::new("Reviews").frame_when_inactive(false),
+        let compact = ui.available_width() < 560.;
+        *commands = CommandPalette::button(ui, compact);
+        *compare = ui
+            .add_enabled(
+                !self.state.editor.dirty,
+                Button::new(if compact { "F6" } else { "Compare" }).frame_when_inactive(false),
+            )
+            .on_disabled_hover_text(ReviewGuiApp::DIRTY_HINT)
+            .on_hover_text("Compare saved reviews   F6")
+            .clicked();
+        if ui
+            .add(Button::new("Reload").frame_when_inactive(false))
+            .on_hover_text("Reload saved state   Ctrl+R")
+            .clicked()
+        {
+            self.action(UiAction::ReloadFromStore, notice);
+        }
+        if !in_files_section {
+            return;
+        }
+        let draft_count = self.state.session.drafts.len();
+        let marker = if self.state.editor.dirty { " *" } else { "" };
+        if ui
+            .add(Button::selectable(
+                self.state.view.drafts_visible,
+                format!("Drafts {draft_count}{marker}"),
+            ))
+            .on_hover_text("Toggle local drafts drawer   Ctrl+Shift+D")
+            .clicked()
+        {
+            self.action(UiAction::ToggleDrafts, notice);
+        }
+        if ui
+            .add(Button::selectable(
+                self.state.view.explorer_visible,
+                format!("Files {}", self.state.files.len()),
+            ))
+            .on_hover_text("Toggle changed files rail   Ctrl+Shift+E")
+            .clicked()
+        {
+            self.action(UiAction::ToggleExplorer, notice);
+        }
+        if ui
+            .add_enabled(
+                self.state.document.is_some(),
+                Button::selectable(self.state.find_bar.is_some(), "Find"),
+            )
+            .on_hover_text("Find in this file   Ctrl+F")
+            .clicked()
+            && let Err(error) = self.state.find(FindAction::Toggle)
+        {
+            *notice = Some(error.to_string());
+        }
+        if self.state.markdown().is_some()
+            && ui
+                .button("Links")
+                .on_hover_text(
+                    "Browse links   Ctrl+K\nJump to a heading   Ctrl+Shift+O\nFollow a link   Ctrl+click",
                 )
-                .on_disabled_hover_text(ReviewGuiApp::DIRTY_HINT)
-                .on_hover_text("Start or resume a review   Ctrl+O")
-                .clicked();
-            ui.separator();
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let draft_count = self.state.session.drafts.len();
-                let marker = if self.state.editor.dirty { "  *" } else { "" };
-                if ui
-                    .add(Button::selectable(
-                        self.state.view.drafts_visible,
-                        format!("Drafts  {draft_count}{marker}"),
-                    ))
-                    .on_hover_text("Show or hide local drafts   Ctrl+Shift+D")
-                    .clicked()
-                {
-                    self.action(UiAction::ToggleDrafts, notice);
-                }
-                if ui
-                    .add(Button::selectable(
-                        self.state.view.explorer_visible,
-                        format!("Files  {}", self.state.files.len()),
-                    ))
-                    .on_hover_text("Show or hide changed files   Ctrl+Shift+E")
-                    .clicked()
-                {
-                    self.action(UiAction::ToggleExplorer, notice);
-                }
-                if ui
-                    .add_enabled(
-                        self.state.document.is_some(),
-                        Button::selectable(self.state.find_bar.is_some(), "Find"),
-                    )
-                    .on_hover_text("Find in this file   Ctrl+F")
-                    .clicked()
-                    && let Err(error) = self.state.find(FindAction::Toggle)
-                {
-                    *notice = Some(error.to_string());
-                }
-                if ui.button("Checks")
-                    .on_hover_text("Review questions for the filtered files   F8")
-                    .clicked()
-                {
-                    self.action(UiAction::ReviewChecks, notice);
-                }
-                if self.state.markdown().is_some() && ui.button("Links")
-                    .on_hover_text("Browse links   Ctrl+K\nJump to a heading   Ctrl+Shift+O\nFollow a link   Ctrl+click").clicked(){
-                    self.action(UiAction::ShowLinks,notice);
-                }
-                if (self.state.sfm_definition_available() || self.sfm_definition.open)
-                    && ui.add(Button::selectable(self.sfm_definition.open, "Definition"))
-                        .on_hover_text("Follow the Java caret using SFM")
-                        .clicked()
-                {
-                    self.sfm_definition.open = !self.sfm_definition.open;
-                }
-                if self.state.supports_definitions() &&
-                    ui.button("Symbols")
-                        .on_hover_text("Find a declaration   Ctrl+T\nGo to definition   F12 or Ctrl+click\nFile outline   Ctrl+Shift+O")
-                        .clicked()
-                {
-                    self.action(UiAction::FindSymbol, notice);
-                }
-                if self.state.can_preview_markdown()
-                    && let Some(mode) = markdown_panes::choose(ui,self.state.view.render_mode)
-                    && let Err(e) = self.state.set_render_mode(mode,None) {
-                    *notice = Some(e.to_string());
-                }
-                if ui.is_enabled() && self.state.active_selection.is_some()
-                    && !self.state.editor.dirty
-                    && (ui
-                        .button("Comment")
-                        .on_hover_text("Comment on selection   Ctrl+Enter")
-                        .clicked()
-                        || ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Enter)))
-                {
-                    self.start_comment(notice);
-                }
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    reader_heading::show(ui, &self.state.session.session_id, &self.state.session.source);
-                });
-            });
-        });
-        Self::show_toolbar_notice(
-            ui,
-            notice,
-            self.state.selection_error.as_deref(),
-            self.state.view.drafts_visible,
-        );
+                .clicked()
+        {
+            self.action(UiAction::ShowLinks, notice);
+        }
+        if (self.state.sfm_definition_available() || self.sfm_definition.open)
+            && ui
+                .add(Button::selectable(self.sfm_definition.open, "Definition"))
+                .on_hover_text("Follow the Java caret using SFM")
+                .clicked()
+        {
+            self.sfm_definition.open = !self.sfm_definition.open;
+        }
+        if self.state.supports_definitions()
+            && ui
+                .button("Symbols")
+                .on_hover_text(
+                    "Find a declaration   Ctrl+T\nGo to definition   F12 or Ctrl+click\nFile outline   Ctrl+Shift+O",
+                )
+                .clicked()
+        {
+            self.action(UiAction::FindSymbol, notice);
+        }
+        if self.state.can_preview_markdown()
+            && let Some(mode) = markdown_panes::choose(ui, self.state.view.render_mode)
+            && let Err(e) = self.state.set_render_mode(mode, None)
+        {
+            *notice = Some(e.to_string());
+        }
+        if ui.is_enabled()
+            && self.state.active_selection.is_some()
+            && !self.state.editor.dirty
+            && (ui
+                .button("Comment")
+                .on_hover_text("Comment on selection   Ctrl+Enter")
+                .clicked()
+                || ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Enter)))
+        {
+            self.start_comment(notice);
+        }
     }
 
-    fn show_toolbar_notice(
+    pub(super) fn show_toolbar_notice(
         ui: &mut Ui,
         notice: &mut Option<String>,
         selection_error: Option<&str>,
         drafts_visible: bool,
     ) {
+        let warning = theme::palette(ui).warning_color();
         if let Some(message) = notice.as_ref() {
             if ui
                 .horizontal_wrapped(|ui| {
-                    ui.colored_label(theme::WARNING, message);
+                    ui.colored_label(warning, message);
                     ui.button("Dismiss").clicked()
                 })
                 .inner
@@ -150,7 +155,7 @@ impl AttachedReviewSession {
         } else if let Some(error) = selection_error
             && !drafts_visible
         {
-            ui.colored_label(theme::WARNING, error);
+            ui.colored_label(warning, error);
         }
     }
 
@@ -165,95 +170,8 @@ impl AttachedReviewSession {
         }
     }
 
-    pub(super) fn status(
-        &mut self,
-        ui: &mut Ui,
-        notice: &mut Option<String>,
-        commands: &mut bool,
-        compare: &mut bool,
-    ) {
-        let compact = ui.available_width() < 950.;
-        ui.horizontal(|ui| {
-            ReviewIcon::Lock.inline(ui, 15., theme::MUTED);
-            ui.label(theme::secondary("Read only").size(13.));
-            let comparison = &self.state.session.comparison;
-            ui.label(
-                RichText::new(format!(
-                    "{:.8}..{:.8}",
-                    comparison.merge_base.as_str(),
-                    comparison.head.as_str()
-                ))
-                .monospace()
-                .size(13.)
-                .color(theme::MUTED),
-            )
-            .on_hover_text(format!(
-                "Base  {}\nMerge base  {}\nHead  {}",
-                comparison.base, comparison.merge_base, comparison.head
-            ));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                *commands = CommandPalette::button(ui, compact);
-                *compare = ui
-                    .add_enabled(
-                        !self.state.editor.dirty,
-                        Button::new(if compact { "F6" } else { "Compare   F6" })
-                            .frame_when_inactive(false),
-                    )
-                    .on_disabled_hover_text(ReviewGuiApp::DIRTY_HINT)
-                    .on_hover_text("Compare saved reviews   F6")
-                    .clicked();
-                ui.separator();
-                if ui
-                    .add_enabled(
-                        !self.state.matching_files.is_empty(),
-                        Button::new("Next  →").frame_when_inactive(false),
-                    )
-                    .on_hover_text("Next changed file   Backtick")
-                    .clicked()
-                {
-                    self.action(UiAction::NextChangedFile, notice);
-                }
-                let count = self.state.matching_files.len();
-                let position = self.state.file_position().map_or_else(
-                    || {
-                        if count == 1 {
-                            "1 match".to_owned()
-                        } else {
-                            format!("{count} matches")
-                        }
-                    },
-                    |i| format!("{} of {count}", i + 1),
-                );
-                ui.label(theme::secondary(position).size(13.))
-                    .on_hover_text("Position in the filtered file list");
-                if ui
-                    .add_enabled(
-                        !self.state.matching_files.is_empty(),
-                        Button::new("←  Previous").frame_when_inactive(false),
-                    )
-                    .on_hover_text("Previous changed file   Shift+Backtick")
-                    .clicked()
-                {
-                    self.action(UiAction::PreviousChangedFile, notice);
-                }
-                ui.separator();
-                if ui
-                    .add(Button::new("Reload").frame_when_inactive(false))
-                    .on_hover_text("Reload saved state   Ctrl+R")
-                    .clicked()
-                {
-                    self.action(UiAction::ReloadFromStore, notice);
-                }
-                let id = &self.state.session.session_id;
-                let view = &self.state.view.view_id;
-                let shown = format!("{}  /  {view}", ReviewLabel::short_id(id));
-                ui.add(Label::new(theme::secondary(shown).size(13.)).truncate())
-                    .on_hover_text(format!("{id}  /  {view}"));
-            });
-        });
-    }
-
     fn file_tabs(&mut self, ui: &mut Ui, notice: &mut Option<String>, current: &RepoRelativePath) {
+        let palette = theme::palette(ui);
         let mut chosen = None;
         let mut action = None;
         let width = (ui.available_width() - 46.).clamp(72., 240.);
@@ -272,9 +190,9 @@ impl AttachedReviewSession {
                     for tab in &self.state.view.open_tabs {
                         let active = tab == current;
                         let frame = if active {
-                            theme::SELECTED
+                            palette.selected_color()
                         } else {
-                            theme::SURFACE
+                            palette.surface_color()
                         };
                         let row = Frame::new().fill(frame).corner_radius(6.).show(ui, |ui| {
                             ui.horizontal(|ui| {
@@ -291,7 +209,7 @@ impl AttachedReviewSession {
                                     label = label.italics();
                                 }
                                 if active {
-                                    label = label.color(theme::ACCENT);
+                                    label = label.color(palette.accent_color());
                                 }
                                 let name = Button::new(label)
                                     .min_size(vec2(0., 29.))
@@ -350,6 +268,7 @@ impl AttachedReviewSession {
             *notice = Some(error.to_string());
         }
     }
+
     fn history_buttons(&mut self, ui: &mut Ui, notice: &mut Option<String>) {
         ui.scope(|ui| {
             ui.spacing_mut().button_padding.x = 5.;
@@ -392,6 +311,7 @@ impl AttachedReviewSession {
         let Some(file) = self.state.current_file() else {
             return;
         };
+        let palette = theme::palette(ui);
         let mut added = file.added_line_count;
         let mut deleted = file.deleted_line_count;
         if !self.state.view.diff.eol.is_exact()
@@ -416,10 +336,46 @@ impl AttachedReviewSession {
             }
         }
         if deleted > 0 {
-            ui.colored_label(theme::ERROR, format!("−{deleted}"));
+            ui.colored_label(palette.removed_color(), format!("−{deleted}"));
         }
         if added > 0 {
-            ui.colored_label(theme::ADDED, format!("+{added}"));
+            ui.colored_label(palette.added_color(), format!("+{added}"));
+        }
+    }
+
+    fn file_stepper(&mut self, ui: &mut Ui, notice: &mut Option<String>) {
+        if ui
+            .add_enabled(
+                !self.state.matching_files.is_empty(),
+                Button::new("Next →").frame_when_inactive(false),
+            )
+            .on_hover_text("Next changed file   Backtick")
+            .clicked()
+        {
+            self.action(UiAction::NextChangedFile, notice);
+        }
+        let count = self.state.matching_files.len();
+        let position = self.state.file_position().map_or_else(
+            || {
+                if count == 1 {
+                    "1 match".to_owned()
+                } else {
+                    format!("{count} matches")
+                }
+            },
+            |i| format!("{} / {count}", i + 1),
+        );
+        ui.label(theme::secondary(position).size(12.))
+            .on_hover_text("Position in the filtered file list");
+        if ui
+            .add_enabled(
+                !self.state.matching_files.is_empty(),
+                Button::new("← Prev").frame_when_inactive(false),
+            )
+            .on_hover_text("Previous changed file   Shift+Backtick")
+            .clicked()
+        {
+            self.action(UiAction::PreviousChangedFile, notice);
         }
     }
 
@@ -435,11 +391,16 @@ impl AttachedReviewSession {
             {
                 self.action(UiAction::BrowseHead, notice);
             }
-            if let Some(current) = self.state.view.selected_file.clone() {
-                self.file_tabs(ui, notice, &current);
-            } else {
-                self.last_painted_tab = None;
-            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                self.file_stepper(ui, notice);
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    if let Some(current) = self.state.view.selected_file.clone() {
+                        self.file_tabs(ui, notice, &current);
+                    } else {
+                        self.last_painted_tab = None;
+                    }
+                });
+            });
         });
         let Some(current) = self.state.view.selected_file.clone() else {
             return;

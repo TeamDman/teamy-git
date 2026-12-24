@@ -81,7 +81,7 @@ impl FolderPairPicker {
         let after = self.report.head_only.len();
         if before + after > 0 {
             ui.colored_label(
-                theme::WARNING,
+                theme::palette(ui).warning_color(),
                 format!("{before} only in base    ·    {after} only in head"),
             )
             .on_hover_text(format!(

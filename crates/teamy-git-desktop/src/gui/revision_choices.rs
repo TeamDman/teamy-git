@@ -200,8 +200,11 @@ impl RevisionPage {
             if history {
                 ui.label(theme::secondary("History of"));
                 ui.add(
-                    Label::new(theme::title(short_ref(&self.from), 15.).color(theme::ACCENT))
-                        .truncate(),
+                    Label::new(
+                        theme::title(short_ref(&self.from), 15.)
+                            .color(theme::palette(ui).accent_color()),
+                    )
+                    .truncate(),
                 )
                 .on_hover_text(&self.from);
             } else {
@@ -320,18 +323,21 @@ impl RevisionPage {
                     _ if self.report.branch.as_deref() == Some(name) => "Current branch",
                     _ => "Branch",
                 };
+                let palette = theme::palette(ui);
                 let mut button = Button::selectable(
                     selected,
                     (
                         theme::title(name, 15.),
                         Atom::grow(),
-                        theme::secondary(kind).size(13.).color(theme::ACCENT),
+                        theme::secondary(kind)
+                            .size(13.)
+                            .color(palette.accent_color()),
                     ),
                 )
                 .min_size(vec2(ui.available_width(), height))
                 .truncate();
                 if selected {
-                    button = button.fill(theme::SELECTED);
+                    button = button.fill(palette.selected_color());
                 }
                 ui.add(button).on_hover_text(full).clicked()
             }

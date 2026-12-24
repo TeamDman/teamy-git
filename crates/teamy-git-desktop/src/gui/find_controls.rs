@@ -18,10 +18,11 @@ impl ReviewWindowState {
         let Some(bar) = &mut self.find_bar else {
             return;
         };
+        let palette = theme::palette(ui);
         let action = Panel::top("find-current")
             .frame(
                 Frame::new()
-                    .fill(theme::RAIL)
+                    .fill(palette.sidebar_color())
                     .inner_margin(Margin::symmetric(18, 7)),
             )
             .show(ui, |ui| ui.horizontal(|ui| bar.controls(ui)).inner)

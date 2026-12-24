@@ -25,6 +25,7 @@ use crate::domain::DraftStaleness;
 use crate::domain::RenderMode;
 use crate::operations::DraftSummary;
 use crate::operations::ViewShowReport;
+use cloud_terrastodon_ui_shell::shell_theme_palette::ShellThemePalette;
 use eframe::egui::Align;
 use eframe::egui::Color32;
 use eframe::egui::FontId;
@@ -482,6 +483,7 @@ impl ReviewBody<'_> {
             .iter()
             .map(|w| minimum + remaining * w / total)
             .collect();
+        let palette = theme::palette(ui);
         ScrollArea::horizontal()
             .animated(false)
             .id_salt(("table", start))
@@ -497,11 +499,11 @@ impl ReviewBody<'_> {
                     let selected = self.target.is_some_and(|t| indices.contains(&t.block));
                     let result = Frame::new()
                         .fill(if selected {
-                            theme::SELECTED
+                            palette.selected_color()
                         } else if r == 0 {
-                            theme::HOVER
+                            palette.hover_color()
                         } else {
-                            theme::SURFACE
+                            palette.surface_color()
                         })
                         .inner_margin(Margin::symmetric(14, 10))
                         .show(ui, |ui| {
@@ -511,39 +513,40 @@ impl ReviewBody<'_> {
                                     ui.vertical(|ui| {
                                         ui.set_width(*width);
                                         let index = start + r * columns + c;
-                                        let output = self.block(ui, index, block);
+                                        let output = self.block(ui, index, block, &palette);
                                         self.observe(ui, index, block, &output);
                                     });
                                 }
                             });
                         });
                     if has_changes {
-                        Self::addition_marker(ui, result.response.rect);
+                        Self::addition_marker(ui, result.response.rect, &palette);
                     }
                 }
             });
         count
     }
 
-    fn addition_marker(ui: &Ui, rect: egui::Rect) {
+    fn addition_marker(ui: &Ui, rect: egui::Rect, palette: &ShellThemePalette) {
         ui.painter().line_segment(
             [rect.left_top(), rect.left_bottom()],
-            Stroke::new(3., theme::ADDED),
+            Stroke::new(3., palette.added_color()),
         );
     }
 
     fn passage(&self, ui: &mut Ui, row: usize, block: &DocumentBlock) -> TextEditOutput {
+        let palette = theme::palette(ui);
         let added = block.has_added_chars();
         let code = matches!(block.kind, Kind::CodeBlock);
         let source = matches!(block.kind, Kind::PlainLine { .. });
         let frame = Frame::new()
             .inner_margin(Margin::symmetric(12, if code { 10 } else { 0 }))
             .fill(if self.target.is_some_and(|t| t.block == row) {
-                theme::SELECTED
+                palette.selected_color()
             } else if code {
-                theme::RAIL
+                palette.sidebar_color()
             } else if source && added {
-                theme::ADDED_FILL
+                palette.added_fill_color()
             } else {
                 Color32::TRANSPARENT
             });
@@ -552,20 +555,25 @@ impl ReviewBody<'_> {
             let marker = match block.kind {
                 Kind::ListItem => "•".into(),
                 Kind::PlainLine { line_number } => format!("{line_number:>4}"),
-                _ => return self.block(ui, row, block),
+                _ => return self.block(ui, row, block, &palette),
             };
             ui.horizontal_top(|ui| {
-                ui.label(RichText::new(marker).monospace().color(theme::MUTED));
-                self.block(ui, row, block)
+                ui.label(
+                    RichText::new(marker)
+                        .monospace()
+                        .color(palette.muted_color()),
+                );
+                self.block(ui, row, block, &palette)
             })
             .inner
         });
         if added {
-            Self::addition_marker(ui, output.response.rect);
+            Self::addition_marker(ui, output.response.rect, &palette);
         }
         output.inner
     }
     fn deletions(&mut self, ui: &mut Ui, items: &[BaseDeletionIndicator]) {
+        let palette = theme::palette(ui);
         for item in items {
             let lines = item.base_lines;
             let selected = self
@@ -580,7 +588,7 @@ impl ReviewBody<'_> {
                 )
             };
             if self.reference {
-                ui.colored_label(theme::ERROR, label);
+                ui.colored_label(palette.error_color(), label);
                 continue;
             }
             let suffix = if ui.available_width() < 286. {
@@ -588,11 +596,12 @@ impl ReviewBody<'_> {
             } else {
                 "    Show source →"
             };
-            let mut button =
-                egui::Button::new(RichText::new(format!("{label}{suffix}")).color(theme::ERROR))
-                    .fill(Color32::from_rgb(53, 32, 41));
+            let mut button = egui::Button::new(
+                RichText::new(format!("{label}{suffix}")).color(palette.error_color()),
+            )
+            .fill(palette.removed_fill_color());
             if selected {
-                button = button.stroke(Stroke::new(1., theme::ERROR));
+                button = button.stroke(Stroke::new(1., palette.error_color()));
             }
             let response = ui
                 .add(button)
@@ -608,7 +617,14 @@ impl ReviewBody<'_> {
             }
         }
     }
-    fn block(&self, ui: &mut Ui, row: usize, block: &DocumentBlock) -> TextEditOutput {
+    fn block(
+        &self,
+        ui: &mut Ui,
+        row: usize,
+        block: &DocumentBlock,
+        palette: &ShellThemePalette,
+    ) -> TextEditOutput {
+        let palette = *palette;
         let mut content = block.text.as_str();
         let mut layout = |ui: &Ui, _: &dyn egui::TextBuffer, width: f32| {
             let mut job = LayoutJob::default();
@@ -616,7 +632,7 @@ impl ReviewBody<'_> {
             let mut index = 0;
             let mixed = block.added_char_mask.contains(&false);
             for run in &block.runs {
-                let mut format = Self::format(block.kind, run.style);
+                let mut format = Self::format(block.kind, run.style, &palette);
                 let base_color = format.color;
                 let mut start = 0;
 
@@ -629,16 +645,20 @@ impl ReviewBody<'_> {
                     let found = self
                         .source_match
                         .is_some_and(|bytes| block.char_is_in_byte_range(index, &bytes));
-                    let color = if found { theme::INK } else { base_color };
+                    let color = if found {
+                        palette.accent_ink_color()
+                    } else {
+                        base_color
+                    };
                     let background = if found {
-                        theme::WARNING
+                        palette.warning_color()
                     } else if added {
-                        theme::ADDED_FILL
+                        palette.added_fill_color()
                     } else {
                         Color32::TRANSPARENT
                     };
                     let underline = if marked {
-                        Stroke::new(2., theme::WARNING)
+                        Stroke::new(2., palette.warning_color())
                     } else {
                         Stroke::NONE
                     };
@@ -659,7 +679,7 @@ impl ReviewBody<'_> {
                 job.append(&run.text[start..], 0., format);
             }
             if let Some(find) = self.find.as_ref() {
-                find.highlight(row, &mut job);
+                find.highlight(row, &mut job, &palette);
             }
             ui.fonts_mut(|fonts| fonts.layout_job(job))
         };
@@ -670,7 +690,7 @@ impl ReviewBody<'_> {
             .layouter(&mut layout)
             .show(ui)
     }
-    fn format(kind: Kind, style: TextStyle) -> TextFormat {
+    fn format(kind: Kind, style: TextStyle, palette: &ShellThemePalette) -> TextFormat {
         let font_id = match kind {
             Kind::PlainLine { .. } | Kind::CodeBlock => FontId::monospace(15.),
             _ if style == TextStyle::Code => FontId::monospace(15.),
@@ -683,17 +703,9 @@ impl ReviewBody<'_> {
             _ => FontId::proportional(17.),
         };
         let color = match style {
-            TextStyle::Strong => theme::TEXT,
-            TextStyle::Link => theme::ACCENT,
-            TextStyle::Code => Color32::from_rgb(151, 207, 255),
-            _ if matches!(
-                kind,
-                Kind::TableCell { header: true, .. } | Kind::Heading { .. }
-            ) =>
-            {
-                theme::TEXT
-            }
-            _ => Color32::from_rgb(214, 222, 232),
+            TextStyle::Link => palette.accent_color(),
+            TextStyle::Code => palette.syntax_function.to_color32(),
+            _ => palette.text_color(),
         };
         TextFormat {
             font_id,
