@@ -1,3 +1,4 @@
+use super::archive::SessionArchiveArgs;
 use super::compare::SessionCompareArgs;
 use super::list::SessionListArgs;
 use super::mark::SessionMarkArgs;
@@ -32,6 +33,8 @@ pub enum SessionCommand {
     List(SessionListArgs),
     /// Show the comparison, views and draft summaries.
     Show(SessionShowArgs),
+    /// Archive a review in the launcher, or restore it with --restore.
+    Archive(SessionArchiveArgs),
     /// Change the pinned comparison and retain existing drafts.
     UpdateComparison(SessionUpdateComparisonArgs),
 }
@@ -46,6 +49,7 @@ impl SessionArgs {
             SessionCommand::Mark(args) => args.invoke(),
             SessionCommand::List(args) => args.invoke(),
             SessionCommand::Show(args) => args.invoke(),
+            SessionCommand::Archive(args) => args.invoke(),
             SessionCommand::UpdateComparison(args) => args.invoke(),
         }
     }

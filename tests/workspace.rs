@@ -130,3 +130,73 @@ fn simultaneous_edits_merge_and_unknown_versions_stay_untouched() {
     let _ = WorkspaceOperation::add(&store, &[temp.path().display().to_string()]).unwrap_err();
     assert_eq!(fs::read_to_string(&path).unwrap(), future);
 }
+
+#[test]
+fn recent_folders_and_archive_preserve_review_data() {
+    let temp = TempDir::new().unwrap();
+    let root = temp.path();
+    for name in ["old", "new", "manual"] {
+        fs::create_dir(root.join(name)).unwrap();
+    }
+    fs::write(root.join("old/file.txt"), "before").unwrap();
+    fs::write(root.join("new/file.txt"), "after").unwrap();
+    let initial: Vec<String> = json(root, &["recent-folders", "list"]);
+    assert!(initial.is_empty());
+    let opened = run(
+        root,
+        &[
+            "review",
+            "folders",
+            "--base",
+            "old",
+            "--head",
+            "new",
+            "--session",
+            "folder-review",
+        ],
+    );
+    assert!(
+        opened.status.success(),
+        "{}",
+        String::from_utf8_lossy(&opened.stderr)
+    );
+    let recent: Vec<String> = json(root, &["recent-folders", "list"]);
+    assert_eq!(recent.len(), 2);
+    let added: Vec<String> = json(root, &["recent-folders", "add", "--path", "manual"]);
+    assert_eq!(added.len(), 3);
+    assert!(added[0].ends_with("manual"));
+    let removed: Vec<String> = json(root, &["recent-folders", "remove", "--path", "old"]);
+    assert_eq!(removed.len(), 2);
+    assert_eq!(
+        removed,
+        json::<Vec<String>>(root, &["recent-folders", "list"])
+    );
+    let session_file = root.join("home/sessions/folder-review/session.json");
+    let session = fs::read(&session_file).unwrap();
+    let archived: StoredWorkspace =
+        json(root, &["session", "archive", "--session", "folder-review"]);
+    assert_eq!(archived.archived_reviews, ["folder-review"]);
+    assert_eq!(session, fs::read(&session_file).unwrap());
+    let restored: StoredWorkspace = json(
+        root,
+        &[
+            "session",
+            "archive",
+            "--session",
+            "folder-review",
+            "--restore",
+        ],
+    );
+    assert!(restored.archived_reviews.is_empty());
+    assert_eq!(session, fs::read(&session_file).unwrap());
+    let recovered: Vec<String> = json(root, &["recent-folders", "add", "--path", "old"]);
+    assert_eq!(recovered.len(), 3);
+    assert_eq!(
+        fs::read_to_string(root.join("old/file.txt")).unwrap(),
+        "before"
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("new/file.txt")).unwrap(),
+        "after"
+    );
+}

@@ -7,6 +7,7 @@ Use the launcher or PowerShell to select a repository, branch, commit or pull re
 The PowerShell examples use `$windowId` from [window list](windows.md#inspect-a-live-window).
 
 - [Open a review](#open-a-review)
+- [Recent folders and archived reviews](#recent-folders-and-archived-reviews)
 - [Browse folders and JARs](#browse-folders-and-jars)
 - [Choose a revision in the launcher](#choose-a-revision-in-the-launcher)
 - [Review a public GitHub pull request](#review-a-public-github-pull-request)
@@ -40,6 +41,24 @@ teamy-git repo inspect --repo . --kind commit --from main --query 'TeamDman docs
 ```
 
 The commit limit applies **before** filtering. Pass the returned `next` ID to `--from` to search the next page, even when this page has no matches. Reference-only searches return all matching names in one call.
+
+
+### Recent folders and archived reviews
+
+In **Folders**, drag an entry from **Recent folders** into either folder path field. The list combines previously used folder comparisons and paths you add explicitly. The **Refresh** button reloads paths added by the CLI. Forgetting a path only hides it from this list, including older review history; adding it again restores it. Neither command changes source files.
+
+```powershell
+teamy-git recent-folders list
+teamy-git recent-folders add --path 'D:\source\sfm\platform\minecraft\projections\sfm-4.34.0' --path 'D:\source\sfm\platform\minecraft\projections\sfm-dev'
+teamy-git recent-folders remove --path 'D:\source\sfm\platform\minecraft\projections\sfm-dev'
+```
+
+Click **Archive** below a recent review to hide it from the sidebar. Check **Show archived** to see archived reviews, and click **Restore** to return one to the normal list. This preserves its session, notes, views and snapshot. The CLI can also archive or restore a session:
+
+```powershell
+teamy-git session archive --session example
+teamy-git session archive --session example --restore
+```
 
 ### Browse folders and JARs
 

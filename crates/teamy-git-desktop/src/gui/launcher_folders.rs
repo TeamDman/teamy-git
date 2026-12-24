@@ -9,6 +9,9 @@ use eframe::egui::Margin;
 use eframe::egui::TextEdit;
 use eframe::egui::Ui;
 
+#[derive(Clone)]
+pub(super) struct RecentFolderDrag(pub String);
+
 impl SessionLauncherState {
     fn choose_baseline(&mut self, ui: &mut Ui) {
         ui.horizontal_wrapped(|ui| {

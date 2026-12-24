@@ -4,8 +4,11 @@ use super::LauncherScreen;
 use super::ReviewIcon;
 use super::ReviewLabel;
 use super::SessionLauncherState;
+use super::launcher_folders::RecentFolderDrag;
 use super::theme;
+use crate::domain::LauncherMode;
 use crate::operations::SessionListEntry;
+use crate::operations::WorkspaceOperation;
 use eframe::egui::Align;
 use eframe::egui::Button;
 use eframe::egui::CentralPanel;
@@ -118,6 +121,9 @@ impl LauncherScreen {
             ui.add_space(12.);
         }
         self.workspace_rail(ui, action);
+        if self.form.mode == LauncherMode::Folders && self.picker.is_none() {
+            self.recent_folders(ui);
+        }
         let refresh =
             ui.is_enabled() && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::R));
         ui.horizontal(|ui| {
@@ -133,6 +139,7 @@ impl LauncherScreen {
                 }
             });
         });
+        ui.checkbox(&mut self.show_archived, "Show archived");
         ui.add_space(5.);
         if self.form.sessions.len() >= 2
             && self.picker.is_none()
@@ -178,13 +185,22 @@ impl LauncherScreen {
                     let query = &self.search;
                     let mut any = false;
                     for entry in &self.form.sessions {
+                        let archived = self
+                            .form
+                            .workspace
+                            .archived_reviews
+                            .iter()
+                            .any(|id| id == entry.session_id.as_str());
+                        if archived && !self.show_archived {
+                            continue;
+                        }
                         let label = ReviewLabel::new(&entry.session_id, &entry.source);
                         if !label.matches(query, &entry.session_id, &entry.source) {
                             continue;
                         }
                         any = true;
-                        if Self::session_row(ui, entry, &label) {
-                            *action = Some(Action::Resume(entry.session_id.clone()));
+                        if let Some(next) = Self::session_row(ui, entry, &label, archived) {
+                            *action = Some(next);
                         }
                     }
                     if !any {
@@ -195,28 +211,57 @@ impl LauncherScreen {
         self.footer(ui, action);
     }
 
-    fn footer(&self, ui: &mut Ui, action: &mut Option<Action>) {
-        ui.separator();
-        ui.horizontal(|ui| {
-            ReviewIcon::Lock.inline(ui, 16., theme::MUTED);
-            let narrow = ui.available_width() < 218.;
-            ui.label(
-                theme::secondary(if narrow {
-                    "Local drafts"
-                } else {
-                    "Drafts stay local"
-                })
-                .size(13.),
-            );
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if self.picker.is_none() && CommandPalette::button(ui, narrow) {
-                    *action = Some(Action::Commands);
+    fn recent_folders(&self, ui: &mut Ui) {
+        ui.label(theme::title("Recent folders", 15.));
+        ui.label(theme::secondary("Drag into either folder field"));
+        let paths = WorkspaceOperation::recent_paths(&self.form.workspace, &self.form.sessions);
+        ScrollArea::vertical()
+            .id_salt("recent-folders")
+            .max_height(132.)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                if paths.is_empty() {
+                    ui.label(theme::secondary("No recent folders yet"));
+                }
+                for path in paths {
+                    let id = ui.make_persistent_id(("recent-folder", &path));
+                    let caption = std::path::Path::new(&path)
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or(&path);
+                    ui.dnd_drag_source(id, RecentFolderDrag(path.clone()), |ui| {
+                        ui.horizontal(|ui| {
+                            ReviewIcon::Folder.inline(ui, 16., theme::MUTED);
+                            ui.vertical(|ui| {
+                                ui.add(Label::new(theme::title(caption, 14.)).truncate());
+                                theme::path_tail(ui, &path, 3);
+                            });
+                        });
+                    })
+                    .response
+                    .on_hover_text(&path);
                 }
             });
+        ui.add_space(8.);
+        ui.separator();
+    }
+
+    fn footer(&self, ui: &mut Ui, action: &mut Option<Action>) {
+        ui.separator();
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let narrow = ui.available_width() < 218.;
+            if self.picker.is_none() && CommandPalette::button(ui, narrow) {
+                *action = Some(Action::Commands);
+            }
         });
     }
 
-    fn session_row(ui: &mut Ui, entry: &SessionListEntry, label: &ReviewLabel) -> bool {
+    fn session_row(
+        ui: &mut Ui,
+        entry: &SessionListEntry,
+        label: &ReviewLabel,
+        archived: bool,
+    ) -> Option<Action> {
         let title = &label.title;
         let id = entry.session_id.as_str();
         let row = Frame::new().inner_margin(8).show(ui, |ui| {
@@ -265,8 +310,38 @@ impl LauncherScreen {
             .folders
             .as_ref()
             .map_or_else(|| entry.source.repo_path.clone(), ReviewLabel::folder_tip);
-        response
-            .on_hover_text(format!("{id}\n{source}\n{}", entry.updated_at))
-            .clicked()
+        let response = response.on_hover_text(format!("{id}\n{source}\n{}", entry.updated_at));
+        let mut archive = false;
+        response.context_menu(|ui| {
+            if ui
+                .button(if archived {
+                    "Restore review"
+                } else {
+                    "Archive review"
+                })
+                .clicked()
+            {
+                archive = true;
+                ui.close();
+            }
+        });
+        // An explicit mouse action is also visible without opening the menu.
+        ui.horizontal(|ui| {
+            if archived {
+                ui.label(theme::secondary("Archived"));
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                archive |= ui
+                    .small_button(if archived { "Restore" } else { "Archive" })
+                    .clicked();
+            });
+        });
+        if archive {
+            Some(Action::Archive(entry.session_id.clone(), !archived))
+        } else if response.clicked() {
+            Some(Action::Resume(entry.session_id.clone()))
+        } else {
+            None
+        }
     }
 }

@@ -1,5 +1,7 @@
+pub mod recent_folders;
 pub mod workspace;
 use crate::CliHost;
+use crate::cli::recent_folders::RecentFoldersArgs;
 use crate::cli::workspace::WorkspaceArgs;
 pub mod locate;
 use crate::cli::locate::LocateArgs;
@@ -134,6 +136,8 @@ impl Cli {
 pub enum Command {
     /// Add, remove or list folder references for reviews.
     Workspace(WorkspaceArgs),
+    /// List, add or forget recent folder comparison inputs.
+    RecentFolders(RecentFoldersArgs),
     /// Find local Git and Cargo projects in the Teamy MFT index or explicit roots.
     Locate(LocateArgs),
     /// Inspect source locations.
@@ -175,6 +179,7 @@ impl Command {
     ) -> eyre::Result<CliOutput> {
         match self {
             Command::Workspace(args) => args.invoke(),
+            Command::RecentFolders(args) => args.invoke(),
             Command::Locate(args) => args.invoke(cancellation, host),
             Command::Source(args) => args.invoke(host),
             Command::Gui(args) => args.invoke(host),

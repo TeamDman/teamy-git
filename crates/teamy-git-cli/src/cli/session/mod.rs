@@ -1,3 +1,4 @@
+pub mod archive;
 pub mod compare;
 pub mod list;
 pub mod mark;

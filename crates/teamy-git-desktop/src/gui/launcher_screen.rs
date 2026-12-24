@@ -22,6 +22,7 @@ use std::path::Path;
 pub(super) struct LauncherScreen {
     pub form: SessionLauncherState,
     pub search: String,
+    pub show_archived: bool,
     pub picker: Option<(LauncherPicker, SelectionList)>,
     pub query: String,
 }
@@ -269,6 +270,10 @@ impl LauncherScreen {
                 self.form.mode = LauncherMode::Commits;
                 self.form.repo_path = path;
                 self.pick(LauncherPicker::Repository)?;
+            }
+            LauncherAction::Archive(id, archived) => {
+                self.form.workspace = WorkspaceOperation::set_archived(store, &id, archived)?;
+                self.form.workspace_error = None;
             }
             LauncherAction::RemoveRoot(path) => {
                 self.form.workspace = WorkspaceOperation::remove(store, &[path])?;

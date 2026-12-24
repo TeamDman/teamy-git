@@ -14,6 +14,12 @@ use teamy_git_projects::normalized_metadata_path;
 pub struct StoredWorkspace {
     pub schema_version: u32,
     pub roots: Vec<String>,
+    #[facet(default)]
+    pub recent_folders: Vec<String>,
+    #[facet(default)]
+    pub hidden_recent_folders: Vec<String>,
+    #[facet(default)]
+    pub archived_reviews: Vec<String>,
 }
 
 impl Default for StoredWorkspace {
@@ -21,23 +27,35 @@ impl Default for StoredWorkspace {
         Self {
             schema_version: CURRENT_SCHEMA_VERSION,
             roots: Vec::new(),
+            recent_folders: Vec::new(),
+            hidden_recent_folders: Vec::new(),
+            archived_reviews: Vec::new(),
         }
     }
 }
 
 impl StoredWorkspace {
     fn validate(&self) -> Result<(), StoreError> {
-        let mut keys = BTreeSet::new();
-        for root in &self.roots {
-            let path = Path::new(root);
-            if !path.is_absolute()
-                || root.contains(['\0', '\r', '\n'])
-                || !keys.insert(normalized_metadata_path(path))
-            {
-                return Err(StoreError::invalid(format!(
-                    "invalid or duplicate workspace root {root:?}"
-                )));
+        for paths in [
+            &self.roots,
+            &self.recent_folders,
+            &self.hidden_recent_folders,
+        ] {
+            let mut keys = BTreeSet::new();
+            for root in paths {
+                let path = Path::new(root);
+                if !path.is_absolute()
+                    || root.contains(['\0', '\r', '\n'])
+                    || !keys.insert(normalized_metadata_path(path))
+                {
+                    return Err(StoreError::invalid(format!(
+                        "invalid or duplicate workspace root {root:?}"
+                    )));
+                }
             }
+        }
+        for id in &self.archived_reviews {
+            crate::domain::SessionId::parse(id).map_err(StoreError::invalid)?;
         }
         Ok(())
     }
@@ -75,13 +93,20 @@ impl SessionStore {
         &self,
         edit: impl FnOnce(&mut Vec<String>),
     ) -> Result<StoredWorkspace, StoreError> {
+        self.edit_workspace_metadata(|workspace| edit(&mut workspace.roots))
+    }
+
+    pub(crate) fn edit_workspace_metadata(
+        &self,
+        edit: impl FnOnce(&mut StoredWorkspace),
+    ) -> Result<StoredWorkspace, StoreError> {
         let path = self.workspace_path();
         let _guard = FileLockGuard::acquire_exclusive(&path.with_extension("lock"))?;
         let mut workspace = self.workspace()?;
-        let prior = workspace.roots.clone();
-        edit(&mut workspace.roots);
+        let prior = workspace.clone();
+        edit(&mut workspace);
         workspace.validate()?;
-        if workspace.roots != prior {
+        if workspace != prior {
             Self::save(&path, &workspace)?;
         }
         Ok(workspace)

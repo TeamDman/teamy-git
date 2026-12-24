@@ -321,7 +321,22 @@ impl SessionLauncherState {
                 .margin(Margin::symmetric(11, 9))
                 .hint_text(hint);
             let response = ui.add_sized([width, 38.], edit).labelled_by(name.id);
-            let changed = response.changed();
+            let mut changed = response.changed();
+            if matches!(target, Picker::BaseFolder | Picker::HeadFolder) {
+                use super::launcher_folders::RecentFolderDrag;
+                if response.dnd_hover_payload::<RecentFolderDrag>().is_some() {
+                    ui.painter().rect_stroke(
+                        response.rect,
+                        4.,
+                        eframe::egui::Stroke::new(2., theme::ACCENT),
+                        eframe::egui::StrokeKind::Outside,
+                    );
+                }
+                if let Some(folder) = response.dnd_release_payload::<RecentFolderDrag>() {
+                    *value = folder.0.clone();
+                    changed = true;
+                }
+            }
             // Wait until a drive letter is submitted. Expanding the colon as
             // it is typed inserts a second slash and moves the caret.
             if !revision
@@ -565,4 +580,83 @@ fn jar_drops_use_a_separate_pair_and_keep_other_comparisons_intact() {
     assert_eq!(form.head_jar, "head.jar");
     assert_eq!(form.base_folder, "old");
     assert_eq!(form.head_folder, "new");
+}
+
+#[test]
+fn recent_folder_drag_targets_only_the_requested_slot() {
+    use super::launcher_folders::RecentFolderDrag;
+    use eframe::egui::{Context, Event, PointerButton, Pos2, RawInput, Rect, vec2};
+    let ctx = Context::default();
+    theme::configure(&ctx);
+    let mut original = "old".to_owned();
+    let mut updated = "new".to_owned();
+    let mut frame = |events: Vec<Event>, path: &str| {
+        let mut points = [Pos2::ZERO; 3];
+        ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(850., 500.))),
+                events,
+                ..RawInput::default()
+            },
+            |ui| {
+                let drag = ui.dnd_drag_source(
+                    ui.id().with("test-folder"),
+                    RecentFolderDrag(path.to_owned()),
+                    |ui| ui.label("Recent folder"),
+                );
+                points[0] = drag.response.rect.center();
+                let mut action = None;
+                let base = ui.scope(|ui| {
+                    SessionLauncherState::field(
+                        ui,
+                        "Original folder",
+                        &mut original,
+                        "",
+                        Picker::BaseFolder,
+                        &mut action,
+                    )
+                });
+                points[1] = Pos2::new(
+                    base.response.rect.left() + 40.,
+                    base.response.rect.bottom() - 19.,
+                );
+                let head = ui.scope(|ui| {
+                    SessionLauncherState::field(
+                        ui,
+                        "Updated folder",
+                        &mut updated,
+                        "",
+                        Picker::HeadFolder,
+                        &mut action,
+                    )
+                });
+                points[2] = Pos2::new(
+                    head.response.rect.left() + 40.,
+                    head.response.rect.bottom() - 19.,
+                );
+                assert!(action.is_none());
+            },
+        )
+        .textures_delta
+        .clear();
+        (points, original.clone(), updated.clone())
+    };
+    let pointer = |pos, pressed| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    for (index, path) in [(1, "first"), (2, "second")] {
+        let (points, _, _) = frame(vec![], path);
+        frame(
+            vec![Event::PointerMoved(points[0]), pointer(points[0], true)],
+            path,
+        );
+        frame(vec![Event::PointerMoved(points[index])], path);
+        frame(vec![Event::PointerMoved(points[index])], path);
+        let (_, base, head) = frame(vec![pointer(points[index], false)], path);
+        assert_eq!(base, "first");
+        assert_eq!(head, if index == 1 { "new" } else { "second" });
+    }
 }

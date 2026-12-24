@@ -1,0 +1,2 @@
+mod recent_folders_remove_cli;
+pub use recent_folders_remove_cli::RecentFoldersRemoveArgs;

@@ -1,5 +1,11 @@
+use super::SessionListEntry;
+use super::SessionListOperation;
+use crate::domain::SessionId;
 use crate::store::SessionStore;
 use crate::store::StoredWorkspace;
+use chrono::DateTime;
+use std::cmp::Reverse;
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::path::PathBuf;
 use std::path::{self};
@@ -44,6 +50,114 @@ impl WorkspaceOperation {
             .collect();
         Ok(store.edit_workspace(|current| {
             current.retain(|path| !keys.contains(&normalized_metadata_path(Path::new(path))));
+        })?)
+    }
+
+    /// Merge explicitly saved paths with recent folder review inputs, without probing the drives.
+    #[must_use]
+    pub fn recent_paths(workspace: &StoredWorkspace, sessions: &[SessionListEntry]) -> Vec<String> {
+        let mut seen: BTreeSet<_> = workspace
+            .hidden_recent_folders
+            .iter()
+            .map(|path| normalized_metadata_path(Path::new(path)))
+            .collect();
+        let mut ordered: Vec<_> = sessions.iter().collect();
+        ordered.sort_by_cached_key(|entry| {
+            (
+                Reverse(DateTime::parse_from_rfc3339(&entry.updated_at).ok()),
+                Reverse(entry.updated_at.clone()),
+                entry.session_id.clone(),
+            )
+        });
+        workspace
+            .recent_folders
+            .iter()
+            .map(String::as_str)
+            .chain(
+                ordered
+                    .into_iter()
+                    .filter_map(|entry| entry.source.folders.as_ref())
+                    .flat_map(|pair| {
+                        [
+                            pair.base_git.is_none().then_some(pair.base.as_str()),
+                            Some(pair.head.as_str()),
+                        ]
+                    })
+                    .flatten(),
+            )
+            .filter(|p| {
+                Path::new(p).is_absolute() && seen.insert(normalized_metadata_path(Path::new(p)))
+            })
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// # Errors
+    /// Propagates saved workspace or session read errors.
+    pub fn recent_list(store: &SessionStore) -> eyre::Result<Vec<String>> {
+        Ok(Self::recent_paths(
+            &store.workspace()?,
+            &SessionListOperation::execute(store)?.sessions,
+        ))
+    }
+
+    /// # Errors
+    /// Rejects invalid or non-directory paths before updating the list.
+    pub fn recent_add(store: &SessionStore, paths: &[String]) -> eyre::Result<Vec<String>> {
+        let paths = Self::absolute(paths)?;
+        for path in &paths {
+            ProjectQuery::validate_root(Path::new(path))?;
+        }
+        store.edit_workspace_metadata(|workspace| {
+            for path in paths.into_iter().rev() {
+                let key = normalized_metadata_path(Path::new(&path));
+                workspace
+                    .recent_folders
+                    .retain(|old| normalized_metadata_path(Path::new(old)) != key);
+                workspace
+                    .hidden_recent_folders
+                    .retain(|old| normalized_metadata_path(Path::new(old)) != key);
+                workspace.recent_folders.insert(0, path);
+            }
+        })?;
+        Self::recent_list(store)
+    }
+
+    /// # Errors
+    /// Rejects invalid paths; missing folders can still be forgotten.
+    pub fn recent_remove(store: &SessionStore, paths: &[String]) -> eyre::Result<Vec<String>> {
+        let paths = Self::absolute(paths)?;
+        store.edit_workspace_metadata(|workspace| {
+            for path in paths {
+                let key = normalized_metadata_path(Path::new(&path));
+                workspace
+                    .recent_folders
+                    .retain(|old| normalized_metadata_path(Path::new(old)) != key);
+                if !workspace
+                    .hidden_recent_folders
+                    .iter()
+                    .any(|old| normalized_metadata_path(Path::new(old)) == key)
+                {
+                    workspace.hidden_recent_folders.push(path);
+                }
+            }
+        })?;
+        Self::recent_list(store)
+    }
+
+    /// # Errors
+    /// Rejects an unknown session and propagates local metadata write errors.
+    pub fn set_archived(
+        store: &SessionStore,
+        id: &SessionId,
+        archived: bool,
+    ) -> eyre::Result<StoredWorkspace> {
+        store.load_session(id)?;
+        Ok(store.edit_workspace_metadata(|workspace| {
+            workspace.archived_reviews.retain(|old| old != id.as_str());
+            if archived {
+                workspace.archived_reviews.push(id.to_string());
+            }
         })?)
     }
 
