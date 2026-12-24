@@ -363,9 +363,15 @@ impl AttachedReviewSession {
                     });
                 ui.add_space(12.0);
                 ui.horizontal_wrapped(|ui| {
-                    if theme::primary(ui, "Browse files & diff", true).clicked() {
-                        *open_section =
-                            Some(super::teamy_git_review_section::TeamyGitReviewSection::Files);
+                    if theme::primary(ui, "Open change list", true).clicked() {
+                        *open_section = Some(
+                            super::teamy_git_review_section::TeamyGitReviewSection::ChangeList,
+                        );
+                    }
+                    if ui.button("Open change tree").clicked() {
+                        *open_section = Some(
+                            super::teamy_git_review_section::TeamyGitReviewSection::ChangeTree,
+                        );
                     }
                     if ui.button(format!("Local drafts ({draft_count})")).clicked() {
                         *open_section =

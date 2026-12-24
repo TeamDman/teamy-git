@@ -112,7 +112,7 @@ pub(super) fn options(ui: &mut Ui, current: DiffSettings) -> Option<DiffUpdate> 
         ] {
             if ui
                 .selectable_label(current.context == context, title)
-                .on_hover_text("Toggle unchanged context   Ctrl+Shift+H")
+                .on_hover_text("Toggle unchanged context   Alt+H")
                 .clicked()
             {
                 update = Some(DiffUpdate {
@@ -163,7 +163,7 @@ pub(super) fn options(ui: &mut Ui, current: DiffSettings) -> Option<DiffUpdate> 
         }
     });
     menu.response.on_hover_text(format!(
-        "Source layout   Ctrl+Shift+S\nUnchanged context   Ctrl+Shift+H\nWord wrap   Alt+Z\n{alignment}"
+        "Source layout   Ctrl+Shift+S\nUnchanged context   Alt+H\nWord wrap   Alt+Z\n{alignment}"
     ));
     update
 }

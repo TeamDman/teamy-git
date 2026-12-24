@@ -18,6 +18,8 @@ impl KeybindingTable {
             Keybinding::alt(Action::Back, Key::ArrowLeft, "Alt+Left"),
             Keybinding::alt(Action::Forward, Key::ArrowRight, "Alt+Right"),
             Keybinding::alt(Action::ToggleWrap, Key::Z, "Alt+Z"),
+            Keybinding::alt(Action::ToggleContext, Key::H, "Alt+H"),
+            Keybinding::alt(Action::ToggleMarkdownSplit, Key::M, "Alt+M"),
             Keybinding::new(Action::CloseTab, Global, Key::W, true, false, "Ctrl+W"),
             Keybinding::new(
                 Action::CloseAllTabs,
@@ -44,14 +46,6 @@ impl KeybindingTable {
                 true,
                 true,
                 "Ctrl+Shift+S",
-            ),
-            Keybinding::new(
-                Action::ToggleContext,
-                Global,
-                Key::H,
-                true,
-                true,
-                "Ctrl+Shift+H",
             ),
             Keybinding::new(Action::GoToLine, Global, Key::G, true, false, "Ctrl+G"),
             Keybinding::new(Action::NextChange, Global, Key::F7, false, false, "F7"),
@@ -160,14 +154,6 @@ impl KeybindingTable {
                 "Ctrl+Shift+M",
             ),
             Keybinding::new(
-                Action::ToggleMarkdownSplit,
-                Global,
-                Key::B,
-                true,
-                true,
-                "Ctrl+Shift+B",
-            ),
-            Keybinding::new(
                 Action::NextChangedFile,
                 NonTextInput,
                 Key::Backtick,
@@ -232,11 +218,7 @@ fn focus_scopes() {
                 UiAction::FileOutline,
             ),
             (Key::U, Modifiers::CTRL, UiAction::BrowseHead),
-            (
-                Key::B,
-                Modifiers::CTRL | Modifiers::SHIFT,
-                UiAction::ToggleMarkdownSplit,
-            ),
+            (Key::M, Modifiers::ALT, UiAction::ToggleMarkdownSplit),
             (
                 Key::X,
                 Modifiers::CTRL | Modifiers::SHIFT,
@@ -250,16 +232,21 @@ fn focus_scopes() {
                 Modifiers::CTRL | Modifiers::SHIFT,
                 UiAction::ToggleSplit,
             ),
-            (
-                Key::H,
-                Modifiers::CTRL | Modifiers::SHIFT,
-                UiAction::ToggleContext,
-            ),
+            (Key::H, Modifiers::ALT, UiAction::ToggleContext),
         ] {
             assert_eq!(
                 KeybindingTable::resolve(key, modifiers, focused),
                 Some(action)
             );
+        }
+        // Portal Shell owns Ctrl+B / Ctrl+Shift+B (Tabs) and Ctrl+H / Ctrl+Shift+H (Resource nav).
+        for (key, modifiers) in [
+            (Key::B, Modifiers::CTRL),
+            (Key::B, Modifiers::CTRL | Modifiers::SHIFT),
+            (Key::H, Modifiers::CTRL),
+            (Key::H, Modifiers::CTRL | Modifiers::SHIFT),
+        ] {
+            assert_eq!(KeybindingTable::resolve(key, modifiers, focused), None);
         }
         assert_eq!(
             KeybindingTable::resolve(Key::V, Modifiers::NONE, focused),

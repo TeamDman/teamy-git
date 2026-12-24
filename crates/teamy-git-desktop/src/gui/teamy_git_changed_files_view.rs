@@ -368,14 +368,19 @@ fn show_hover_preview_pane(
 }
 
 impl ReviewGuiApp {
-    /// Full-width reflection-rich `Changed files` view supporting Flat list (`ReflectedTable`),
-    /// Folder tree (expanding tables-within-table with layer-by-layer `+`/`−`), and optional
+    /// Full-width reflection-rich `Change list` (`ReflectedTable`) or `Change tree`
+    /// (hierarchical expanding folder tree with layer-by-layer `+`/`−`), plus optional
     /// side-by-side `Preview on hover`.
     #[expect(
         clippy::too_many_lines,
-        reason = "Coordinates Flat list, Folder tree, layer controls, bulk review updates, and hover preview on one unified surface"
+        reason = "Coordinates Change list, Change tree, layer controls, bulk review updates, and hover preview on one unified surface"
     )]
-    pub(super) fn show_changed_files_view(&mut self, ui: &mut Ui, session_id: &SessionId) {
+    pub(super) fn show_changed_files_view(
+        &mut self,
+        ui: &mut Ui,
+        session_id: &SessionId,
+        layout: ExplorerLayout,
+    ) {
         let is_active = self
             .active
             .as_ref()
@@ -398,7 +403,6 @@ impl ReviewGuiApp {
         let total_added: usize = all_rows.iter().map(|row| row.added_lines).sum();
         let total_removed: usize = all_rows.iter().map(|row| row.removed_lines).sum();
         let progress = review_ro.state.review_progress();
-        let layout = review_ro.state.view.explorer_layout;
         let hover_preview = review_ro.state.view.explorer_hover_preview;
         let view_revision = review_ro.state.view.view_revision;
         let palette = theme::palette(ui);
@@ -443,30 +447,7 @@ impl ReviewGuiApp {
             .show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
-                    if ui
-                        .add(Button::selectable(
-                            layout == ExplorerLayout::List,
-                            "Flat list",
-                        ))
-                        .on_hover_text("Show all changed files in one reflected table   Ctrl+Shift+L")
-                        .clicked()
-                        && layout != ExplorerLayout::List
-                    {
-                        explorer_action = Some(ExplorerAction::Layout(ExplorerLayout::List));
-                    }
-                    if ui
-                        .add(Button::selectable(
-                            layout == ExplorerLayout::Tree,
-                            "Folder tree",
-                        ))
-                        .on_hover_text("Show nested expanding folder tables   Ctrl+Shift+L")
-                        .clicked()
-                        && layout != ExplorerLayout::Tree
-                    {
-                        explorer_action = Some(ExplorerAction::Layout(ExplorerLayout::Tree));
-                    }
                     if let Some(root) = &folder_root {
-                        ui.separator();
                         let next_expand = root.next_expandable_layer(expanded_set);
                         let deepest_expanded = root.deepest_expanded_layer(expanded_set);
                         let expand_tip = next_expand.map_or_else(
@@ -499,8 +480,8 @@ impl ReviewGuiApp {
                         {
                             let _ = root.collapse_one_layer(expanded_set);
                         }
+                        ui.separator();
                     }
-                    ui.separator();
                     let mut preview_enabled = hover_preview;
                     if ui
                         .checkbox(&mut preview_enabled, "Preview on hover")

@@ -22,11 +22,13 @@ use super::SearchPicker;
 use super::SessionLauncherState;
 use super::WorkKind;
 use super::source_rows::SourceRows;
+use super::teamy_git_review_section::TeamyGitReviewSection;
 use super::teamy_git_route::TeamyGitRoute;
 #[cfg(windows)]
 use super::windows_picker;
 use crate::domain::ChoiceAction;
 use crate::domain::DefinitionScope;
+use crate::domain::ExplorerAction;
 use crate::domain::LauncherMode;
 use crate::domain::LauncherPicker;
 use crate::domain::RepoRelativePath;
@@ -291,11 +293,28 @@ impl ReviewGuiApp {
             && matches!(self.close, CloseState::Open)
             && let Some(active) = &mut self.active
         {
+            let before_layout = active.state.view.explorer_layout;
             active.poll(
                 &self.ctx,
                 &mut self.notice,
                 self.commands.is_none() && self.compare.picker.is_none(),
             );
+            let after_layout = active.state.view.explorer_layout;
+            if after_layout != before_layout {
+                let session_id = active.state.session.session_id.clone();
+                if matches!(
+                    self.tabs.active(),
+                    TeamyGitRoute::Review {
+                        session_id: current,
+                        section,
+                    } if current == &session_id && section.is_changes_view()
+                ) {
+                    self.tabs.replace_current(TeamyGitRoute::review_section(
+                        session_id,
+                        TeamyGitReviewSection::for_layout(after_layout),
+                    ));
+                }
+            }
         }
         if let Some(resize) = self.resize.take() {
             self.resize = resize.poll(&self.ctx, || self.snapshot());
@@ -324,7 +343,11 @@ impl ReviewGuiApp {
         let placement_path = store.app_home().0.join(WindowPlacement::DEFAULT_FILE_NAME);
         let mut tabs = PortalTabs::<TeamyGitRoute>::default();
         let active = active.map(|state| {
-            tabs.open_kept(TeamyGitRoute::review(state.session.session_id.clone()));
+            let section = TeamyGitReviewSection::for_layout(state.view.explorer_layout);
+            tabs.open_kept(TeamyGitRoute::review_section(
+                state.session.session_id.clone(),
+                section,
+            ));
             AttachedReviewSession::attach(state, &ctx)
         });
         Self {
@@ -760,10 +783,31 @@ impl ReviewGuiApp {
             );
             return;
         }
+        let next_layout = match &action {
+            ReviewAction::Explorer {
+                action: ExplorerAction::Layout(layout),
+                ..
+            } => Some(*layout),
+            _ => None,
+        };
         let response = match &mut self.active {
             None => Response::error(Kind::NoReviewAttached, "no review attached"),
             Some(active) => match active.update_state(|state| state.apply_action(action)) {
-                Ok(()) => Response::Snapshot(self.snapshot()),
+                Ok(()) => {
+                    if let Some(layout) = next_layout
+                        && let TeamyGitRoute::Review {
+                            session_id,
+                            section,
+                        } = self.tabs.active().clone()
+                        && section.is_changes_view()
+                    {
+                        self.tabs.replace_current(TeamyGitRoute::review_section(
+                            session_id,
+                            TeamyGitReviewSection::for_layout(layout),
+                        ));
+                    }
+                    Response::Snapshot(self.snapshot())
+                }
                 Err(error) => ReviewWindowState::rpc_error(&error),
             },
         };
@@ -1227,9 +1271,12 @@ impl ReviewGuiApp {
                     self.active = Some(attached);
                 } else {
                     let already_viewing = self.tabs.active().session_id() == Some(&session_id);
+                    let section =
+                        TeamyGitReviewSection::for_layout(attached.state.view.explorer_layout);
                     self.active = Some(attached);
                     if !already_viewing {
-                        self.tabs.open_kept(TeamyGitRoute::review(session_id));
+                        self.tabs
+                            .open_kept(TeamyGitRoute::review_section(session_id, section));
                     }
                     self.notice = None;
                 }

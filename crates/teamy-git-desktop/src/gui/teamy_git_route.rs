@@ -66,7 +66,15 @@ impl TeamyGitRoute {
     pub(super) fn review(session_id: SessionId) -> Self {
         Self::Review {
             session_id,
-            section: TeamyGitReviewSection::Files,
+            section: TeamyGitReviewSection::ChangeList,
+        }
+    }
+
+    #[must_use]
+    pub(super) fn review_section(session_id: SessionId, section: TeamyGitReviewSection) -> Self {
+        Self::Review {
+            session_id,
+            section,
         }
     }
 
@@ -120,7 +128,7 @@ impl TeamyGitRoute {
                 session_id,
                 section,
             } => {
-                if *section == TeamyGitReviewSection::Files {
+                if *section == TeamyGitReviewSection::ChangeList {
                     format!("teamy-git review show {session_id}")
                 } else {
                     format!(
@@ -162,7 +170,7 @@ impl TeamyGitRoute {
                 section,
             } => {
                 let root = Self::review(session_id.clone());
-                if *section == TeamyGitReviewSection::Files {
+                if *section == TeamyGitReviewSection::ChangeList {
                     vec![Self::Home, Self::Reviews, root]
                 } else {
                     vec![Self::Home, Self::Reviews, root, self.clone()]
@@ -410,6 +418,10 @@ mod tests {
                 section: ShellThemeSection::Syntax,
             },
             TeamyGitRoute::review(session.clone()),
+            TeamyGitRoute::Review {
+                session_id: session.clone(),
+                section: TeamyGitReviewSection::ChangeTree,
+            },
             TeamyGitRoute::Review {
                 session_id: session.clone(),
                 section: TeamyGitReviewSection::Overview,

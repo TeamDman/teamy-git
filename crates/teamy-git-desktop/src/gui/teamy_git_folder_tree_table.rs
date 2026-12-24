@@ -9,6 +9,7 @@ use crate::domain::FileChangeKind;
 use crate::domain::RepoRelativePath;
 use crate::domain::ReviewStatus;
 use crate::domain::SessionId;
+use cloud_terrastodon_ui_shell::inventory_table::show_inventory_result_count;
 use cloud_terrastodon_ui_shell::portal_filter_chip::portal_filter_chip;
 use cloud_terrastodon_ui_shell::portal_search::portal_search_with_id;
 use cloud_terrastodon_ui_shell::shell_tab_open::ShellTabOpen;
@@ -147,6 +148,13 @@ impl<'a> TeamyGitFolderTreeTable<'a> {
         self.show_filter_bar(ui, filters);
         ui.add_space(6.0);
 
+        show_inventory_result_count(
+            ui,
+            ("teamy-git-folder-tree", self.session_id.as_str()),
+            self.matching_files,
+            self.total_files,
+        );
+
         if root.file_count == 0 {
             ui.add_space(12.0);
             ui.label(theme::secondary(if self.total_files == 0 {
@@ -175,13 +183,14 @@ impl<'a> TeamyGitFolderTreeTable<'a> {
         let search_id = ui
             .id()
             .with(("teamy-git-folder-tree-search", self.session_id.as_str()));
+        let search_width = (ui.available_width() - 8.0).clamp(160.0, 250.0);
         ui.horizontal_wrapped(|ui| {
             portal_search_with_id(
                 ui,
                 search_id,
                 &mut filters.search,
                 "Search files, folders, or status",
-                250.0,
+                search_width,
             );
             let change_label = filters
                 .change
@@ -228,15 +237,6 @@ impl<'a> TeamyGitFolderTreeTable<'a> {
                 filters.change = None;
                 filters.status = None;
             }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.label(
-                    theme::secondary(format!(
-                        "Showing {} of {} files",
-                        self.matching_files, self.total_files
-                    ))
-                    .size(12.0),
-                );
-            });
         });
     }
 
@@ -785,6 +785,14 @@ mod tests {
 
         let out = run(vec![], &mut expanded, &mut filters);
         assert_eq!(text_rects(&out, "Change").len(), 1);
+        let footer = text_rects(&out, "Showing 2 of 2 entries");
+        assert_eq!(footer.len(), 1, "Footer count must dock at bottom");
+        let review_chip = text_rects(&out, "Review state · All");
+        assert_eq!(review_chip.len(), 1);
+        assert!(
+            !footer[0].intersects(review_chip[0]),
+            "Footer count must never overlap filter chips"
+        );
         let parent_left = text_rects(&out, "aks")[0].left();
         let child_file_left = text_rects(&out, "main.tf")[0].left();
         assert!(

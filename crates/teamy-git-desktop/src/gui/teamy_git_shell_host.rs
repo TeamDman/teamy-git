@@ -5,6 +5,8 @@ use super::ReviewLabel;
 use super::teamy_git_changed_file_row::TeamyGitChangedFileRow;
 use super::teamy_git_review_section::TeamyGitReviewSection;
 use super::teamy_git_route::TeamyGitRoute;
+use crate::domain::ExplorerAction;
+use crate::domain::ExplorerLayout;
 use crate::domain::RepoRelativePath;
 use crate::domain::SessionId;
 use crate::window_ipc::CompareAction;
@@ -35,7 +37,9 @@ use eframe::egui::Margin;
 use eframe::egui::Modifiers;
 use eframe::egui::Painter;
 use eframe::egui::Rect;
+use eframe::egui::Stroke;
 use eframe::egui::Ui;
+use eframe::egui::vec2;
 use std::borrow::Cow;
 
 fn paint_home(painter: &Painter, rect: Rect, color: Color32) {
@@ -62,7 +66,23 @@ fn paint_overview(painter: &Painter, rect: Rect, color: Color32) {
     ReviewIcon::History.paint(painter, rect, color);
 }
 
-fn paint_files(painter: &Painter, rect: Rect, color: Color32) {
+fn paint_change_list(painter: &Painter, rect: Rect, color: Color32) {
+    let scale = rect.width() / 24.0;
+    let stroke = Stroke::new(scale * 1.9, color);
+    for y in [6.0, 12.0, 18.0] {
+        let dot = rect.min + vec2(4.5, y) * scale;
+        painter.circle_filled(dot, scale * 1.3, color);
+        painter.line_segment(
+            [
+                rect.min + vec2(9.0, y) * scale,
+                rect.min + vec2(20.5, y) * scale,
+            ],
+            stroke,
+        );
+    }
+}
+
+fn paint_change_tree(painter: &Painter, rect: Rect, color: Color32) {
     ReviewIcon::Folder.paint(painter, rect, color);
 }
 
@@ -77,7 +97,8 @@ fn paint_checks(painter: &Painter, rect: Rect, color: Color32) {
 fn section_icon(section: TeamyGitReviewSection) -> ShellIcon {
     match section {
         TeamyGitReviewSection::Overview => ShellIcon::from_vector(paint_overview),
-        TeamyGitReviewSection::Files => ShellIcon::from_vector(paint_files),
+        TeamyGitReviewSection::ChangeList => ShellIcon::from_vector(paint_change_list),
+        TeamyGitReviewSection::ChangeTree => ShellIcon::from_vector(paint_change_tree),
         TeamyGitReviewSection::Drafts => ShellIcon::from_vector(paint_drafts),
         TeamyGitReviewSection::Checks => ShellIcon::from_vector(paint_checks),
     }
@@ -174,6 +195,17 @@ impl ReviewGuiApp {
         vec!["Read-only".to_owned()]
     }
 
+    fn preferred_changes_section(&self, session_id: &SessionId) -> TeamyGitReviewSection {
+        let attached = self
+            .active
+            .as_ref()
+            .filter(|a| a.state.session.session_id == *session_id)
+            .or_else(|| self.open_reviews.get(session_id));
+        attached.map_or(TeamyGitReviewSection::ChangeList, |review| {
+            TeamyGitReviewSection::for_layout(review.state.view.explorer_layout)
+        })
+    }
+
     fn apply_review_section(&mut self, session_id: &SessionId, section: TeamyGitReviewSection) {
         let target = if self
             .active
@@ -187,9 +219,13 @@ impl ReviewGuiApp {
         let Some(review) = target else {
             return;
         };
-        if section == TeamyGitReviewSection::Files
-            && !review.state.view.explorer_visible
-            && let Err(error) = review.state.set_explorer_visible(true, None)
+        if let Some(layout) = section.explorer_layout()
+            && !review.state.editor.dirty
+            && review.state.view.explorer_layout != layout
+            && let Err(error) = review.state.configure_explorer(
+                ExplorerAction::Layout(layout),
+                review.state.view.view_revision,
+            )
         {
             self.notice = Some(error.to_string());
         }
@@ -257,7 +293,9 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
         route: &'a TeamyGitRoute,
     ) -> Cow<'a, str> {
         match route {
-            TeamyGitRoute::Review { section, .. } if *section != TeamyGitReviewSection::Files => {
+            TeamyGitRoute::Review { section, .. }
+                if *section != TeamyGitReviewSection::ChangeList =>
+            {
                 Cow::Borrowed(section.label())
             }
             TeamyGitRoute::Theme { section, .. } if *section != ShellThemeSection::Overview => {
@@ -275,7 +313,7 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
             TeamyGitRoute::Workspace => ShellIcon::from_vector(paint_workspace),
             TeamyGitRoute::Themes | TeamyGitRoute::Theme { .. } => ShellIcon::Glyph("◆"),
             TeamyGitRoute::Review { section, .. } => {
-                if *section == TeamyGitReviewSection::Files {
+                if *section == TeamyGitReviewSection::ChangeList {
                     ShellIcon::from_vector(paint_review_tab)
                 } else {
                     section_icon(*section)
@@ -325,13 +363,17 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
                     .as_str()
                     .rsplit_once('/')
                     .map_or("Changed file · Root", |(dir, _)| dir);
+                let parent_section = self.preferred_changes_section(session_id);
                 Some(
                     ShellResourceHeader::new(
                         ShellIcon::from_vector(paint_drafts),
                         path.file_name(),
                         subtitle,
                     )
-                    .with_parent(review_title, TeamyGitRoute::review(session_id.clone()))
+                    .with_parent(
+                        review_title,
+                        TeamyGitRoute::review_section(session_id.clone(), parent_section),
+                    )
                     .with_metadata(self.review_file_metadata_for(session_id, path)),
                 )
             }
@@ -362,7 +404,7 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
                 session_id,
                 section,
             } => {
-                let in_files = *section == TeamyGitReviewSection::Files;
+                let in_changes = section.is_changes_view();
                 if let Some(active) = &mut self.active
                     && active.state.session.session_id == *session_id
                 {
@@ -371,7 +413,7 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
                         &mut self.notice,
                         &mut commands,
                         &mut compare,
-                        in_files,
+                        in_changes,
                     );
                 } else if let Some(other) = self.open_reviews.get_mut(session_id) {
                     other.show_resource_header_actions(
@@ -379,7 +421,7 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
                         &mut self.notice,
                         &mut commands,
                         &mut compare,
-                        in_files,
+                        in_changes,
                     );
                 }
             }
@@ -547,7 +589,8 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
                 section,
             } => self.show_review_resource_nav(ui, pane, session_id, *section),
             TeamyGitRoute::ReviewFile { session_id, .. } => {
-                self.show_review_resource_nav(ui, pane, session_id, TeamyGitReviewSection::Files)
+                let section = self.preferred_changes_section(session_id);
+                self.show_review_resource_nav(ui, pane, session_id, section)
             }
             TeamyGitRoute::Home
             | TeamyGitRoute::CreateReview(_)
@@ -559,11 +602,8 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
 
     fn view_margin(&self, route: &TeamyGitRoute) -> Margin {
         match route {
-            TeamyGitRoute::Review {
-                section: TeamyGitReviewSection::Files,
-                ..
-            }
-            | TeamyGitRoute::ReviewFile { .. } => Margin::ZERO,
+            TeamyGitRoute::Review { section, .. } if section.is_changes_view() => Margin::ZERO,
+            TeamyGitRoute::ReviewFile { .. } => Margin::ZERO,
             TeamyGitRoute::Review { .. }
             | TeamyGitRoute::Home
             | TeamyGitRoute::CreateReview(_)
@@ -781,14 +821,15 @@ impl ReviewGuiApp {
             return;
         }
         match section {
-            TeamyGitReviewSection::Files => {
+            TeamyGitReviewSection::ChangeList | TeamyGitReviewSection::ChangeTree => {
                 if is_active && let Some(review) = &mut self.active {
                     review.explorer.probe = self
                         .inspect
                         .as_ref()
                         .map(|_| super::ExplorerProbe::new(&review.state));
                 }
-                self.show_changed_files_view(ui, &session_id);
+                let layout = section.explorer_layout().unwrap_or(ExplorerLayout::List);
+                self.show_changed_files_view(ui, &session_id, layout);
                 to_launcher = ui.is_enabled()
                     && ui.input_mut(|input| {
                         !input.modifiers.shift && input.consume_key(Modifiers::COMMAND, Key::O)
@@ -945,12 +986,13 @@ mod tests {
     use cloud_terrastodon_ui_shell::portal_shell::PortalShell;
     use cloud_terrastodon_ui_shell::portal_split_side::PortalSplitSide;
     use cloud_terrastodon_ui_shell::shell_theme_id::ShellThemeId;
+    use cloud_terrastodon_ui_shell::sidebar_state::SidebarState;
     use eframe::egui::Context;
+    use eframe::egui::Event;
     use eframe::egui::FullOutput;
     use eframe::egui::Pos2;
     use eframe::egui::RawInput;
     use eframe::egui::Shape;
-    use eframe::egui::vec2;
     use tokio::runtime::Builder;
     use tokio::sync::mpsc;
 
@@ -1044,6 +1086,81 @@ mod tests {
         }
     }
 
+    fn assert_review_changes_and_file_routes(
+        ctx: &Context,
+        app: &mut ReviewGuiApp,
+        session_id: &SessionId,
+        first_file: &RepoRelativePath,
+    ) {
+        let review_out = run_shell_frame(ctx, app);
+        let review_texts = texts(&review_out);
+        assert!(
+            review_texts
+                .iter()
+                .any(|t| t.contains(session_id.as_str()) || t.contains("teamy-git review show")),
+            "Review Omnibar missing: {review_texts:?}"
+        );
+        for expected in [
+            "Read-only",
+            "Change list",
+            "Change tree",
+            "Preview on hover",
+            "Group by · None",
+            "+ Add filter",
+        ] {
+            assert!(
+                review_texts.iter().any(|t| t.contains(expected)),
+                "Expected {expected:?} in Change list view: {review_texts:?}"
+            );
+        }
+        let subtitle_y = text_y(&review_out, "Review").expect("Resource header subtitle missing");
+        let checks_nav_y = text_y(&review_out, "Checks").expect("Resource nav Checks missing");
+        assert!(
+            subtitle_y < checks_nav_y,
+            "Resource header ({subtitle_y}) must render above Resource nav ({checks_nav_y})"
+        );
+
+        app.tabs_mut()
+            .navigate_current(TeamyGitRoute::review_section(
+                session_id.clone(),
+                TeamyGitReviewSection::ChangeTree,
+            ));
+        app.sync_active_tab_session();
+        let tree_texts = texts(&run_shell_frame(ctx, app));
+        for expected in [
+            "Change · All",
+            "Review state · All",
+            "Preview on hover",
+            "entries",
+        ] {
+            assert!(
+                tree_texts.iter().any(|t| t.contains(expected)),
+                "Expected {expected:?} in Change tree view: {tree_texts:?}"
+            );
+        }
+
+        app.tabs_mut().navigate_current(TeamyGitRoute::review_file(
+            session_id.clone(),
+            first_file.clone(),
+        ));
+        app.sync_active_tab_session();
+        let file_texts = texts(&run_shell_frame(ctx, app));
+        assert!(
+            file_texts
+                .iter()
+                .any(|t| t.contains("--file") && t.contains(first_file.as_str())),
+            "ReviewFile Omnibar missing --file: {file_texts:?}"
+        );
+        assert!(
+            file_texts.iter().any(|t| t.contains("Reviewed")),
+            "ReviewFile Reviewed toggle missing: {file_texts:?}"
+        );
+        assert!(
+            !file_texts.iter().any(|t| t == "View & sort"),
+            "Legacy cramped Changed files rail must not appear in ReviewFile: {file_texts:?}"
+        );
+    }
+
     #[test]
     fn shared_shell_renders_all_views_resource_header_themes_and_splits() {
         let (_dir, state) = markdown_fixture("# Hello Review\n");
@@ -1076,57 +1193,8 @@ mod tests {
             .and_then(|active| active.state.files.first().map(|file| file.path.clone()))
             .expect("markdown fixture has at least one changed file");
 
-        // 1. Initial review tab renders Resource Header ABOVE Resource nav + reflected Changed files table + Status bar.
-        let review_out = run_shell_frame(&ctx, &mut app);
-        let review_texts = texts(&review_out);
-        assert!(
-            review_texts
-                .iter()
-                .any(|t| t.contains(session_id.as_str()) || t.contains("teamy-git review show")),
-            "Review Omnibar missing: {review_texts:?}"
-        );
-        for expected in [
-            "Read-only",
-            "Flat list",
-            "Folder tree",
-            "Preview on hover",
-            "Group by · None",
-            "+ Add filter",
-        ] {
-            assert!(
-                review_texts.iter().any(|t| t.contains(expected)),
-                "Expected {expected:?} in Changed files view: {review_texts:?}"
-            );
-        }
-        let subtitle_y = text_y(&review_out, "Review").expect("Resource header subtitle missing");
-        let checks_nav_y = text_y(&review_out, "Checks").expect("Resource nav Checks missing");
-        assert!(
-            subtitle_y < checks_nav_y,
-            "Resource header ({subtitle_y}) must render above Resource nav ({checks_nav_y})"
-        );
-
-        // 1b. Opening a changed file navigates the shell tab to ReviewFile without duplicate inner tabs.
-        app.tabs_mut().navigate_current(TeamyGitRoute::review_file(
-            session_id.clone(),
-            first_file.clone(),
-        ));
-        app.sync_active_tab_session();
-        let file_out = run_shell_frame(&ctx, &mut app);
-        let file_texts = texts(&file_out);
-        assert!(
-            file_texts
-                .iter()
-                .any(|t| t.contains("--file") && t.contains(first_file.as_str())),
-            "ReviewFile Omnibar missing --file: {file_texts:?}"
-        );
-        assert!(
-            file_texts.iter().any(|t| t.contains("Reviewed")),
-            "ReviewFile Reviewed toggle missing: {file_texts:?}"
-        );
-        assert!(
-            !file_texts.iter().any(|t| t == "View & sort"),
-            "Legacy cramped Changed files rail must not appear in ReviewFile: {file_texts:?}"
-        );
+        // 1. Verify Change list, Change tree, and ReviewFile routes inside the shared shell.
+        assert_review_changes_and_file_routes(&ctx, &mut app, &session_id, &first_file);
 
         // 2. Render all primary routes including Review Overview, Themes, and Theme detail.
         assert_primary_routes(&ctx, &mut app, &session_id);
@@ -1152,6 +1220,91 @@ mod tests {
                 .iter()
                 .any(|t| t.contains("teamy-git review show")),
             "Right split Review Omnibar missing: {split_texts:?}"
+        );
+    }
+
+    #[test]
+    fn portal_shell_sidebar_shortcuts_toggle_tabs_and_resource_nav() {
+        let (_dir, state) = markdown_fixture("# Hello Review\n");
+        let store = state.store.clone();
+        let app_home = store.app_home().clone();
+        let launcher = SessionLauncherState::load(&store);
+        let runtime = Builder::new_current_thread().enable_all().build().unwrap();
+        let _guard = runtime.enter();
+
+        let ctx = Context::default();
+        theme::configure(&ctx);
+        let (tx, ipc_rx) = mpsc::channel(8);
+        let server =
+            WindowIpcServer::start(app_home, tx, WindowIpcServer::egui_waker(ctx.clone())).unwrap();
+        let mut app = ReviewGuiApp::new(
+            store,
+            launcher,
+            Some(state),
+            None,
+            server,
+            ipc_rx,
+            ctx.clone(),
+        );
+        app.display = WindowDisplay::Headless;
+        let pane = app.tabs().active_pane();
+        let initial_diff = app.active.as_ref().unwrap().state.view.diff;
+        let initial_render_mode = app.active.as_ref().unwrap().state.view.render_mode;
+
+        let screen = Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 800.0));
+        let press = |app: &mut ReviewGuiApp, key: Key, modifiers: Modifiers| {
+            let mut output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(screen),
+                    focused: true,
+                    events: vec![
+                        Event::Key {
+                            key,
+                            physical_key: Some(key),
+                            pressed: true,
+                            repeat: false,
+                            modifiers,
+                        },
+                        Event::Key {
+                            key,
+                            physical_key: Some(key),
+                            pressed: false,
+                            repeat: false,
+                            modifiers,
+                        },
+                    ],
+                    ..RawInput::default()
+                },
+                |ui| {
+                    app.draw(ui);
+                },
+            );
+            output.textures_delta.clear();
+        };
+
+        press(&mut app, Key::B, Modifiers::CTRL);
+        assert_eq!(app.tabs().pane_tabs_rail(pane), SidebarState::icons_only());
+        press(&mut app, Key::B, Modifiers::CTRL | Modifiers::SHIFT);
+        assert_eq!(
+            app.tabs().pane_tabs_rail(pane),
+            SidebarState::icons_only().collapsed_vertically()
+        );
+        press(&mut app, Key::H, Modifiers::CTRL);
+        assert_eq!(
+            app.tabs().pane_resource_navigation(pane),
+            SidebarState::icons_only()
+        );
+        press(&mut app, Key::H, Modifiers::CTRL | Modifiers::SHIFT);
+        assert_eq!(
+            app.tabs().pane_resource_navigation(pane),
+            SidebarState::icons_only().collapsed_vertically()
+        );
+
+        // Neither Ctrl+Shift+H nor Ctrl+Shift+B may leak into diff context or markdown split.
+        assert_eq!(app.active.as_ref().unwrap().state.view.diff, initial_diff);
+        assert_eq!(
+            app.active.as_ref().unwrap().state.view.render_mode,
+            initial_render_mode
         );
     }
 }
