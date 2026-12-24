@@ -196,6 +196,10 @@ use screen::Screen;
 use selection_list::SelectionList;
 mod review_gui_launcher;
 pub use review_gui_launcher::ReviewGuiLauncher;
+mod teamy_git_review_section;
+mod teamy_git_route;
+mod teamy_git_shell_host;
+mod teamy_git_shell_views;
 
 mod launcher_github;
 mod pull_choices;

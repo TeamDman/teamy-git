@@ -26,8 +26,16 @@ use eframe::egui::TextEdit;
 use eframe::egui::Ui;
 use eframe::egui::WidgetInfo;
 use eframe::egui::WidgetType;
+use std::path::Path;
 
 impl LauncherScreen {
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "Retained for launcher_input tests while live UI renders via PortalShell"
+        )
+    )]
     pub(super) fn show(
         &mut self,
         ui: &mut Ui,
@@ -100,6 +108,17 @@ impl LauncherScreen {
         action
     }
 
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "Retained for launcher_input tests while live UI renders via PortalShell"
+        )
+    )]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "Legacy standalone launcher rail kept intact for launcher_input tests"
+    )]
     fn rail(&mut self, ui: &mut Ui, previous: bool, action: &mut Option<Action>) {
         let compact = theme::compact(ui);
         if compact {
@@ -211,7 +230,7 @@ impl LauncherScreen {
         self.footer(ui, action);
     }
 
-    fn recent_folders(&self, ui: &mut Ui) {
+    pub(super) fn recent_folders(&self, ui: &mut Ui) {
         ui.label(theme::title("Recent folders", 15.));
         ui.label(theme::secondary("Drag into either folder field"));
         let paths = WorkspaceOperation::recent_paths(&self.form.workspace, &self.form.sessions);
@@ -225,7 +244,7 @@ impl LauncherScreen {
                 }
                 for path in paths {
                     let id = ui.make_persistent_id(("recent-folder", &path));
-                    let caption = std::path::Path::new(&path)
+                    let caption = Path::new(&path)
                         .file_name()
                         .and_then(|n| n.to_str())
                         .unwrap_or(&path);
@@ -246,6 +265,13 @@ impl LauncherScreen {
         ui.separator();
     }
 
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "Retained for launcher_input tests while live UI renders via PortalShell"
+        )
+    )]
     fn footer(&self, ui: &mut Ui, action: &mut Option<Action>) {
         ui.separator();
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -256,7 +282,7 @@ impl LauncherScreen {
         });
     }
 
-    fn session_row(
+    pub(super) fn session_row(
         ui: &mut Ui,
         entry: &SessionListEntry,
         label: &ReviewLabel,

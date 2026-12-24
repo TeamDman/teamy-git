@@ -5,7 +5,6 @@ use super::CloseState;
 use super::CommandPalette;
 use super::CompareBrowser;
 use super::DefinitionPicker;
-use super::ExplorerProbe;
 use super::FindBar;
 use super::LauncherAction;
 use super::LauncherScreen;
@@ -23,6 +22,7 @@ use super::SearchPicker;
 use super::SessionLauncherState;
 use super::WorkKind;
 use super::source_rows::SourceRows;
+use super::teamy_git_route::TeamyGitRoute;
 #[cfg(windows)]
 use super::windows_picker;
 use crate::domain::ChoiceAction;
@@ -51,19 +51,31 @@ use crate::window_ipc::WindowRpcErrorKind as Kind;
 use crate::window_ipc::WindowRpcRequest as Request;
 use crate::window_ipc::WindowRpcResponse as Response;
 use crate::window_ipc::WindowState;
+use cloud_terrastodon_ui_shell::cross_window_tab_drag::CrossWindowTabDrag;
+use cloud_terrastodon_ui_shell::portal_shell::PortalShell;
+use cloud_terrastodon_ui_shell::portal_tabs::PortalTabs;
+use cloud_terrastodon_ui_shell::window_placement::WindowPlacement;
+use cloud_terrastodon_ui_shell::window_placement_tracker::WindowPlacementTracker;
+#[cfg(windows)]
+use cloud_terrastodon_ui_shell::windows_focus_sync::WindowsFocusSync;
 use eframe::egui::Context;
 use eframe::egui::Key;
 use eframe::egui::Modifiers;
-use eframe::egui::Panel;
+use eframe::egui::RawInput;
 use eframe::egui::Ui;
 use eframe::egui::ViewportCommand;
+use eframe::glow;
+use std::collections::HashMap;
+use std::collections::HashSet;
+use std::fmt;
+use std::mem;
 #[cfg(windows)]
 use std::num::NonZeroIsize;
 use std::process;
+use std::time::Instant;
 use tokio::sync::mpsc;
 use tokio::sync::oneshot;
 
-#[derive(Debug)]
 pub struct ReviewGuiApp {
     #[cfg(windows)]
     owner: Option<NonZeroIsize>,
@@ -71,21 +83,53 @@ pub struct ReviewGuiApp {
     ipc_rx: mpsc::Receiver<IncomingWindowRequest>,
     ctx: Context,
     store: SessionStore,
-    launcher: LauncherScreen,
-    active: Option<AttachedReviewSession>,
+    pub(super) launcher: LauncherScreen,
+    pub(super) active: Option<AttachedReviewSession>,
+    pub(super) open_reviews: HashMap<SessionId, AttachedReviewSession>,
+    pub(super) tabs: PortalTabs<TeamyGitRoute>,
+    pub(super) cross_window_drag: Option<CrossWindowTabDrag>,
+    pub(super) shell_actions: Vec<LauncherAction>,
+    pub(super) workspace_repo_search: String,
     previous: Option<(SessionId, ViewId)>,
-    pending: Option<PendingScreen>,
+    pub(super) pending: Option<PendingScreen>,
     resize: Option<PendingResize>,
-    inspect: Option<PendingExplorerPage>,
+    pub(super) inspect: Option<PendingExplorerPage>,
     close: CloseState,
-    commands: Option<CommandPalette>,
+    pub(super) commands: Option<CommandPalette>,
     compare: CompareBrowser,
-    notice: Option<String>,
+    pub(super) notice: Option<String>,
     omit_tooltips: bool,
     pub(super) display: WindowDisplay,
+    pub(super) window_placement: WindowPlacementTracker,
+    #[cfg(windows)]
+    pub(super) windows_focus_sync: WindowsFocusSync,
+}
+
+impl fmt::Debug for ReviewGuiApp {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ReviewGuiApp")
+            .field("display", &self.display)
+            .field("tab_count", &self.tabs.len())
+            .field("active_route", self.tabs.active())
+            .field("open_reviews", &self.open_reviews.len())
+            .finish_non_exhaustive()
+    }
 }
 
 impl eframe::App for ReviewGuiApp {
+    #[cfg(windows)]
+    fn raw_input_hook(&mut self, ctx: &Context, raw_input: &mut RawInput) {
+        if self.display == WindowDisplay::Native {
+            self.windows_focus_sync.sync(ctx, raw_input);
+        }
+    }
+
+    fn logic(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
+        if self.display == WindowDisplay::Native {
+            self.window_placement.sync_placement(ctx, Instant::now());
+        }
+    }
+
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         #[cfg(windows)]
         if self.display == WindowDisplay::Native {
@@ -93,7 +137,16 @@ impl eframe::App for ReviewGuiApp {
         }
         #[cfg(not(windows))]
         let _ = frame;
+        if self.display == WindowDisplay::Native {
+            self.window_placement.sync_frame(ui.ctx(), Instant::now());
+        }
         self.draw(ui);
+    }
+
+    fn on_exit(&mut self, _gl: Option<&glow::Context>) {
+        if self.display == WindowDisplay::Native {
+            self.window_placement.flush_on_exit();
+        }
     }
 }
 
@@ -109,54 +162,16 @@ impl ReviewGuiApp {
             || self.commands.is_some()
             || self.compare.picker.is_some()
             || self.active.as_ref().is_some_and(|a| a.picker.is_some())
+            || self.pending.is_some()
         {
             ui.disable();
         }
-        if let Some(pending) = &self.pending {
-            Panel::top("loading").show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.spinner();
-                    if let Some(batch) = &pending.batch {
-                        batch.show(ui);
-                    } else if let Some(work) = &pending.work {
-                        work.show(ui);
-                    } else {
-                        ui.label(pending.label);
-                    }
-                });
-            });
-            ui.disable();
-        }
-        if let Some(active) = &mut self.active {
-            active.explorer.probe = self
-                .inspect
-                .as_ref()
-                .map(|_| ExplorerProbe::new(&active.state));
-            let mut commands = false;
-            let mut compare = false;
-            let to_launcher = active.show_reader(ui, &mut self.notice, &mut commands, &mut compare)
-                || (ui.is_enabled()
-                    && ui.input_mut(|input| {
-                        !input.modifiers.shift && input.consume_key(Modifiers::COMMAND, Key::O)
-                    }));
-            if compare && ui.is_enabled() {
-                self.compare_action(CompareAction::Resume, None);
-            } else if commands && ui.is_enabled() {
-                self.commands = Some(CommandPalette::new(String::new()));
-            } else if to_launcher && self.pending.is_none() && ui.is_enabled() {
-                if self.dirty() {
-                    self.notice = Some(Self::DIRTY_HINT.into());
-                } else {
-                    self.return_to_launcher(LauncherOptions::default(), None);
-                }
+        PortalShell::draw(self, ui);
+        let actions = mem::take(&mut self.shell_actions);
+        for action in actions {
+            if self.pending.is_none() {
+                self.launcher_action(action);
             }
-        } else if let Some(action) =
-            self.launcher
-                .show(ui, &mut self.notice, self.previous.is_some())
-            && self.pending.is_none()
-            && ui.is_enabled()
-        {
-            self.launcher_action(action);
         }
         if self.commands.is_some() {
             self.show_commands();
@@ -188,6 +203,50 @@ impl ReviewGuiApp {
         {
             pending.finish(self.active.as_mut(), self.server.window_id());
         }
+    }
+
+    /// Keep `self.active` aligned with the active shell tab while caching other open
+    /// review tabs in `self.open_reviews` for multi-review tabs and split views.
+    pub(super) fn sync_active_tab_session(&mut self) {
+        let target_session = match self.tabs.active() {
+            TeamyGitRoute::Review { session_id, .. } => Some(session_id.clone()),
+            TeamyGitRoute::Home
+            | TeamyGitRoute::CreateReview(_)
+            | TeamyGitRoute::Reviews
+            | TeamyGitRoute::Workspace => None,
+        };
+        let current_session = self
+            .active
+            .as_ref()
+            .map(|active| active.state.session.session_id.clone());
+        if current_session != target_session {
+            if self.dirty() {
+                // Keep dirty draft edits attached until saved or discarded.
+                if let Some(current_id) = current_session {
+                    let route = TeamyGitRoute::review(current_id);
+                    self.tabs.open_kept(route);
+                    self.notice = Some(Self::DIRTY_HINT.into());
+                }
+                return;
+            }
+            if let Some(previous) = self.active.take() {
+                let id = previous.state.session.session_id.clone();
+                self.previous = Some((id.clone(), previous.state.view.view_id.clone()));
+                self.open_reviews.insert(id, previous);
+            }
+            if let Some(next_id) = target_session {
+                self.active = self.open_reviews.remove(&next_id);
+            }
+        }
+        let open_ids: HashSet<SessionId> = self
+            .tabs
+            .iter()
+            .filter_map(|(_, tab, _)| match tab.target() {
+                TeamyGitRoute::Review { session_id, .. } => Some(session_id.clone()),
+                _ => None,
+            })
+            .collect();
+        self.open_reviews.retain(|id, _| open_ids.contains(id));
     }
 }
 
@@ -230,7 +289,7 @@ impl ReviewGuiApp {
 
     pub(super) const DIRTY_HINT: &str = "Save or discard draft edits before switching sessions";
 
-    fn dirty(&self) -> bool {
+    pub(super) fn dirty(&self) -> bool {
         self.active.as_ref().is_some_and(|a| a.state.editor.dirty)
     }
 
@@ -243,10 +302,21 @@ impl ReviewGuiApp {
         ipc_rx: mpsc::Receiver<IncomingWindowRequest>,
         ctx: Context,
     ) -> Self {
+        let placement_path = store.app_home().0.join(WindowPlacement::DEFAULT_FILE_NAME);
+        let mut tabs = PortalTabs::<TeamyGitRoute>::default();
+        let active = active.map(|state| {
+            tabs.open_kept(TeamyGitRoute::review(state.session.session_id.clone()));
+            AttachedReviewSession::attach(state, &ctx)
+        });
         Self {
             #[cfg(windows)]
             owner: None,
-            active: active.map(|state| AttachedReviewSession::attach(state, &ctx)),
+            active,
+            open_reviews: HashMap::new(),
+            tabs,
+            cross_window_drag: None,
+            shell_actions: Vec::new(),
+            workspace_repo_search: String::new(),
             store,
             launcher: LauncherScreen {
                 form: launcher,
@@ -265,6 +335,12 @@ impl ReviewGuiApp {
             compare: CompareBrowser::default(),
             omit_tooltips: false,
             display: WindowDisplay::Native,
+            window_placement: WindowPlacementTracker::new(
+                placement_path,
+                [PendingResize::MIN_SIZE.x, PendingResize::MIN_SIZE.y],
+            ),
+            #[cfg(windows)]
+            windows_focus_sync: WindowsFocusSync::default(),
         }
     }
 
@@ -689,7 +765,7 @@ impl ReviewGuiApp {
         Response::Snapshot(self.snapshot())
     }
 
-    fn can_show_commands(&self) -> bool {
+    pub(super) fn can_show_commands(&self) -> bool {
         self.pending.is_none()
             && self.compare.picker.is_none()
             && matches!(self.close, CloseState::Open)
@@ -741,7 +817,11 @@ impl ReviewGuiApp {
         }
     }
 
-    fn compare_action(&mut self, action: CompareAction, reply: Option<oneshot::Sender<Response>>) {
+    pub(super) fn compare_action(
+        &mut self,
+        action: CompareAction,
+        reply: Option<oneshot::Sender<Response>>,
+    ) {
         self.ctx.request_repaint();
         let active = self.active.as_ref().map(|a| a.state.identity());
         let result = if self.dirty() {
@@ -857,7 +937,7 @@ impl ReviewGuiApp {
         }
     }
 
-    fn return_to_launcher(
+    pub(super) fn return_to_launcher(
         &mut self,
         options: LauncherOptions,
         reply: Option<oneshot::Sender<Response>>,
@@ -1036,6 +1116,10 @@ impl ReviewGuiApp {
         Response::Snapshot(self.snapshot())
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "Handles every async background switch screen result in one match"
+    )]
     fn finish_switch(&mut self) {
         let Some(mut pending) = self.pending.take() else {
             return;
@@ -1099,7 +1183,15 @@ impl ReviewGuiApp {
             },
             Ok(Screen::Review(review)) => {
                 self.compare.dismiss();
+                if let Some(previous) = self.active.take() {
+                    let prev_id = previous.state.session.session_id.clone();
+                    self.previous = Some((prev_id.clone(), previous.state.view.view_id.clone()));
+                    self.open_reviews.insert(prev_id, previous);
+                }
+                let session_id = review.session.session_id.clone();
+                self.open_reviews.remove(&session_id);
                 self.active = Some(AttachedReviewSession::attach(*review, &self.ctx));
+                self.tabs.open_kept(TeamyGitRoute::review(session_id));
                 self.launcher.picker = None;
                 self.launcher.form.session_id.clear();
                 self.notice = None;
@@ -1107,10 +1199,31 @@ impl ReviewGuiApp {
             }
             Ok(Screen::Launcher(launcher)) => {
                 if let Some(active) = self.active.take() {
-                    self.previous =
-                        Some((active.state.session.session_id, active.state.view.view_id));
+                    let prev_id = active.state.session.session_id.clone();
+                    self.previous = Some((prev_id.clone(), active.state.view.view_id.clone()));
+                    self.open_reviews.insert(prev_id, active);
                 }
+                let next_route = if launcher.picker.is_some()
+                    || launcher.form.mode != LauncherMode::Commits
+                    || !launcher.form.repo_path.is_empty()
+                    || !launcher.form.base_folder.is_empty()
+                    || !launcher.form.base_jar.is_empty()
+                    || !launcher.form.github_url.is_empty()
+                {
+                    TeamyGitRoute::CreateReview(launcher.form.mode)
+                } else {
+                    match self.tabs.active() {
+                        TeamyGitRoute::Home
+                        | TeamyGitRoute::CreateReview(_)
+                        | TeamyGitRoute::Reviews
+                        | TeamyGitRoute::Workspace => self.tabs.active().clone(),
+                        TeamyGitRoute::Review { .. } => {
+                            TeamyGitRoute::CreateReview(launcher.form.mode)
+                        }
+                    }
+                };
                 self.launcher = *launcher;
+                self.tabs.open_kept(next_route);
                 self.notice = None;
                 Response::Snapshot(self.snapshot())
             }

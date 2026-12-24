@@ -12,6 +12,10 @@ use crate::store::SessionStore;
 use crate::window_ipc::HeadlessOptions;
 use crate::window_ipc::WindowIpcError;
 use crate::window_ipc::WindowIpcServer;
+use cloud_terrastodon_ui_shell::win32_window::clear_eframe_persisted_window_geometry;
+#[cfg(windows)]
+use cloud_terrastodon_ui_shell::windows_focus_sync::WindowsFocusSync;
+use eframe::CreationContext;
 use eframe::egui::Context;
 #[cfg(windows)]
 use eframe::egui::IconData;
@@ -95,6 +99,10 @@ impl ReviewGuiLauncher {
         let viewport = viewport.with_icon(IconData::default());
         let options = eframe::NativeOptions {
             viewport,
+            persist_window: false,
+            window_builder: Some(Box::new(move |builder| {
+                clear_eframe_persisted_window_geometry(builder, [size.x, size.y])
+            })),
             ..Default::default()
         };
         eframe::run_native(
@@ -104,12 +112,23 @@ impl ReviewGuiLauncher {
                 if let Err(error) = EmbeddedWindowIcon::apply(cc) {
                     tracing::warn!(%error, "could not apply embedded window icon");
                 }
-                Ok(Box::new(create(cc.egui_ctx.clone())?))
+                let mut app = create(cc.egui_ctx.clone())?;
+                app.window_placement.initialize(cc);
+                attach_windows_focus_sync(&mut app, cc);
+                Ok(Box::new(app))
             }),
         )
         .map_err(|e| eyre::eyre!("Could not run review window: {e}"))
     }
 }
+
+#[cfg(windows)]
+fn attach_windows_focus_sync(app: &mut ReviewGuiApp, cc: &CreationContext<'_>) {
+    app.windows_focus_sync = WindowsFocusSync::from_creation_context(cc);
+}
+
+#[cfg(not(windows))]
+fn attach_windows_focus_sync(_app: &mut ReviewGuiApp, _cc: &CreationContext<'_>) {}
 
 /// Keep a reference to the system module while glutin and the MSVC delay
 /// loader resolve their imports. Neither needs to search the working directory.

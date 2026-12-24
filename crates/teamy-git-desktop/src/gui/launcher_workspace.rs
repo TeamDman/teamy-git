@@ -23,6 +23,13 @@ impl LauncherScreen {
         }
     }
 
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "Used by legacy standalone launcher rail in launcher_input tests"
+        )
+    )]
     pub(super) fn workspace_rail(&self, ui: &mut Ui, action: &mut Option<Action>) {
         let compact = theme::compact(ui);
         let roots = &self.form.workspace.roots;

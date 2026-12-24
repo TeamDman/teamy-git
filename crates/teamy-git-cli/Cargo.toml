@@ -12,9 +12,9 @@ publish = false
 arbitrary.workspace = true
 eyre.workspace = true
 facet.workspace = true
-facet-csv = { package = "teamy-facet-csv", version = "=0.50.0-rc.12" }
+facet-csv = { package = "teamy-facet-csv", version = "=0.50.0-rc.13" }
 facet-json.workspace = true
-facet-pretty = { package = "teamy-facet-pretty", version = "=0.50.0-rc.8" }
+facet-pretty = { package = "teamy-facet-pretty", version = "=0.50.0-rc.9" }
 figue.workspace = true
 open = "5"
 teamy-cancellation = { workspace = true, features = ["default", "async", "figue", "arbitrary", "io"] }

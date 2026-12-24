@@ -15,6 +15,8 @@ use eframe::egui::Layout;
 use eframe::egui::Margin;
 use eframe::egui::Modifiers;
 use eframe::egui::RichText;
+use eframe::egui::Stroke;
+use eframe::egui::StrokeKind;
 use eframe::egui::TextEdit;
 use eframe::egui::Ui;
 use std::mem;
@@ -328,12 +330,12 @@ impl SessionLauncherState {
                     ui.painter().rect_stroke(
                         response.rect,
                         4.,
-                        eframe::egui::Stroke::new(2., theme::ACCENT),
-                        eframe::egui::StrokeKind::Outside,
+                        Stroke::new(2., theme::ACCENT),
+                        StrokeKind::Outside,
                     );
                 }
                 if let Some(folder) = response.dnd_release_payload::<RecentFolderDrag>() {
-                    *value = folder.0.clone();
+                    value.clone_from(&folder.0);
                     changed = true;
                 }
             }

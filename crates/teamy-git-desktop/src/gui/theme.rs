@@ -15,6 +15,7 @@ use eframe::egui::Stroke;
 use eframe::egui::TextStyle;
 use eframe::egui::Theme;
 use eframe::egui::Ui;
+use eframe::egui::Visuals;
 use eframe::egui::vec2;
 use std::path::Path;
 
@@ -37,6 +38,40 @@ pub(super) const ERROR: Color32 = Color32::from_rgb(255, 148, 144);
 /// Make room for the primary action when the native window is short.
 pub(super) fn compact(ui: &Ui) -> bool {
     ui.ctx().viewport_rect().height() < 560.
+}
+
+pub(super) fn dark_visuals() -> Visuals {
+    let mut v = Visuals::dark();
+    v.disabled_alpha = 0.7;
+    v.panel_fill = CANVAS;
+    v.window_fill = SURFACE;
+    v.window_stroke = Stroke::new(1., LINE);
+    v.window_corner_radius = 10.into();
+    v.extreme_bg_color = RAIL;
+    v.faint_bg_color = SURFACE;
+    v.text_edit_bg_color = Some(RAIL);
+    v.code_bg_color = SURFACE;
+    v.warn_fg_color = WARNING;
+    v.error_fg_color = ERROR;
+    v.hyperlink_color = ACCENT;
+    v.selection.bg_fill = Color32::from_rgb(37, 92, 120);
+    v.selection.stroke = Stroke::new(1.5, ACCENT);
+    let w = &mut v.widgets;
+    for (widget, fill, edge) in [
+        (&mut w.noninteractive, CANVAS, LINE),
+        (&mut w.inactive, SURFACE, OUTLINE),
+        (&mut w.hovered, HOVER, MUTED),
+        (&mut w.active, SELECTED, ACCENT),
+        (&mut w.open, SELECTED, ACCENT),
+    ] {
+        widget.bg_fill = fill;
+        widget.weak_bg_fill = fill;
+        widget.fg_stroke = Stroke::new(1.3, TEXT);
+        widget.bg_stroke = Stroke::new(1., edge);
+        widget.corner_radius = 6.into();
+        widget.expansion = 0.;
+    }
+    v
 }
 
 pub(super) fn configure(ctx: &Context) {
@@ -67,36 +102,7 @@ pub(super) fn configure(ctx: &Context) {
         spacing.item_spacing = vec2(8., 6.);
         spacing.button_padding = vec2(12., 6.);
         spacing.interact_size.y = 26.;
-        let v = &mut style.visuals;
-        v.disabled_alpha = 0.7;
-        v.panel_fill = CANVAS;
-        v.window_fill = SURFACE;
-        v.window_stroke = Stroke::new(1., LINE);
-        v.window_corner_radius = 10.into();
-        v.extreme_bg_color = RAIL;
-        v.faint_bg_color = SURFACE;
-        v.text_edit_bg_color = Some(RAIL);
-        v.code_bg_color = SURFACE;
-        v.warn_fg_color = WARNING;
-        v.error_fg_color = ERROR;
-        v.hyperlink_color = ACCENT;
-        v.selection.bg_fill = Color32::from_rgb(37, 92, 120);
-        v.selection.stroke = Stroke::new(1.5, ACCENT);
-        let w = &mut v.widgets;
-        for (widget, fill, edge) in [
-            (&mut w.noninteractive, CANVAS, LINE),
-            (&mut w.inactive, SURFACE, OUTLINE),
-            (&mut w.hovered, HOVER, MUTED),
-            (&mut w.active, SELECTED, ACCENT),
-            (&mut w.open, SELECTED, ACCENT),
-        ] {
-            widget.bg_fill = fill;
-            widget.weak_bg_fill = fill;
-            widget.fg_stroke = Stroke::new(1.3, TEXT);
-            widget.bg_stroke = Stroke::new(1., edge);
-            widget.corner_radius = 6.into();
-            widget.expansion = 0.;
-        }
+        style.visuals = dark_visuals();
     });
 }
 
