@@ -587,7 +587,13 @@ fn jar_drops_use_a_separate_pair_and_keep_other_comparisons_intact() {
 #[test]
 fn recent_folder_drag_targets_only_the_requested_slot() {
     use super::launcher_folders::RecentFolderDrag;
-    use eframe::egui::{Context, Event, PointerButton, Pos2, RawInput, Rect, vec2};
+    use eframe::egui::Context;
+    use eframe::egui::Event;
+    use eframe::egui::PointerButton;
+    use eframe::egui::Pos2;
+    use eframe::egui::RawInput;
+    use eframe::egui::Rect;
+    use eframe::egui::vec2;
     let ctx = Context::default();
     theme::configure(&ctx);
     let mut original = "old".to_owned();

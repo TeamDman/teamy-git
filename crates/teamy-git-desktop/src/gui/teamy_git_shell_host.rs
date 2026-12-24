@@ -458,19 +458,20 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
                 }
             }
             TeamyGitRoute::Reviews => {
-                if let Some(action) = self.launcher.show_shell_reviews(ui, &mut self.notice)
-                    && self.pending.is_none()
-                    && ui.is_enabled()
-                {
-                    self.shell_actions.push(action);
+                let (actions, open) = self.launcher.show_shell_reviews(
+                    ui,
+                    &mut self.notice,
+                    &mut self.selected_reviews,
+                );
+                if let Some(open) = open {
+                    self.shell_opens.push(open);
+                }
+                if self.pending.is_none() && ui.is_enabled() {
+                    self.shell_actions.extend(actions);
                 }
             }
             TeamyGitRoute::Workspace => {
-                let (action, navigate) = self.launcher.show_shell_workspace(
-                    ui,
-                    &mut self.notice,
-                    &mut self.workspace_repo_search,
-                );
+                let (action, navigate) = self.launcher.show_shell_workspace(ui, &mut self.notice);
                 if let Some(next_route) = navigate {
                     self.tabs.open(next_route);
                 }
@@ -556,6 +557,15 @@ mod tests {
             .collect()
     }
 
+    fn assert_reviews_reflected_table(rendered: &[String]) {
+        for expected in ["Group by · None", "+ Add filter", "Showing 1 of 1 entries"] {
+            assert!(
+                rendered.iter().any(|t| t.contains(expected)),
+                "Expected reflected table control {expected:?} in Reviews: {rendered:?}"
+            );
+        }
+    }
+
     #[test]
     fn shared_shell_renders_all_four_mockup_views_review_tab_splits_and_omnibar() {
         let (_dir, state) = markdown_fixture("# Hello Review\n");
@@ -626,13 +636,16 @@ mod tests {
             (TeamyGitRoute::Reviews, "Compare reviews"),
             (TeamyGitRoute::Workspace, "WORKSPACE FOLDERS"),
         ] {
-            app.tabs_mut().navigate_current(route);
+            app.tabs_mut().navigate_current(route.clone());
             app.sync_active_tab_session();
             let rendered = run_frame(&mut app);
             assert!(
                 rendered.iter().any(|t| t.contains(expected)),
                 "Expected {expected:?} in {rendered:?}"
             );
+            if matches!(route, TeamyGitRoute::Reviews) {
+                assert_reviews_reflected_table(&rendered);
+            }
         }
 
         // 3. Split Workspace beside the open Review tab and verify both panes render simultaneously.

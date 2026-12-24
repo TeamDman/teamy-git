@@ -53,12 +53,15 @@ use crate::window_ipc::WindowRpcResponse as Response;
 use crate::window_ipc::WindowState;
 use cloud_terrastodon_ui_shell::cross_window_tab_drag::CrossWindowTabDrag;
 use cloud_terrastodon_ui_shell::portal_shell::PortalShell;
+use cloud_terrastodon_ui_shell::portal_shell_host::PortalShellHost;
 use cloud_terrastodon_ui_shell::portal_tabs::PortalTabs;
+use cloud_terrastodon_ui_shell::shell_tab_open::ShellTabOpen;
 use cloud_terrastodon_ui_shell::window_placement::WindowPlacement;
 use cloud_terrastodon_ui_shell::window_placement_tracker::WindowPlacementTracker;
 #[cfg(windows)]
 use cloud_terrastodon_ui_shell::windows_focus_sync::WindowsFocusSync;
 use eframe::egui::Context;
+use eframe::egui::Id;
 use eframe::egui::Key;
 use eframe::egui::Modifiers;
 use eframe::egui::RawInput;
@@ -89,7 +92,8 @@ pub struct ReviewGuiApp {
     pub(super) tabs: PortalTabs<TeamyGitRoute>,
     pub(super) cross_window_drag: Option<CrossWindowTabDrag>,
     pub(super) shell_actions: Vec<LauncherAction>,
-    pub(super) workspace_repo_search: String,
+    pub(super) shell_opens: Vec<ShellTabOpen<TeamyGitRoute>>,
+    pub(super) selected_reviews: HashMap<Id, bool>,
     previous: Option<(SessionId, ViewId)>,
     pub(super) pending: Option<PendingScreen>,
     resize: Option<PendingResize>,
@@ -167,6 +171,9 @@ impl ReviewGuiApp {
             ui.disable();
         }
         PortalShell::draw(self, ui);
+        for open in mem::take(&mut self.shell_opens) {
+            let _ = self.apply_tab_open(ui, open);
+        }
         let actions = mem::take(&mut self.shell_actions);
         for action in actions {
             if self.pending.is_none() {
@@ -316,7 +323,8 @@ impl ReviewGuiApp {
             tabs,
             cross_window_drag: None,
             shell_actions: Vec::new(),
-            workspace_repo_search: String::new(),
+            shell_opens: Vec::new(),
+            selected_reviews: HashMap::new(),
             store,
             launcher: LauncherScreen {
                 form: launcher,

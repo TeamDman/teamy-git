@@ -2,26 +2,112 @@ use super::LauncherAction as Action;
 use super::LauncherScreen;
 use super::ReviewIcon;
 use super::ReviewLabel;
+use super::teamy_git_review_row::TeamyGitReviewRow;
+use super::teamy_git_review_row_details::TeamyGitReviewRowDetails;
 use super::teamy_git_route::TeamyGitRoute;
+use super::teamy_git_workspace_repo_row::TeamyGitWorkspaceRepoRow;
 use super::theme;
 use crate::domain::LauncherMode;
 use crate::domain::LauncherPicker as Picker;
+use crate::domain::SessionId;
 use crate::operations::WorkspaceOperation;
+use cloud_terrastodon_ui_shell::reflected_table::ReflectedTable;
+use cloud_terrastodon_ui_shell::reflected_table_column::ReflectedTableColumn;
+use cloud_terrastodon_ui_shell::reflected_value::ReflectedValue;
+use cloud_terrastodon_ui_shell::shell_icon::ShellIcon;
+use cloud_terrastodon_ui_shell::shell_tab_open::ShellTabOpen;
 use eframe::egui::Align;
 use eframe::egui::Atom;
 use eframe::egui::Button;
+use eframe::egui::Color32;
 use eframe::egui::Frame;
+use eframe::egui::Id;
 use eframe::egui::Key;
 use eframe::egui::Layout;
 use eframe::egui::Margin;
 use eframe::egui::Modifiers;
+use eframe::egui::Painter;
+use eframe::egui::Rect;
 use eframe::egui::RichText;
 use eframe::egui::ScrollArea;
 use eframe::egui::Stroke;
 use eframe::egui::TextEdit;
 use eframe::egui::Ui;
 use eframe::egui::vec2;
+use std::collections::HashMap;
 use std::path::Path;
+
+fn paint_review_row_icon(painter: &Painter, rect: Rect, color: Color32) {
+    ReviewIcon::File.paint(painter, rect, color);
+}
+
+fn paint_workspace_repo_icon(painter: &Painter, rect: Rect, color: Color32) {
+    ReviewIcon::Folder.paint(painter, rect, color);
+}
+
+fn show_review_bulk_actions(
+    ui: &mut Ui,
+    rows: &[TeamyGitReviewRow],
+    selected_reviews: &mut HashMap<Id, bool>,
+    actions: &mut Vec<Action>,
+) {
+    let checked_rows: Vec<&TeamyGitReviewRow> = rows
+        .iter()
+        .filter(|row| {
+            selected_reviews.get(&Id::new(("teamy-git-review", &row.session_id))) == Some(&true)
+        })
+        .collect();
+    if checked_rows.is_empty() {
+        return;
+    }
+    let active_selected: Vec<String> = checked_rows
+        .iter()
+        .filter(|row| !row.archived)
+        .map(|row| row.session_id.clone())
+        .collect();
+    let archived_selected: Vec<String> = checked_rows
+        .iter()
+        .filter(|row| row.archived)
+        .map(|row| row.session_id.clone())
+        .collect();
+    ui.horizontal_wrapped(|ui| {
+        ui.strong(format!("{} selected", checked_rows.len()));
+        if !active_selected.is_empty()
+            && ui
+                .button(format!("Archive selected ({})", active_selected.len()))
+                .clicked()
+        {
+            for id in &active_selected {
+                if let Ok(session_id) = SessionId::parse(id) {
+                    actions.push(Action::Archive(session_id, true));
+                }
+            }
+            selected_reviews.clear();
+        }
+        if !archived_selected.is_empty()
+            && ui
+                .button(format!("Restore selected ({})", archived_selected.len()))
+                .clicked()
+        {
+            for id in &archived_selected {
+                if let Ok(session_id) = SessionId::parse(id) {
+                    actions.push(Action::Archive(session_id, false));
+                }
+            }
+            selected_reviews.clear();
+        }
+        if ui.small_button("Clear selection").clicked() {
+            selected_reviews.clear();
+        }
+    });
+    ui.add_space(4.0);
+}
+
+fn open_review_row(row: ReflectedValue<'_>) -> Option<ShellTabOpen<TeamyGitRoute>> {
+    let entry = row.get::<TeamyGitReviewRow>()?;
+    let session_id = SessionId::parse(&entry.session_id).ok()?;
+    Some(ShellTabOpen::Current(TeamyGitRoute::review(session_id)))
+}
 
 fn section_card(ui: &mut Ui, content: impl FnOnce(&mut Ui)) {
     Frame::new()
@@ -212,128 +298,141 @@ impl LauncherScreen {
         (action, navigate)
     }
 
-    /// Mockup Reviews view: Find a review + Reviews table/list + Compare reviews.
+    /// Mockup Reviews view: reflected searchable/filterable/groupable/selectable table + bulk archive & Compare.
     pub(super) fn show_shell_reviews(
         &mut self,
         ui: &mut Ui,
         notice: &mut Option<String>,
-    ) -> Option<Action> {
-        let mut action = None;
+        selected_reviews: &mut HashMap<Id, bool>,
+    ) -> (Vec<Action>, Option<ShellTabOpen<TeamyGitRoute>>) {
+        let mut actions = Vec::new();
         let refresh =
             ui.is_enabled() && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::R));
         if refresh {
-            action = Some(Action::Refresh);
+            actions.push(Action::Refresh);
         }
-        ScrollArea::vertical()
-            .id_salt("shell-reviews")
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                show_notice(ui, notice);
-                ui.label(theme::title("Reviews", 26.0));
-                ui.add_space(12.0);
+        show_notice(ui, notice);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(theme::title("Reviews", 26.0));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let can_compare = self.form.sessions.len() >= 2 && self.picker.is_none();
+                if ui
+                    .add_enabled(can_compare, Button::new("Compare reviews"))
+                    .on_hover_text(if can_compare {
+                        "Compare two saved reviews side by side (F6)"
+                    } else {
+                        "Open at least two reviews to compare them"
+                    })
+                    .clicked()
+                {
+                    actions.push(Action::Compare);
+                }
+                if ui.button("Refresh").clicked() {
+                    actions.push(Action::Refresh);
+                }
+                ui.checkbox(&mut self.show_archived, "Show archived");
+            });
+        });
+        ui.add_space(6.0);
 
-                // Card 1: Find a review
-                section_card(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(theme::title("Find a review", 15.0));
-                        ui.add(
-                            TextEdit::singleline(&mut self.search)
-                                .desired_width((ui.available_width() - 220.0).max(160.0))
-                                .hint_text("Search…"),
-                        );
-                        if ui.button("Refresh").clicked() {
-                            action = Some(Action::Refresh);
-                        }
-                    });
-                    ui.add_space(4.0);
-                    ui.checkbox(&mut self.show_archived, "Show archived");
-                });
-                ui.add_space(12.0);
-
-                // Card 2: REVIEWS
-                section_card(ui, |ui| {
-                    section_heading(ui, "REVIEWS");
-                    ui.add_space(6.0);
-                    self.show_review_list_rows(ui, usize::MAX, &mut action);
-                });
-                ui.add_space(12.0);
-
-                // Card 3: Compare reviews
-                section_card(ui, |ui| {
-                    let can_compare = self.form.sessions.len() >= 2 && self.picker.is_none();
-                    ui.horizontal(|ui| {
-                        if ui
-                            .add_enabled(can_compare, Button::new("Compare reviews"))
-                            .clicked()
-                        {
-                            action = Some(Action::Compare);
-                        }
-                        ui.label(theme::secondary(if can_compare {
-                            "Compare two saved reviews side by side (F6)"
-                        } else {
-                            "Open at least two reviews to compare them"
-                        }));
-                    });
+        if let Some(error) = &self.form.load_error {
+            ui.colored_label(theme::WARNING, error);
+            return (actions, None);
+        }
+        if self.form.sessions.is_empty() {
+            section_card(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ReviewIcon::History.inline(ui, 20.0, theme::OUTLINE);
+                    ui.label(theme::secondary(
+                        "No reviews yet. Open a comparison to save it here.",
+                    ));
                 });
             });
-        action
+            return (actions, None);
+        }
+
+        let rows: Vec<TeamyGitReviewRow> = self
+            .form
+            .sessions
+            .iter()
+            .filter_map(|entry| {
+                let archived = self
+                    .form
+                    .workspace
+                    .archived_reviews
+                    .iter()
+                    .any(|id| id == entry.session_id.as_str());
+                if archived && !self.show_archived {
+                    return None;
+                }
+                Some(TeamyGitReviewRow::from_entry(entry, archived))
+            })
+            .collect();
+
+        show_review_bulk_actions(ui, &rows, selected_reviews, &mut actions);
+
+        let columns = [
+            ReflectedTableColumn::new("Review", "title")
+                .with_width(260.0)
+                .with_secondary_text("detail")
+                .with_identifier("session_id")
+                .with_shell_icon(|_, _| Some(ShellIcon::from_vector(paint_review_row_icon)))
+                .with_navigation(open_review_row),
+            ReflectedTableColumn::new("Kind", "kind")
+                .with_width(102.0)
+                .groupable(),
+            ReflectedTableColumn::new("Repository", "repository")
+                .with_width(180.0)
+                .groupable(),
+            ReflectedTableColumn::new("Status", "status")
+                .with_width(96.0)
+                .groupable(),
+            ReflectedTableColumn::new("Reviewed", "reviewed_count").with_width(96.0),
+            ReflectedTableColumn::new("Drafts", "draft_count").with_width(84.0),
+            ReflectedTableColumn::new("Comparison", "comparison").with_width(170.0),
+            ReflectedTableColumn::new("Updated", "updated_at").with_width(180.0),
+        ];
+        let mut details = TeamyGitReviewRowDetails::new(&self.form.sessions);
+        let navigation = ReflectedTable::new("teamy-git-reviews", &columns)
+            .with_result_count()
+            .with_search_hint("Search reviews, repositories, kinds, or IDs")
+            .initially_sorted_by("updated_at")
+            .initially_descending()
+            .show_explorable_with_details(
+                ui,
+                &rows,
+                |row| Id::new(("teamy-git-review", &row.session_id)),
+                selected_reviews,
+                |_| {},
+                &mut details,
+            );
+        actions.extend(details.actions);
+        (actions, navigation)
     }
 
-    /// Mockup Workspace view: Workspace folders + Repositories + Find repository.
+    /// Mockup Workspace view: Workspace folders card + reflected Repositories table.
     pub(super) fn show_shell_workspace(
         &mut self,
         ui: &mut Ui,
         notice: &mut Option<String>,
-        repo_search: &mut String,
     ) -> (Option<Action>, Option<TeamyGitRoute>) {
         let mut action = None;
         let mut navigate = None;
-        ScrollArea::vertical()
-            .id_salt("shell-workspace")
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                show_notice(ui, notice);
-                ui.label(theme::title("Workspace", 26.0));
-                ui.add_space(12.0);
+        show_notice(ui, notice);
+        ui.label(theme::title("Workspace", 26.0));
+        ui.add_space(10.0);
 
-                // Card 1: WORKSPACE FOLDERS
-                section_card(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        section_heading(ui, "WORKSPACE FOLDERS");
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if ui.button("+ Add folder").clicked() {
-                                #[cfg(windows)]
-                                let add = Action::Browse(Picker::WorkspaceFolder);
-                                #[cfg(not(windows))]
-                                let add = Action::Pick(Picker::WorkspaceFolder);
-                                action = Some(add);
-                            }
-                        });
-                    });
-                    ui.label(theme::secondary(
-                        "Add folders to search your projects together",
-                    ));
-                    ui.add_space(6.0);
-                    self.show_workspace_roots_list(ui, &mut action);
-                });
-                ui.add_space(12.0);
-
-                // Card 2: REPOSITORIES
-                section_card(ui, |ui| {
-                    if let Some(route) = self.show_workspace_repositories(ui, repo_search) {
-                        navigate = Some(route);
-                    }
-                });
-                ui.add_space(12.0);
-
-                // Card 3: Find repository
-                section_card(ui, |ui| {
+        // Card 1: WORKSPACE FOLDERS
+        section_card(ui, |ui| {
+            ui.horizontal(|ui| {
+                section_heading(ui, "WORKSPACE FOLDERS");
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let find = Button::new((
                         "Find repository",
                         Atom::grow(),
-                        theme::secondary("Ctrl+P").size(13.0),
+                        theme::secondary("Ctrl+P").size(12.0),
                     ))
-                    .min_size(vec2(220.0, 36.0));
+                    .min_size(vec2(170.0, 26.0));
                     if ui.add(find).clicked()
                         || (ui.is_enabled()
                             && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::P)))
@@ -346,65 +445,83 @@ impl LauncherScreen {
                         action = Some(Action::Pick(picker));
                         navigate = Some(TeamyGitRoute::CreateReview(LauncherMode::Commits));
                     }
+                    if ui.button("+ Add folder").clicked() {
+                        #[cfg(windows)]
+                        let add = Action::Browse(Picker::WorkspaceFolder);
+                        #[cfg(not(windows))]
+                        let add = Action::Pick(Picker::WorkspaceFolder);
+                        action = Some(add);
+                    }
                 });
             });
+            ui.label(theme::secondary(
+                "Add folders to search your projects together",
+            ));
+            ui.add_space(4.0);
+            ScrollArea::vertical()
+                .id_salt("workspace-roots-list")
+                .max_height(150.0)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    self.show_workspace_roots_list(ui, &mut action);
+                });
+        });
+        ui.add_space(10.0);
+
+        // Reflected Repositories table directly in the viewport so footer docks cleanly.
+        section_heading(ui, "REPOSITORIES");
+        ui.add_space(4.0);
+        if let Some(route) = self.show_workspace_repositories(ui) {
+            navigate = Some(route);
+        }
         (action, navigate)
     }
 
-    fn show_workspace_repositories(
-        &mut self,
-        ui: &mut Ui,
-        repo_search: &mut String,
-    ) -> Option<TeamyGitRoute> {
-        let mut navigate = None;
-        section_heading(ui, "REPOSITORIES");
-        ui.add_space(6.0);
-        ui.add(
-            TextEdit::singleline(repo_search)
-                .desired_width(f32::INFINITY)
-                .hint_text("Search workspace folders…"),
-        );
-        ui.add_space(6.0);
-        let query = repo_search.trim().to_ascii_lowercase();
+    fn show_workspace_repositories(&mut self, ui: &mut Ui) -> Option<TeamyGitRoute> {
         let recent = WorkspaceOperation::recent_paths(&self.form.workspace, &self.form.sessions);
-        let matching: Vec<_> = recent
-            .into_iter()
-            .filter(|path| query.is_empty() || path.to_ascii_lowercase().contains(&query))
-            .collect();
-        if matching.is_empty() {
-            ui.label(theme::secondary(if query.is_empty() {
-                "Open a repository or add a workspace folder to see repositories here."
-            } else {
-                "No matching repositories"
-            }));
+        if recent.is_empty() {
+            ui.label(theme::secondary(
+                "Open a repository or add a workspace folder to see repositories here.",
+            ));
             return None;
         }
-        for path in matching {
-            let caption = Path::new(&path)
-                .file_name()
-                .and_then(|name| name.to_str())
-                .unwrap_or(&path);
-            ui.horizontal(|ui| {
-                ReviewIcon::Folder.inline(ui, 16.0, theme::MUTED);
-                let width = (ui.available_width() - 130.0).max(80.0);
-                let clicked = ui
-                    .add_sized(
-                        [width, 30.0],
-                        Button::new((caption, Atom::grow()))
-                            .frame_when_inactive(false)
-                            .truncate(),
-                    )
-                    .on_hover_text(&path)
-                    .clicked();
-                if clicked || ui.button("Open repository").clicked() {
-                    self.form.mode = LauncherMode::Commits;
-                    self.form.repo_path.clone_from(&path);
-                    self.picker = None;
-                    navigate = Some(TeamyGitRoute::CreateReview(LauncherMode::Commits));
-                }
-            });
+        let rows: Vec<TeamyGitWorkspaceRepoRow> = recent
+            .into_iter()
+            .map(|path| TeamyGitWorkspaceRepoRow::from_path(path, &self.form.sessions))
+            .collect();
+        let columns = [
+            ReflectedTableColumn::<()>::new("Repository", "name")
+                .with_width(220.0)
+                .with_shell_icon(|_, _| Some(ShellIcon::from_vector(paint_workspace_repo_icon)))
+                .with_row_link(),
+            ReflectedTableColumn::new("Parent folder", "parent_folder")
+                .with_width(260.0)
+                .groupable(),
+            ReflectedTableColumn::new("Path", "path").with_width(340.0),
+            ReflectedTableColumn::new("Reviews", "review_count").with_width(96.0),
+        ];
+        let mut selected_path = None;
+        let _ = ReflectedTable::new("teamy-git-workspace-repos", &columns)
+            .without_selection()
+            .with_result_count()
+            .with_search_hint("Search repositories or parent folders")
+            .initially_sorted_by("name")
+            .show_explorable_with_activation(
+                ui,
+                &rows,
+                |row| Id::new(("teamy-git-workspace-repo", &row.path)),
+                &mut HashMap::new(),
+                |row| {
+                    selected_path = Some(row.path.display().to_string());
+                },
+            );
+        if let Some(path) = selected_path {
+            self.form.mode = LauncherMode::Commits;
+            self.form.repo_path = path;
+            self.picker = None;
+            return Some(TeamyGitRoute::CreateReview(LauncherMode::Commits));
         }
-        navigate
+        None
     }
 
     fn show_review_list_rows(&self, ui: &mut Ui, limit: usize, action: &mut Option<Action>) {
