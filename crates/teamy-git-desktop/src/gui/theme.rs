@@ -3,11 +3,13 @@
 //! Colors are resolved live from the active `cloud_terrastodon_ui_shell`
 //! [`ShellThemeResource`] so Light, Dark, Auto, Teamy Slate, High Contrast,
 //! and user-forked themes stay coherent across every window and split pane.
+use cloud_terrastodon_ui_shell::portal_typography;
 use cloud_terrastodon_ui_shell::shell_theme_palette::ShellThemePalette;
 use cloud_terrastodon_ui_shell::shell_theme_resource::ShellThemeResource;
 use eframe::egui::Align2;
 use eframe::egui::Button;
 use eframe::egui::Context;
+#[cfg(windows)]
 use eframe::egui::FontDefinitions;
 use eframe::egui::FontFamily;
 use eframe::egui::Id;
@@ -44,9 +46,9 @@ pub(super) fn palette_from_ctx(ctx: &Context) -> ShellThemePalette {
 }
 
 pub(super) fn configure(ctx: &Context) {
-    let mut fonts = FontDefinitions::default();
+    let mut fonts = portal_typography::build_font_definitions();
     #[cfg(windows)]
-    install_native_fonts(&mut fonts);
+    install_heading_font(&mut fonts);
     let fallback = fonts.families[&FontFamily::Proportional].clone();
     fonts
         .families
@@ -67,7 +69,7 @@ pub(super) fn configure(ctx: &Context) {
 }
 
 #[cfg(windows)]
-fn install_native_fonts(defs: &mut FontDefinitions) {
+fn install_heading_font(defs: &mut FontDefinitions) {
     use eframe::egui::FontData;
     use std::env;
     use std::fs;
@@ -76,23 +78,17 @@ fn install_native_fonts(defs: &mut FontDefinitions) {
     let Some(windows) = env::var_os("WINDIR") else {
         return;
     };
-    let fonts = PathBuf::from(windows).join("Fonts");
-    for (file, family) in [
-        ("segoeui.ttf", FontFamily::Proportional),
-        ("seguisb.ttf", heading_family()),
-        ("consola.ttf", FontFamily::Monospace),
-    ] {
-        match fs::read(fonts.join(file)) {
-            Ok(data) => {
-                defs.font_data
-                    .insert(file.into(), FontData::from_owned(data).into());
-                defs.families
-                    .entry(family)
-                    .or_default()
-                    .insert(0, file.into());
-            }
-            Err(error) => debug!(%error, file, "Using bundled fallback font"),
+    let path = PathBuf::from(windows).join("Fonts").join("seguisb.ttf");
+    match fs::read(&path) {
+        Ok(data) => {
+            defs.font_data
+                .insert("seguisb.ttf".into(), FontData::from_owned(data).into());
+            defs.families
+                .entry(heading_family())
+                .or_default()
+                .insert(0, "seguisb.ttf".into());
         }
+        Err(error) => debug!(%error, "Using bundled fallback heading font"),
     }
 }
 
@@ -184,4 +180,51 @@ fn short_repo_labels_keep_complete_path_components() {
     );
     assert_eq!(compact_repo_path("Widget.java", 4), "Widget.java");
     assert_eq!(compact_repo_path("a/b.rs", 6), "a/b.rs");
+}
+
+#[test]
+fn configured_fonts_shape_shell_ui_symbols_without_missing_glyph_boxes() {
+    use eframe::egui::Color32;
+    use eframe::egui::FontId;
+    use eframe::egui::RawInput;
+
+    let ctx = Context::default();
+    configure(&ctx);
+    let mut output = ctx.run_ui(RawInput::default(), |ui| {
+        for family in [
+            FontFamily::Proportional,
+            FontFamily::Monospace,
+            heading_family(),
+        ] {
+            let font_id = FontId::new(14.0, family.clone());
+            let replacement_uv = ui.fonts_mut(|fonts| {
+                let galley =
+                    fonts.layout_no_wrap("\u{E123}".to_owned(), font_id.clone(), Color32::WHITE);
+                let glyph = &galley.rows[0].row.glyphs[0];
+                (glyph.uv_rect.min, glyph.uv_rect.max)
+            });
+            let sample = "←→↑↓«»▼▶◀▲▾▸✓◆−·…╭╮╯╰─│";
+            let galley = ui.fonts_mut(|fonts| {
+                fonts.layout_no_wrap(sample.to_owned(), font_id.clone(), Color32::WHITE)
+            });
+            for placed_row in &galley.rows {
+                for glyph in &placed_row.row.glyphs {
+                    assert_ne!(
+                        glyph.chr, '\u{FFFD}',
+                        "symbol produced replacement char in {family:?}"
+                    );
+                    if cfg!(windows) {
+                        assert_ne!(
+                            (glyph.uv_rect.min, glyph.uv_rect.max),
+                            replacement_uv,
+                            "symbol {:?} (U+{:04X}) rendered missing-glyph box in {family:?}",
+                            glyph.chr,
+                            glyph.chr as u32
+                        );
+                    }
+                }
+            }
+        }
+    });
+    output.textures_delta.clear();
 }
