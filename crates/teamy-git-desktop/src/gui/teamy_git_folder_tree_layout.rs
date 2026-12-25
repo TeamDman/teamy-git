@@ -32,7 +32,7 @@ impl TeamyGitFolderTreeLayout {
     /// Minimum width reserved for `File / Folder` before enabling optional metadata columns.
     const NAME_PRIORITY_MIN: f32 = 260.0;
     const CHANGE_COL_WIDTH: f32 = 96.0;
-    const STATE_COL_WIDTH: f32 = 100.0;
+    const STATE_COL_WIDTH: f32 = 116.0;
     const ADDED_COL_WIDTH: f32 = 62.0;
     const REMOVED_COL_WIDTH: f32 = 68.0;
     const DIFF_STAT_COL_WIDTH: f32 = 96.0;
