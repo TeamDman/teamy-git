@@ -6078,6 +6078,7 @@ dependencies = [
  "eframe",
  "eyre",
  "image",
+ "jiff",
  "raw-window-handle",
  "teamy-cancellation",
  "teamy-facet",

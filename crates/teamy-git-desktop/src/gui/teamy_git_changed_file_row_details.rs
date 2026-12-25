@@ -49,7 +49,7 @@ impl<'a: 'row, 'row> ReflectedTableRowDetails<'row, ShellTabOpen<TeamyGitRoute>>
         let entry_row = row.get::<TeamyGitChangedFileRow>()?;
         self.files
             .iter()
-            .find(|file| file.path.as_str() == entry_row.path)
+            .find(|file| file.path == entry_row.path)
             .map(ReflectedValue::new)
             .or(Some(row))
     }
@@ -64,7 +64,20 @@ impl<'a: 'row, 'row> ReflectedTableRowDetails<'row, ShellTabOpen<TeamyGitRoute>>
         let file = self
             .files
             .iter()
-            .find(|candidate| candidate.path.as_str() == entry_row.path)?;
+            .find(|candidate| candidate.path == entry_row.path)?;
+        self.show_file_summary(ui, file, &entry_row.change, &entry_row.detail, height)
+    }
+}
+
+impl TeamyGitChangedFileRowDetails<'_> {
+    pub(super) fn show_file_summary(
+        &mut self,
+        ui: &mut Ui,
+        file: &ChangedFileReport,
+        change: &str,
+        detail: &str,
+        height: f32,
+    ) -> Option<ShellTabOpen<TeamyGitRoute>> {
         let palette = theme::palette(ui);
         let mut navigation = None;
         ScrollArea::vertical()
@@ -104,17 +117,17 @@ impl<'a: 'row, 'row> ReflectedTableRowDetails<'row, ShellTabOpen<TeamyGitRoute>>
                 }
                 ui.horizontal_wrapped(|ui| {
                     let (marker, color) =
-                        TeamyGitChangedFileRow::marker_for_label(&entry_row.change, &palette);
-                    ui.label(RichText::new(format!("{marker} {}", entry_row.change)).color(color));
+                        TeamyGitChangedFileRow::marker_for_label(change, &palette);
+                    ui.label(RichText::new(format!("{marker} {change}")).color(color));
                     ui.weak("·");
                     ui.colored_label(palette.added_color(), format!("+{}", file.added_line_count));
                     ui.colored_label(
                         palette.removed_color(),
                         format!("−{}", file.deleted_line_count),
                     );
-                    if !entry_row.detail.is_empty() {
+                    if !detail.is_empty() {
                         ui.weak("·");
-                        ui.weak(&entry_row.detail);
+                        ui.weak(detail);
                     }
                 });
             });

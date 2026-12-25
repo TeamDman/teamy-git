@@ -46,7 +46,8 @@ pub(super) fn palette_from_ctx(ctx: &Context) -> ShellThemePalette {
 }
 
 pub(super) fn configure(ctx: &Context) {
-    let mut fonts = portal_typography::build_font_definitions();
+    let fallback_theme = ShellThemeResource::teamy_slate();
+    let mut fonts = portal_typography::build_font_definitions_for(&fallback_theme.typography);
     #[cfg(windows)]
     install_heading_font(&mut fonts);
     let fallback = fonts.families[&FontFamily::Proportional].clone();
@@ -56,7 +57,6 @@ pub(super) fn configure(ctx: &Context) {
         .or_default()
         .extend(fallback);
     ctx.set_fonts(fonts);
-    let fallback_theme = ShellThemeResource::teamy_slate();
     ShellThemeResource::install_active(ctx, fallback_theme.clone());
     ctx.global_style_mut(|style| {
         fallback_theme.typography.apply_to_style(style);
@@ -224,6 +224,42 @@ fn configured_fonts_shape_shell_ui_symbols_without_missing_glyph_boxes() {
                     }
                 }
             }
+        }
+    });
+    output.textures_delta.clear();
+}
+
+#[test]
+fn theme_font_updates_preserve_heading_family_and_theme_families() {
+    use cloud_terrastodon_ui_shell::shell_theme_typography::ShellThemeTypography;
+    use eframe::egui::RawInput;
+
+    let ctx = Context::default();
+    configure(&ctx);
+    let mut output = ctx.run_ui(RawInput::default(), |ui| {
+        let mut defs = ui.fonts_mut(|fonts| fonts.definitions().clone());
+        let custom = ShellThemeTypography {
+            proportional_font: Some("Allo Variable".to_owned()),
+            heading_font: Some("Segoe UI Semibold".to_owned()),
+            monospace_font: Some("Hack".to_owned()),
+            ..ShellThemeTypography::default()
+        };
+        portal_typography::apply_theme_typography_to_definitions(&mut defs, &custom);
+        assert!(
+            defs.families.contains_key(&heading_family()),
+            "custom Heading family must remain registered after theme font updates"
+        );
+        for family in [
+            ShellThemeTypography::theme_proportional_family(),
+            ShellThemeTypography::theme_heading_family(),
+            ShellThemeTypography::theme_monospace_family(),
+        ] {
+            assert!(
+                defs.families
+                    .get(&family)
+                    .is_some_and(|chain| !chain.is_empty()),
+                "theme font family {family:?} must remain populated"
+            );
         }
     });
     output.textures_delta.clear();

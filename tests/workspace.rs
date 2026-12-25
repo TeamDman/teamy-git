@@ -141,7 +141,7 @@ fn recent_folders_and_archive_preserve_review_data() {
     fs::write(root.join("old/file.txt"), "before").unwrap();
     fs::write(root.join("new/file.txt"), "after").unwrap();
     let initial: Vec<String> = json(root, &["recent-folders", "list"]);
-    assert!(initial.is_empty());
+    assert_eq!(initial, Vec::<String>::new());
     let opened = run(
         root,
         &[
@@ -187,7 +187,7 @@ fn recent_folders_and_archive_preserve_review_data() {
             "--restore",
         ],
     );
-    assert!(restored.archived_reviews.is_empty());
+    assert_eq!(restored.archived_reviews, Vec::<String>::new());
     assert_eq!(session, fs::read(&session_file).unwrap());
     let recovered: Vec<String> = json(root, &["recent-folders", "add", "--path", "old"]);
     assert_eq!(recovered.len(), 3);

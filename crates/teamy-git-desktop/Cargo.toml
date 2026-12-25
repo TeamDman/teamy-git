@@ -17,6 +17,7 @@ facet-json.workspace = true
 eframe.workspace = true
 eyre.workspace = true
 image.workspace = true
+jiff = { version = "1.1.1", default-features = false, features = ["std"] }
 teamy-cancellation.workspace = true
 teamy-git-checks = { path = "../teamy-git-checks" }
 teamy-git-github = { path = "../teamy-git-github" }

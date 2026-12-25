@@ -9,6 +9,7 @@ use super::teamy_git_folder_node::TeamyGitFolderNode;
 use super::teamy_git_folder_tree_table::TeamyGitFolderTreeFilters;
 use super::teamy_git_folder_tree_table::TeamyGitFolderTreeTable;
 use super::teamy_git_route::TeamyGitRoute;
+use super::teamy_git_table_semantics::TeamyGitTableSemantics;
 use super::theme;
 use crate::domain::ExplorerAction;
 use crate::domain::ExplorerLayout;
@@ -18,6 +19,7 @@ use crate::domain::SessionId;
 use cloud_terrastodon_ui_shell::reflected_table::ReflectedTable;
 use cloud_terrastodon_ui_shell::reflected_table_column::ReflectedTableColumn;
 use cloud_terrastodon_ui_shell::reflected_value::ReflectedValue;
+use cloud_terrastodon_ui_shell::reflected_value_presentation::ReflectedValuePresentation;
 use cloud_terrastodon_ui_shell::shell_icon::ShellIcon;
 use cloud_terrastodon_ui_shell::shell_tab_open::ShellTabOpen;
 use eframe::egui::Align;
@@ -49,9 +51,9 @@ fn paint_changed_file_icon(painter: &Painter, rect: Rect, color: Color32) {
 fn open_changed_file_row(row: ReflectedValue<'_>) -> Option<ShellTabOpen<TeamyGitRoute>> {
     let entry = row.get::<TeamyGitChangedFileRow>()?;
     let session_id = SessionId::parse(&entry.session_id).ok()?;
-    let path = RepoRelativePath::parse(&entry.path).ok()?;
     Some(ShellTabOpen::Current(TeamyGitRoute::review_file(
-        session_id, path,
+        session_id,
+        entry.path.clone(),
     )))
 }
 
@@ -134,20 +136,22 @@ fn show_bulk_review_actions(
 ) {
     let checked_rows: Vec<&TeamyGitChangedFileRow> = rows
         .iter()
-        .filter(|row| selected.get(&TeamyGitChangedFileRow::row_id(&row.path)) == Some(&true))
+        .filter(|row| {
+            selected.get(&TeamyGitChangedFileRow::row_id(row.path.as_str())) == Some(&true)
+        })
         .collect();
     if checked_rows.is_empty() {
         return;
     }
-    let pending_paths: Vec<&str> = checked_rows
+    let pending_paths: Vec<RepoRelativePath> = checked_rows
         .iter()
         .filter(|row| !row.is_reviewed())
-        .map(|row| row.path.as_str())
+        .map(|row| row.path.clone())
         .collect();
-    let reviewed_paths: Vec<&str> = checked_rows
+    let reviewed_paths: Vec<RepoRelativePath> = checked_rows
         .iter()
         .filter(|row| row.is_reviewed())
-        .map(|row| row.path.as_str())
+        .map(|row| row.path.clone())
         .collect();
     ui.horizontal_wrapped(|ui| {
         ui.strong(format!("{} selected", checked_rows.len()));
@@ -160,10 +164,8 @@ fn show_bulk_review_actions(
                 .on_disabled_hover_text(ReviewGuiApp::DIRTY_HINT)
                 .clicked()
         {
-            for raw in &pending_paths {
-                if let Ok(path) = RepoRelativePath::parse(raw) {
-                    status_updates.push((path, ReviewStatus::Reviewed));
-                }
+            for path in &pending_paths {
+                status_updates.push((path.clone(), ReviewStatus::Reviewed));
             }
             selected.clear();
         }
@@ -176,10 +178,8 @@ fn show_bulk_review_actions(
                 .on_disabled_hover_text(ReviewGuiApp::DIRTY_HINT)
                 .clicked()
         {
-            for raw in &reviewed_paths {
-                if let Ok(path) = RepoRelativePath::parse(raw) {
-                    status_updates.push((path, ReviewStatus::Pending));
-                }
+            for path in &reviewed_paths {
+                status_updates.push((path.clone(), ReviewStatus::Pending));
             }
             selected.clear();
         }
@@ -238,8 +238,12 @@ fn show_flat_changed_files_table(
             .with_width(110.0)
             .groupable()
             .with_cell_renderer(render_change_cell),
-        ReflectedTableColumn::new("File", "file")
+        ReflectedTableColumn::new("File", "path")
+            .with_key("file")
             .with_width(270.0)
+            .with_presentation(ReflectedValuePresentation::Custom(
+                TeamyGitTableSemantics::PATH_FILE_NAME.to_owned(),
+            ))
             .with_secondary_text("folder")
             .with_identifier("path")
             .with_shell_icon(|_, _| Some(ShellIcon::from_vector(paint_changed_file_icon)))
@@ -254,6 +258,12 @@ fn show_flat_changed_files_table(
         ReflectedTableColumn::new("Removed", "removed_lines")
             .with_width(92.0)
             .with_cell_renderer(render_removed_cell),
+        ReflectedTableColumn::new("Diff stat", "diff_stat")
+            .with_width(112.0)
+            .with_presentation(ReflectedValuePresentation::Custom(
+                TeamyGitTableSemantics::DIFF_COMPACT.to_owned(),
+            ))
+            .hidden_by_default(),
         ReflectedTableColumn::new("Folder", "folder")
             .with_width(220.0)
             .groupable(),
@@ -261,20 +271,25 @@ fn show_flat_changed_files_table(
             .with_width(150.0)
             .hidden_by_default(),
         ReflectedTableColumn::new("Path", "path")
+            .with_key("path")
             .with_width(320.0)
+            .with_presentation(ReflectedValuePresentation::Custom(
+                TeamyGitTableSemantics::PATH_FULL.to_owned(),
+            ))
             .hidden_by_default(),
     ];
 
     let mut details =
         TeamyGitChangedFileRowDetails::new(session_id.clone(), &review.state.files, dirty);
-    let table = ReflectedTable::new("teamy-git-changed-files", &columns)
-        .with_result_count()
-        .with_search_hint("Search changed files, folders, or status")
-        .initially_sorted_by("file");
+    let table =
+        ReflectedTable::with_semantics("teamy-git-changed-files", &columns, TeamyGitTableSemantics)
+            .with_result_count()
+            .with_search_hint("Search changed files, folders, or status")
+            .initially_sorted_by("path");
     let navigation = table.show_explorable_with_details(
         ui,
         rows,
-        |row| TeamyGitChangedFileRow::row_id(&row.path),
+        |row| TeamyGitChangedFileRow::row_id(row.path.as_str()),
         selected,
         |_| {},
         &mut details,
@@ -282,8 +297,8 @@ fn show_flat_changed_files_table(
     status_updates.extend(details.status_updates);
     let hovered_file = table.hovered_row_id(ui).and_then(|hovered_id| {
         rows.iter()
-            .find(|row| TeamyGitChangedFileRow::row_id(&row.path) == hovered_id)
-            .and_then(|row| RepoRelativePath::parse(&row.path).ok())
+            .find(|row| TeamyGitChangedFileRow::row_id(row.path.as_str()) == hovered_id)
+            .map(|row| row.path.clone())
     });
     (navigation, hovered_file)
 }
@@ -580,6 +595,7 @@ impl ReviewGuiApp {
             {
                 let tree_table = TeamyGitFolderTreeTable::new(
                     session_id,
+                    &review.state.files,
                     all_rows.len(),
                     filtered_tree_rows.len(),
                     hover_preview

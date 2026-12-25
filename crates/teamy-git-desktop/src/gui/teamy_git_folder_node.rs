@@ -12,6 +12,7 @@ pub(super) enum TeamyGitFolderSortColumn {
     ReviewState,
     Added,
     Removed,
+    DiffStat,
 }
 
 /// Active sort state for the folder tree table.
@@ -38,7 +39,9 @@ impl TeamyGitFolderSort {
             self.column = column;
             self.descending = matches!(
                 column,
-                TeamyGitFolderSortColumn::Added | TeamyGitFolderSortColumn::Removed
+                TeamyGitFolderSortColumn::Added
+                    | TeamyGitFolderSortColumn::Removed
+                    | TeamyGitFolderSortColumn::DiffStat
             );
         }
     }
@@ -64,7 +67,7 @@ impl TeamyGitFolderNode {
     pub(super) fn build_root(rows: &[TeamyGitChangedFileRow], sort: TeamyGitFolderSort) -> Self {
         let mut builder = FolderBuilder::default();
         for row in rows {
-            let mut segments = row.path.split('/').peekable();
+            let mut segments = row.path.as_str().split('/').peekable();
             let mut cursor = &mut builder;
             while let Some(part) = segments.next() {
                 if segments.peek().is_none() {
@@ -290,6 +293,11 @@ fn compare_folders(
             .removed_lines
             .cmp(&b.removed_lines)
             .then_with(|| a.label.cmp(&b.label)),
+        TeamyGitFolderSortColumn::DiffStat => a
+            .added_lines
+            .saturating_add(a.removed_lines)
+            .cmp(&b.added_lines.saturating_add(b.removed_lines))
+            .then_with(|| a.label.cmp(&b.label)),
     };
     if sort.descending {
         order.reverse()
@@ -324,6 +332,11 @@ fn compare_files(
             .removed_lines
             .cmp(&b.removed_lines)
             .then_with(|| a.file.cmp(&b.file)),
+        TeamyGitFolderSortColumn::DiffStat => a
+            .diff_stat
+            .total()
+            .cmp(&b.diff_stat.total())
+            .then_with(|| a.file.cmp(&b.file)),
     };
     if sort.descending {
         order.reverse()
@@ -334,7 +347,9 @@ fn compare_files(
 
 #[cfg(test)]
 mod tests {
+    use super::super::teamy_git_diff_stat::TeamyGitDiffStat;
     use super::*;
+    use crate::domain::RepoRelativePath;
 
     fn row(
         path: &str,
@@ -343,8 +358,13 @@ mod tests {
         added: usize,
         removed: usize,
     ) -> TeamyGitChangedFileRow {
-        let file = path.rsplit('/').next().unwrap_or(path).to_owned();
-        let folder = path.rsplit_once('/').map_or("Root", |(d, _)| d).to_owned();
+        let path = RepoRelativePath::parse(path).unwrap();
+        let file = path.file_name().to_owned();
+        let folder = path
+            .as_str()
+            .rsplit_once('/')
+            .map_or("Root", |(d, _)| d)
+            .to_owned();
         TeamyGitChangedFileRow {
             session_id: "sess-1".to_owned(),
             change: change.to_owned(),
@@ -356,9 +376,10 @@ mod tests {
             },
             added_lines: added,
             removed_lines: removed,
+            diff_stat: TeamyGitDiffStat::new(added, removed),
             folder,
             detail: String::new(),
-            path: path.to_owned(),
+            path,
         }
     }
 

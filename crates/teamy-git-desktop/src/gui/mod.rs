@@ -205,6 +205,7 @@ pub use review_gui_launcher::ReviewGuiLauncher;
 mod teamy_git_changed_file_row;
 mod teamy_git_changed_file_row_details;
 mod teamy_git_changed_files_view;
+mod teamy_git_diff_stat;
 mod teamy_git_folder_node;
 mod teamy_git_folder_tree_layout;
 mod teamy_git_folder_tree_table;
@@ -214,6 +215,7 @@ mod teamy_git_review_section;
 mod teamy_git_route;
 mod teamy_git_shell_host;
 mod teamy_git_shell_views;
+mod teamy_git_table_semantics;
 mod teamy_git_workspace_repo_row;
 
 mod launcher_github;

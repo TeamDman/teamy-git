@@ -1,7 +1,9 @@
 use super::ChangedFiles;
 use super::jar_filter;
+use super::teamy_git_diff_stat::TeamyGitDiffStat;
 use crate::domain::FileChangeKind;
 use crate::domain::GitFileMode;
+use crate::domain::RepoRelativePath;
 use crate::domain::ReviewStatus;
 use crate::domain::SessionId;
 use crate::operations::ChangedFileReport;
@@ -19,9 +21,10 @@ pub(super) struct TeamyGitChangedFileRow {
     pub review_state: String,
     pub added_lines: usize,
     pub removed_lines: usize,
+    pub diff_stat: TeamyGitDiffStat,
     pub folder: String,
     pub detail: String,
-    pub path: String,
+    pub path: RepoRelativePath,
 }
 
 impl TeamyGitChangedFileRow {
@@ -43,9 +46,10 @@ impl TeamyGitChangedFileRow {
             review_state,
             added_lines: file.added_line_count,
             removed_lines: file.deleted_line_count,
+            diff_stat: TeamyGitDiffStat::new(file.added_line_count, file.deleted_line_count),
             folder,
             detail,
-            path: file.path.as_str().to_owned(),
+            path: file.path.clone(),
         }
     }
 

@@ -16,6 +16,8 @@ pub(super) struct TeamyGitFolderTreeLayout {
     pub added_width: Option<f32>,
     /// Optional `Removed` line count column (`None` unless full width).
     pub removed_width: Option<f32>,
+    /// Optional combined `Diff stat` column (`None` by default unless enabled in `Manage columns`).
+    pub diff_stat_width: Option<f32>,
     /// Per-level tree indentation step (tightens on skinny panes so nested filenames stay readable).
     pub indent_step: f32,
     /// Horizontal slot before leaf file icons so they align cleanly inside their parent folder.
@@ -33,11 +35,31 @@ impl TeamyGitFolderTreeLayout {
     const STATE_COL_WIDTH: f32 = 100.0;
     const ADDED_COL_WIDTH: f32 = 62.0;
     const REMOVED_COL_WIDTH: f32 = 68.0;
+    const DIFF_STAT_COL_WIDTH: f32 = 96.0;
     const SKINNY_INDENT_THRESHOLD: f32 = 380.0;
 
     /// Compute a non-overflowing column plan that prioritizes `File / Folder` readability.
+    #[cfg(test)]
     #[must_use]
     pub(super) fn for_width(available_width: f32) -> Self {
+        Self::for_width_with_columns(available_width, true, true, true, true, false)
+    }
+
+    /// Compute a non-overflowing column plan honoring user-toggled column visibility
+    /// from `Manage columns` while keeping `File / Folder` anchored on the left.
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "Explicit visibility flags for the five optional secondary columns avoid a parameter bag"
+    )]
+    #[must_use]
+    pub(super) fn for_width_with_columns(
+        available_width: f32,
+        show_change: bool,
+        show_state: bool,
+        show_added: bool,
+        show_removed: bool,
+        show_diff_stat: bool,
+    ) -> Self {
         let total_width = available_width.max(120.0);
         let mut remaining = (total_width - Self::NAME_PRIORITY_MIN).max(0.0);
 
@@ -45,26 +67,46 @@ impl TeamyGitFolderTreeLayout {
         // for the File / Folder column:
         //   1. Review state (interactive Pending / Reviewed toggle)
         //   2. Change (M Modified / folder file count)
-        //   3. Added + Removed pair (always shown together)
-        let state_width = (remaining >= Self::STATE_COL_WIDTH).then(|| {
+        //   3. Added + Removed (paired when both enabled, independent otherwise)
+        //   4. Diff stat (optional combined summary column)
+        let state_width = (show_state && remaining >= Self::STATE_COL_WIDTH).then(|| {
             remaining -= Self::STATE_COL_WIDTH;
             Self::STATE_COL_WIDTH
         });
-        let change_width = (remaining >= Self::CHANGE_COL_WIDTH).then(|| {
+        let change_width = (show_change && remaining >= Self::CHANGE_COL_WIDTH).then(|| {
             remaining -= Self::CHANGE_COL_WIDTH;
             Self::CHANGE_COL_WIDTH
         });
-        let delta_pair = Self::ADDED_COL_WIDTH + Self::REMOVED_COL_WIDTH;
-        let (added_width, removed_width) = if remaining >= delta_pair {
-            (Some(Self::ADDED_COL_WIDTH), Some(Self::REMOVED_COL_WIDTH))
+        let (added_width, removed_width) = if show_added && show_removed {
+            let delta_pair = Self::ADDED_COL_WIDTH + Self::REMOVED_COL_WIDTH;
+            if remaining >= delta_pair {
+                remaining -= delta_pair;
+                (Some(Self::ADDED_COL_WIDTH), Some(Self::REMOVED_COL_WIDTH))
+            } else {
+                (None, None)
+            }
         } else {
-            (None, None)
+            let added = (show_added && remaining >= Self::ADDED_COL_WIDTH).then(|| {
+                remaining -= Self::ADDED_COL_WIDTH;
+                Self::ADDED_COL_WIDTH
+            });
+            let removed = (show_removed && remaining >= Self::REMOVED_COL_WIDTH).then(|| {
+                remaining -= Self::REMOVED_COL_WIDTH;
+                Self::REMOVED_COL_WIDTH
+            });
+            (added, removed)
         };
+        let diff_stat_width =
+            (show_diff_stat && remaining >= Self::DIFF_STAT_COL_WIDTH).then(|| {
+                remaining -= Self::DIFF_STAT_COL_WIDTH;
+                Self::DIFF_STAT_COL_WIDTH
+            });
 
         let secondary_total = state_width.unwrap_or(0.0)
             + change_width.unwrap_or(0.0)
             + added_width.unwrap_or(0.0)
-            + removed_width.unwrap_or(0.0);
+            + removed_width.unwrap_or(0.0)
+            + diff_stat_width.unwrap_or(0.0);
         let name_width = (total_width - secondary_total).max(0.0);
 
         let (indent_step, chevron_slot) = if total_width < Self::SKINNY_INDENT_THRESHOLD {
@@ -80,6 +122,7 @@ impl TeamyGitFolderTreeLayout {
             state_width,
             added_width,
             removed_width,
+            diff_stat_width,
             indent_step,
             chevron_slot,
         }
@@ -138,5 +181,21 @@ mod tests {
             + wide.added_width.unwrap()
             + wide.removed_width.unwrap();
         assert!((sum - wide.total_width).abs() < 0.01);
+        assert!(wide.diff_stat_width.is_none());
+    }
+
+    #[test]
+    fn hidden_columns_free_width_and_diff_stat_allocates_when_enabled() {
+        let layout = TeamyGitFolderTreeLayout::for_width_with_columns(
+            460.0, false, false, true, false, true,
+        );
+        assert!(layout.name_width >= 260.0);
+        assert!(layout.change_width.is_none());
+        assert!(layout.state_width.is_none());
+        assert!(layout.added_width.is_some());
+        assert!(layout.removed_width.is_none());
+        assert!(layout.diff_stat_width.is_some());
+        let sum = layout.name_width + layout.added_width.unwrap() + layout.diff_stat_width.unwrap();
+        assert!((sum - layout.total_width).abs() < 0.01);
     }
 }
