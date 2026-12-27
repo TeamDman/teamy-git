@@ -1,5 +1,19 @@
 #!/usr/bin/env pwsh
+param(
+    [switch]$Sign,
+    [switch]$SignScripts
+)
+
 $ErrorActionPreference = 'Stop'
+
+$brokerCmd = $null
+if ($Sign -or $SignScripts) {
+    $brokerCmd = Get-Command teamy-broker -ErrorAction SilentlyContinue
+    if (-not $brokerCmd) {
+        Write-Error "teamy-broker was not found on PATH. Install teamy-broker or omit -Sign / -SignScripts for standalone unsigned builds."
+        exit 1
+    }
+}
 
 # Resolve Cargo's bin directory so a running teamy-git window can be displaced safely on Windows.
 $cargoRoot = if (-not [string]::IsNullOrWhiteSpace($env:CARGO_INSTALL_ROOT)) {
@@ -39,6 +53,24 @@ if ($backupExe) {
     Remove-Item -LiteralPath $backupExe -Force -ErrorAction SilentlyContinue
 }
 
+if ($Sign) {
+    $installedExe = if (Test-Path -LiteralPath $targetExe -PathType Leaf) {
+        $targetExe
+    } else {
+        (Get-Command teamy-git -ErrorAction Stop).Source
+    }
+
+    & $brokerCmd.Source sign `
+        $installedExe `
+        --tier app-code-signing `
+        --target-app teamy-git `
+        --purpose "Sign teamy-git binary" `
+        --requesting-app teamy-git-install
+    if ($LASTEXITCODE -ne 0) {
+        exit $LASTEXITCODE
+    }
+}
+
 # Notify Windows Explorer that the executable's embedded icon may have changed so cached thumbnails refresh.
 if ($IsWindows -or $env:OS -eq 'Windows_NT') {
     try {
@@ -66,3 +98,15 @@ public static class ShellIconNotify {
 Write-Host "Now in PATH:"
 (Get-Command teamy-git).Source
 teamy-git --version
+
+if ($SignScripts) {
+    & $brokerCmd.Source sign `
+        $PSCommandPath `
+        --tier app-code-signing `
+        --target-app teamy-git-scripts `
+        --purpose "Sign teamy-git PowerShell script" `
+        --requesting-app teamy-git-install
+    if ($LASTEXITCODE -ne 0) {
+        exit $LASTEXITCODE
+    }
+}
