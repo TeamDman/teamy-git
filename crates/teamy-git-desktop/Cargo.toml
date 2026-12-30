@@ -11,7 +11,7 @@ publish = false
 [dependencies]
 blake3 = "1.8.7"
 chrono.workspace = true
-cloud_terrastodon_ui_shell = { path = "D:/Repos/Azure/Cloud-Terrastodon/crates/ui_shell" }
+cloud_terrastodon_ui_shell = { git = "https://github.com/AAFC-Cloud/Cloud-Terrastodon.git", rev = "d27f6b802096ef8e3d6db1f45910889d3190216e" }
 facet.workspace = true
 facet-json.workspace = true
 eframe.workspace = true
