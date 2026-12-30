@@ -5,7 +5,6 @@ use eframe::egui::Context;
 use eframe::egui::Event;
 use eframe::egui::InputState;
 use eframe::egui::Key;
-use eframe::egui::PointerButton;
 use std::time::Instant;
 use teamy_git_review::hotkeys::ActionId;
 use teamy_git_review::hotkeys::ChordDispatchOutcome;
@@ -16,7 +15,6 @@ use teamy_git_review::hotkeys::KeyModifiersState;
 use teamy_git_review::hotkeys::KeySequence;
 use teamy_git_review::hotkeys::KeyStroke;
 use teamy_git_review::hotkeys::RecorderEscapeAction;
-use teamy_git_review::hotkeys::ReviewAction;
 
 fn current_modifiers(input: &InputState) -> KeyModifiersState {
     let mut held = input.modifiers;
@@ -291,7 +289,6 @@ pub(super) fn resolve_events_with_dispatcher(
         dispatcher.cancel();
         return (Vec::new(), false);
     }
-    let review = matches!(context, HotkeyContext::Review | HotkeyContext::Selection);
     let mut actions = Vec::new();
     let mut shell = true;
     // The shell uses loose modifier matching. Only let it inspect an exact,
@@ -358,24 +355,7 @@ pub(super) fn resolve_events_with_dispatcher(
                         shell = false;
                     }
                 }
-                Event::PointerButton {
-                    button,
-                    pressed: true,
-                    ..
-                } => {
-                    dispatcher.cancel();
-                    if review {
-                        let action = match button {
-                            PointerButton::Extra1 => ReviewAction::Back,
-                            PointerButton::Extra2 => ReviewAction::Forward,
-                            _ => return true,
-                        };
-                        actions.push(ActionId::Reader(action));
-                        shell = false;
-                        return false;
-                    }
-                }
-                Event::WindowFocused(false) => {
+                Event::PointerButton { pressed: true, .. } | Event::WindowFocused(false) => {
                     dispatcher.cancel();
                 }
                 _ => {}

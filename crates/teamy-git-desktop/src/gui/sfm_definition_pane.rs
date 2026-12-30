@@ -215,6 +215,26 @@ impl SfmDefinitionPane {
         }
     }
 
+    pub(super) fn has_focused_preview(&self, ctx: &Context) -> bool {
+        if !self.open {
+            return false;
+        }
+        let Some(focused) = ctx.memory(Memory::focused) else {
+            return false;
+        };
+        [Some(self.active), self.comparison]
+            .into_iter()
+            .flatten()
+            .any(|tab_id| {
+                self.tabs
+                    .iter()
+                    .find(|(tab, _)| *tab == tab_id)
+                    .map_or(&self.follow, |(_, tab)| tab)
+                    .cursor
+                    .is_some_and(|(id, _, _)| id == focused)
+            })
+    }
+
     pub(super) fn navigate_focused(&mut self, ctx: &Context, forward: bool) -> bool {
         if !self.open {
             return false;

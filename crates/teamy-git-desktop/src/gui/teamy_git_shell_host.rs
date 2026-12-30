@@ -33,12 +33,11 @@ use cloud_terrastodon_ui_shell::shell_theme_views::theme_resource_header;
 use eframe::egui::Color32;
 use eframe::egui::Context;
 use eframe::egui::Frame;
-#[cfg(test)]
 use eframe::egui::Key;
 use eframe::egui::Margin;
-#[cfg(test)]
 use eframe::egui::Modifiers;
 use eframe::egui::Painter;
+use eframe::egui::PointerButton;
 use eframe::egui::Rect;
 use eframe::egui::Stroke;
 use eframe::egui::Ui;
@@ -279,19 +278,29 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
             TeamyGitRoute::Workspace => Cow::Borrowed("Workspace"),
             TeamyGitRoute::Hotkeys => Cow::Borrowed("Hotkeys"),
             TeamyGitRoute::Themes => Cow::Borrowed("Themes"),
-            TeamyGitRoute::Theme { theme_id, .. } => {
+            TeamyGitRoute::Theme { theme_id, section } => {
                 let store = ShellThemeStore::cached(&self.ctx);
-                if let Some(theme) = store.get(theme_id) {
-                    Cow::Owned(theme.name.clone())
+                let base = store.get(theme_id).map_or_else(
+                    || Cow::Borrowed(theme_id.as_str()),
+                    |t| Cow::Owned(t.name.clone()),
+                );
+                if *section == ShellThemeSection::Overview {
+                    base
                 } else {
-                    Cow::Borrowed(theme_id.as_str())
+                    Cow::Owned(format!("{base} · {}", section.label()))
                 }
             }
-            TeamyGitRoute::Review { session_id, .. } => {
-                if let Some(title) = self.review_label_for(session_id) {
-                    Cow::Owned(title)
+            TeamyGitRoute::Review {
+                session_id,
+                section,
+            } => {
+                let base = self
+                    .review_label_for(session_id)
+                    .map_or_else(|| Cow::Borrowed(session_id.as_str()), Cow::Owned);
+                if *section == TeamyGitReviewSection::ChangeList {
+                    base
                 } else {
-                    Cow::Borrowed(session_id.as_str())
+                    Cow::Owned(format!("{base} · {}", section.label()))
                 }
             }
             TeamyGitRoute::ReviewFile { path, .. } => Cow::Borrowed(path.file_name()),
@@ -683,6 +692,29 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
         PortalShell::show_default_omnibar(self, ui, window, accept)
     }
 
+    fn handle_history_input(&mut self, ui: &Ui) {
+        if let Some(active) = &mut self.active
+            && active.sfm_definition.has_focused_preview(ui.ctx())
+        {
+            let (back, forward) = ui.input_mut(|input| {
+                let back = input.consume_key(Modifiers::ALT, Key::ArrowLeft)
+                    || input.pointer.button_pressed(PointerButton::Extra1);
+                let forward = input.consume_key(Modifiers::ALT, Key::ArrowRight)
+                    || input.pointer.button_pressed(PointerButton::Extra2);
+                (back, forward)
+            });
+            if back {
+                let _ = active.sfm_definition.navigate_focused(ui.ctx(), false);
+                return;
+            }
+            if forward {
+                let _ = active.sfm_definition.navigate_focused(ui.ctx(), true);
+                return;
+            }
+        }
+        PortalShell::handle_default_history_input(self, ui);
+    }
+
     fn on_tabs_changed(&mut self) {
         self.sync_active_tab_session();
     }
@@ -907,6 +939,7 @@ impl ReviewGuiApp {
                 };
                 let mut commands = false;
                 let mut compare = false;
+                let mut shell_open = None;
                 if let Some(review) = target {
                     if is_active && self.tabs.active_pane() == pane {
                         review.explorer.probe = self
@@ -914,7 +947,11 @@ impl ReviewGuiApp {
                             .as_ref()
                             .map(|_| super::ExplorerProbe::new(&review.state));
                     }
-                    review.show_reader(ui, &mut self.notice, &mut commands, &mut compare);
+                    shell_open =
+                        review.show_reader(ui, &mut self.notice, &mut commands, &mut compare);
+                }
+                if let Some(open) = shell_open {
+                    self.shell_opens.push(open);
                 }
                 if compare && ui.is_enabled() {
                     self.compare_action(CompareAction::Resume, None);
@@ -1097,7 +1134,9 @@ mod tests {
     use eframe::egui::Pos2;
     use eframe::egui::RawInput;
     use eframe::egui::Shape;
+    use eframe::egui::Vec2;
     use tokio::runtime::Builder;
+    use tokio::runtime::Runtime;
     use tokio::sync::mpsc;
 
     fn texts(output: &FullOutput) -> Vec<String> {
@@ -1272,7 +1311,6 @@ mod tests {
     /// Exercise widgets inside egui only. Inspect platform commands without
     /// forwarding them to an operating system window or clipboard.
     fn click_reader(ctx: &Context, app: &mut ReviewGuiApp, label: &str) -> FullOutput {
-        use eframe::egui::PointerButton;
         let mut frame = |events| {
             let mut raw = RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1280., 800.))),
@@ -1778,5 +1816,383 @@ mod tests {
             app.active.as_ref().unwrap().state.view.render_mode,
             initial_render_mode
         );
+    }
+
+    fn press_key(
+        ctx: &Context,
+        app: &mut ReviewGuiApp,
+        key: Key,
+        modifiers: Modifiers,
+    ) -> FullOutput {
+        let screen = Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 800.0));
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(screen),
+                focused: true,
+                events: vec![
+                    Event::Key {
+                        key,
+                        physical_key: Some(key),
+                        pressed: true,
+                        repeat: false,
+                        modifiers,
+                    },
+                    Event::Key {
+                        key,
+                        physical_key: Some(key),
+                        pressed: false,
+                        repeat: false,
+                        modifiers,
+                    },
+                ],
+                ..RawInput::default()
+            },
+            |ui| app.draw(ui),
+        );
+        output.textures_delta.clear();
+        output
+    }
+
+    fn draw_app_frame_with(
+        ctx: &Context,
+        app: &mut ReviewGuiApp,
+        size: Vec2,
+        events: Vec<Event>,
+    ) -> FullOutput {
+        let screen = Rect::from_min_size(Pos2::ZERO, size);
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(screen),
+                focused: true,
+                events,
+                ..RawInput::default()
+            },
+            |ui| app.draw(ui),
+        );
+        output.textures_delta.clear();
+        output
+    }
+
+    fn draw_app_frame(ctx: &Context, app: &mut ReviewGuiApp, events: Vec<Event>) -> FullOutput {
+        draw_app_frame_with(ctx, app, vec2(1280.0, 800.0), events)
+    }
+
+    fn headless_app_for_state(
+        state: super::super::ReviewWindowState,
+    ) -> (Runtime, Context, ReviewGuiApp) {
+        let store = state.store.clone();
+        let launcher = SessionLauncherState::load(&store);
+        let runtime = Builder::new_current_thread().enable_all().build().unwrap();
+        let _guard = runtime.enter();
+        let ctx = Context::default();
+        theme::configure(&ctx);
+        let (tx, ipc_rx) = mpsc::channel(8);
+        let server = WindowIpcServer::start(
+            store.app_home().clone(),
+            tx,
+            WindowIpcServer::egui_waker(ctx.clone()),
+        )
+        .unwrap();
+        let mut app = ReviewGuiApp::new(
+            store,
+            launcher,
+            Some(state),
+            None,
+            server,
+            ipc_rx,
+            ctx.clone(),
+        );
+        app.display = WindowDisplay::Headless;
+        (runtime, ctx, app)
+    }
+
+    #[test]
+    fn f10_toggles_navigation_bars_across_home_reader_and_review_file() {
+        use teamy_git_review::hotkeys::ActionId;
+        use teamy_git_review::hotkeys::HotkeyRegistry;
+        use teamy_git_review::hotkeys::ShellAction;
+
+        let registry = HotkeyRegistry::default();
+        assert_eq!(
+            registry.shortcut(ActionId::Shell(ShellAction::ToggleNavigationBars)),
+            "F10"
+        );
+        assert!(registry.actions().iter().any(|info| {
+            info.action == "shell.toggleNavigationBars" && !info.editable && info.keys == ["F10"]
+        }));
+
+        let (_dir, state) = markdown_fixture("# Hello Review\n");
+        let session = state.session.session_id.clone();
+        let (_runtime, ctx, mut app) = headless_app_for_state(state);
+        let pane = app.tabs().active_pane();
+        let file_a = RepoRelativePath::parse("a.md").unwrap();
+
+        for (route, expected_omnibar) in [
+            (
+                TeamyGitRoute::review_section(session.clone(), TeamyGitReviewSection::Reader),
+                "teamy-git review show",
+            ),
+            (
+                TeamyGitRoute::review_file(session, file_a),
+                "teamy-git review show",
+            ),
+            (TeamyGitRoute::Home, "teamy-git home"),
+        ] {
+            app.tabs_mut().navigate_current(route);
+            app.sync_active_tab_session();
+            let shown = draw_app_frame(&ctx, &mut app, vec![]);
+            assert!(!app.tabs().navigation_bars_hidden(pane));
+            assert!(
+                texts(&shown).iter().any(|t| t.contains(expected_omnibar)),
+                "Omnibar missing before F10: {:?}",
+                texts(&shown)
+            );
+
+            // Shift+F10 must not toggle navigation bars.
+            let _ = press_key(&ctx, &mut app, Key::F10, Modifiers::SHIFT);
+            assert!(!app.tabs().navigation_bars_hidden(pane));
+
+            // F10 hides omnibar and breadcrumbs.
+            let hidden = press_key(&ctx, &mut app, Key::F10, Modifiers::NONE);
+            assert!(app.tabs().navigation_bars_hidden(pane));
+            assert!(
+                !texts(&hidden).iter().any(|t| t.contains(expected_omnibar)),
+                "Omnibar still visible after F10 hide"
+            );
+
+            // F10 again restores them.
+            let restored = press_key(&ctx, &mut app, Key::F10, Modifiers::NONE);
+            assert!(!app.tabs().navigation_bars_hidden(pane));
+            assert!(
+                texts(&restored)
+                    .iter()
+                    .any(|t| t.contains(expected_omnibar)),
+                "Omnibar missing after F10 restore"
+            );
+        }
+    }
+
+    fn click_at(
+        ctx: &Context,
+        app: &mut ReviewGuiApp,
+        pos: Pos2,
+        button: PointerButton,
+        modifiers: Modifiers,
+    ) {
+        for pressed in [true, false] {
+            let _ = draw_app_frame(
+                ctx,
+                app,
+                vec![
+                    Event::ModifiersChanged(modifiers),
+                    Event::PointerMoved(pos),
+                    Event::PointerButton {
+                        pos,
+                        button,
+                        pressed,
+                        modifiers,
+                    },
+                ],
+            );
+        }
+        if !modifiers.is_none() {
+            let _ = draw_app_frame(ctx, app, vec![Event::ModifiersChanged(Modifiers::NONE)]);
+        }
+    }
+
+    fn find_text_center(frame: &FullOutput, label: &str, min_x: f32) -> Pos2 {
+        frame
+            .shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                Shape::Text(text)
+                    if text.galley.text() == label
+                        && text.visual_bounding_rect().left() > min_x =>
+                {
+                    Some(text.visual_bounding_rect().center())
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("missing text {label:?} at x > {min_x}"))
+    }
+
+    #[test]
+    fn reader_omits_duplicate_inner_tabs_and_inner_history_buttons() {
+        let (_dir, mut state) = markdown_fixture("# Hello Review\n");
+        let a = RepoRelativePath::parse("a.md").unwrap();
+        let b = RepoRelativePath::parse("b.md").unwrap();
+        // Open both files in StoredView.open_tabs so an old inner tab bar would have shown both.
+        state.select_file(b, None).unwrap();
+        state.select_file(a, None).unwrap();
+        assert_eq!(state.view.open_tabs.len(), 2);
+
+        let session = state.session.session_id.clone();
+        let (_runtime, ctx, mut app) = headless_app_for_state(state);
+
+        // Navigate ChangeTree -> Reader so visit breadcrumbs have two consecutive review visits.
+        let change_tree =
+            TeamyGitRoute::review_section(session.clone(), TeamyGitReviewSection::ChangeTree);
+        let reader_route = TeamyGitRoute::review_section(session, TeamyGitReviewSection::Reader);
+        app.tabs_mut().navigate_current(change_tree);
+        app.tabs_mut().navigate_current(reader_route);
+        app.sync_active_tab_session();
+
+        let wide = vec2(1920.0, 900.0);
+        let _ = draw_app_frame_with(&ctx, &mut app, wide, vec![]);
+        let frame = draw_app_frame_with(&ctx, &mut app, wide, vec![]);
+        let rendered = texts(&frame);
+
+        // Visit breadcrumbs must distinguish Change tree vs Reader instead of duplicating identical text.
+        assert!(
+            rendered.iter().any(|t| t.contains("· Change tree")),
+            "Missing Change tree visit breadcrumb label: {rendered:?}"
+        );
+        assert!(
+            rendered.iter().any(|t| t.contains("· Reader")),
+            "Missing Reader visit breadcrumb label: {rendered:?}"
+        );
+
+        // Browse pinned files remains accessible directly in the Reader toolbar.
+        assert!(
+            rendered.iter().any(|t| t == "Browse"),
+            "Missing Browse button in Reader toolbar: {rendered:?}"
+        );
+
+        // No duplicate inner horizontal file tab close buttons ("×") or inner "←"/"→" history buttons
+        // may render inside the Reader diff area (x > 220 is past the left vertical PortalShell tabs rail).
+        let inner_close_buttons: Vec<_> = frame
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                Shape::Text(text)
+                    if text.galley.text() == "×" && text.visual_bounding_rect().left() > 220.0 =>
+                {
+                    Some(text.visual_bounding_rect())
+                }
+                _ => None,
+            })
+            .collect();
+        assert!(
+            inner_close_buttons.is_empty(),
+            "Found unexpected inner horizontal tab close buttons in Reader: {inner_close_buttons:?}"
+        );
+        let inner_history_arrows: Vec<_> = frame
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                Shape::Text(text)
+                    if matches!(text.galley.text(), "←" | "→")
+                        && text.visual_bounding_rect().top() > 80.0 =>
+                {
+                    Some((text.galley.text().to_owned(), text.visual_bounding_rect()))
+                }
+                _ => None,
+            })
+            .collect();
+        assert!(
+            inner_history_arrows.is_empty(),
+            "Found unexpected duplicate inner Back/Forward buttons in Reader: {inner_history_arrows:?}"
+        );
+    }
+
+    #[test]
+    fn reader_changed_files_opens_portal_shell_vertical_tabs_and_handles_shell_shortcuts() {
+        let (_dir, state) = markdown_fixture("# Hello Review\n");
+        let b = RepoRelativePath::parse("b.md").unwrap();
+        let session = state.session.session_id.clone();
+        let (_runtime, ctx, mut app) = headless_app_for_state(state);
+
+        let change_tree =
+            TeamyGitRoute::review_section(session.clone(), TeamyGitReviewSection::ChangeTree);
+        let reader_route =
+            TeamyGitRoute::review_section(session.clone(), TeamyGitReviewSection::Reader);
+        app.tabs_mut().navigate_current(change_tree.clone());
+        app.tabs_mut().navigate_current(reader_route.clone());
+        app.sync_active_tab_session();
+
+        let _ = draw_app_frame(&ctx, &mut app, vec![]);
+        let frame = draw_app_frame(&ctx, &mut app, vec![]);
+
+        // Ctrl+click b.md in Changed files list opens a PortalShell vertical tab for ReviewFile.
+        let b_pos = find_text_center(&frame, "b.md", 220.0);
+        let tabs_before = app.tabs().len();
+        let ctrl = Modifiers::CTRL | Modifiers::COMMAND;
+        click_at(&ctx, &mut app, b_pos, PointerButton::Primary, ctrl);
+        let expected_file_route = TeamyGitRoute::review_file(session, b);
+        assert_eq!(app.tabs().len(), tabs_before + 1);
+        assert_eq!(app.tabs().active(), &reader_route);
+        assert!(
+            app.tabs()
+                .iter()
+                .any(|(_, tab, _)| tab.target() == &expected_file_route)
+        );
+
+        // Middle-click in Folder tree layout also opens a PortalShell vertical tab.
+        let tree_rev = app.active.as_ref().unwrap().state.view.view_revision;
+        app.active
+            .as_mut()
+            .unwrap()
+            .state
+            .configure_explorer(ExplorerAction::Layout(ExplorerLayout::Tree), tree_rev)
+            .unwrap();
+        let _ = draw_app_frame(&ctx, &mut app, vec![]);
+        let tree_frame = draw_app_frame(&ctx, &mut app, vec![]);
+        let b_tree_pos = find_text_center(&tree_frame, "b.md", 220.0);
+        let tabs_before_middle = app.tabs().len();
+        click_at(
+            &ctx,
+            &mut app,
+            b_tree_pos,
+            PointerButton::Middle,
+            Modifiers::NONE,
+        );
+        assert_eq!(app.tabs().len(), tabs_before_middle + 1);
+
+        // Shell tab & history shortcuts drive PortalShell's vertical tabs & history in Review.
+        let _ = press_key(&ctx, &mut app, Key::Tab, ctrl);
+        assert_eq!(app.tabs().active(), &expected_file_route);
+        let _ = press_key(&ctx, &mut app, Key::Tab, ctrl | Modifiers::SHIFT);
+        assert_eq!(app.tabs().active(), &reader_route);
+        let _ = press_key(&ctx, &mut app, Key::Tab, ctrl);
+        assert_eq!(app.tabs().active(), &expected_file_route);
+        let tabs_before_close = app.tabs().len();
+        let _ = press_key(&ctx, &mut app, Key::W, ctrl);
+        assert_eq!(app.tabs().len(), tabs_before_close - 1);
+
+        // Return to Reader tab: plain click switches file in-place; Alt+Left/Right navigate history.
+        let reader_index = app
+            .tabs()
+            .iter()
+            .find_map(|(i, tab, _)| (tab.target() == &reader_route).then_some(i))
+            .expect("Reader tab still open");
+        app.tabs_mut().select(reader_index);
+        app.sync_active_tab_session();
+        let _ = draw_app_frame(&ctx, &mut app, vec![]);
+        let tabs_before_plain = app.tabs().len();
+        let plain_frame = draw_app_frame(&ctx, &mut app, vec![]);
+        let a_pos = find_text_center(&plain_frame, "a.md", 220.0);
+        click_at(
+            &ctx,
+            &mut app,
+            a_pos,
+            PointerButton::Primary,
+            Modifiers::NONE,
+        );
+        assert_eq!(app.tabs().len(), tabs_before_plain);
+        assert_eq!(
+            app.active
+                .as_ref()
+                .unwrap()
+                .state
+                .view
+                .selected_file
+                .as_ref()
+                .map(RepoRelativePath::as_str),
+            Some("a.md")
+        );
+        let _ = press_key(&ctx, &mut app, Key::ArrowLeft, Modifiers::ALT);
+        assert_eq!(app.tabs().active(), &change_tree);
+        let _ = press_key(&ctx, &mut app, Key::ArrowRight, Modifiers::ALT);
+        assert_eq!(app.tabs().active(), &reader_route);
     }
 }

@@ -734,7 +734,7 @@ fn live_recorder_captures_super_modifier_and_suspends_app_hotkeys() {
     let mut state = Hotkeys::new(&AppHome(dir.path().to_owned()), &ctx);
 
     state.start_capture(TOGGLE, Some(seq("V")));
-    // Pressing Ctrl+W while recording records Ctrl+W instead of firing review.closeTab.
+    // Pressing Ctrl+W while recording records Ctrl+W instead of firing shell.closeTab.
     assert_eq!(dispatch(&ctx, &mut state, Key::W, Modifiers::CTRL), []);
     assert!(!state.shell_enabled);
     assert_eq!(

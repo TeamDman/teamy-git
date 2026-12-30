@@ -85,7 +85,9 @@ fn binary_entry_point_uses_one_guarded_model_without_a_window() {
         assert!(run(home, &[command, "--help"]).status.success());
     }
     assert!(success(home, &["actions"]).contains("review.markReviewedAndAdvance"));
+    assert!(success(home, &["actions"]).contains("shell.toggleNavigationBars"));
     assert!(success(home, &["defaults"]).contains("Shift+V"));
+    assert!(success(home, &["defaults"]).contains("F10"));
     let before = report(home, &["list"]);
     assert_eq!(keys(&before), &["V"]);
     assert!(!home.join("keybindings.json").exists());

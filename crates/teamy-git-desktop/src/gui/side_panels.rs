@@ -1,8 +1,10 @@
 use super::AttachedReviewSession;
 use super::PaneDivider;
 use super::UiAction;
+use super::teamy_git_route::TeamyGitRoute;
 use super::theme;
 use crate::domain::LayoutUpdate;
+use cloud_terrastodon_ui_shell::shell_tab_open::ShellTabOpen;
 use eframe::egui::Frame;
 use eframe::egui::Id;
 use eframe::egui::Margin;
@@ -11,7 +13,11 @@ use eframe::egui::ScrollArea;
 use eframe::egui::Ui;
 
 impl AttachedReviewSession {
-    pub(super) fn side_panels(&mut self, ui: &mut Ui, notice: &mut Option<String>) {
+    pub(super) fn side_panels(
+        &mut self,
+        ui: &mut Ui,
+        notice: &mut Option<String>,
+    ) -> Option<ShellTabOpen<TeamyGitRoute>> {
         const MIN_READER: f32 = 386.;
         const MIN_DRAFTS: f32 = 200.;
         let area = ui.available_rect_before_wrap();
@@ -22,6 +28,7 @@ impl AttachedReviewSession {
         let revision = view.view_revision;
         let key = Id::new((&view.session_id, &view.view_id, revision));
         let mut update = LayoutUpdate::default();
+        let mut shell_open = None;
 
         let palette = theme::palette(ui);
         if view.explorer_visible {
@@ -32,7 +39,7 @@ impl AttachedReviewSession {
                 .max(min);
             let (size, change) = PaneDivider::Explorer.size(ui, key, area, explorer, min..=limit);
             update.explorer_percent = change;
-            let search = Panel::left("explorer")
+            let (search, open) = Panel::left("explorer")
                 .exact_size(size)
                 .frame(
                     Frame::new()
@@ -45,6 +52,7 @@ impl AttachedReviewSession {
             if search {
                 self.action(UiAction::SearchFiles, notice);
             }
+            shell_open = open;
         }
         if self.state.view.drafts_visible {
             let min = (width * 0.15).max(MIN_DRAFTS);
@@ -72,5 +80,6 @@ impl AttachedReviewSession {
         {
             *notice = Some(error.to_string());
         }
+        shell_open
     }
 }

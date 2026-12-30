@@ -53,6 +53,7 @@ pub enum ReviewAction {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ShellAction {
     Address,
+    ToggleNavigationBars,
     ToggleTabLabels,
     ToggleTabs,
     ToggleNavLabels,
@@ -117,12 +118,12 @@ pub struct ActionSpec {
 }
 
 catalog! {
-    Reader(ReviewAction::Back) => ("review.back", Review, ["Alt+Left"]),
-    Reader(ReviewAction::Forward) => ("review.forward", Review, ["Alt+Right"]),
-    Reader(ReviewAction::CloseTab) => ("review.closeTab", Review, ["Ctrl+W"]),
-    Reader(ReviewAction::CloseAllTabs) => ("review.closeAllTabs", Review, ["Ctrl+Shift+W"]),
-    Reader(ReviewAction::NextTab) => ("review.nextTab", Review, ["Ctrl+Tab"]),
-    Reader(ReviewAction::PreviousTab) => ("review.previousTab", Review, ["Ctrl+Shift+Tab"]),
+    Reader(ReviewAction::Back) => ("review.back", Review, []),
+    Reader(ReviewAction::Forward) => ("review.forward", Review, []),
+    Reader(ReviewAction::CloseTab) => ("review.closeTab", Review, []),
+    Reader(ReviewAction::CloseAllTabs) => ("review.closeAllTabs", Review, []),
+    Reader(ReviewAction::NextTab) => ("review.nextTab", Review, []),
+    Reader(ReviewAction::PreviousTab) => ("review.previousTab", Review, []),
     Reader(ReviewAction::ToggleExplorer) => ("review.toggleExplorer", Review, ["Ctrl+Shift+E"]),
     Reader(ReviewAction::ToggleTree) => ("review.toggleTree", Review, ["Ctrl+Shift+L"]),
     Reader(ReviewAction::RevealFile) => ("review.revealFile", Review, ["Ctrl+Shift+R"]),
@@ -167,6 +168,7 @@ catalog! {
     FindRepository => ("workspace.findRepository", Launcher, ["Ctrl+P"]),
     Submit => ("launcher.submit", Form, ["Ctrl+Enter"]),
     Shell(ShellAction::Address) => ("shell.address", Window, ["Ctrl+L"]),
+    Shell(ShellAction::ToggleNavigationBars) => ("shell.toggleNavigationBars", Window, ["F10"]),
     Shell(ShellAction::ToggleTabLabels) => ("shell.toggleTabLabels", Window, ["Ctrl+B"]),
     Shell(ShellAction::ToggleTabs) => ("shell.toggleTabs", Window, ["Ctrl+Shift+B"]),
     Shell(ShellAction::ToggleNavLabels) => ("shell.toggleNavLabels", Window, ["Ctrl+H"]),
@@ -174,12 +176,12 @@ catalog! {
     Shell(ShellAction::ReopenTab) => ("shell.reopenTab", Window, ["Ctrl+Shift+T"]),
     Shell(ShellAction::DuplicateTab) => ("shell.duplicateTab", Window, ["Ctrl+Shift+K"]),
     Shell(ShellAction::NewTab) => ("shell.newTab", OutsideReview, ["Ctrl+T"]),
-    Shell(ShellAction::CloseTab) => ("shell.closeTab", OutsideReview, ["Ctrl+W"]),
+    Shell(ShellAction::CloseTab) => ("shell.closeTab", Window, ["Ctrl+W"]),
     Shell(ShellAction::Refresh) => ("shell.refresh", OutsideReview, ["Ctrl+R"]),
-    Shell(ShellAction::NextTab) => ("shell.nextTab", OutsideReview, ["Ctrl+Tab"]),
-    Shell(ShellAction::PreviousTab) => ("shell.previousTab", OutsideReview, ["Ctrl+Shift+Tab"]),
-    Shell(ShellAction::Back) => ("shell.back", OutsideReview, ["Alt+Left"]),
-    Shell(ShellAction::Forward) => ("shell.forward", OutsideReview, ["Alt+Right"]),
+    Shell(ShellAction::NextTab) => ("shell.nextTab", Window, ["Ctrl+Tab"]),
+    Shell(ShellAction::PreviousTab) => ("shell.previousTab", Window, ["Ctrl+Shift+Tab"]),
+    Shell(ShellAction::Back) => ("shell.back", Window, ["Alt+Left"]),
+    Shell(ShellAction::Forward) => ("shell.forward", Window, ["Alt+Right"]),
 }
 
 impl ActionId {

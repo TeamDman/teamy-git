@@ -4,13 +4,16 @@ use super::ReviewIcon;
 use super::ReviewWindowState;
 use super::compact_name;
 use super::jar_filter;
+use super::teamy_git_route::TeamyGitRoute;
 use super::theme;
 use crate::domain::ExplorerAction as Action;
 use crate::domain::ExplorerLayout;
 use crate::domain::ExplorerSort;
 use crate::domain::FileChangeKind;
+use crate::domain::SessionId;
 use crate::operations::TreeEntry;
 use crate::operations::TreeRow;
+use cloud_terrastodon_ui_shell::shell_tab_open::ShellTabOpen;
 use cloud_terrastodon_ui_shell::shell_theme_palette::ShellThemePalette;
 use eframe::egui;
 use eframe::egui::Align2;
@@ -111,12 +114,14 @@ impl ChangedFiles {
         state: &mut ReviewWindowState,
         notice: &mut Option<String>,
         open_first: bool,
-    ) {
+    ) -> Option<ShellTabOpen<TeamyGitRoute>> {
         let pos = self.cursor_offset(ui, state, Self::TREE_HEIGHT, state.tree_rows.len());
         let target = state.take_explorer_target();
+        let session_id = state.session.session_id.clone();
         let rows = &state.tree_rows;
         let selected = state.view.selected_file.as_ref();
         let mut chosen = None;
+        let mut shell_open = None;
         let mut hovered = None;
         let mut scroll = ScrollArea::vertical()
             .id_salt("changed-tree")
@@ -155,9 +160,12 @@ impl ChangedFiles {
             for i in visible {
                 let row = &rows[i];
                 let current = Some(&row.path) == selected && !row.is_folder();
-                let (clicked, hover) = self.tree_row(ui, i, row, current);
+                let (clicked, open, hover) = self.tree_row(ui, &session_id, i, row, current);
                 if clicked {
                     chosen = Some(i);
+                }
+                if open.is_some() {
+                    shell_open = open;
                 }
                 if hover && !row.is_folder() {
                     hovered = Some(row.path.clone());
@@ -166,14 +174,16 @@ impl ChangedFiles {
         });
         self.scroll_y = shown.state.offset.y;
         state.explorer_first = self.first;
-        let hover = self.hover_target(
-            ui,
-            hovered,
-            state.view.explorer_hover_preview && chosen.is_none() && !open_first,
-        );
-        if let Some(path) = hover {
+        let hover_enabled = state.view.explorer_hover_preview
+            && chosen.is_none()
+            && shell_open.is_none()
+            && !open_first;
+        if let Some(path) = self.hover_target(ui, hovered, hover_enabled) {
             self.preview_hovered(state, path, notice);
-            return;
+            return None;
+        }
+        if shell_open.is_some() {
+            return shell_open;
         }
         let result = if let Some(i) = chosen {
             let row = &rows[i];
@@ -201,6 +211,7 @@ impl ChangedFiles {
         if let Err(error) = result {
             *notice = Some(error.to_string());
         }
+        None
     }
 
     #[expect(
@@ -210,10 +221,11 @@ impl ChangedFiles {
     fn tree_row(
         &mut self,
         ui: &mut Ui,
+        session_id: &SessionId,
         index: usize,
         row: &TreeRow,
         selected: bool,
-    ) -> (bool, bool) {
+    ) -> (bool, Option<ShellTabOpen<TeamyGitRoute>>, bool) {
         let focused = self.focused_index == Some(index);
         let (rect, response) =
             Self::row_button(ui, &row.path, selected, focused, Self::TREE_HEIGHT, 5.);
@@ -304,11 +316,13 @@ impl ChangedFiles {
             );
         }
         painter.galley(start - vec2(0., galley.size().y / 2.), galley, text_color);
+        let response = response.on_hover_text(Self::tree_tip(row));
         let hovered = response.hovered();
-        (
-            response.on_hover_text(Self::tree_tip(row)).clicked(),
-            hovered,
-        )
+        if row.is_folder() {
+            return (response.clicked(), None, hovered);
+        }
+        let (clicked, open) = Self::file_row_navigation(&response, session_id, &row.path);
+        (clicked, open, hovered)
     }
 
     fn tree_tip(row: &TreeRow) -> String {

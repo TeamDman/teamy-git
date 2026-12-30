@@ -65,6 +65,7 @@ impl ActionId {
             Self::FindRepository => ("Workspace", "Find repository"),
             Self::Shell(action) => match action {
                 ShellAction::Address => ("Navigation", "Focus address bar"),
+                ShellAction::ToggleNavigationBars => ("Navigation", "Toggle navigation bars"),
                 ShellAction::ToggleTabLabels => ("Tabs", "Toggle tab labels"),
                 ShellAction::ToggleTabs => ("Tabs", "Show / hide tabs"),
                 ShellAction::ToggleNavLabels => ("Navigation", "Toggle resource nav labels"),

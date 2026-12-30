@@ -1,7 +1,6 @@
 use super::AttachedReviewSession;
 use super::CommandPalette;
 use super::ReviewGuiApp;
-use super::ReviewIcon;
 use super::UiAction;
 use super::compact_name;
 use super::keybinding::action_hint;
@@ -10,21 +9,15 @@ use super::markdown_panes;
 use super::theme;
 use crate::domain::RepoRelativePath;
 use crate::domain::ReviewStatus;
-use crate::domain::TabAction;
 use crate::window_ipc::FindAction;
 use eframe::egui::Align;
 use eframe::egui::Button;
 use eframe::egui::Checkbox;
 use eframe::egui::FontId;
-use eframe::egui::Frame;
 use eframe::egui::Label;
 use eframe::egui::Layout;
 use eframe::egui::ProgressBar;
-use eframe::egui::RichText;
-use eframe::egui::ScrollArea;
-use eframe::egui::TextWrapMode;
 use eframe::egui::Ui;
-use eframe::egui::vec2;
 use teamy_git_review::hotkeys::ActionId;
 
 impl AttachedReviewSession {
@@ -210,6 +203,17 @@ impl AttachedReviewSession {
         compare: &mut bool,
     ) {
         self.show_resource_header_actions(ui, notice, commands, compare, false);
+        if ui
+            .add(Button::new("Browse").frame_when_inactive(false))
+            .on_hover_text(hint(
+                ui,
+                UiAction::BrowseHead,
+                "Browse pinned files, including unchanged files",
+            ))
+            .clicked()
+        {
+            self.action(UiAction::BrowseHead, notice);
+        }
         if self.state.markdown().is_some()
             && ui
                 .button("Links")
@@ -422,147 +426,6 @@ impl AttachedReviewSession {
         }
     }
 
-    fn file_tabs(&mut self, ui: &mut Ui, notice: &mut Option<String>, current: &RepoRelativePath) {
-        let palette = theme::palette(ui);
-        let mut chosen = None;
-        let mut action = None;
-        let width = (ui.available_width() - 46.).clamp(72., 240.);
-        let available = ui.available_width();
-        let reveal = self
-            .last_painted_tab
-            .as_ref()
-            .is_none_or(|(last, old_width)| last != current || available < *old_width);
-        ScrollArea::horizontal()
-            .animated(false)
-            .id_salt("open-files")
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 4.;
-                    ui.spacing_mut().button_padding = vec2(7., 4.);
-                    for tab in &self.state.view.open_tabs {
-                        let active = tab == current;
-                        let frame = if active {
-                            palette.selected_color()
-                        } else {
-                            palette.surface_color()
-                        };
-                        let row = Frame::new().fill(frame).corner_radius(6.).show(ui, |ui| {
-                            ui.horizontal(|ui| {
-                                ui.spacing_mut().item_spacing.x = 0.;
-                                let name = compact_name::path(
-                                    ui,
-                                    tab.file_name(),
-                                    &FontId::proportional(14.),
-                                    width - 18.,
-                                );
-                                let mut label = RichText::new(name).font(FontId::proportional(14.));
-                                let preview = self.state.view.preview_tab.as_ref() == Some(tab);
-                                if preview {
-                                    label = label.italics();
-                                }
-                                if active {
-                                    label = label.color(palette.accent_color());
-                                }
-                                let name = Button::new(label)
-                                    .min_size(vec2(0., 29.))
-                                    .frame_when_inactive(false)
-                                    .wrap_mode(TextWrapMode::Extend);
-                                let response = ui.add(name).on_hover_text(tab.as_str());
-                                if preview && response.double_clicked() {
-                                    action = Some(TabAction::Keep(Some(tab.clone())));
-                                }
-                                if response.clicked() && !active {
-                                    chosen = Some(tab.clone());
-                                }
-                                response.context_menu(|ui| {
-                                    if preview && ui.button("Keep open").clicked() {
-                                        action = Some(TabAction::Keep(Some(tab.clone())));
-                                        ui.close();
-                                    }
-                                    if ui.button("Close tab").clicked() {
-                                        action = Some(TabAction::Close(Some(tab.clone())));
-                                        ui.close();
-                                    }
-                                    if ui.button("Close other tabs").clicked() {
-                                        action = Some(TabAction::CloseOthers(Some(tab.clone())));
-                                        ui.close();
-                                    }
-                                    if ui.button("Close all tabs").clicked() {
-                                        action = Some(TabAction::CloseAll);
-                                        ui.close();
-                                    }
-                                });
-                                if ui
-                                    .add(Button::new("×").frame_when_inactive(false))
-                                    .on_hover_text(hint(
-                                        ui,
-                                        UiAction::CloseTab,
-                                        &format!("Close {}", tab.file_name()),
-                                    ))
-                                    .clicked()
-                                    || response.middle_clicked()
-                                {
-                                    action = Some(TabAction::Close(Some(tab.clone())));
-                                }
-                            });
-                        });
-                        if active && reveal {
-                            row.response.scroll_to_me(Some(Align::Center));
-                        }
-                    }
-                });
-            });
-        self.last_painted_tab = Some((current.clone(), available));
-        let result = if let Some(action) = action {
-            self.state.tab(action, self.state.view.view_revision)
-        } else if let Some(path) = chosen {
-            self.state.select_file(path, None)
-        } else {
-            return;
-        };
-        if let Err(error) = result {
-            *notice = Some(error.to_string());
-        }
-    }
-
-    fn history_buttons(&mut self, ui: &mut Ui, notice: &mut Option<String>) {
-        ui.scope(|ui| {
-            ui.spacing_mut().button_padding.x = 5.;
-            ui.spacing_mut().item_spacing.x = 2.;
-            ui.horizontal(|ui| {
-                for (action, label, hint, point) in [
-                    (
-                        UiAction::Back,
-                        "←",
-                        "Back",
-                        self.state.history.back.back().cloned(),
-                    ),
-                    (
-                        UiAction::Forward,
-                        "→",
-                        "Forward",
-                        self.state.history.forward.back().cloned(),
-                    ),
-                ] {
-                    let tip = point
-                        .as_ref()
-                        .map_or_else(|| hint.to_owned(), |p| format!("{hint}\n{}", p.path));
-                    if ui
-                        .add_enabled(
-                            point.is_some(),
-                            Button::new(label).frame_when_inactive(false),
-                        )
-                        .on_hover_text(tip)
-                        .on_disabled_hover_text(hint)
-                        .clicked()
-                    {
-                        self.action(action, notice);
-                    }
-                }
-            });
-        });
-    }
-
     fn line_totals(&self, ui: &mut Ui) {
         let Some(file) = self.state.current_file() else {
             return;
@@ -597,29 +460,5 @@ impl AttachedReviewSession {
         if added > 0 {
             ui.colored_label(palette.added_color(), format!("+{added}"));
         }
-    }
-
-    pub(super) fn tabs(&mut self, ui: &mut Ui, notice: &mut Option<String>) {
-        ui.horizontal(|ui| {
-            self.history_buttons(ui, notice);
-            if ReviewIcon::Folder
-                .button(
-                    ui,
-                    &hint(
-                        ui,
-                        UiAction::BrowseHead,
-                        "Browse pinned files, including unchanged files",
-                    ),
-                )
-                .clicked()
-            {
-                self.action(UiAction::BrowseHead, notice);
-            }
-            if let Some(current) = self.state.view.selected_file.clone() {
-                self.file_tabs(ui, notice, &current);
-            } else {
-                self.last_painted_tab = None;
-            }
-        });
     }
 }

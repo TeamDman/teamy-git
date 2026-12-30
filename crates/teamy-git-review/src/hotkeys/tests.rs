@@ -63,6 +63,37 @@ fn catalog_round_trips_and_scopes_do_not_shadow() {
         registry.resolve(seq("Ctrl+Enter"), HotkeyContext::Review),
         None
     );
+    for context in [
+        HotkeyContext::Other,
+        HotkeyContext::Launcher,
+        HotkeyContext::Review,
+        HotkeyContext::Selection,
+    ] {
+        assert_eq!(
+            registry.resolve(seq("F10"), context),
+            Some(ActionId::Shell(ShellAction::ToggleNavigationBars))
+        );
+        assert_eq!(
+            registry.resolve(seq("Ctrl+W"), context),
+            Some(ActionId::Shell(ShellAction::CloseTab))
+        );
+        assert_eq!(
+            registry.resolve(seq("Ctrl+Tab"), context),
+            Some(ActionId::Shell(ShellAction::NextTab))
+        );
+        assert_eq!(
+            registry.resolve(seq("Ctrl+Shift+Tab"), context),
+            Some(ActionId::Shell(ShellAction::PreviousTab))
+        );
+        assert_eq!(
+            registry.resolve(seq("Alt+Left"), context),
+            Some(ActionId::Shell(ShellAction::Back))
+        );
+        assert_eq!(
+            registry.resolve(seq("Alt+Right"), context),
+            Some(ActionId::Shell(ShellAction::Forward))
+        );
+    }
 }
 
 #[test]

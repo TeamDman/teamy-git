@@ -5,6 +5,7 @@ use super::ReviewIcon;
 use super::ReviewWindowState;
 use super::compact_name;
 use super::jar_filter;
+use super::teamy_git_route::TeamyGitRoute;
 use super::theme;
 use crate::domain::ExplorerFocus;
 use crate::domain::ExplorerRowAction;
@@ -13,7 +14,10 @@ use crate::domain::FileFilter;
 use crate::domain::GitFileMode;
 use crate::domain::RepoRelativePath;
 use crate::domain::ReviewStatus;
+use crate::domain::SessionId;
 use crate::operations::ChangedFileReport;
+use cloud_terrastodon_ui_shell::shell_icon::ShellIcon;
+use cloud_terrastodon_ui_shell::shell_tab_open::ShellTabOpen;
 use eframe::egui::Align;
 use eframe::egui::Align2;
 use eframe::egui::Button;
@@ -103,7 +107,7 @@ impl ChangedFiles {
         ui: &mut Ui,
         state: &mut ReviewWindowState,
         notice: &mut Option<String>,
-    ) -> bool {
+    ) -> (bool, Option<ShellTabOpen<TeamyGitRoute>>) {
         let compact = ui.available_height() < 320.;
         let search = ui
             .horizontal(|ui| {
@@ -164,7 +168,7 @@ impl ChangedFiles {
         ui.separator();
         if state.matching_files.is_empty() {
             if Self::explain_hidden(ui, state) {
-                return search;
+                return (search, None);
             }
             ui.label(theme::secondary(if state.files.is_empty() {
                 "This comparison has no changes."
@@ -175,18 +179,18 @@ impl ChangedFiles {
             } else {
                 "No files match this filter."
             }));
-            return search;
+            return (search, None);
         }
         ui.spacing_mut().item_spacing.y = 2.;
         self.first = None;
         self.names.prepare(&state.session.comparison, &state.files);
         self.keyboard(ui, state, notice);
-        if state.show_tree() {
-            self.tree(ui, state, notice, open_first);
+        let shell_open = if state.show_tree() {
+            self.tree(ui, state, notice, open_first)
         } else {
-            self.list(ui, state, notice, open_first);
-        }
-        search
+            self.list(ui, state, notice, open_first)
+        };
+        (search, shell_open)
     }
 
     fn list(
@@ -195,7 +199,7 @@ impl ChangedFiles {
         state: &mut ReviewWindowState,
         notice: &mut Option<String>,
         open_first: bool,
-    ) {
+    ) -> Option<ShellTabOpen<TeamyGitRoute>> {
         let mut scroll = ScrollArea::vertical()
             .id_salt("changed-files")
             .animated(false)
@@ -225,15 +229,20 @@ impl ChangedFiles {
         {
             scroll = scroll.vertical_scroll_offset(offset);
         }
+        let session_id = state.session.session_id.clone();
         let mut chosen = open_first.then_some(0);
+        let mut shell_open = None;
         let mut hovered = None;
         let shown = scroll.show_rows(ui, Self::HEIGHT, state.matching_files.len(), |ui, rows| {
             for i in rows {
                 let file = &state.files[state.matching_files[i]];
                 let selected = Some(&file.path) == state.view.selected_file.as_ref();
-                let (clicked, hover) = self.row(ui, i, file, selected);
+                let (clicked, open, hover) = self.row(ui, &session_id, i, file, selected);
                 if clicked {
                     chosen = Some(i);
+                }
+                if open.is_some() {
+                    shell_open = open;
                 }
                 if hover {
                     hovered = Some(file.path.clone());
@@ -245,11 +254,13 @@ impl ChangedFiles {
         let hover = self.hover_target(
             ui,
             hovered,
-            state.view.explorer_hover_preview && chosen.is_none(),
+            state.view.explorer_hover_preview && chosen.is_none() && shell_open.is_none(),
         );
         if let Some(path) = hover {
             self.preview_hovered(state, path, notice);
-        } else if let Some(i) = chosen {
+        } else if shell_open.is_none()
+            && let Some(i) = chosen
+        {
             let path = &state.files[state.matching_files[i]].path;
             if Some(path) != state.view.selected_file.as_ref()
                 && let Err(error) = state.preview_file(path.clone())
@@ -257,6 +268,7 @@ impl ChangedFiles {
                 *notice = Some(error.to_string());
             }
         }
+        shell_open
     }
 
     /// Align the preferred row to the top, with a full last page if possible.
@@ -648,13 +660,34 @@ impl ChangedFiles {
         label
     }
 
+    pub(super) fn file_row_navigation(
+        response: &Response,
+        session_id: &SessionId,
+        path: &RepoRelativePath,
+    ) -> (bool, Option<ShellTabOpen<TeamyGitRoute>>) {
+        match ShellTabOpen::from_navigation_item(
+            response,
+            || TeamyGitRoute::review_file(session_id.clone(), path.clone()),
+            |drag| {
+                path.file_name().clone_into(&mut drag.title);
+                drag.icon = ShellIcon::from_vector(|painter, rect, color| {
+                    ReviewIcon::File.paint(painter, rect, color);
+                });
+            },
+        ) {
+            Some(ShellTabOpen::Current(_)) => (true, None),
+            other => (false, other),
+        }
+    }
+
     fn row(
         &mut self,
         ui: &mut Ui,
+        session_id: &SessionId,
         index: usize,
         file: &ChangedFileReport,
         selected: bool,
-    ) -> (bool, bool) {
+    ) -> (bool, Option<ShellTabOpen<TeamyGitRoute>>, bool) {
         let focused = self.focused_index == Some(index);
         let (rect, response) =
             Self::row_button(ui, &file.path, selected, focused, Self::HEIGHT, 6.);
@@ -747,11 +780,10 @@ impl ChangedFiles {
                 },
             );
         }
+        let response = response.on_hover_text(Self::file_tip(file));
         let hovered = response.hovered();
-        (
-            response.on_hover_text(Self::file_tip(file)).clicked(),
-            hovered,
-        )
+        let (clicked, open) = Self::file_row_navigation(&response, session_id, &file.path);
+        (clicked, open, hovered)
     }
 
     fn file_tip(file: &ChangedFileReport) -> String {

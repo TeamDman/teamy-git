@@ -10,6 +10,7 @@ use super::StoreChangeWatcher;
 use super::TreeBrowser;
 use super::UiAction;
 use super::markdown_panes;
+use super::teamy_git_route::TeamyGitRoute;
 use super::theme;
 use crate::domain::DiffSide;
 use crate::domain::ExplorerAction;
@@ -31,6 +32,7 @@ use crate::window_ipc::FindAction;
 use crate::window_ipc::LinkAction;
 use crate::window_ipc::MethodAction;
 use crate::window_ipc::SearchAction;
+use cloud_terrastodon_ui_shell::shell_tab_open::ShellTabOpen;
 use eframe::egui::CentralPanel;
 use eframe::egui::Context;
 use eframe::egui::Frame;
@@ -58,7 +60,6 @@ pub struct AttachedReviewSession {
     pub(super) last_search: Option<Box<SearchPicker>>,
     pub(super) definitions: Arc<Mutex<DefinitionCache>>,
     pub(super) picker_action: Option<PickerAction>,
-    pub(super) last_painted_tab: Option<(RepoRelativePath, f32)>,
     pub(super) watcher_rx: mpsc::Receiver<()>,
     pub(super) _watcher: StoreChangeWatcher,
 }
@@ -86,20 +87,19 @@ impl AttachedReviewSession {
             definitions: Arc::default(),
             last_search: None,
             last_browser: None,
-            last_painted_tab: None,
             watcher_rx,
             _watcher: watcher,
         }
     }
 
-    /// Live review with its saved Explorer, draft split and per-view file tabs.
+    /// Live review with its saved Explorer and draft split; tabs live in `PortalShell`'s left rail.
     pub(super) fn show_reader(
         &mut self,
         ui: &mut Ui,
         notice: &mut Option<String>,
         commands: &mut bool,
         compare: &mut bool,
-    ) {
+    ) -> Option<ShellTabOpen<TeamyGitRoute>> {
         if theme::compact(ui)
             && let Some(path) = self.state.view.selected_file.as_ref()
         {
@@ -132,7 +132,7 @@ impl AttachedReviewSession {
                 });
             });
         ui.separator();
-        self.show_content(ui, notice, true);
+        self.show_content(ui, notice, true)
     }
 
     /// Compute the next or previous changed file in the current review order
@@ -181,10 +181,15 @@ impl AttachedReviewSession {
     /// Full-width single-file diff reader hosted inside a Portal Shell tab
     /// (`TeamyGitRoute::ReviewFile`), with no duplicate inner file tabs or explorer rail.
     pub(super) fn show_file_reader(&mut self, ui: &mut Ui, notice: &mut Option<String>) {
-        self.show_content(ui, notice, false);
+        let _ = self.show_content(ui, notice, false);
     }
 
-    fn show_content(&mut self, ui: &mut Ui, notice: &mut Option<String>, with_explorer: bool) {
+    fn show_content(
+        &mut self,
+        ui: &mut Ui,
+        notice: &mut Option<String>,
+        with_explorer: bool,
+    ) -> Option<ShellTabOpen<TeamyGitRoute>> {
         let palette = theme::palette(ui);
         Self::show_toolbar_notice(
             ui,
@@ -193,26 +198,29 @@ impl AttachedReviewSession {
             self.state.view.drafts_visible,
         );
         self.state.show_find(ui, notice);
-        if with_explorer {
-            self.side_panels(ui, notice);
-        } else if self.state.view.drafts_visible {
-            let max_width = (ui.available_width() * 0.45).max(240.0);
-            Panel::right("inline-file-drafts")
-                .resizable(true)
-                .default_size(300.0)
-                .min_size(220.0)
-                .max_size(max_width)
-                .frame(
-                    Frame::new()
-                        .fill(palette.canvas_color())
-                        .inner_margin(Margin::symmetric(16, 12)),
-                )
-                .show(ui, |ui| {
-                    egui::ScrollArea::vertical()
-                        .id_salt("inline-file-drafts-scroll")
-                        .show(ui, |ui| self.comments(ui, notice));
-                });
-        }
+        let shell_open = if with_explorer {
+            self.side_panels(ui, notice)
+        } else {
+            if self.state.view.drafts_visible {
+                let max_width = (ui.available_width() * 0.45).max(240.0);
+                Panel::right("inline-file-drafts")
+                    .resizable(true)
+                    .default_size(300.0)
+                    .min_size(220.0)
+                    .max_size(max_width)
+                    .frame(
+                        Frame::new()
+                            .fill(palette.canvas_color())
+                            .inner_margin(Margin::symmetric(16, 12)),
+                    )
+                    .show(ui, |ui| {
+                        egui::ScrollArea::vertical()
+                            .id_salt("inline-file-drafts-scroll")
+                            .show(ui, |ui| self.comments(ui, notice));
+                    });
+            }
+            None
+        };
         self.show_sfm_definition(ui, notice);
         // Let the editor consume the current input frame before committing it.
         if mem::take(&mut self.save_requested) && ui.is_enabled() {
@@ -227,9 +235,6 @@ impl AttachedReviewSession {
                     .inner_margin(Margin::symmetric(if narrow { 10 } else { 18 }, 6)),
             )
             .show(ui, |ui| {
-                if with_explorer {
-                    self.tabs(ui, notice);
-                }
                 self.show_file_diff_controls(ui, notice);
                 if let Some(action) = self.state.class_controls(ui) {
                     self.picker_action = Some(action);
@@ -253,6 +258,7 @@ impl AttachedReviewSession {
             .show(ui, |ui| ReviewBody::show(ui, &mut self.state))
             .inner;
         self.apply_markdown_click(click, notice);
+        shell_open
     }
 
     pub(super) fn apply_markdown_click(
