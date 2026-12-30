@@ -10,6 +10,7 @@ publish = false
 
 [dependencies]
 arbitrary.workspace = true
+chrono.workspace = true
 eyre.workspace = true
 facet.workspace = true
 facet-csv = { package = "teamy-facet-csv", version = "=0.50.0-rc.13" }

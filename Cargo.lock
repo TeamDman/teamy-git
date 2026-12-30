@@ -6038,6 +6038,7 @@ name = "teamy-git-cli"
 version = "0.1.0"
 dependencies = [
  "arbitrary",
+ "chrono",
  "eyre",
  "http-body-util",
  "hyper",
@@ -6078,6 +6079,7 @@ dependencies = [
  "cloud_terrastodon_ui_shell",
  "eframe",
  "eyre",
+ "gix",
  "image",
  "jiff",
  "raw-window-handle",

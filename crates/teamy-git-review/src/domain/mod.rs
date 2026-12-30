@@ -156,3 +156,11 @@ pub use tab_action::TabAction;
 
 mod review_status;
 pub use review_status::ReviewStatus;
+mod activity_window;
+pub use activity_window::ActivityWindow;
+mod checkout_kind;
+pub use checkout_kind::CheckoutKind;
+mod repo_dirty_summary;
+pub use repo_dirty_summary::RepoDirtySummary;
+mod repo_sync_status;
+pub use repo_sync_status::RepoSyncStatus;

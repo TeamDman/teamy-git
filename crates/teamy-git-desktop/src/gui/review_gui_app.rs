@@ -15,6 +15,7 @@ use super::PendingResize;
 use super::PendingScreen;
 use super::PendingWork;
 use super::PickerAction;
+use super::ReposActivityState;
 use super::ReviewPicker;
 use super::ReviewWindowState;
 use super::Screen;
@@ -99,6 +100,7 @@ pub struct ReviewGuiApp {
     pub(super) hotkeys: Hotkeys,
     pub(super) zoom: ReaderZoom,
     pub(super) launcher: LauncherScreen,
+    pub(super) repos_activity: ReposActivityState,
     pub(super) active: Option<AttachedReviewSession>,
     pub(super) open_reviews: HashMap<SessionId, AttachedReviewSession>,
     pub(super) tabs: PortalTabs<TeamyGitRoute>,
@@ -367,6 +369,7 @@ impl ReviewGuiApp {
     fn begin_frame(&mut self) {
         LiveWindowCapture::handle_events(&self.ctx);
         self.finish_switch();
+        self.repos_activity.poll();
         if *self.tabs.active() != TeamyGitRoute::Hotkeys && self.hotkeys.recording_search() {
             self.hotkeys.stop_search_recording();
         }
@@ -490,6 +493,7 @@ impl ReviewGuiApp {
                 form: launcher,
                 ..LauncherScreen::default()
             },
+            repos_activity: ReposActivityState::default(),
             notice,
             server,
             ipc_rx,
@@ -1541,6 +1545,7 @@ impl ReviewGuiApp {
                         TeamyGitRoute::Home
                         | TeamyGitRoute::CreateReview(_)
                         | TeamyGitRoute::Reviews
+                        | TeamyGitRoute::ReposActivity
                         | TeamyGitRoute::Workspace
                         | TeamyGitRoute::Hotkeys
                         | TeamyGitRoute::Themes

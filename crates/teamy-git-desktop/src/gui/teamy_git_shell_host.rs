@@ -63,6 +63,22 @@ fn paint_workspace(painter: &Painter, rect: Rect, color: Color32) {
     ReviewIcon::Folder.paint(painter, rect, color);
 }
 
+fn paint_repos_activity(painter: &Painter, rect: Rect, color: Color32) {
+    let scale = rect.width() / 24.0;
+    let stroke = Stroke::new(scale * 1.9, color);
+    let points = [
+        rect.min + vec2(3.0, 13.0) * scale,
+        rect.min + vec2(7.5, 13.0) * scale,
+        rect.min + vec2(10.5, 6.0) * scale,
+        rect.min + vec2(14.0, 18.0) * scale,
+        rect.min + vec2(17.0, 11.0) * scale,
+        rect.min + vec2(21.0, 11.0) * scale,
+    ];
+    for pair in points.windows(2) {
+        painter.line_segment([pair[0], pair[1]], stroke);
+    }
+}
+
 fn paint_review_tab(painter: &Painter, rect: Rect, color: Color32) {
     ReviewIcon::Branch.paint(painter, rect, color);
 }
@@ -259,6 +275,7 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
             TeamyGitRoute::Home => Cow::Borrowed("Home"),
             TeamyGitRoute::CreateReview(_) => Cow::Borrowed("Create Review"),
             TeamyGitRoute::Reviews => Cow::Borrowed("Reviews"),
+            TeamyGitRoute::ReposActivity => Cow::Borrowed("Repos Activity"),
             TeamyGitRoute::Workspace => Cow::Borrowed("Workspace"),
             TeamyGitRoute::Hotkeys => Cow::Borrowed("Hotkeys"),
             TeamyGitRoute::Themes => Cow::Borrowed("Themes"),
@@ -304,6 +321,7 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
             TeamyGitRoute::Home => ShellIcon::from_vector(paint_home),
             TeamyGitRoute::CreateReview(_) => ShellIcon::from_vector(paint_create),
             TeamyGitRoute::Reviews => ShellIcon::from_vector(paint_reviews),
+            TeamyGitRoute::ReposActivity => ShellIcon::from_vector(paint_repos_activity),
             TeamyGitRoute::Workspace => ShellIcon::from_vector(paint_workspace),
             TeamyGitRoute::Hotkeys => ShellIcon::Glyph("⌨"),
             TeamyGitRoute::Themes | TeamyGitRoute::Theme { .. } => ShellIcon::Glyph("◆"),
@@ -396,6 +414,7 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
             TeamyGitRoute::Home
             | TeamyGitRoute::CreateReview(_)
             | TeamyGitRoute::Reviews
+            | TeamyGitRoute::ReposActivity
             | TeamyGitRoute::Hotkeys
             | TeamyGitRoute::Workspace
             | TeamyGitRoute::Themes => None,
@@ -466,6 +485,7 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
             TeamyGitRoute::Home
             | TeamyGitRoute::CreateReview(_)
             | TeamyGitRoute::Reviews
+            | TeamyGitRoute::ReposActivity
             | TeamyGitRoute::Hotkeys
             | TeamyGitRoute::Workspace
             | TeamyGitRoute::Themes
@@ -499,6 +519,7 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
             route,
             TeamyGitRoute::Home
                 | TeamyGitRoute::Reviews
+                | TeamyGitRoute::ReposActivity
                 | TeamyGitRoute::Hotkeys
                 | TeamyGitRoute::Workspace
                 | TeamyGitRoute::Themes
@@ -524,6 +545,7 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
                 let _ = ShellThemeStore::reload(ui.ctx());
             }
             TeamyGitRoute::Hotkeys => self.hotkeys.refresh(ui.ctx()),
+            TeamyGitRoute::ReposActivity => self.repos_activity.start_refresh(ui.ctx()),
             TeamyGitRoute::Home
             | TeamyGitRoute::CreateReview(_)
             | TeamyGitRoute::Reviews
@@ -561,6 +583,13 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
                 ShellIcon::from_vector(paint_reviews),
                 TeamyGitRoute::Reviews,
                 matches!(active, TeamyGitRoute::Reviews),
+            ),
+            ShellNavItem::new(
+                "repos-activity",
+                "Repos Activity",
+                ShellIcon::from_vector(paint_repos_activity),
+                TeamyGitRoute::ReposActivity,
+                matches!(active, TeamyGitRoute::ReposActivity),
             ),
             ShellNavItem::new(
                 "workspace",
@@ -617,6 +646,7 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
             TeamyGitRoute::Home
             | TeamyGitRoute::CreateReview(_)
             | TeamyGitRoute::Reviews
+            | TeamyGitRoute::ReposActivity
             | TeamyGitRoute::Hotkeys
             | TeamyGitRoute::Workspace
             | TeamyGitRoute::Themes => None,
@@ -631,6 +661,7 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
             | TeamyGitRoute::Home
             | TeamyGitRoute::CreateReview(_)
             | TeamyGitRoute::Reviews
+            | TeamyGitRoute::ReposActivity
             | TeamyGitRoute::Hotkeys
             | TeamyGitRoute::Workspace
             | TeamyGitRoute::Themes
@@ -755,6 +786,9 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
                 if self.pending.is_none() && ui.is_enabled() {
                     self.shell_actions.extend(actions);
                 }
+            }
+            TeamyGitRoute::ReposActivity => {
+                self.show_repos_activity_view(ui);
             }
             TeamyGitRoute::Workspace => {
                 let (action, navigate) = self.launcher.show_shell_workspace(ui, &mut self.notice);
@@ -1126,6 +1160,7 @@ mod tests {
                 "New review",
             ),
             (TeamyGitRoute::Reviews, "Compare reviews"),
+            (TeamyGitRoute::ReposActivity, "Repos Activity"),
             (TeamyGitRoute::Workspace, "WORKSPACE FOLDERS"),
             (TeamyGitRoute::Hotkeys, "Shortcut"),
             (TeamyGitRoute::Themes, "Active theme cascade"),
@@ -1498,8 +1533,12 @@ mod tests {
         let ctx = Context::default();
         theme::configure(&ctx);
         let (tx, ipc_rx) = mpsc::channel(8);
-        let server =
-            WindowIpcServer::start(app_home, tx, WindowIpcServer::egui_waker(ctx.clone())).unwrap();
+        let server = WindowIpcServer::start(
+            app_home.clone(),
+            tx,
+            WindowIpcServer::egui_waker(ctx.clone()),
+        )
+        .unwrap();
         let mut app = ReviewGuiApp::new(
             store,
             launcher,
@@ -1510,6 +1549,7 @@ mod tests {
             ctx.clone(),
         );
         app.display = WindowDisplay::Headless;
+        app.repos_activity.explicit_roots = vec![app_home.0];
 
         let first_file = app
             .active

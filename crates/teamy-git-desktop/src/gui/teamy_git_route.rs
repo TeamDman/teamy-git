@@ -16,6 +16,7 @@ pub(super) enum TeamyGitRoute {
     Home,
     CreateReview(LauncherMode),
     Reviews,
+    ReposActivity,
     Workspace,
     Hotkeys,
     Themes,
@@ -45,6 +46,7 @@ impl PortalRoute for TeamyGitRoute {
             Self::Home
             | Self::CreateReview(_)
             | Self::Reviews
+            | Self::ReposActivity
             | Self::Workspace
             | Self::Hotkeys
             | Self::Themes => Self::Home,
@@ -96,6 +98,7 @@ impl TeamyGitRoute {
             Self::Home
             | Self::CreateReview(_)
             | Self::Reviews
+            | Self::ReposActivity
             | Self::Workspace
             | Self::Hotkeys
             | Self::Themes
@@ -117,6 +120,7 @@ impl TeamyGitRoute {
                 format!("teamy-git create-review --mode {name}")
             }
             Self::Reviews => "teamy-git reviews".to_owned(),
+            Self::ReposActivity => "teamy-git repos activity".to_owned(),
             Self::Workspace => "teamy-git workspace".to_owned(),
             Self::Hotkeys => "teamy-git hotkeys".to_owned(),
             Self::Themes => "teamy-git themes".to_owned(),
@@ -159,6 +163,7 @@ impl TeamyGitRoute {
             Self::Home => vec![Self::Home],
             Self::CreateReview(_)
             | Self::Reviews
+            | Self::ReposActivity
             | Self::Workspace
             | Self::Hotkeys
             | Self::Themes => {
@@ -217,7 +222,19 @@ impl TeamyGitRoute {
         {
             Some("home") => return ShellOmnibarResolution::Navigate(Self::Home),
             Some("reviews" | "list") => return ShellOmnibarResolution::Navigate(Self::Reviews),
-            Some("workspace" | "repos" | "repositories") => {
+            Some("activity" | "repos-activity" | "repo-activity") => {
+                return ShellOmnibarResolution::Navigate(Self::ReposActivity);
+            }
+            Some("repos" | "repositories") => {
+                if tokens
+                    .get(1)
+                    .is_some_and(|token| token.eq_ignore_ascii_case("activity"))
+                {
+                    return ShellOmnibarResolution::Navigate(Self::ReposActivity);
+                }
+                return ShellOmnibarResolution::Navigate(Self::Workspace);
+            }
+            Some("workspace") => {
                 return ShellOmnibarResolution::Navigate(Self::Workspace);
             }
             Some("hotkeys" | "shortcuts") => {
@@ -284,7 +301,7 @@ impl TeamyGitRoute {
         }
 
         ShellOmnibarResolution::Error(format!(
-            "No route or saved review matched \"{trimmed}\". Try: home, create-review, reviews, workspace, hotkeys, themes, or review show <id>"
+            "No route or saved review matched \"{trimmed}\". Try: home, create-review, reviews, repos activity, workspace, hotkeys, themes, or review show <id>"
         ))
     }
 
@@ -420,6 +437,7 @@ mod tests {
             TeamyGitRoute::CreateReview(LauncherMode::Jars),
             TeamyGitRoute::CreateReview(LauncherMode::Github),
             TeamyGitRoute::Reviews,
+            TeamyGitRoute::ReposActivity,
             TeamyGitRoute::Workspace,
             TeamyGitRoute::Hotkeys,
             TeamyGitRoute::Themes,

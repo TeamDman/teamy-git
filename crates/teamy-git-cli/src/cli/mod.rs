@@ -26,6 +26,7 @@ pub mod home;
 pub mod init;
 pub mod output;
 pub mod repo;
+pub mod repos;
 pub mod review;
 pub mod serve;
 pub mod session;
@@ -40,6 +41,7 @@ use crate::cli::home::HomeArgs;
 use crate::cli::init::InitArgs;
 use crate::cli::output::CliOutput;
 use crate::cli::repo::RepoArgs;
+use crate::cli::repos::ReposArgs;
 use crate::cli::review::ReviewArgs;
 use crate::cli::serve::ServeArgs;
 use crate::cli::session::SessionArgs;
@@ -166,6 +168,8 @@ pub enum Command {
     Review(ReviewArgs),
     /// Browse directories and inspect repositories without changing them.
     Repo(RepoArgs),
+    /// Inspect recent activity across local Git repositories.
+    Repos(ReposArgs),
     /// Inspect saved sessions and update comparisons.
     Session(SessionArgs),
     /// Inspect changed files in a pinned comparison.
@@ -206,6 +210,7 @@ impl Command {
             Command::Cache(args) => args.invoke(),
             Command::Review(args) => args.invoke(cancellation, host).await,
             Command::Repo(args) => args.invoke(cancellation).await,
+            Command::Repos(args) => args.invoke(cancellation),
             Command::Session(args) => args.invoke(),
             Command::Files(args) => args.invoke(cancellation).await,
             Command::View(args) => args.invoke(),

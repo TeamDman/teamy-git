@@ -17,7 +17,7 @@ eyre.workspace = true
 facet.workspace = true
 facet-json.workspace = true
 getrandom.workspace = true
-gix = { workspace = true, features = ["parallel"] }
+gix = { workspace = true, features = ["parallel", "status"] }
 gix-pack = { version = "0.78", default-features = false, features = ["generate", "streaming-input"] }
 percent-encoding = "2.3"
 pulldown-cmark = { version = "0.13", default-features = false }

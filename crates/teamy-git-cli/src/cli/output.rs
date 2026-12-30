@@ -1,5 +1,6 @@
 mod draft_markdown;
 mod project_rows;
+mod repo_activity_rows;
 mod star_rows;
 use arbitrary::Arbitrary;
 use eyre::Context;
