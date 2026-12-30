@@ -7,17 +7,28 @@ use std::fs;
 use std::fs::OpenOptions;
 use std::io::Write;
 
-#[derive(Debug, Facet)]
-pub(super) struct DraftExportReceipt {
-    session_id: SessionId,
-    session_revision: Revision,
-    output_path: String,
-    byte_len: usize,
-    exported_count: usize,
-    stale_count: usize,
+/// Receipt emitted by `teamy-git draft export --out <PATH>` when Markdown is written to disk.
+#[derive(Debug, Clone, PartialEq, Eq, Facet)]
+pub struct DraftExportReceipt {
+    /// Saved session ID whose drafts were exported.
+    pub session_id: SessionId,
+    /// Session revision observed during export.
+    pub session_revision: Revision,
+    /// Destination file path written on disk.
+    pub output_path: String,
+    /// Number of UTF-8 bytes written.
+    pub byte_len: usize,
+    /// Number of fresh drafts exported.
+    pub exported_count: usize,
+    /// Number of stale drafts included or skipped.
+    pub stale_count: usize,
 }
 
 impl DraftExportReceipt {
+    /// Write exported Markdown to a new file and return its receipt.
+    ///
+    /// # Errors
+    /// Fails if the destination already exists or cannot be created, written, or synced.
     pub fn write(output_path: String, report: DraftExportReport) -> eyre::Result<Self> {
         let mut options = OpenOptions::new();
         options.write(true).create_new(true);

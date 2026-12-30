@@ -1,3 +1,4 @@
+use super::init_report::InitReport;
 use crate::cli::output::CliOutput;
 use arbitrary::Arbitrary;
 use eyre::Context;
@@ -21,16 +22,6 @@ pub struct InitArgs {
     /// Overwrite existing generated files except `README.md` and `LICENSE`.
     #[facet(args::named, default)]
     pub force: bool,
-}
-
-#[derive(Facet, Debug)]
-struct InitReport {
-    source: String,
-    destination: String,
-    copied_files: usize,
-    overwritten_files: usize,
-    skipped_files: usize,
-    created_directories: usize,
 }
 
 #[derive(Debug)]

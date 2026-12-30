@@ -1,13 +1,9 @@
+use super::home_show_report::HomeShowReport;
 use crate::cli::output::CliOutput;
 use crate::paths::APP_HOME;
 use arbitrary::Arbitrary;
 use eyre::Result;
 use facet::Facet;
-
-#[derive(Facet, Debug)]
-struct HomeShowReport {
-    path: String,
-}
 
 /// Show the home path.
 #[derive(Facet, Arbitrary, Debug, PartialEq)]

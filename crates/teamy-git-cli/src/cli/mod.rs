@@ -16,6 +16,7 @@ use crate::cli::locate::LocateArgs;
 pub mod source;
 use crate::cli::source::SourceArgs;
 pub mod cache;
+pub mod command_shapes;
 pub mod draft;
 mod draft_body_input;
 pub mod facet_shape;
@@ -54,6 +55,7 @@ use facet::Facet;
 use figue::FigueBuiltins;
 use figue::{self as args};
 use std::env;
+use std::ffi::OsStr;
 use teamy_cancellation::CancellationScope;
 use tokio::runtime::Builder;
 
@@ -97,23 +99,44 @@ fn arbitrary_command(input: &mut Unstructured<'_>) -> arbitrary::Result<Option<C
 }
 
 impl Cli {
-    /// Parse the process arguments, including help, version and completions.
+    /// Build the production [`figue::Config`] for parsing `args`, including
+    /// help metadata, per-command `--shape`, and top-level `shape` support.
+    ///
+    /// # Panics
+    /// Panics if the command schema is invalid.
+    #[must_use]
+    pub fn config_from_args<I, S>(
+        args: I,
+        version: String,
+        revision: &'static str,
+    ) -> figue::Config<Self>
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<OsStr>,
+    {
+        figue::builder::<Self>()
+            .expect("schema should be valid")
+            .cli(move |cli| cli.args_os(args).strict())
+            .help(move |help| {
+                help.version(version)
+                    .include_implementation_source_file(true)
+                    .include_implementation_github_url("TeamDman/teamy-git", revision)
+            })
+            .shape(command_shapes::configure_shapes)
+            .build()
+    }
+
+    /// Parse the process arguments, including help, version, completions, and shapes.
     ///
     /// # Panics
     /// Panics if the command schema is invalid. Figue handles user errors.
     #[must_use]
     pub fn parse(version: String, revision: &'static str) -> Self {
-        figue::Driver::new(
-            figue::builder::<Self>()
-                .expect("schema should be valid")
-                .cli(move |cli| cli.args_os(env::args_os().skip(1)).strict())
-                .help(move |help| {
-                    help.version(version)
-                        .include_implementation_source_file(true)
-                        .include_implementation_github_url("TeamDman/teamy-git", revision)
-                })
-                .build(),
-        )
+        figue::Driver::new(Self::config_from_args(
+            env::args_os().skip(1),
+            version,
+            revision,
+        ))
         .run()
         .unwrap()
     }

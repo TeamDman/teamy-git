@@ -1,13 +1,9 @@
+use super::cache_show_report::CacheShowReport;
 use crate::cli::output::CliOutput;
 use crate::paths::CACHE_DIR;
 use arbitrary::Arbitrary;
 use eyre::Result;
 use facet::Facet;
-
-#[derive(Facet, Debug)]
-struct CacheShowReport {
-    path: String,
-}
 
 /// Show the cache path.
 #[derive(Facet, Arbitrary, Debug, PartialEq)]
