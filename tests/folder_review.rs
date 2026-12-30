@@ -105,10 +105,11 @@ fn open_pair(root: &Path, store: &SessionStore) -> ReviewOpenReport {
 }
 
 #[test]
-fn gametest_stale_source_blocks_discovery_and_explicit_run_before_any_catalog_process() {
+fn gametest_reports_working_tree_warning_and_missing_sfm_cli_cleanly() {
     use teamy_git_review::test_run::ReviewedTestFile;
     use teamy_git_review::test_run::TestDiscovery;
     use teamy_git_review::test_run::TestPlan;
+    use teamy_git_review::test_run::WORKING_TREE_DIFFERS_WARNING;
 
     let temp = TempDir::new().unwrap();
     let root = temp.path();
@@ -136,20 +137,71 @@ fn gametest_stale_source_blocks_discovery_and_explicit_run_before_any_catalog_pr
     );
     source(root, "head", &[(&java, b"class Edited {}")]);
     let args = ["--session", "comparison", "--path", java.as_str()];
-    let ids = ["--test", "sfm:example"];
-    let discovery = ok(root, &[&["gametest", "discover"][..], &args].concat());
-    let status: TestDiscovery = facet_json::from_slice(&discovery).unwrap();
+    let ids = ["--filter", "sfm:example"];
+
+    let run_without_sfm = |cli_args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_teamy-git"))
+            .current_dir(root)
+            .env("TEAMY_GIT_HOME", root.join("home"))
+            .env("TEAMY_GIT_CACHE", root.join("cache"))
+            .env("PATH", "")
+            .args(["--output-format", "json"])
+            .args(cli_args)
+            .output()
+            .unwrap()
+    };
+
+    let discovery_out = run_without_sfm(&[&["gametest", "discover"][..], &args].concat());
+    assert!(
+        discovery_out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&discovery_out.stderr)
+    );
+    let status: TestDiscovery = facet_json::from_slice(&discovery_out.stdout).unwrap();
+    assert!(status.working_tree_differs);
     assert_ne!(status.reviewed_sha256, status.working_sha256);
-    assert_eq!(status.tests, []);
-    assert!(!status.runtime_verified);
-    let plan = ok(root, &[&["gametest", "plan"][..], &args, &ids].concat());
-    let plan: TestPlan = facet_json::from_slice(&plan).unwrap();
+    assert!(!status.repo_root.starts_with(r"\\?\"));
+    assert!(!status.project_root.starts_with(r"\\?\"));
+    assert!(
+        status
+            .warnings
+            .iter()
+            .any(|warning| warning == WORKING_TREE_DIFFERS_WARNING)
+    );
+    assert!(status.sfm_executable.is_none());
+    assert!(
+        status
+            .blocked_reason
+            .as_deref()
+            .is_some_and(|reason| reason.contains("PATH"))
+    );
+
+    let plan_out = run_without_sfm(&[&["gametest", "plan"][..], &args, &ids].concat());
+    assert!(
+        plan_out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&plan_out.stderr)
+    );
+    let plan: TestPlan = facet_json::from_slice(&plan_out.stdout).unwrap();
     assert!(!plan.can_run);
-    assert!(plan.next_step.contains("Source changed"));
-    assert_eq!(plan.selected, None);
-    let result = run(root, &[&["gametest", "run"][..], &args, &ids].concat());
+    assert!(plan.next_step.contains("PATH"));
+    assert_eq!(plan.filter.as_deref(), Some("sfm:example"));
+
+    let invalid_keep_open = run_without_sfm(
+        &[
+            &["gametest", "plan"][..],
+            &args,
+            &ids,
+            &["--mode", "server", "--keep-open"],
+        ]
+        .concat(),
+    );
+    assert!(!invalid_keep_open.status.success());
+    assert!(String::from_utf8_lossy(&invalid_keep_open.stderr).contains("--keep-open"));
+
+    let result = run_without_sfm(&[&["gametest", "run"][..], &args, &ids].concat());
     assert!(!result.status.success());
-    assert!(String::from_utf8_lossy(&result.stderr).contains("Source changed"));
+    assert!(String::from_utf8_lossy(&result.stderr).contains("PATH"));
     assert_eq!(
         fs::read(root.join("head").join(java)).unwrap(),
         b"class Edited {}"

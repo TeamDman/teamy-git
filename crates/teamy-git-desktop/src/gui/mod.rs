@@ -1,7 +1,12 @@
 mod content_zoom;
 mod file_title;
+mod game_test_dialog_action;
+mod game_test_executor;
 mod game_test_panel;
+mod game_test_run_event;
+mod game_test_run_handle;
 mod path_selection;
+mod sfm_game_test_executor;
 use path_selection::PathSelection;
 mod compared_methods;
 #[cfg(windows)]

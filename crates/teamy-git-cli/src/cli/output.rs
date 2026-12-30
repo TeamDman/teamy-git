@@ -1,4 +1,5 @@
 mod draft_markdown;
+mod gametest_receipt;
 mod project_rows;
 mod repo_activity_rows;
 mod star_rows;

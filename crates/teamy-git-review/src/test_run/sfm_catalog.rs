@@ -1,6 +1,7 @@
 use super::TestCase;
 use super::sfm_projection::Projection;
 use super::sfm_projection::read;
+use super::sfm_projection::strip_windows_verbatim_path;
 use eyre::Context;
 use eyre::ensure;
 use eyre::eyre;
@@ -16,48 +17,58 @@ use std::process::Command;
 use std::process::Stdio;
 use tempfile::tempdir;
 
-/// Never execute a binary supplied by the reviewed tree.
+/// Locate an installed `sfm` executable on an absolute `PATH` entry outside the reviewed checkout.
+///
 /// # Errors
-/// Returns an error if there is no installed SFM binary on an absolute PATH entry.
-pub fn sfm_executable(root: &Path) -> eyre::Result<PathBuf> {
+/// Returns an error if no installed `sfm` binary is found on `PATH`.
+pub fn sfm_executable(checkout_root: &Path) -> eyre::Result<PathBuf> {
     let name = if cfg!(windows) { "sfm.exe" } else { "sfm" };
+    let canonical_checkout = fs::canonicalize(checkout_root).ok();
     env::split_paths(&env::var_os("PATH").unwrap_or_default())
         .filter(|dir| dir.is_absolute())
         .filter_map(|dir| fs::canonicalize(dir.join(name)).ok())
-        .find(|candidate| candidate.is_file() && !candidate.starts_with(root))
-        .ok_or_else(|| eyre!("Install the SFM CLI ({name}) on PATH to inspect this projection"))
+        .find(|candidate| {
+            candidate.is_file()
+                && canonical_checkout
+                    .as_ref()
+                    .is_none_or(|root| !candidate.starts_with(root))
+        })
+        .map(|candidate| strip_windows_verbatim_path(&candidate))
+        .ok_or_else(|| eyre!("Install the SFM CLI ({name}) on PATH to discover and run GameTests"))
 }
 
-/// Only the standalone, read-only source catalog is invoked. The launcher,
-/// build, client action and container commands are never used for discovery.
-pub(super) fn catalog(root: &Path) -> eyre::Result<String> {
-    let checkout = root
-        .ancestors()
-        .nth(5)
-        .ok_or_else(|| eyre!("Invalid projection root"))?;
-    let program = sfm_executable(checkout)?;
+/// Invoke read-only `sfm project-catalog --project-root <root> --category game-test`.
+pub(super) fn catalog(program: &Path, project_root: &Path) -> eyre::Result<String> {
     let scratch = tempdir()?;
     let out = scratch.path().join("catalog.txt");
+    let err = scratch.path().join("catalog.stderr.txt");
     let mut command = Command::new(program);
     command
         .current_dir(scratch.path())
         .arg("--log-file")
         .arg(scratch.path().join("catalog.ndjson"))
         .args(["--log-filter", "error", "project-catalog", "--project-root"])
-        .arg(root)
+        .arg(project_root)
         .args(["--category", "game-test"])
         .stdin(Stdio::null())
         .stdout(fs::File::create(&out)?)
-        .stderr(Stdio::null());
+        .stderr(fs::File::create(&err)?);
     #[cfg(windows)]
     command.creation_flags(0x0800_0000);
     let status = command
         .status()
         .wrap_err("Could not start SFM project-catalog")?;
-    ensure!(
-        status.success(),
-        "SFM project-catalog failed ({status}). Verify the generated project and the installed SFM CLI"
-    );
+    if !status.success() {
+        let stderr_bytes = read(&err, 256 * 1024).unwrap_or_default();
+        let stderr = String::from_utf8_lossy(&stderr_bytes);
+        let detail = stderr.trim();
+        if detail.is_empty() {
+            eyre::bail!(
+                "SFM project-catalog failed ({status}). Verify the generated project and the installed SFM CLI"
+            );
+        }
+        eyre::bail!("SFM project-catalog failed ({status}): {detail}");
+    }
     Ok(String::from_utf8(read(&out, 8 * 1024 * 1024)?)?)
 }
 
@@ -74,7 +85,7 @@ fn exact_id(name: &str) -> Option<String> {
 }
 
 /// SFM logs a generator's simple class name before emitting its definitions.
-/// Retain the most recent contiguous block only. Never infer a test name from a filename.
+/// Retain the most recent contiguous block only.
 fn generated_ids(log: &str, class: &str) -> BTreeSet<String> {
     let mut active = false;
     let mut ids = BTreeSet::new();
@@ -155,10 +166,10 @@ pub(super) fn evidence(project: &Projection, catalog: &str) -> eyre::Result<Evid
             "runGameTest/logs/latest.log",
             "runClientPuppet/logs/latest.log",
         ] {
-            let Ok(path) = fs::canonicalize(project.root.join(relative)) else {
+            let Ok(path) = fs::canonicalize(project.canonical_root.join(relative)) else {
                 continue;
             };
-            if !path.starts_with(&project.root) {
+            if !path.starts_with(&project.canonical_root) {
                 continue;
             }
             let Ok(bytes) = read(&path, 16 * 1024 * 1024) else {

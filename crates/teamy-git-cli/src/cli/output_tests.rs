@@ -369,3 +369,110 @@ fn quota_receipt_is_flushed_with_the_resume_deadline_before_failing_the_command(
         }
     }
 }
+
+#[test]
+fn gametest_receipt_flushes_in_all_formats_and_fails_nonzero_unless_passed() {
+    use teamy_git_review::domain::BlobId;
+    use teamy_git_review::domain::GitObjectId;
+    use teamy_git_review::domain::RepoRelativePath;
+    use teamy_git_review::domain::SessionId;
+    use teamy_git_review::test_run::GameTestRunnerMode;
+    use teamy_git_review::test_run::ReviewedRevision;
+    use teamy_git_review::test_run::TestInvocation;
+    use teamy_git_review::test_run::TestOutcome;
+    use teamy_git_review::test_run::TestOutputLine;
+    use teamy_git_review::test_run::TestOutputStream;
+    use teamy_git_review::test_run::TestReceipt;
+
+    let make_receipt = |status, exit_code| TestReceipt {
+        revision: ReviewedRevision {
+            session: SessionId::parse("demo").unwrap(),
+            path: RepoRelativePath::parse("gametest/java/example/Sample.java").unwrap(),
+            head: GitObjectId::parse("a".repeat(40)).unwrap(),
+            blob: BlobId::parse("b".repeat(40)).unwrap(),
+        },
+        projection: "sfm-4.35.0/mc-26.1.2".to_owned(),
+        repo_root: r"C:\Work\sfm-repo".to_owned(),
+        filter: "sfm:sample".to_owned(),
+        mode: GameTestRunnerMode::Server,
+        keep_open: None,
+        working_tree_differs: false,
+        invocation: TestInvocation {
+            program: "sfm.exe".to_owned(),
+            args: vec![
+                "game-test".to_owned(),
+                "run-server".to_owned(),
+                "--projection".to_owned(),
+                "sfm-4.35.0/mc-26.1.2".to_owned(),
+                "--repo-root".to_owned(),
+                r"C:\Work\sfm-repo".to_owned(),
+                "--filter".to_owned(),
+                "sfm:sample".to_owned(),
+            ],
+            working_dir: r"C:\Work\sfm-repo".to_owned(),
+        },
+        status,
+        exit_code,
+        duration_ms: 1234,
+        output: vec![TestOutputLine {
+            stream: TestOutputStream::Stdout,
+            text: "PASSED sfm:sample".to_owned(),
+        }],
+    };
+
+    for format in [OutputFormat::Text, OutputFormat::Json, OutputFormat::Csv] {
+        let passed = make_receipt(TestOutcome::Passed, Some(0));
+        let mut writer = CapturingWriter::default();
+        CancellationToken::new()
+            .with_scope(|scope| {
+                CliOutput::gametest_receipt(passed.clone()).emit_to(
+                    &mut writer,
+                    Some(format),
+                    false,
+                    &scope,
+                )
+            })
+            .unwrap();
+        assert_eq!(writer.flushes, 1);
+        let rendered = String::from_utf8(writer.bytes).unwrap();
+        if format == OutputFormat::Json {
+            assert_eq!(
+                facet_json::from_str::<TestReceipt>(&rendered).unwrap(),
+                passed
+            );
+        } else {
+            assert!(rendered.contains("Passed"));
+            assert!(rendered.contains("sfm:sample"));
+        }
+
+        let failed = make_receipt(TestOutcome::Failed, Some(1));
+        let mut fail_writer = CapturingWriter::default();
+        let err = CancellationToken::new()
+            .with_scope(|scope| {
+                CliOutput::gametest_receipt(failed.clone()).emit_to(
+                    &mut fail_writer,
+                    Some(format),
+                    false,
+                    &scope,
+                )
+            })
+            .unwrap_err();
+        assert!(err.to_string().contains("failed"));
+        assert_eq!(fail_writer.flushes, 1);
+
+        let cancelled = make_receipt(TestOutcome::Cancelled, None);
+        let mut cancel_writer = CapturingWriter::default();
+        let cancel_err = CancellationToken::new()
+            .with_scope(|scope| {
+                CliOutput::gametest_receipt(cancelled).emit_to(
+                    &mut cancel_writer,
+                    Some(format),
+                    false,
+                    &scope,
+                )
+            })
+            .unwrap_err();
+        assert!(cancel_err.to_string().contains("cancelled"));
+        assert_eq!(cancel_writer.flushes, 1);
+    }
+}

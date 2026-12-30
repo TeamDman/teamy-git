@@ -33,6 +33,6 @@ impl GametestDiscoverArgs {
             &RepoRelativePath::parse(self.path)?,
             None,
         )?;
-        Ok(CliOutput::facet(SfmProvider.discover(&target)?).prefer_json())
+        Ok(CliOutput::facet(SfmProvider::default().discover(&target)?).prefer_json())
     }
 }

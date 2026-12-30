@@ -144,7 +144,7 @@ impl Cli {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum Command {
-    /// Discover `GameTests` and check whether a verified run is available.
+    /// Discover, plan, and run SFM `GameTests`.
     Gametest(GametestArgs),
     /// Inspect and change the review content font size.
     Zoom(ZoomArgs),
@@ -201,7 +201,7 @@ impl Command {
             Command::Hotkeys(args) => args.invoke(),
             Command::Hub(args) => args.invoke(cancellation).await,
             Command::Zoom(args) => args.invoke(),
-            Command::Gametest(args) => args.invoke(),
+            Command::Gametest(args) => args.invoke(cancellation),
             Command::Workspace(args) => args.invoke(),
             Command::RecentFolders(args) => args.invoke(),
             Command::Locate(args) => args.invoke(cancellation, host),

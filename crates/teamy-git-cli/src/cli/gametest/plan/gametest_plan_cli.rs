@@ -6,11 +6,13 @@ use crate::store::SessionStore;
 use arbitrary::Arbitrary;
 use facet::Facet;
 use figue as args;
+use teamy_git_review::test_run::GameTestKeepOpen;
+use teamy_git_review::test_run::GameTestRunnerMode;
 use teamy_git_review::test_run::ReviewedTestFile;
 use teamy_git_review::test_run::SfmProvider;
 use teamy_git_review::test_run::TestRun;
 
-/// Check the reviewed source, projection, test evidence and run availability.
+/// Plan an SFM `GameTest` run and show the exact `sfm game-test` command.
 #[derive(Arbitrary, Debug, Facet, PartialEq)]
 #[facet(rename_all = "kebab-case")]
 pub struct GametestPlanArgs {
@@ -20,9 +22,16 @@ pub struct GametestPlanArgs {
     /// Reviewed `GameTest` Java file relative to the comparison root.
     #[facet(args::named)]
     pub path: String,
-    /// Exact qualified ID from gametest discover (no patterns).
+    /// Test filter selector (qualified ID, unqualified name, `*`/`?` glob, or comma-separated list).
+    #[facet(args::named, args::alias = "test")]
+    pub filter: Option<String>,
+    /// Runner mode: `server` (headless dedicated server, default) or `client` (integrated Minecraft client).
     #[facet(args::named)]
-    pub test: Option<String>,
+    pub mode: Option<GameTestRunnerMode>,
+    /// Keep the integrated client open after tests pass (only valid with `--mode client`).
+    /// Pass `--keep-open` to stay open indefinitely or `--keep-open=30s` / `--keep-open=5m` for a duration.
+    #[facet(args::named, default)]
+    pub keep_open: Option<Option<String>>,
 }
 
 impl GametestPlanArgs {
@@ -36,9 +45,14 @@ impl GametestPlanArgs {
             &RepoRelativePath::parse(self.path)?,
             None,
         )?;
-        Ok(
-            CliOutput::facet(TestRun::plan(&SfmProvider, &target, self.test.as_deref())?)
-                .prefer_json(),
-        )
+        let keep_open = GameTestKeepOpen::from_cli_flag(self.keep_open)?;
+        Ok(CliOutput::facet(TestRun::plan(
+            &SfmProvider::default(),
+            &target,
+            self.filter.as_deref(),
+            self.mode.unwrap_or_default(),
+            keep_open,
+        )?)
+        .prefer_json())
     }
 }
