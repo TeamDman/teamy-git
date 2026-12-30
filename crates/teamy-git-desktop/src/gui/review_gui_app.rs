@@ -367,9 +367,13 @@ impl ReviewGuiApp {
     fn begin_frame(&mut self) {
         LiveWindowCapture::handle_events(&self.ctx);
         self.finish_switch();
-        self.hotkeys.poll(&self.ctx, Instant::now());
+        if *self.tabs.active() != TeamyGitRoute::Hotkeys && self.hotkeys.recording_search() {
+            self.hotkeys.stop_search_recording();
+        }
+        let now = Instant::now();
+        self.hotkeys.poll(&self.ctx, now);
         let context = self.hotkey_context();
-        let actions = self.hotkeys.take_actions(&self.ctx, context);
+        let actions = self.hotkeys.take_actions_at(&self.ctx, context, now);
         if self.pending.is_none()
             && matches!(self.close, CloseState::Open)
             && let Some(active) = &mut self.active
@@ -404,7 +408,7 @@ impl ReviewGuiApp {
         self.zoom.begin(
             &self.ctx,
             &mut self.notice,
-            self.active.is_some() || self.hotkeys.editing(),
+            self.active.is_some() || self.hotkeys.shortcuts_suspended(),
         );
         if let Some(resize) = self.resize.take() {
             self.resize = resize.poll(&self.ctx, || self.snapshot());

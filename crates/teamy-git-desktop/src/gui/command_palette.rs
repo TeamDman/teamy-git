@@ -18,8 +18,8 @@ use eframe::egui::Modifiers;
 use eframe::egui::Ui;
 use std::mem;
 use teamy_git_review::hotkeys::ActionId;
-use teamy_git_review::hotkeys::Chord;
 use teamy_git_review::hotkeys::HotkeyRegistry;
+use teamy_git_review::hotkeys::KeySequence;
 
 #[derive(Debug)]
 pub(super) struct CommandPalette {
@@ -65,9 +65,9 @@ impl CommandPalette {
         let words = self.query.to_ascii_lowercase();
         // Ctrl+P is an exact shortcut, not a prefix of Ctrl+Plus.
         if words.contains('+')
-            && let Ok(chord) = words.parse::<Chord>()
+            && let Ok(sequence) = words.parse::<KeySequence>()
         {
-            let key = chord.to_string();
+            let key = sequence.to_string();
             all.retain(|entry| entry.shortcut.split(" / ").any(|s| s == key));
         } else {
             all.retain(|entry| entry.matches(&words));

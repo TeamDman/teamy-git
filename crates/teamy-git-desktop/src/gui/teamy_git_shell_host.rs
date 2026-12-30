@@ -45,6 +45,7 @@ use eframe::egui::Ui;
 use eframe::egui::Visuals;
 use eframe::egui::vec2;
 use std::borrow::Cow;
+use std::time::Instant;
 
 fn paint_home(painter: &Painter, rect: Rect, color: Color32) {
     ReviewIcon::Branch.paint(painter, rect, color);
@@ -640,7 +641,8 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
     fn shortcuts_enabled(&self) -> bool {
         self.can_show_commands()
             && self.commands.is_none()
-            && !self.hotkeys.editing()
+            && !self.hotkeys.shortcuts_suspended()
+            && !self.hotkeys.has_pending_chord()
             && !super::keybinding::typing(&self.ctx)
             && self.hotkeys.shell_enabled
     }
@@ -664,6 +666,11 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
         _window: PortalWindowId,
         _pane: Option<PortalPaneId>,
     ) {
+        if let Some(chord_status) = self.hotkeys.chord_status(Instant::now()) {
+            let accent = ShellThemeResource::active(ui).palette.accent_color();
+            ui.colored_label(accent, chord_status);
+            ui.separator();
+        }
         if let Some(error) = &self.hotkeys.error {
             ui.colored_label(ui.visuals().error_fg_color, "Hotkeys • reload failed")
                 .on_hover_text(format!("Last valid shortcuts remain active. {error}"));

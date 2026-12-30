@@ -148,12 +148,17 @@ pub use session_launcher_state::SessionLauncherState;
 mod focus_scope;
 mod ui_action;
 pub use ui_action::UiAction;
+mod chord_recorder_box;
 mod draft_editor_state;
+mod egui_key_input;
+mod hotkey_capture;
+mod hotkey_search_recorder;
 mod hotkeys_view;
 mod keybinding;
 mod keybinding_table;
 #[cfg(test)]
 mod keybinding_tests;
+mod keycap_pills;
 pub use draft_editor_state::DraftEditorState;
 mod embedded_window_icon;
 pub use embedded_window_icon::EmbeddedWindowIcon;

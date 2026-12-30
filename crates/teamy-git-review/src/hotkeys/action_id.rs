@@ -96,6 +96,14 @@ macro_rules! catalog {
                     $(Self::$id $(($inner))? => $wire,)*
                 }
             }
+
+            /// Activation scope for this action.
+            #[must_use]
+            pub const fn scope(self) -> Scope {
+                match self {
+                    $(Self::$id $(($inner))? => Scope::$scope,)*
+                }
+            }
         }
     };
 }

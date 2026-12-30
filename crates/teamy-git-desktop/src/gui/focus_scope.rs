@@ -4,7 +4,10 @@ use teamy_git_review::hotkeys::HotkeyContext;
 
 impl ReviewGuiApp {
     pub(super) fn hotkey_context(&self) -> HotkeyContext {
-        if !self.can_show_commands() || self.commands.is_some() || self.hotkeys.editing() {
+        if !self.can_show_commands()
+            || self.commands.is_some()
+            || self.hotkeys.shortcuts_suspended()
+        {
             return HotkeyContext::Blocked;
         }
         if let Some(review) = &self.active {

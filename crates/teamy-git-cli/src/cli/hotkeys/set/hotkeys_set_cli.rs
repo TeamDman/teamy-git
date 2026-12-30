@@ -13,7 +13,7 @@ pub struct HotkeysSetArgs {
     /// Stable action ID from hotkeys actions.
     #[facet(args::named)]
     pub action: String,
-    /// Key combination such as Ctrl+Shift+J.
+    /// Key combination or two-stroke chord such as Ctrl+Shift+J or "Ctrl+K Ctrl+S".
     #[facet(args::named)]
     pub key: String,
     /// Change only this existing key, preserving any alternates.

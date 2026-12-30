@@ -1,7 +1,10 @@
 use super::ACTIONS;
 use super::ActionId;
-use super::Chord;
+use super::HotkeyConflict;
 use super::HotkeyContext;
+use super::KeySequence;
+use super::KeySequenceConflictKind;
+use super::KeyStroke;
 use super::Scope;
 use eyre::bail;
 use eyre::ensure;
@@ -36,18 +39,19 @@ pub struct ActionInfo {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HotkeyEdit {
-    Set(ActionId, Chord),
-    Add(ActionId, Chord),
-    Change(ActionId, Chord, Chord),
-    Remove(ActionId, Option<Chord>),
+    Set(ActionId, KeySequence),
+    Add(ActionId, KeySequence),
+    Change(ActionId, KeySequence, KeySequence),
+    Remove(ActionId, Option<KeySequence>),
     Reset(Option<ActionId>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HotkeyRegistry {
-    overrides: BTreeMap<ActionId, Vec<Chord>>,
-    bindings: BTreeMap<ActionId, Vec<Chord>>,
-    dispatch: BTreeMap<Chord, Vec<(Scope, ActionId)>>,
+    overrides: BTreeMap<ActionId, Vec<KeySequence>>,
+    bindings: BTreeMap<ActionId, Vec<KeySequence>>,
+    dispatch: BTreeMap<KeySequence, Vec<(Scope, ActionId)>>,
+    chord_prefixes: BTreeMap<KeyStroke, Vec<(Scope, ActionId, KeySequence)>>,
 }
 
 impl Default for HotkeyRegistry {
@@ -72,7 +76,7 @@ impl HotkeyRegistry {
             let keys = item
                 .keys
                 .iter()
-                .map(|s| s.parse::<Chord>())
+                .map(|s| s.parse::<KeySequence>())
                 .collect::<eyre::Result<_>>()?;
             ensure!(
                 overrides.insert(id, keys).is_none(),
@@ -92,8 +96,10 @@ impl HotkeyRegistry {
         Ok(())
     }
 
-    fn build(overrides: BTreeMap<ActionId, Vec<Chord>>) -> eyre::Result<Self> {
-        let mut dispatch: BTreeMap<Chord, Vec<(Scope, ActionId)>> = BTreeMap::new();
+    fn build(overrides: BTreeMap<ActionId, Vec<KeySequence>>) -> eyre::Result<Self> {
+        let mut dispatch: BTreeMap<KeySequence, Vec<(Scope, ActionId)>> = BTreeMap::new();
+        let mut chord_prefixes: BTreeMap<KeyStroke, Vec<(Scope, ActionId, KeySequence)>> =
+            BTreeMap::new();
         let mut bindings = BTreeMap::new();
         for spec in ACTIONS {
             let keys = if let Some(keys) = overrides.get(&spec.id) {
@@ -101,17 +107,18 @@ impl HotkeyRegistry {
             } else {
                 spec.defaults
                     .iter()
-                    .map(|s| s.parse::<Chord>())
+                    .map(|s| s.parse::<KeySequence>())
                     .collect::<eyre::Result<_>>()?
             };
-            for key in &keys {
-                ensure!(
-                    !key.reserved_for_clipboard(),
-                    "{key} is reserved for the system clipboard. Choose another shortcut"
-                );
-                let entries = dispatch.entry(*key).or_default();
-                if let Some((_, previous)) =
-                    entries.iter().find(|(scope, _)| scope.overlaps(spec.scope))
+            for &key in &keys {
+                if let Some(reserved) = key.reserved_for_clipboard() {
+                    bail!(
+                        "{reserved} is reserved for the system clipboard. Choose another shortcut"
+                    );
+                }
+                if let Some(entries) = dispatch.get(&key)
+                    && let Some((_, previous)) =
+                        entries.iter().find(|(scope, _)| scope.overlaps(spec.scope))
                 {
                     bail!(
                         "Conflict: {key} is assigned to {} and {} in overlapping contexts",
@@ -119,7 +126,36 @@ impl HotkeyRegistry {
                         spec.name
                     );
                 }
-                entries.push((spec.scope, spec.id));
+                if key.is_chord() {
+                    let prefix_key = KeySequence::single(key.first());
+                    if let Some(entries) = dispatch.get(&prefix_key)
+                        && let Some((_, previous)) =
+                            entries.iter().find(|(scope, _)| scope.overlaps(spec.scope))
+                    {
+                        bail!(
+                            "Conflict: chord {key} on {} is shadowed by {prefix_key} on {} in overlapping contexts",
+                            spec.name,
+                            previous.name()
+                        );
+                    }
+                } else if let Some(entries) = chord_prefixes.get(&key.first())
+                    && let Some((_, previous, existing_chord)) = entries
+                        .iter()
+                        .find(|(scope, _, _)| scope.overlaps(spec.scope))
+                {
+                    bail!(
+                        "Conflict: {key} on {} shadows chord {existing_chord} on {} in overlapping contexts",
+                        spec.name,
+                        previous.name()
+                    );
+                }
+                dispatch.entry(key).or_default().push((spec.scope, spec.id));
+                if key.is_chord() {
+                    chord_prefixes
+                        .entry(key.first())
+                        .or_default()
+                        .push((spec.scope, spec.id, key));
+                }
             }
             bindings.insert(spec.id, keys);
         }
@@ -127,20 +163,75 @@ impl HotkeyRegistry {
             overrides,
             bindings,
             dispatch,
+            chord_prefixes,
         })
     }
 
     #[must_use]
-    pub fn resolve(&self, key: Chord, context: HotkeyContext) -> Option<ActionId> {
+    pub fn resolve(&self, sequence: KeySequence, context: HotkeyContext) -> Option<ActionId> {
         self.dispatch
-            .get(&key)?
+            .get(&sequence)?
             .iter()
             .find(|(scope, _)| scope.matches(context))
             .map(|(_, id)| *id)
     }
 
+    /// True when at least one two-stroke chord starting with `prefix` is active in `context`.
     #[must_use]
-    pub fn keys(&self, id: ActionId) -> &[Chord] {
+    pub fn has_chord_prefix(&self, prefix: KeyStroke, context: HotkeyContext) -> bool {
+        self.chord_prefixes
+            .get(&prefix)
+            .is_some_and(|entries| entries.iter().any(|(scope, _, _)| scope.matches(context)))
+    }
+
+    /// Return all exact-duplicate and chord-prefix conflicts for assigning `candidate`
+    /// to `action` (optionally replacing one existing sequence on `action`).
+    #[must_use]
+    pub fn conflicts_for(
+        &self,
+        action: ActionId,
+        candidate: KeySequence,
+        replacing: Option<KeySequence>,
+    ) -> Vec<HotkeyConflict> {
+        let target_scope = action.scope();
+        let mut conflicts = Vec::new();
+        for spec in ACTIONS {
+            if !spec.scope.overlaps(target_scope) {
+                continue;
+            }
+            for &existing_sequence in self.keys(spec.id) {
+                if spec.id == action && replacing == Some(existing_sequence) {
+                    continue;
+                }
+                if let Some(kind) = candidate.conflicts_with(existing_sequence) {
+                    conflicts.push(HotkeyConflict {
+                        kind,
+                        existing_action: spec.id,
+                        existing_sequence,
+                        existing_scope: spec.scope,
+                        candidate_sequence: candidate,
+                    });
+                }
+            }
+        }
+        conflicts
+    }
+
+    /// Check whether a single sequence matches any exact duplicate or prefix shadow.
+    #[must_use]
+    pub fn conflict_kind(
+        &self,
+        action: ActionId,
+        candidate: KeySequence,
+        replacing: Option<KeySequence>,
+    ) -> Option<KeySequenceConflictKind> {
+        self.conflicts_for(action, candidate, replacing)
+            .first()
+            .map(|conflict| conflict.kind)
+    }
+
+    #[must_use]
+    pub fn keys(&self, id: ActionId) -> &[KeySequence] {
         &self.bindings[&id]
     }
 
@@ -154,7 +245,7 @@ impl HotkeyRegistry {
         self.overrides.contains_key(&id)
     }
 
-    fn format_keys(keys: &[Chord]) -> Vec<String> {
+    fn format_keys(keys: &[KeySequence]) -> Vec<String> {
         keys.iter().map(ToString::to_string).collect()
     }
 

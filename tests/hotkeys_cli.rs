@@ -53,6 +53,12 @@ fn documented_hotkeys_file_is_accepted_by_the_binary() {
     fs::write(temp.path().join("keybindings.json"), example).unwrap();
     let after = report(temp.path(), &["list"]);
     assert_eq!(keys(&after), &["V", "Ctrl+J"]);
+    let copy_rel = after
+        .actions
+        .iter()
+        .find(|row| row.action == "review.copyRelativePath")
+        .unwrap();
+    assert_eq!(copy_rel.keys, vec!["Alt+P", "G G"]);
     let symbol = after
         .actions
         .iter()
@@ -115,10 +121,16 @@ fn binary_entry_point_uses_one_guarded_model_without_a_window() {
     assert_eq!(keys(&added), &["Ctrl+Shift+J", "Q"]);
     let changed = report(
         home,
-        &["set", "--action", ACTION, "--replace", "Q", "--key", "L"],
+        &["set", "--action", ACTION, "--replace", "Q", "--key", "g g"],
     );
-    assert_eq!(keys(&changed), &["Ctrl+Shift+J", "L"]);
-    let single = report(home, &["remove", "--action", ACTION, "--key", "L"]);
+    assert_eq!(keys(&changed), &["Ctrl+Shift+J", "G G"]);
+    // Prefix-shadow conflict with review.showLinks (Ctrl+K) in Review scope is rejected.
+    assert!(
+        !run(home, &["add", "--action", ACTION, "--key", "Ctrl+K Ctrl+S"])
+            .status
+            .success()
+    );
+    let single = report(home, &["remove", "--action", ACTION, "--key", "G G"]);
     assert_eq!(keys(&single), &["Ctrl+Shift+J"]);
     let removed = report(home, &["remove", "--action", ACTION]);
     assert_eq!(keys(&removed), Vec::<String>::new());

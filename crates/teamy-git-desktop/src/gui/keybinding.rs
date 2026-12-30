@@ -1,3 +1,5 @@
+use super::hotkey_capture::HotkeyCapture;
+use super::hotkey_search_recorder::HotkeySearchRecorder;
 use eframe::egui::Context;
 use eframe::egui::Id;
 use eframe::egui::Memory;
@@ -7,37 +9,19 @@ use std::sync::Arc;
 use std::time::Duration;
 use std::time::Instant;
 use teamy_git_review::hotkeys::ActionId;
-use teamy_git_review::hotkeys::Chord;
+use teamy_git_review::hotkeys::ChordDispatcher;
 use teamy_git_review::hotkeys::HotkeyContext;
 use teamy_git_review::hotkeys::HotkeyEdit;
 use teamy_git_review::hotkeys::HotkeyRegistry;
 use teamy_git_review::hotkeys::HotkeySnapshot;
 use teamy_git_review::hotkeys::HotkeySource;
 use teamy_git_review::hotkeys::HotkeyStore;
+use teamy_git_review::hotkeys::KeySequence;
 use teamy_git_review::hotkeys::ReviewAction;
 use teamy_git_review::paths::AppHome;
 
 const SAMPLE: Duration = Duration::from_millis(400);
 const SETTLE: Duration = Duration::from_millis(120);
-
-#[derive(Clone, Debug)]
-pub(super) struct Capture {
-    pub action: ActionId,
-    pub original: Option<Chord>,
-    pub chord: Option<Chord>,
-    pub revision: String,
-    pub error: Option<String>,
-}
-
-impl Capture {
-    pub fn edit(&self) -> Option<HotkeyEdit> {
-        let key = self.chord?;
-        Some(match self.original {
-            Some(old) => HotkeyEdit::Change(self.action, old, key),
-            None => HotkeyEdit::Add(self.action, key),
-        })
-    }
-}
 
 #[derive(Debug)]
 pub(super) struct Hotkeys {
@@ -45,10 +29,12 @@ pub(super) struct Hotkeys {
     pub current: HotkeySnapshot,
     pub error: Option<String>,
     pub message: Option<String>,
-    pub selected: Option<(ActionId, Option<Chord>)>,
-    pub capture: Option<Capture>,
+    pub selected: Option<(ActionId, Option<KeySequence>)>,
+    pub capture: Option<HotkeyCapture>,
+    pub search_recorder: HotkeySearchRecorder,
     pub confirm_reset: Option<String>,
     pub shell_enabled: bool,
+    pub dispatcher: ChordDispatcher,
     pub awaiting_x: Option<(HotkeyContext, bool)>,
     pub previous_modifiers: Modifiers,
     candidate: Option<HotkeySource>,
@@ -65,8 +51,10 @@ impl Hotkeys {
             message: None,
             selected: None,
             capture: None,
+            search_recorder: HotkeySearchRecorder::default(),
             confirm_reset: None,
             shell_enabled: true,
+            dispatcher: ChordDispatcher::default(),
             awaiting_x: None,
             previous_modifiers: Modifiers::NONE,
             candidate: None,
@@ -77,23 +65,54 @@ impl Hotkeys {
         this
     }
 
-    pub fn editing(&self) -> bool {
+    pub const fn editing(&self) -> bool {
         self.capture.is_some() || self.confirm_reset.is_some()
     }
 
-    pub fn start_capture(&mut self, action: ActionId, original: Option<Chord>) {
-        self.capture = Some(Capture {
+    pub const fn recording_search(&self) -> bool {
+        self.search_recorder.is_recording()
+    }
+
+    pub const fn shortcuts_suspended(&self) -> bool {
+        self.editing() || self.recording_search()
+    }
+
+    pub const fn has_pending_chord(&self) -> bool {
+        self.dispatcher.is_pending()
+    }
+
+    pub fn chord_status(&self, now: Instant) -> Option<String> {
+        self.dispatcher.status_message(now)
+    }
+
+    pub fn start_capture(&mut self, action: ActionId, original: Option<KeySequence>) {
+        self.search_recorder.stop();
+        self.dispatcher.cancel();
+        self.capture = Some(HotkeyCapture::new(
             action,
             original,
-            chord: original,
-            revision: self.current.source.revision(),
-            error: None,
-        });
+            self.current.source.revision(),
+        ));
         self.message = None;
+    }
+
+    pub fn start_search_recording(&mut self, ctx: &Context) {
+        self.dispatcher.cancel();
+        ctx.memory_mut(|memory| {
+            if let Some(focused) = memory.focused() {
+                memory.surrender_focus(focused);
+            }
+        });
+        self.search_recorder.start();
+    }
+
+    pub fn stop_search_recording(&mut self) {
+        self.search_recorder.stop();
     }
 
     fn install(&mut self, ctx: &Context, snapshot: HotkeySnapshot) {
         self.current = snapshot;
+        self.dispatcher.cancel();
         self.awaiting_x = None;
         self.candidate = None;
         self.rejected = None;
@@ -127,6 +146,9 @@ impl Hotkeys {
     }
 
     pub fn poll(&mut self, ctx: &Context, now: Instant) {
+        if self.dispatcher.expire_if_needed(now) {
+            ctx.request_repaint();
+        }
         if now >= self.next_read {
             self.next_read = now + SAMPLE;
             match self.store.read() {
@@ -156,7 +178,11 @@ impl Hotkeys {
                 }
             }
         }
-        ctx.request_repaint_after(self.next_read.saturating_duration_since(now));
+        let mut wake = self.next_read.saturating_duration_since(now);
+        if let Some(chord_wait) = self.dispatcher.remaining_timeout(now) {
+            wake = wake.min(chord_wait);
+        }
+        ctx.request_repaint_after(wake);
     }
 
     pub fn apply(&mut self, ctx: &Context, edit: HotkeyEdit, revision: &str) -> bool {
