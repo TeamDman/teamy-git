@@ -2,7 +2,6 @@ use super::LauncherAction;
 use super::ReviewGuiApp;
 use super::ReviewIcon;
 use super::ReviewLabel;
-use super::teamy_git_changed_file_row::TeamyGitChangedFileRow;
 use super::teamy_git_review_section::TeamyGitReviewSection;
 use super::teamy_git_route::TeamyGitRoute;
 use crate::domain::ExplorerAction;
@@ -10,9 +9,10 @@ use crate::domain::ExplorerLayout;
 use crate::domain::RepoRelativePath;
 use crate::domain::SessionId;
 use crate::window_ipc::CompareAction;
-use crate::window_ipc::LauncherOptions;
+use crate::window_ipc::WindowDisplay;
 use cloud_terrastodon_ui_shell::cross_window_tab_drag::CrossWindowTabDrag;
 use cloud_terrastodon_ui_shell::portal_pane_id::PortalPaneId;
+use cloud_terrastodon_ui_shell::portal_shell::PortalShell;
 use cloud_terrastodon_ui_shell::portal_shell_host::PortalShellHost;
 use cloud_terrastodon_ui_shell::portal_tab_id::PortalTabId;
 use cloud_terrastodon_ui_shell::portal_tabs::PortalTabs;
@@ -31,14 +31,18 @@ use cloud_terrastodon_ui_shell::shell_theme_views::show_theme_resource_view;
 use cloud_terrastodon_ui_shell::shell_theme_views::show_themes_inventory_view;
 use cloud_terrastodon_ui_shell::shell_theme_views::theme_resource_header;
 use eframe::egui::Color32;
+use eframe::egui::Context;
 use eframe::egui::Frame;
+#[cfg(test)]
 use eframe::egui::Key;
 use eframe::egui::Margin;
+#[cfg(test)]
 use eframe::egui::Modifiers;
 use eframe::egui::Painter;
 use eframe::egui::Rect;
 use eframe::egui::Stroke;
 use eframe::egui::Ui;
+use eframe::egui::Visuals;
 use eframe::egui::vec2;
 use std::borrow::Cow;
 
@@ -99,6 +103,9 @@ fn section_icon(section: TeamyGitReviewSection) -> ShellIcon {
         TeamyGitReviewSection::Overview => ShellIcon::from_vector(paint_overview),
         TeamyGitReviewSection::ChangeList => ShellIcon::from_vector(paint_change_list),
         TeamyGitReviewSection::ChangeTree => ShellIcon::from_vector(paint_change_tree),
+        TeamyGitReviewSection::Reader => ShellIcon::from_vector(|painter, rect, color| {
+            ReviewIcon::File.paint(painter, rect, color);
+        }),
         TeamyGitReviewSection::Drafts => ShellIcon::from_vector(paint_drafts),
         TeamyGitReviewSection::Checks => ShellIcon::from_vector(paint_checks),
     }
@@ -120,36 +127,6 @@ impl ReviewGuiApp {
             .iter()
             .find(|entry| entry.session_id == *session_id)
             .map(|entry| ReviewLabel::new(&entry.session_id, &entry.source).title)
-    }
-
-    fn review_file_metadata_for(
-        &self,
-        session_id: &SessionId,
-        path: &RepoRelativePath,
-    ) -> Vec<String> {
-        let attached = self
-            .active
-            .as_ref()
-            .filter(|a| a.state.session.session_id == *session_id)
-            .or_else(|| self.open_reviews.get(session_id));
-        let mut items = Vec::new();
-        if let Some(review) = attached {
-            if let Some(file) = review.state.files.iter().find(|file| file.path == *path) {
-                items.push(TeamyGitChangedFileRow::change_label(file.change_kind).to_owned());
-                items.push(format!(
-                    "+{} −{}",
-                    file.added_line_count, file.deleted_line_count
-                ));
-                items.push(TeamyGitChangedFileRow::review_state_label(file.status).to_owned());
-            }
-            let progress = review.state.review_progress();
-            items.push(format!(
-                "{}/{} reviewed",
-                progress.reviewed_count, progress.file_count
-            ));
-        }
-        items.push("Read-only".to_owned());
-        items
     }
 
     fn review_metadata_for(&self, session_id: &SessionId) -> Vec<String> {
@@ -233,6 +210,21 @@ impl ReviewGuiApp {
 }
 
 impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
+    fn visuals_for_window(
+        &self,
+        ctx: &Context,
+        window: PortalWindowId,
+        system_dark: bool,
+    ) -> Visuals {
+        let mut visuals = self.theme_for_window(ctx, window, system_dark).to_visuals();
+        // The shell replaces both global and per-pane visuals on each draw.
+        // A virtual text caret must be steady across successive captures.
+        if self.display == WindowDisplay::Headless {
+            visuals.text_cursor.blink = false;
+        }
+        visuals
+    }
+
     fn tabs(&self) -> &PortalTabs<TeamyGitRoute> {
         &self.tabs
     }
@@ -267,6 +259,7 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
             TeamyGitRoute::CreateReview(_) => Cow::Borrowed("Create Review"),
             TeamyGitRoute::Reviews => Cow::Borrowed("Reviews"),
             TeamyGitRoute::Workspace => Cow::Borrowed("Workspace"),
+            TeamyGitRoute::Hotkeys => Cow::Borrowed("Hotkeys"),
             TeamyGitRoute::Themes => Cow::Borrowed("Themes"),
             TeamyGitRoute::Theme { theme_id, .. } => {
                 let store = ShellThemeStore::cached(&self.ctx);
@@ -311,6 +304,7 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
             TeamyGitRoute::CreateReview(_) => ShellIcon::from_vector(paint_create),
             TeamyGitRoute::Reviews => ShellIcon::from_vector(paint_reviews),
             TeamyGitRoute::Workspace => ShellIcon::from_vector(paint_workspace),
+            TeamyGitRoute::Hotkeys => ShellIcon::Glyph("⌨"),
             TeamyGitRoute::Themes | TeamyGitRoute::Theme { .. } => ShellIcon::Glyph("◆"),
             TeamyGitRoute::Review { section, .. } => {
                 if *section == TeamyGitReviewSection::ChangeList {
@@ -341,6 +335,25 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
         route: &TeamyGitRoute,
     ) -> Option<ShellResourceHeader<TeamyGitRoute>> {
         match route {
+            TeamyGitRoute::Review {
+                session_id,
+                section: TeamyGitReviewSection::Reader,
+            } => {
+                if super::theme::compact_viewport(&self.ctx) {
+                    return None;
+                }
+                let title = self
+                    .review_label_for(session_id)
+                    .unwrap_or_else(|| session_id.as_str().to_owned());
+                Some(
+                    ShellResourceHeader::new(
+                        section_icon(TeamyGitReviewSection::Reader),
+                        "",
+                        format!("Reader · {title}"),
+                    )
+                    .with_parent("Reviews", TeamyGitRoute::Reviews),
+                )
+            }
             TeamyGitRoute::Review { session_id, .. } => {
                 let title = self
                     .review_label_for(session_id)
@@ -367,14 +380,13 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
                 Some(
                     ShellResourceHeader::new(
                         ShellIcon::from_vector(paint_drafts),
-                        path.file_name(),
+                        "", // file_title renders the heading and copy choices together.
                         subtitle,
                     )
                     .with_parent(
                         review_title,
                         TeamyGitRoute::review_section(session_id.clone(), parent_section),
-                    )
-                    .with_metadata(self.review_file_metadata_for(session_id, path)),
+                    ),
                 )
             }
             TeamyGitRoute::Theme { theme_id, .. } => {
@@ -383,6 +395,7 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
             TeamyGitRoute::Home
             | TeamyGitRoute::CreateReview(_)
             | TeamyGitRoute::Reviews
+            | TeamyGitRoute::Hotkeys
             | TeamyGitRoute::Workspace
             | TeamyGitRoute::Themes => None,
         }
@@ -398,8 +411,23 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
     ) {
         let mut commands = false;
         let mut compare = false;
-        let mut step_file = None;
         match route {
+            TeamyGitRoute::Review {
+                session_id,
+                section: TeamyGitReviewSection::Reader,
+            } => {
+                let review = self
+                    .active
+                    .as_ref()
+                    .filter(|r| r.state.session.session_id == *session_id)
+                    .or_else(|| self.open_reviews.get(session_id));
+                if let Some(path) = review.and_then(|r| r.state.view.selected_file.as_ref()) {
+                    super::file_title::file_title(ui, review, path, &mut self.notice);
+                } else {
+                    ui.heading("Reader");
+                }
+                return;
+            }
             TeamyGitRoute::Review {
                 session_id,
                 section,
@@ -425,35 +453,19 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
                     );
                 }
             }
-            TeamyGitRoute::ReviewFile { session_id, .. } => {
-                if let Some(active) = &mut self.active
-                    && active.state.session.session_id == *session_id
-                {
-                    step_file = active.show_file_header_actions(
-                        ui,
-                        &mut self.notice,
-                        &mut commands,
-                        &mut compare,
-                    );
-                } else if let Some(other) = self.open_reviews.get_mut(session_id) {
-                    step_file = other.show_file_header_actions(
-                        ui,
-                        &mut self.notice,
-                        &mut commands,
-                        &mut compare,
-                    );
-                }
-                if let Some(next_path) = step_file {
-                    self.shell_opens
-                        .push(ShellTabOpen::Current(TeamyGitRoute::review_file(
-                            session_id.clone(),
-                            next_path,
-                        )));
-                }
+            TeamyGitRoute::ReviewFile { session_id, path } => {
+                let review = self
+                    .active
+                    .as_ref()
+                    .filter(|r| r.state.session.session_id == *session_id)
+                    .or_else(|| self.open_reviews.get(session_id));
+                super::file_title::file_title(ui, review, path, &mut self.notice);
+                return;
             }
             TeamyGitRoute::Home
             | TeamyGitRoute::CreateReview(_)
             | TeamyGitRoute::Reviews
+            | TeamyGitRoute::Hotkeys
             | TeamyGitRoute::Workspace
             | TeamyGitRoute::Themes
             | TeamyGitRoute::Theme { .. } => return,
@@ -486,6 +498,7 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
             route,
             TeamyGitRoute::Home
                 | TeamyGitRoute::Reviews
+                | TeamyGitRoute::Hotkeys
                 | TeamyGitRoute::Workspace
                 | TeamyGitRoute::Themes
                 | TeamyGitRoute::Theme { .. }
@@ -509,6 +522,7 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
             TeamyGitRoute::Themes | TeamyGitRoute::Theme { .. } => {
                 let _ = ShellThemeStore::reload(ui.ctx());
             }
+            TeamyGitRoute::Hotkeys => self.hotkeys.refresh(ui.ctx()),
             TeamyGitRoute::Home
             | TeamyGitRoute::CreateReview(_)
             | TeamyGitRoute::Reviews
@@ -555,6 +569,13 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
                 matches!(active, TeamyGitRoute::Workspace),
             ),
             ShellNavItem::new(
+                "hotkeys",
+                "Hotkeys",
+                ShellIcon::Glyph("⌨"),
+                TeamyGitRoute::Hotkeys,
+                matches!(active, TeamyGitRoute::Hotkeys),
+            ),
+            ShellNavItem::new(
                 "themes",
                 "Themes",
                 ShellIcon::Glyph("◆"),
@@ -595,6 +616,7 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
             TeamyGitRoute::Home
             | TeamyGitRoute::CreateReview(_)
             | TeamyGitRoute::Reviews
+            | TeamyGitRoute::Hotkeys
             | TeamyGitRoute::Workspace
             | TeamyGitRoute::Themes => None,
         }
@@ -608,6 +630,7 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
             | TeamyGitRoute::Home
             | TeamyGitRoute::CreateReview(_)
             | TeamyGitRoute::Reviews
+            | TeamyGitRoute::Hotkeys
             | TeamyGitRoute::Workspace
             | TeamyGitRoute::Themes
             | TeamyGitRoute::Theme { .. } => Margin::symmetric(18, 12),
@@ -616,6 +639,15 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
 
     fn shortcuts_enabled(&self) -> bool {
         self.can_show_commands()
+            && self.commands.is_none()
+            && !self.hotkeys.editing()
+            && !super::keybinding::typing(&self.ctx)
+            && self.hotkeys.shell_enabled
+    }
+
+    fn show_omnibar(&mut self, ui: &mut Ui, window: PortalWindowId, focused: bool) -> Rect {
+        let accept = focused && self.shortcuts_enabled();
+        PortalShell::show_default_omnibar(self, ui, window, accept)
     }
 
     fn on_tabs_changed(&mut self) {
@@ -632,6 +664,10 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
         _window: PortalWindowId,
         _pane: Option<PortalPaneId>,
     ) {
+        if let Some(error) = &self.hotkeys.error {
+            ui.colored_label(ui.visuals().error_fg_color, "Hotkeys • reload failed")
+                .on_hover_text(format!("Last valid shortcuts remain active. {error}"));
+        }
         if let Some(pending) = &self.pending {
             ui.spinner();
             if let Some(batch) = &pending.batch {
@@ -648,7 +684,7 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
             let progress = active.state.review_progress();
             let comparison = &active.state.session.comparison;
             ui.label(format!(
-                "Read-only  ·  {}/{} files reviewed  ·  {:.8}..{:.8}  ·  {}",
+                "{}/{} files reviewed  ·  {:.8}..{:.8}  ·  {}",
                 progress.reviewed_count,
                 progress.file_count,
                 comparison.merge_base.as_str(),
@@ -657,7 +693,7 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
             ));
         } else {
             ui.label(format!(
-                "Read-only  ·  {} reviews  ·  {} workspace folders  ·  {}",
+                "{} reviews  ·  {} workspace folders  ·  {}",
                 self.launcher.form.sessions.len(),
                 self.launcher.form.workspace.roots.len(),
                 active_theme.name
@@ -725,6 +761,7 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
                     self.shell_actions.push(action);
                 }
             }
+            TeamyGitRoute::Hotkeys => super::hotkeys_view::show(ui, &mut self.hotkeys),
             TeamyGitRoute::Themes => {
                 if let Some(open) = show_themes_inventory_view::<TeamyGitRoute>(ui, window) {
                     self.shell_opens.push(open);
@@ -741,7 +778,7 @@ impl PortalShellHost<TeamyGitRoute> for ReviewGuiApp {
                 session_id,
                 section,
             } => {
-                self.show_review_view(ui, session_id, section);
+                self.show_review_view(ui, pane, session_id, section);
             }
             TeamyGitRoute::ReviewFile { session_id, path } => {
                 self.show_review_file_view(ui, pane, session_id, &path);
@@ -799,11 +836,11 @@ impl ReviewGuiApp {
     fn show_review_view(
         &mut self,
         ui: &mut Ui,
+        pane: PortalPaneId,
         session_id: SessionId,
         section: TeamyGitReviewSection,
     ) {
         let mut switch_section = None;
-        let mut to_launcher = false;
         let is_active = self
             .active
             .as_ref()
@@ -821,19 +858,32 @@ impl ReviewGuiApp {
             return;
         }
         match section {
-            TeamyGitReviewSection::ChangeList | TeamyGitReviewSection::ChangeTree => {
-                if is_active && let Some(review) = &mut self.active {
-                    review.explorer.probe = self
-                        .inspect
-                        .as_ref()
-                        .map(|_| super::ExplorerProbe::new(&review.state));
+            TeamyGitReviewSection::Reader => {
+                let target = if is_active {
+                    self.active.as_mut()
+                } else {
+                    self.open_reviews.get_mut(&session_id)
+                };
+                let mut commands = false;
+                let mut compare = false;
+                if let Some(review) = target {
+                    if is_active && self.tabs.active_pane() == pane {
+                        review.explorer.probe = self
+                            .inspect
+                            .as_ref()
+                            .map(|_| super::ExplorerProbe::new(&review.state));
+                    }
+                    review.show_reader(ui, &mut self.notice, &mut commands, &mut compare);
                 }
+                if compare && ui.is_enabled() {
+                    self.compare_action(CompareAction::Resume, None);
+                } else if commands && ui.is_enabled() {
+                    self.commands = Some(super::CommandPalette::new(String::new()));
+                }
+            }
+            TeamyGitReviewSection::ChangeList | TeamyGitReviewSection::ChangeTree => {
                 let layout = section.explorer_layout().unwrap_or(ExplorerLayout::List);
                 self.show_changed_files_view(ui, &session_id, layout);
-                to_launcher = ui.is_enabled()
-                    && ui.input_mut(|input| {
-                        !input.modifiers.shift && input.consume_key(Modifiers::COMMAND, Key::O)
-                    });
             }
             TeamyGitReviewSection::Overview => {
                 let target_review = if is_active {
@@ -871,12 +921,6 @@ impl ReviewGuiApp {
                 session_id,
                 section: next_section,
             });
-        } else if to_launcher && self.pending.is_none() && ui.is_enabled() {
-            if self.dirty() {
-                self.notice = Some(Self::DIRTY_HINT.into());
-            } else {
-                self.return_to_launcher(LauncherOptions::default(), None);
-            }
         }
     }
 
@@ -905,13 +949,15 @@ impl ReviewGuiApp {
         }
         let is_active_pane = self.tabs.active_pane() == pane;
         let active_conflicts = !is_active_pane
-            && matches!(
-                self.tabs.active(),
-                TeamyGitRoute::ReviewFile {
-                    session_id: active_session,
-                    path: active_path,
-                } if active_session == &session_id && active_path != path
-            );
+            && is_active_review
+            && match self.tabs.active() {
+                TeamyGitRoute::ReviewFile { path: current, .. } => current != path,
+                TeamyGitRoute::Review {
+                    section: TeamyGitReviewSection::Reader,
+                    ..
+                } => true,
+                _ => false,
+            };
         if active_conflicts {
             let palette = super::theme::palette(ui);
             Frame::new()
@@ -945,6 +991,24 @@ impl ReviewGuiApp {
         {
             self.notice = Some(error.to_string());
         }
+        let mut commands = false;
+        let mut compare = false;
+        let mut step_file = None;
+        Frame::NONE
+            .inner_margin(Margin::symmetric(12, 6))
+            .show(ui, |ui| {
+                review.show_file_review_metadata(ui);
+                ui.add_space(4.0);
+                ui.horizontal_wrapped(|ui| {
+                    step_file = review.show_file_header_actions(
+                        ui,
+                        &mut self.notice,
+                        &mut commands,
+                        &mut compare,
+                    );
+                });
+            });
+        ui.separator();
         review.show_file_reader(ui, &mut self.notice);
 
         // If an internal action (Go-to-Definition, Backtick stepper, Search picker, Link follow)
@@ -955,21 +1019,22 @@ impl ReviewGuiApp {
         {
             self.shell_opens
                 .push(ShellTabOpen::Current(TeamyGitRoute::review_file(
-                    session_id,
+                    session_id.clone(),
                     updated_path,
                 )));
         }
 
-        let to_launcher = ui.is_enabled()
-            && ui.input_mut(|input| {
-                !input.modifiers.shift && input.consume_key(Modifiers::COMMAND, Key::O)
-            });
-        if to_launcher && self.pending.is_none() {
-            if self.dirty() {
-                self.notice = Some(Self::DIRTY_HINT.into());
-            } else {
-                self.return_to_launcher(LauncherOptions::default(), None);
-            }
+        if let Some(next_path) = step_file {
+            self.shell_opens
+                .push(ShellTabOpen::Current(TeamyGitRoute::review_file(
+                    session_id.clone(),
+                    next_path,
+                )));
+        }
+        if compare && ui.is_enabled() {
+            self.compare_action(CompareAction::Resume, None);
+        } else if commands && ui.is_enabled() {
+            self.commands = Some(super::CommandPalette::new(String::new()));
         }
     }
 }
@@ -981,13 +1046,11 @@ mod tests {
     use super::super::theme;
     use super::*;
     use crate::domain::LauncherMode;
-    use crate::window_ipc::WindowDisplay;
+    use crate::paths::AppHome;
     use crate::window_ipc::WindowIpcServer;
-    use cloud_terrastodon_ui_shell::portal_shell::PortalShell;
     use cloud_terrastodon_ui_shell::portal_split_side::PortalSplitSide;
     use cloud_terrastodon_ui_shell::shell_theme_id::ShellThemeId;
     use cloud_terrastodon_ui_shell::sidebar_state::SidebarState;
-    use eframe::egui::Context;
     use eframe::egui::Event;
     use eframe::egui::FullOutput;
     use eframe::egui::Pos2;
@@ -1057,6 +1120,7 @@ mod tests {
             ),
             (TeamyGitRoute::Reviews, "Compare reviews"),
             (TeamyGitRoute::Workspace, "WORKSPACE FOLDERS"),
+            (TeamyGitRoute::Hotkeys, "Shortcut"),
             (TeamyGitRoute::Themes, "Active theme cascade"),
             (
                 TeamyGitRoute::Theme {
@@ -1161,6 +1225,257 @@ mod tests {
         );
     }
 
+    /// Exercise widgets inside egui only. Inspect platform commands without
+    /// forwarding them to an operating system window or clipboard.
+    fn click_reader(ctx: &Context, app: &mut ReviewGuiApp, label: &str) -> FullOutput {
+        use eframe::egui::PointerButton;
+        let mut frame = |events| {
+            let mut raw = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1280., 800.))),
+                focused: true,
+                events,
+                ..RawInput::default()
+            };
+            app.route_zoom(ctx, &mut raw);
+            let mut out = ctx.run_ui(raw, |ui| app.draw(ui));
+            out.textures_delta.clear();
+            out
+        };
+        let _ = frame(vec![]);
+        let painted = frame(vec![]);
+        let pos = painted
+            .shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                Shape::Text(text) if text.galley.text() == label => {
+                    Some(text.visual_bounding_rect().center())
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("missing reader control {label}"));
+        let button = |pressed| {
+            vec![
+                Event::PointerMoved(pos),
+                Event::PointerButton {
+                    pos,
+                    button: PointerButton::Primary,
+                    pressed,
+                    modifiers: Modifiers::NONE,
+                },
+            ]
+        };
+        let _ = frame(button(true));
+        frame(button(false))
+    }
+
+    fn check_copy_commands(ctx: &Context, app: &mut ReviewGuiApp, name: &str) {
+        use eframe::egui::OutputCommand;
+        let copied = |output: FullOutput| {
+            output
+                .platform_output
+                .commands
+                .into_iter()
+                .filter_map(|cmd| {
+                    if let OutputCommand::CopyText(text) = cmd {
+                        Some(text)
+                    } else {
+                        None
+                    }
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(copied(click_reader(ctx, app, "Copy relative path")), [name]);
+        // This fixture is a Git commit comparison, with no associated live folder.
+        assert_eq!(
+            copied(click_reader(ctx, app, "Copy full path")),
+            Vec::<String>::new()
+        );
+    }
+
+    fn check_zoom_reset(ctx: &Context, app: &mut ReviewGuiApp, home: &AppHome) {
+        use teamy_git_review::content_zoom::ContentZoom;
+        use teamy_git_review::content_zoom::DEFAULT_FONT_SIZE;
+        let _ = click_reader(ctx, app, &format!("Reset to {DEFAULT_FONT_SIZE} pt"));
+        let mut out = ctx.run_ui(RawInput::default(), |ui| app.draw(ui));
+        out.textures_delta.clear();
+        app.zoom.flush(&mut app.notice);
+        assert_eq!(ContentZoom::load(home).unwrap(), ContentZoom::default());
+    }
+
+    fn check_wrapped_header(ctx: &Context, app: &mut ReviewGuiApp, name: &str) {
+        for width in [1280., 1000., 760.] {
+            let mut out = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 800.))),
+                    ..RawInput::default()
+                },
+                |ui| app.draw(ui),
+            );
+            out.textures_delta.clear();
+            let title_y = text_y(&out, name).expect("file identity visible");
+            let copy_y = text_y(&out, "Copy relative path").expect("logical path copy visible");
+            let full_y = text_y(&out, "Copy full path").expect("folder path copy choice visible");
+            let action_y = text_y(&out, "Review & next").expect("review action visible");
+            assert!(
+                out.shapes.iter().any(|shape| matches!(&shape.shape,
+                    Shape::Text(text) if text.galley.text() == "Unified"
+                        && shape.clip_rect.contains_rect(text.visual_bounding_rect())
+                )),
+                "width {width}: diff controls clipped on the first frame after resize"
+            );
+            assert!(
+                copy_y < action_y && full_y < action_y,
+                "copy choices must stay in the header"
+            );
+            assert!(
+                action_y > title_y + 20.,
+                "width {width}: file heading and action overlap"
+            );
+            assert!(texts(&out).iter().any(|t| t.contains("0/2 reviewed")));
+        }
+    }
+
+    fn check_content_wheel(ctx: &Context, app: &mut ReviewGuiApp, app_home: &AppHome) {
+        use eframe::egui::MouseWheelUnit;
+        use eframe::egui::TouchPhase;
+        use teamy_git_review::content_zoom::ContentZoom;
+        use teamy_git_review::content_zoom::DEFAULT_FONT_SIZE;
+
+        let input = |pos, modifiers| RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1280., 800.))),
+            focused: true,
+            events: vec![
+                Event::PointerMoved(pos),
+                Event::MouseWheel {
+                    unit: MouseWheelUnit::Line,
+                    delta: vec2(0., 1.),
+                    phase: TouchPhase::Move,
+                    modifiers,
+                },
+            ],
+            ..RawInput::default()
+        };
+        let center = Pos2::new(960., 530.);
+        let ctrl = Modifiers::CTRL | Modifiers::COMMAND;
+        for (pos, mods, expected) in [
+            (center, Modifiers::NONE, 2),
+            (Pos2::new(20., 20.), ctrl, 2),
+            (center, ctrl, 1),
+        ] {
+            let mut raw = input(pos, mods);
+            app.route_zoom(ctx, &mut raw);
+            assert_eq!(raw.events.len(), expected, "wheel routing at {pos:?}");
+            // Discard unrelated input instead of asking egui to scroll the fixture.
+            if expected == 2 {
+                raw.events.clear();
+            }
+            let mut frame = ctx.run_ui(raw, |ui| app.draw(ui));
+            frame.textures_delta.clear();
+        }
+        app.zoom.flush(&mut app.notice);
+        assert_eq!(
+            ContentZoom::load(app_home).unwrap().font_size,
+            DEFAULT_FONT_SIZE + 1
+        );
+    }
+
+    #[test]
+    fn long_file_header_actions_follow_title_and_review_shortcut_advances() {
+        use crate::gui::test_review::source_changes;
+        use teamy_git_review::content_zoom::ContentZoom;
+        use teamy_git_review::content_zoom::DEFAULT_FONT_SIZE;
+        let name = "TunelledCapabilityCacheRecoveryGameTestGeneratorWithExtraLongFileName.java";
+        let (_dir, state) = source_changes(Some("old"), "new", &[name, "z.java"]);
+        let store = state.store.clone();
+        let session = state.session.session_id.clone();
+        let app_home = store.app_home().clone();
+        let launcher = SessionLauncherState::load(&store);
+        let runtime = Builder::new_current_thread().enable_all().build().unwrap();
+        let _guard = runtime.enter();
+        let ctx = Context::default();
+        theme::configure(&ctx);
+        let (tx, ipc_rx) = mpsc::channel(8);
+        let server = WindowIpcServer::start(
+            store.app_home().clone(),
+            tx,
+            WindowIpcServer::egui_waker(ctx.clone()),
+        )
+        .unwrap();
+        let mut app = ReviewGuiApp::new(
+            store,
+            launcher,
+            Some(state),
+            None,
+            server,
+            ipc_rx,
+            ctx.clone(),
+        );
+        app.display = WindowDisplay::Headless;
+        let a = RepoRelativePath::parse(name).unwrap();
+        let b = RepoRelativePath::parse("z.java").unwrap();
+        app.tabs_mut()
+            .navigate_current(TeamyGitRoute::review_file(session.clone(), a.clone()));
+        app.sync_active_tab_session();
+        check_wrapped_header(&ctx, &mut app, name);
+        check_copy_commands(&ctx, &mut app, name);
+        let zoom_factor = ctx.zoom_factor();
+        check_content_wheel(&ctx, &mut app, &app_home);
+        let mut key_frame = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1280., 800.))),
+                focused: true,
+                events: vec![Event::Key {
+                    key: Key::Equals,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: Modifiers::CTRL | Modifiers::COMMAND,
+                }],
+                ..RawInput::default()
+            },
+            |ui| app.draw(ui),
+        );
+        key_frame.textures_delta.clear();
+        app.zoom.flush(&mut app.notice);
+        assert_eq!(
+            ContentZoom::load(&app_home).unwrap().font_size,
+            DEFAULT_FONT_SIZE + 2
+        );
+        assert_eq!(ctx.zoom_factor().to_bits(), zoom_factor.to_bits());
+        let mut out = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1280., 800.))),
+                focused: true,
+                events: vec![Event::Key {
+                    key: Key::V,
+                    physical_key: Some(Key::V),
+                    pressed: true,
+                    repeat: false,
+                    modifiers: Modifiers::SHIFT,
+                }],
+                ..RawInput::default()
+            },
+            |ui| app.draw(ui),
+        );
+        out.textures_delta.clear();
+        assert!(
+            app.active
+                .as_ref()
+                .unwrap()
+                .state
+                .session
+                .reviewed_files
+                .contains(&a)
+        );
+        assert_eq!(app.tabs().active(), &TeamyGitRoute::review_file(session, b));
+        assert_eq!(
+            ContentZoom::load(&app_home).unwrap().font_size,
+            DEFAULT_FONT_SIZE + 2
+        );
+        check_zoom_reset(&ctx, &mut app, &app_home);
+        assert_eq!(ctx.zoom_factor().to_bits(), zoom_factor.to_bits());
+    }
+
     #[test]
     fn shared_shell_renders_all_views_resource_header_themes_and_splits() {
         let (_dir, state) = markdown_fixture("# Hello Review\n");
@@ -1224,6 +1539,101 @@ mod tests {
     }
 
     #[test]
+    fn live_file_navigation_and_explorer_requests_survive_the_next_shell_frame() {
+        use crate::domain::FileFilter;
+        use crate::window_ipc::IncomingWindowRequest;
+        use crate::window_ipc::ReviewAction;
+        use crate::window_ipc::WindowRpcRequest;
+        use crate::window_ipc::WindowRpcResponse;
+        use tokio::sync::oneshot;
+
+        let (_dir, state) = markdown_fixture("# A review\n");
+        let session = state.session.session_id.clone();
+        let store = state.store.clone();
+        let launcher = SessionLauncherState::load(&store);
+        let runtime = Builder::new_current_thread().enable_all().build().unwrap();
+        let _guard = runtime.enter();
+        let ctx = Context::default();
+        theme::configure(&ctx);
+        let (tx, rx) = mpsc::channel(8);
+        let server = WindowIpcServer::start(
+            store.app_home().clone(),
+            tx.clone(),
+            WindowIpcServer::egui_waker(ctx.clone()),
+        )
+        .unwrap();
+        let mut app =
+            ReviewGuiApp::new(store, launcher, Some(state), None, server, rx, ctx.clone());
+        app.display = WindowDisplay::Headless;
+        let a = RepoRelativePath::parse("a.md").unwrap();
+        let b = RepoRelativePath::parse("b.md").unwrap();
+        app.tabs
+            .navigate_current(TeamyGitRoute::review_file(session.clone(), a));
+        app.sync_active_tab_session();
+        let issue = |app: &mut ReviewGuiApp, action| {
+            let (reply, mut received) = oneshot::channel();
+            tx.try_send(IncomingWindowRequest {
+                request: WindowRpcRequest::Review(action),
+                reply,
+                delivered: None,
+            })
+            .unwrap();
+            for _ in 0..2 {
+                let mut out = ctx.run_ui(
+                    RawInput {
+                        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1280., 800.))),
+                        ..RawInput::default()
+                    },
+                    |ui| app.draw(ui),
+                );
+                out.textures_delta.clear();
+            }
+            received.try_recv().unwrap()
+        };
+        let revision = app.active.as_ref().unwrap().state.view.view_revision;
+        let select = ReviewAction::SelectFile {
+            path: b.clone(),
+            expected_view_revision: revision,
+        };
+        assert!(matches!(
+            issue(&mut app, select),
+            WindowRpcResponse::Snapshot(_)
+        ));
+        let file = TeamyGitRoute::review_file(session.clone(), b.clone());
+        assert_eq!(app.tabs.active(), &file);
+        let view = &app.active.as_ref().unwrap().state.view;
+        assert_eq!(view.selected_file.as_ref(), Some(&b));
+        assert_eq!(view.view_revision, revision.next().unwrap());
+        let rejected = ReviewAction::SetExplorerVisible {
+            visible: false,
+            expected_view_revision: revision,
+        };
+        assert!(!matches!(
+            issue(&mut app, rejected),
+            WindowRpcResponse::Snapshot(_)
+        ));
+        assert_eq!(app.tabs.active(), &file);
+        assert!(matches!(
+            issue(&mut app, ReviewAction::Filter(FileFilter::default())),
+            WindowRpcResponse::Snapshot(_)
+        ));
+        assert_eq!(
+            app.tabs.active(),
+            &TeamyGitRoute::review_section(session, TeamyGitReviewSection::Reader)
+        );
+        assert_eq!(
+            app.active
+                .as_ref()
+                .unwrap()
+                .state
+                .view
+                .selected_file
+                .as_ref(),
+            Some(&b)
+        );
+    }
+
+    #[test]
     fn portal_shell_sidebar_shortcuts_toggle_tabs_and_resource_nav() {
         let (_dir, state) = markdown_fixture("# Hello Review\n");
         let store = state.store.clone();
@@ -1246,7 +1656,20 @@ mod tests {
             ipc_rx,
             ctx.clone(),
         );
+        let window = PortalWindowId::ROOT;
+        let native = app.theme_for_window(&ctx, window, false).to_visuals();
+        assert_eq!(
+            app.visuals_for_window(&ctx, window, false)
+                .text_cursor
+                .blink,
+            native.text_cursor.blink
+        );
         app.display = WindowDisplay::Headless;
+        assert!(
+            !app.visuals_for_window(&ctx, window, false)
+                .text_cursor
+                .blink
+        );
         let pane = app.tabs().active_pane();
         let initial_diff = app.active.as_ref().unwrap().state.view.diff;
         let initial_render_mode = app.active.as_ref().unwrap().state.view.render_mode;

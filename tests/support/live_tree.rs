@@ -677,9 +677,9 @@ fn explorer_clip_matches_the_headless_selection_at_fractional_scale() {
     assert_eq!(shot.width_px, png.width());
     let x = u32::try_from(b.left + 5).unwrap();
     let y = u32::try_from(i32::midpoint(b.top, b.bottom)).unwrap();
-    assert_eq!(png.get_pixel(x, y).0, [24, 59, 59]);
-    assert_ne!(png.get_pixel(x - 8, y).0, [24, 59, 59]);
-    assert_ne!(png.get_pixel(x, y + 64).0, [24, 59, 59]);
+    assert_eq!(png.get_pixel(x, y).0, SHELL_SELECTION);
+    assert_ne!(png.get_pixel(x - 8, y).0, SHELL_SELECTION);
+    assert_ne!(png.get_pixel(x, y + 64).0, SHELL_SELECTION);
     let _: LiveWindowSnapshot = json(root, &["window", "close", "--window", &win]);
     await_exit(gui, root, &win);
 }

@@ -10,11 +10,16 @@ use eframe::egui::Align;
 use eframe::egui::Button;
 use eframe::egui::Context;
 use eframe::egui::Frame;
+#[cfg(test)]
 use eframe::egui::Key;
 use eframe::egui::Layout;
+#[cfg(test)]
 use eframe::egui::Modifiers;
 use eframe::egui::Ui;
 use std::mem;
+use teamy_git_review::hotkeys::ActionId;
+use teamy_git_review::hotkeys::Chord;
+use teamy_git_review::hotkeys::HotkeyRegistry;
 
 #[derive(Debug)]
 pub(super) struct CommandPalette {
@@ -32,17 +37,18 @@ impl CommandPalette {
         }
     }
 
-    pub fn shortcut(ctx: &Context) -> bool {
-        ctx.input_mut(|i| {
-            i.consume_key(Modifiers::NONE, Key::F1)
-                || i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::P)
-        })
-    }
-
     pub fn button(ui: &mut Ui, compact: bool) -> bool {
-        let text = if compact { "F1" } else { "Commands   F1" };
+        let keys = super::keybinding::registry(ui.ctx()).shortcut(ActionId::Commands);
+        let primary = keys.split(" / ").next().unwrap_or_default();
+        let text = if primary.is_empty() {
+            "Commands".to_owned()
+        } else if compact {
+            primary.to_owned()
+        } else {
+            format!("Commands   {primary}")
+        };
         ui.add(Button::new(theme::secondary(text).size(13.)).frame_when_inactive(false))
-            .on_hover_text("Commands, shortcuts and CLI equivalents   F1 or Ctrl+Shift+P")
+            .on_hover_text(format!("Commands, shortcuts and CLI equivalents   {keys}"))
             .clicked()
     }
 
@@ -50,10 +56,22 @@ impl CommandPalette {
         &self,
         launcher: &SessionLauncherState,
         review: Option<&ReviewWindowState>,
+        registry: &HotkeyRegistry,
     ) -> Vec<PaletteEntry> {
         let mut all = review.map_or_else(|| PaletteEntry::launcher(launcher), PaletteEntry::review);
+        for entry in &mut all {
+            entry.resolve_shortcut(registry);
+        }
         let words = self.query.to_ascii_lowercase();
-        all.retain(|entry| entry.matches(&words));
+        // Ctrl+P is an exact shortcut, not a prefix of Ctrl+Plus.
+        if words.contains('+')
+            && let Ok(chord) = words.parse::<Chord>()
+        {
+            let key = chord.to_string();
+            all.retain(|entry| entry.shortcut.split(" / ").any(|s| s == key));
+        } else {
+            all.retain(|entry| entry.matches(&words));
+        }
         all
     }
 
@@ -61,8 +79,9 @@ impl CommandPalette {
         &self,
         launcher: &SessionLauncherState,
         review: Option<&ReviewWindowState>,
+        registry: &HotkeyRegistry,
     ) -> CommandPaletteSnapshot {
-        let entries = self.matches(launcher, review);
+        let entries = self.matches(launcher, review, registry);
         CommandPaletteSnapshot {
             query: self.query.clone(),
             selected_number: (!entries.is_empty())
@@ -77,7 +96,7 @@ impl CommandPalette {
             kind: entry.section,
             title: entry.title,
             detail: entry.cli,
-            location: entry.shortcut,
+            location: &entry.shortcut,
             tip: entry.unavailable.unwrap_or(entry.cli),
         };
         let palette = theme::palette(ui);
@@ -143,7 +162,8 @@ impl CommandPalette {
                         if response.changed() {
                             self.list = PickerList::at(0);
                         }
-                        let entries = self.matches(launcher, review);
+                        let entries =
+                            self.matches(launcher, review, &super::keybinding::registry(ctx));
                         let count = entries.len();
                         ui.label(theme::secondary(if count == 1 {
                             "1 result".into()
@@ -159,7 +179,7 @@ impl CommandPalette {
                         if entries.is_empty() {
                             ui.add_space(14.);
                             ui.label(theme::secondary(
-                                "No commands match. Try a shortcut like Ctrl+P.",
+                                "No commands match. Try an action name or a shortcut.",
                             ));
                             return None;
                         }
@@ -217,9 +237,20 @@ fn palette_filters_with_the_keyboard_and_ignores_unavailable_actions() {
     };
     assert_eq!(frame(&mut palette, vec![]), None);
     assert_eq!(frame(&mut palette, vec![Event::Text("mode ".into())]), None);
-    assert_eq!(palette.snapshot(&launcher, None).commands.len(), 4);
+    assert_eq!(
+        palette
+            .snapshot(&launcher, None, &HotkeyRegistry::default())
+            .commands
+            .len(),
+        4
+    );
     assert_eq!(frame(&mut palette, vec![key(Key::ArrowDown)]), None);
-    assert_eq!(palette.snapshot(&launcher, None).selected_number, Some(2));
+    assert_eq!(
+        palette
+            .snapshot(&launcher, None, &HotkeyRegistry::default())
+            .selected_number,
+        Some(2)
+    );
     assert_eq!(
         frame(&mut palette, vec![key(Key::Enter)]),
         Some(PaletteAction::Mode(LauncherMode::Folders))
@@ -259,7 +290,11 @@ fn command_palette_consumes_the_full_chord_before_launcher_find() {
                 ..RawInput::default()
             },
             |_| {
-                assert_eq!(CommandPalette::shortcut(&ctx), opens);
+                use super::keybinding_table::resolve_events;
+                use teamy_git_review::hotkeys::HotkeyContext;
+                let (actions, _) =
+                    resolve_events(&ctx, &HotkeyRegistry::default(), HotkeyContext::Other);
+                assert_eq!(actions.contains(&ActionId::Commands), opens);
                 assert_eq!(
                     ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::P)),
                     !opens

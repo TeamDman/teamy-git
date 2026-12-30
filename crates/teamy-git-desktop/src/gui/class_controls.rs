@@ -289,7 +289,7 @@ pub(super) fn method_button(ui: &mut Ui, class: &ClassDisplay) -> bool {
     control
         .response
         .on_hover_text(format!(
-            "{title}\nFind changed methods by name, descriptor or change type.   Ctrl+Shift+O"
+            "{title}\nFind changed methods by name, descriptor or change type."
         ))
         .clicked()
 }

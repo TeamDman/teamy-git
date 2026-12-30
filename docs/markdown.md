@@ -14,7 +14,7 @@ The PowerShell examples use `$windowId` from [window list](windows.md#inspect-a-
 
 ## Read Markdown beside its source
 
-Choose **Both** from the **Preview** menu or press Ctrl+Shift+B. On a narrow screen the preview moves below the source. Ctrl+Shift+B again returns to the preview. The two panes scroll independently. Jumping to a heading moves both panes. Clicking a source line or using Ctrl+G reveals the corresponding passage where one exists.
+Choose **Both** from the **Preview** menu or press Alt+M. On a narrow screen the preview moves below the source. Alt+M again returns to the preview. The two panes scroll independently. Jumping to a heading moves both panes. Clicking a source line or using Ctrl+G reveals the corresponding passage where one exists.
 
 Ctrl+F searches the diff in this mode, including removed text, Markdown punctuation and link destinations. The preview highlights the current match if the text is visible there. Select text in either pane to draft a comment on the same pinned head. A source selection stays exact even for a URL that appears only as linked text in the preview.
 

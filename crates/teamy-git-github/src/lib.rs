@@ -1,4 +1,6 @@
-//! Resolve public GitHub pull requests and fetch only pinned revisions.
+//! Read public GitHub pull requests, pinned snapshots and timestamped stars.
+
+pub mod stars;
 
 mod commit_ref;
 mod comparison;

@@ -1,5 +1,6 @@
 use super::ReviewBody;
 use super::SourceNavigator;
+use super::content_zoom;
 use super::display_row::DisplayRow;
 use super::reader_selection::ReaderSelection;
 use super::source_grid::SourceGrid;
@@ -35,8 +36,6 @@ use eframe::egui::vec2;
 use teamy_git_symbols::identifier_part;
 use teamy_git_symbols::symbol_at;
 
-pub(super) const FONT_SIZE: f32 = 15.;
-
 impl ReviewBody<'_> {
     /// Virtualize by display row and keep each text editor keyed to the
     /// immutable source line, even when a gap changes the visible indices.
@@ -59,14 +58,17 @@ impl ReviewBody<'_> {
             ui.label(theme::secondary("This file is empty."));
             return;
         }
+        content_zoom::register(ui);
         let layout = rows.settings.layout;
+        let wrap = rows.settings.wrap.enabled(markdown);
+        let font_size = content_zoom::size(ui, wrap && rows.len() > 4096);
         let grid = SourceGrid::new(
             ui,
             diff,
             layout,
-            &FontId::monospace(FONT_SIZE),
+            &FontId::monospace(font_size),
             navigator.revealing(),
-            rows.settings.wrap.enabled(markdown),
+            wrap,
         );
         ui.spacing_mut().item_spacing.y = 0.;
         if layout == DiffLayout::Split {
@@ -202,6 +204,9 @@ impl ReviewBody<'_> {
             rect.max - vec2(if side == Some(DiffSide::Base) { 6. } else { 0. }, 0.),
         ));
         let output = self.source_text(&mut cell, i, line, side, grid, &palette);
+        if output.response.has_focus() {
+            super::keybinding::observe_read_only(ui, output.response.id);
+        }
         let extra = if side == Some(DiffSide::Base) {
             grid.pane
         } else {
@@ -240,6 +245,7 @@ impl ReviewBody<'_> {
             line,
             self.drafts.iter().map(|d| (d.side, d.byte_range)),
             &palette,
+            content_zoom::size(ui, false),
         );
         let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
         let start = column - 1;
@@ -347,7 +353,7 @@ impl ReviewBody<'_> {
                 pos2(at, y),
                 Align2::RIGHT_CENTER,
                 text,
-                FontId::monospace(13.),
+                FontId::monospace((grid.font_size - 2.).max(8.)),
                 color,
             )
         };
@@ -389,6 +395,7 @@ impl ReviewBody<'_> {
                     .filter(|d| side.is_none_or(|s| s == d.side))
                     .map(|d| (d.side, d.byte_range)),
                 &palette_copy,
+                grid.font_size,
             );
             if grid.wrap {
                 job.wrap.max_width = grid.wrap_width();
@@ -411,7 +418,7 @@ impl ReviewBody<'_> {
             .clip_text(false)
             .desired_width(f32::INFINITY)
             .vertical_align(if grid.wrap { Align::Min } else { Align::Center })
-            .font(FontId::monospace(FONT_SIZE))
+            .font(FontId::monospace(grid.font_size))
             .layouter(&mut layout)
             .show(ui);
         if show_ending(line) {
@@ -469,6 +476,7 @@ pub(super) fn source_job(
     line: &DiffLine,
     drafts: impl Iterator<Item = (DiffSide, ByteRange)>,
     palette: &ShellThemePalette,
+    font_size: f32,
 ) -> LayoutJob {
     let content = line.text.as_str();
     let mut marks = Vec::new();
@@ -509,7 +517,7 @@ pub(super) fn source_job(
             .peek()
             .filter(|s| s.bytes.start <= start)
             .map_or_else(|| palette.text_color(), |s| syntax_color(palette, s.kind));
-        let mut format = TextFormat::simple(FontId::monospace(FONT_SIZE), tint);
+        let mut format = TextFormat::simple(FontId::monospace(font_size), tint);
         while changes.next_if(|edit| edit.end <= start).is_some() {}
         if changes
             .peek()
@@ -565,6 +573,7 @@ fn source_styles_and_drafts_preserve_displayed_bytes_across_light_and_dark_theme
             ]
             .into_iter(),
             &palette,
+            15.,
         );
         assert_eq!(job.text, line.text);
         assert_eq!(

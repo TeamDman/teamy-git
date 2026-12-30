@@ -9,6 +9,7 @@ pub mod diff;
 mod files_cli;
 pub mod links;
 pub mod list;
+pub mod path;
 pub mod preview;
 pub mod search;
 pub mod tree;

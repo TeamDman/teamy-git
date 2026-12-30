@@ -1,5 +1,3 @@
-use super::Keybinding;
-use super::KeybindingTable;
 use super::PaletteAction as Action;
 use super::ReviewWindowState;
 use super::SessionLauncherState;
@@ -12,19 +10,23 @@ use crate::domain::LauncherPicker;
 use crate::domain::RenderMode;
 use crate::domain::ReviewStatus;
 use crate::window_ipc::CommandInfo;
+use teamy_git_review::hotkeys::ACTIONS;
+use teamy_git_review::hotkeys::ActionId;
+use teamy_git_review::hotkeys::HotkeyRegistry;
+use teamy_git_review::hotkeys::ShellAction;
 
 #[derive(Debug)]
 pub(super) struct PaletteEntry {
     pub action: Action,
     pub section: &'static str,
     pub title: &'static str,
-    pub shortcut: &'static str,
+    pub shortcut: String,
     pub cli: &'static str,
     pub unavailable: Option<&'static str>,
 }
 
 impl PaletteEntry {
-    const fn new(
+    fn new(
         action: Action,
         section: &'static str,
         title: &'static str,
@@ -35,7 +37,7 @@ impl PaletteEntry {
             action,
             section,
             title,
-            shortcut,
+            shortcut: shortcut.to_owned(),
             cli,
             unavailable: None,
         }
@@ -46,11 +48,27 @@ impl PaletteEntry {
         self
     }
 
+    pub fn resolve_shortcut(&mut self, registry: &HotkeyRegistry) {
+        let id = match self.action {
+            Action::Reader(action) => ActionId::Reader(action),
+            Action::Compare => ActionId::Compare,
+            Action::Reviews => ActionId::OpenReview,
+            Action::Comment => ActionId::Comment,
+            Action::Pick(LauncherPicker::Workspace | LauncherPicker::Projects) => {
+                ActionId::FindRepository
+            }
+            Action::Submit => ActionId::Submit,
+            Action::Refresh => ActionId::Shell(ShellAction::Refresh),
+            _ => return,
+        };
+        self.shortcut = registry.shortcut(id);
+    }
+
     pub fn info(&self) -> CommandInfo {
         CommandInfo {
             section: self.section.into(),
             title: self.title.into(),
-            shortcut: (!self.shortcut.is_empty()).then(|| self.shortcut.into()),
+            shortcut: (!self.shortcut.is_empty()).then(|| self.shortcut.clone()),
             cli: self.cli.into(),
             unavailable: self.unavailable.map(String::from),
         }
@@ -58,7 +76,7 @@ impl PaletteEntry {
 
     pub fn matches(&self, words: &str) -> bool {
         words.split_whitespace().all(|word| {
-            [self.title, self.section, self.shortcut, self.cli]
+            [self.title, self.section, &self.shortcut, self.cli]
                 .iter()
                 .any(|s| s.to_ascii_lowercase().contains(word))
         })
@@ -72,7 +90,7 @@ impl PaletteEntry {
                 Action::Pick(Picker::Projects),
                 "Workspace",
                 "Find repository on this PC",
-                "Ctrl+P",
+                "",
                 "window launcher --picker projects",
             )
         } else {
@@ -80,7 +98,7 @@ impl PaletteEntry {
                 Action::Pick(Picker::Workspace),
                 "Workspace",
                 "Find repository in workspace",
-                "Ctrl+P",
+                "",
                 "window launcher --picker workspace",
             )
         };
@@ -126,14 +144,14 @@ impl PaletteEntry {
                 Action::Refresh,
                 "Reviews",
                 "Refresh recent reviews",
-                "Ctrl+R",
+                "",
                 "window reload",
             ),
             Self::new(
                 Action::Submit,
                 "Review",
                 "Open review from form",
-                "Ctrl+Enter",
+                "",
                 "window submit",
             )
             .unless(form.ready(), "Complete the comparison first"),
@@ -172,38 +190,38 @@ impl PaletteEntry {
         )
     }
 
-    const fn compare() -> Self {
+    fn compare() -> Self {
         Self::new(
             Action::Compare,
             "Reviews",
             "Compare saved reviews",
-            "F6",
+            "",
             "window compare",
         )
     }
 
     fn bound(
-        binding: &Keybinding,
+        binding: UiAction,
         section: &'static str,
         title: &'static str,
         cli: &'static str,
     ) -> Self {
-        Self::new(
-            Action::Reader(binding.action),
-            section,
-            title,
-            binding.label,
-            cli,
-        )
+        Self::new(Action::Reader(binding), section, title, "", cli)
     }
 
-    fn for_binding(state: &ReviewWindowState, binding: &Keybinding) -> Self {
+    fn for_binding(state: &ReviewWindowState, binding: UiAction) -> Self {
         use UiAction as A;
         let item = |section, title, cli| Self::bound(binding, section, title, cli);
         let selected = state.view.selected_file.is_some();
         let file =
             |section, title, cli| item(section, title, cli).unless(selected, "Open a file first");
-        match binding.action {
+        match binding {
+            A::CopyFullPath | A::CopyRelativePath | A::GameTests => {
+                Self::file_tools(state, binding)
+            }
+            A::ZoomIn => item("View", "Increase content font size", "zoom in"),
+            A::ZoomOut => item("View", "Decrease content font size", "zoom out"),
+            A::ResetZoom => item("View", "Reset content font size", "zoom reset"),
             A::BrowseHead => item("Files", "Browse pinned files", "window browse --resume"),
             A::FocusExplorer => item(
                 "Files",
@@ -236,7 +254,7 @@ impl PaletteEntry {
                 .unless(!state.editor.dirty, "Save or discard edits first"),
             A::ShowLinks => item("Search", "Browse Markdown links", "window links")
                 .unless(state.markdown().is_some(), "Show rendered Markdown first"),
-            A::FileOutline => Self::outline(state, binding.label),
+            A::FileOutline => Self::outline(state, ""),
             A::ToggleSplit | A::ToggleContext | A::ToggleWrap => Self::diff(state, binding),
             A::GoToLine | A::NextChange | A::PreviousChange => Self::jump(state, binding),
             A::NextChangedFile => {
@@ -259,18 +277,15 @@ impl PaletteEntry {
             A::CloseAllTabs => file("Tabs", "Close all tabs", "window tab --action close-all"),
             A::NextTab => file("Tabs", "Next tab", "window tab --action next"),
             A::PreviousTab => file("Tabs", "Previous tab", "window tab --action previous"),
-            A::SaveDraft => Self::save(state, binding.label),
-            A::ToggleReviewed => Self::mark(state, binding.label),
-            A::ToggleTree if state.view.explorer_layout.is_list() => item(
-                "View",
-                "Show folder tree",
-                "window explorer set --layout tree",
-            ),
-            A::ToggleTree => item(
-                "View",
-                "Show flat list",
-                "window explorer set --layout list",
-            ),
+            A::SaveDraft => Self::save(state, ""),
+            A::ToggleReviewed => Self::mark(state, ""),
+            A::MarkReviewedAndAdvance => file(
+                "Review",
+                "Mark file reviewed and advance",
+                "window mark --status reviewed; window step --direction next",
+            )
+            .unless(!state.editor.dirty, "Save or discard edits first"),
+            A::ToggleTree => Self::toggle_tree(state),
             A::RevealFile => file(
                 "View",
                 "Reveal current file in tree",
@@ -295,10 +310,58 @@ impl PaletteEntry {
         }
     }
 
-    fn jump(state: &ReviewWindowState, binding: &Keybinding) -> Self {
+    fn file_tools(state: &ReviewWindowState, binding: UiAction) -> Self {
+        use UiAction as A;
+        let file = |section, title, cli| {
+            Self::bound(binding, section, title, cli)
+                .unless(state.view.selected_file.is_some(), "Open a file first")
+        };
+        match binding {
+            A::CopyFullPath => file(
+                "File",
+                "Copy full path",
+                "files path --session ID --path PATH",
+            )
+            .unless(
+                state
+                    .view
+                    .selected_file
+                    .as_ref()
+                    .and_then(|p| state.path_details(p))
+                    .is_some_and(|details| details.absolute_path.is_some()),
+                "No working file on this side",
+            ),
+            A::CopyRelativePath => file(
+                "File",
+                "Copy relative path",
+                "files path --session ID --path PATH",
+            ),
+            A::GameTests => file(
+                "Tests",
+                "Inspect GameTests",
+                "gametest plan --session ID --path PATH",
+            )
+            .unless(
+                state.game_test_revision().is_some(),
+                "Open an updated GameTest source file first",
+            ),
+            _ => unreachable!("expected a path or test command"),
+        }
+    }
+
+    fn toggle_tree(state: &ReviewWindowState) -> Self {
+        let (title, cli) = if state.view.explorer_layout.is_list() {
+            ("Show folder tree", "window explorer set --layout tree")
+        } else {
+            ("Show flat list", "window explorer set --layout list")
+        };
+        Self::bound(UiAction::ToggleTree, "View", title, cli)
+    }
+
+    fn jump(state: &ReviewWindowState, binding: UiAction) -> Self {
         let source = state.source_position().is_some();
         let preview = !source && state.can_preview_markdown();
-        let (label, command) = match (binding.action, preview) {
+        let (label, command) = match (binding, preview) {
             (UiAction::GoToLine, true) => (
                 "Show source at a line or change",
                 "window jump --line N --if-revision REV",
@@ -318,14 +381,8 @@ impl PaletteEntry {
             }
             _ => unreachable!("only line and change jumps are dispatched here"),
         };
-        Self::new(
-            Action::Reader(binding.action),
-            "Source",
-            label,
-            binding.label,
-            command,
-        )
-        .unless(source || preview, "Open a text file first")
+        Self::new(Action::Reader(binding), "Source", label, "", command)
+            .unless(source || preview, "Open a text file first")
     }
 
     fn outline(state: &ReviewWindowState, shortcut: &'static str) -> Self {
@@ -362,13 +419,13 @@ impl PaletteEntry {
         }
     }
 
-    fn diff(state: &ReviewWindowState, binding: &Keybinding) -> Self {
-        let (title, cli) = if binding.action == UiAction::ToggleSplit {
+    fn diff(state: &ReviewWindowState, binding: UiAction) -> Self {
+        let (title, cli) = if binding == UiAction::ToggleSplit {
             match state.view.diff.layout {
                 DiffLayout::Unified => ("Show side-by-side diff", "window diff set --layout split"),
                 DiffLayout::Split => ("Show unified diff", "window diff set --layout unified"),
             }
-        } else if binding.action == UiAction::ToggleWrap {
+        } else if binding == UiAction::ToggleWrap {
             if state.wrapping() {
                 ("Turn off word wrap", "window diff set --wrap off")
             } else {
@@ -379,14 +436,7 @@ impl PaletteEntry {
         } else {
             ("Show all unchanged lines", "window diff set --full")
         };
-        Self::new(
-            Action::Reader(binding.action),
-            "Source",
-            title,
-            binding.label,
-            cli,
-        )
-        .unless(
+        Self::new(Action::Reader(binding), "Source", title, "", cli).unless(
             state.source_position().is_some(),
             "Open a source diff first",
         )
@@ -426,10 +476,10 @@ impl PaletteEntry {
         }
     }
 
-    fn render_mode(state: &ReviewWindowState, binding: &Keybinding) -> Self {
+    fn render_mode(state: &ReviewWindowState, binding: UiAction) -> Self {
         let mode = markdown_panes::alternate(
             state.view.render_mode,
-            binding.action == UiAction::ToggleMarkdownSplit,
+            binding == UiAction::ToggleMarkdownSplit,
         );
         let (title, cli) = match mode {
             RenderMode::RenderedMarkdown => (
@@ -445,14 +495,8 @@ impl PaletteEntry {
                 "window render-mode set --mode split-markdown",
             ),
         };
-        Self::new(
-            Action::Reader(binding.action),
-            "View",
-            title,
-            binding.label,
-            cli,
-        )
-        .unless(state.can_preview_markdown(), "Open a Markdown file first")
+        Self::new(Action::Reader(binding), "View", title, "", cli)
+            .unless(state.can_preview_markdown(), "Open a Markdown file first")
     }
 
     pub fn review(state: &ReviewWindowState) -> Vec<Self> {
@@ -461,23 +505,22 @@ impl PaletteEntry {
                 Action::Reviews,
                 "Reviews",
                 "Start or resume a review",
-                "Ctrl+O",
+                "",
                 "window launcher",
             )
             .unless(!state.editor.dirty, "Save or discard edits first"),
         ];
         entries.push(Self::compare().unless(!state.editor.dirty, "Save or discard edits first"));
-        entries.extend(
-            KeybindingTable::default_bindings()
-                .iter()
-                .map(|b| Self::for_binding(state, b)),
-        );
+        entries.extend(ACTIONS.iter().filter_map(|spec| match spec.id {
+            ActionId::Reader(action) => Some(Self::for_binding(state, action)),
+            _ => None,
+        }));
         entries.push(
             Self::new(
                 Action::Comment,
                 "Drafts",
                 "Comment on selection",
-                "Ctrl+Enter",
+                "",
                 "window comment",
             )
             .unless(

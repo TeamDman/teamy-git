@@ -51,6 +51,12 @@ use teamy_git_fixtures::init;
 use teamy_git_fixtures::snapshot;
 use tempfile::TempDir;
 
+// A new headless Portal Shell uses Azure Light, including its selection and
+// warning fills. Check specific solid pixels so blank or unpainted UI fails.
+const SHELL_ACCENT: [u8; 3] = [0, 120, 212];
+const SHELL_SELECTION: [u8; 3] = [219, 236, 250];
+const SHELL_WARNING: [u8; 3] = [154, 96, 0];
+
 struct Desktop(Child);
 impl Drop for Desktop {
     fn drop(&mut self) {
@@ -318,11 +324,87 @@ fn scaled_offscreen_capture_uses_physical_pixels_and_repeats() {
     assert_eq!(shot.sha256, second.sha256);
     let image = image::open(root.join("original.png")).unwrap().into_rgba8();
     assert!(image.pixels().all(|p| p[3] == 255));
-    assert!(image.pixels().filter(|p| p[1] > 180 && p[0] < 115).count() > 100);
+    assert!(image.pixels().filter(|p| p.0[..3] == SHELL_ACCENT).count() > 100);
     let smaller = check_resize(root, &win, "761", "463", "new.png");
     assert_eq!((smaller.width_px, smaller.height_px), (951, 579));
     let _: LiveWindowSnapshot = json(root, &["window", "close", "--window", &win]);
     await_exit(gui, root, &win);
+}
+
+#[test]
+fn hotkeys_cli_and_editor_replacements_reach_an_open_headless_palette() {
+    use teamy_git_review::hotkeys::HotkeyReport;
+    use teamy_git_review::store::AtomicFileWriter;
+
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    let (gui, win) = registered(root, empty_window(root));
+    let first: LiveWindowSnapshot = json(
+        root,
+        &[
+            "window",
+            "commands",
+            "--window",
+            &win,
+            "--query",
+            "Find repository",
+        ],
+    );
+    let wait_for = |expected: Option<&str>| {
+        let start = Instant::now();
+        loop {
+            let current: LiveWindowSnapshot = json(root, &["window", "show", "--window", &win]);
+            assert_eq!(current.state, first.state);
+            let palette = current
+                .command_palette
+                .expect("palette stayed open across changes");
+            assert_eq!(palette.commands.len(), 1);
+            let actual = palette.commands[0].shortcut.as_deref();
+            if actual == expected {
+                break;
+            }
+            assert!(
+                start.elapsed() < Duration::from_secs(8),
+                "expected {expected:?} in open window, got {actual:?}"
+            );
+            thread::sleep(Duration::from_millis(120));
+        }
+    };
+    wait_for(Some("Ctrl+P"));
+    let action = "workspace.findRepository";
+    let report: HotkeyReport = json(
+        root,
+        &["hotkeys", "set", "--action", action, "--key", "Ctrl+J"],
+    );
+    wait_for(Some("Ctrl+J"));
+    let path = root.join("home/keybindings.json");
+    AtomicFileWriter::replace_atomically(&path, b"{").unwrap();
+    thread::sleep(Duration::from_millis(800));
+    wait_for(Some("Ctrl+J"));
+    let corrected = br#"{"schema_version":1,"overrides":[{"action":"workspace.findRepository","keys":["Alt+J"]}]}"#;
+    AtomicFileWriter::replace_atomically(&path, corrected).unwrap();
+    wait_for(Some("Alt+J"));
+    assert!(
+        !run(
+            root,
+            &[
+                "hotkeys",
+                "reset",
+                "--all",
+                "--if-revision",
+                &report.revision
+            ]
+        )
+        .status
+        .success()
+    );
+    assert_eq!(fs::read(&path).unwrap(), corrected);
+    let _: HotkeyReport = json(root, &["hotkeys", "remove", "--action", action]);
+    wait_for(None);
+    let _: HotkeyReport = json(root, &["hotkeys", "reset", "--action", action]);
+    wait_for(Some("Ctrl+P"));
+    let _: LiveWindowSnapshot = json(root, &["window", "commands", "--window", &win, "--dismiss"]);
+    close_window(gui, root, &win);
 }
 
 #[test]
@@ -1418,10 +1500,13 @@ fn find_crosses_styles_and_the_first_capture_shows_the_last_match() {
     assert_eq!(end.state, first.state);
     capture(root, &win, "end.png");
     let png = image::open(root.join("end.png")).unwrap().into_rgb8();
-    let gold = png.pixels().filter(|p| p.0 == [255, 198, 111]).count();
+    let highlighted = png
+        .enumerate_pixels()
+        .filter(|(_, y, p)| *y > png.height() / 2 && p.0 == SHELL_WARNING)
+        .count();
     assert!(
-        gold > 80,
-        "Active match was outside the viewport ({gold} highlighted pixels)"
+        highlighted > 80,
+        "Active match was outside the viewport ({highlighted} highlighted pixels)"
     );
     let source: LiveWindowSnapshot = json(
         root,

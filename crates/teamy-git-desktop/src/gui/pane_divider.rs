@@ -10,9 +10,7 @@ use std::ops::RangeInclusive;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum PaneDivider {
-    #[cfg(test)]
     Explorer,
-    #[cfg(test)]
     Drafts,
     Source,
 }
@@ -24,9 +22,7 @@ impl PaneDivider {
     )]
     pub fn ratio(self, ratios: ViewSplitRatios) -> f32 {
         let preferred = match self {
-            #[cfg(test)]
             Self::Explorer => ratios.explorer_ratio,
-            #[cfg(test)]
             Self::Drafts => ratios.comments_ratio,
             Self::Source => ratios.source_ratio,
         };
@@ -52,10 +48,7 @@ impl PaneDivider {
         let axis = usize::from(stacked);
         let extent = area.size()[axis].max(1.);
         let size = |value: f32| (extent * value).clamp(*bounds.start(), *bounds.end());
-        #[cfg(test)]
         let reverse = self == Self::Drafts;
-        #[cfg(not(test))]
-        let reverse = false;
         let edge = |value: f32| {
             if reverse {
                 area.max[axis] - value

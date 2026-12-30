@@ -1,107 +1,59 @@
-#[cfg(test)]
 use super::ExplorerNames;
 use super::ExplorerProbe;
-#[cfg(test)]
 use super::PaintedRow;
-#[cfg(test)]
 use super::ReviewIcon;
-#[cfg(test)]
 use super::ReviewWindowState;
-#[cfg(test)]
 use super::compact_name;
-#[cfg(test)]
 use super::jar_filter;
-#[cfg(test)]
 use super::theme;
-#[cfg(test)]
 use crate::domain::ExplorerFocus;
-#[cfg(test)]
 use crate::domain::ExplorerRowAction;
 use crate::domain::FileChangeKind;
-#[cfg(test)]
 use crate::domain::FileFilter;
-#[cfg(test)]
 use crate::domain::GitFileMode;
-#[cfg(test)]
 use crate::domain::RepoRelativePath;
-#[cfg(test)]
 use crate::domain::ReviewStatus;
-#[cfg(test)]
 use crate::operations::ChangedFileReport;
-#[cfg(test)]
 use eframe::egui::Align;
-#[cfg(test)]
 use eframe::egui::Align2;
-#[cfg(test)]
 use eframe::egui::Button;
-#[cfg(test)]
 use eframe::egui::Color32;
 use eframe::egui::ComboBox;
-#[cfg(test)]
 use eframe::egui::FontId;
-#[cfg(test)]
 use eframe::egui::Key;
-#[cfg(test)]
 use eframe::egui::Label;
-#[cfg(test)]
 use eframe::egui::Layout;
-#[cfg(test)]
 use eframe::egui::Modifiers;
-#[cfg(test)]
 use eframe::egui::Pos2;
-#[cfg(test)]
 use eframe::egui::ProgressBar;
-#[cfg(test)]
 use eframe::egui::Rect;
-#[cfg(test)]
 use eframe::egui::Response;
-#[cfg(test)]
 use eframe::egui::RichText;
-#[cfg(test)]
 use eframe::egui::ScrollArea;
-#[cfg(test)]
 use eframe::egui::Sense;
-#[cfg(test)]
 use eframe::egui::Stroke;
-#[cfg(test)]
 use eframe::egui::StrokeKind;
-#[cfg(test)]
 use eframe::egui::TextEdit;
 use eframe::egui::Ui;
-#[cfg(test)]
 use eframe::egui::WidgetInfo;
-#[cfg(test)]
 use eframe::egui::WidgetType;
-#[cfg(test)]
 use eframe::egui::text::LayoutJob;
-#[cfg(test)]
 use eframe::egui::text::TextWrapping;
-#[cfg(test)]
 use eframe::egui::vec2;
-#[cfg(test)]
 use std::time::Duration;
 
 #[derive(Debug, Default)]
 pub(super) struct ChangedFiles {
     pub focus: bool,
-    #[cfg(test)]
     pub(super) names: ExplorerNames,
-    #[cfg(test)]
     pub(super) first: Option<usize>,
-    #[cfg(test)]
     pub(super) focused_index: Option<usize>,
-    #[cfg(test)]
     pub(super) reveal_cursor: bool,
     pub(super) probe: Option<ExplorerProbe>,
-    #[cfg(test)]
     pub(super) revealed: Option<RepoRelativePath>,
-    #[cfg(test)]
     pub(super) previous_filter: FileFilter,
-    #[cfg(test)]
     pub(super) viewport_height: f32,
-    #[cfg(test)]
     pub(super) scroll_y: f32,
-    #[cfg(test)]
     pub(super) hovered_file: Option<(RepoRelativePath, f64)>,
 }
 
@@ -137,7 +89,6 @@ impl ChangedFiles {
     }
 }
 
-#[cfg(test)]
 impl ChangedFiles {
     const HEIGHT: f32 = 49.;
 
@@ -153,18 +104,45 @@ impl ChangedFiles {
         state: &mut ReviewWindowState,
         notice: &mut Option<String>,
     ) -> bool {
+        let compact = ui.available_height() < 320.;
         let search = ui
             .horizontal(|ui| {
                 if ui.available_width() < 160. {
                     ui.spacing_mut().item_spacing.x = 4.;
-                    ui.spacing_mut().button_padding.x = 8.;
+                    ui.spacing_mut().button_padding.x = 4.;
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let clicked = ReviewIcon::Search
-                        .button(ui, "Search across filtered files   Ctrl+Shift+F")
+                        .button(
+                            ui,
+                            &super::keybinding::hint(
+                                ui,
+                                super::UiAction::SearchFiles,
+                                "Search across filtered files",
+                            ),
+                        )
                         .clicked();
                     Self::menu(ui, state, notice);
                     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                        if compact {
+                            let name = if state.file_filter.is_empty() {
+                                "Filters"
+                            } else {
+                                "Filters •"
+                            };
+                            ui.menu_button(name, |ui| {
+                                ui.set_width(220.);
+                                Self::progress(ui, state);
+                                let mut filter = state.file_filter.clone();
+                                Self::options(ui, state, &mut filter);
+                                if filter != state.file_filter {
+                                    state.file_filter = filter;
+                                    state.rebuild_matches();
+                                }
+                                Self::totals(ui, state);
+                            });
+                            return;
+                        }
                         let heading = if ui.available_width() < 112. {
                             "Files"
                         } else {
@@ -178,9 +156,11 @@ impl ChangedFiles {
                 .inner
             })
             .inner;
-        Self::progress(ui, state);
-        ui.add_space(3.);
-        let open_first = self.filter(ui, state, notice);
+        if !compact {
+            Self::progress(ui, state);
+            ui.add_space(3.);
+        }
+        let open_first = self.filter(ui, state, notice, compact);
         ui.separator();
         if state.matching_files.is_empty() {
             if Self::explain_hidden(ui, state) {
@@ -342,6 +322,7 @@ impl ChangedFiles {
         ui: &mut Ui,
         state: &mut ReviewWindowState,
         notice: &mut Option<String>,
+        compact: bool,
     ) -> bool {
         let input_id = ui.make_persistent_id("changed-file-filter");
         let step_in = ui.is_enabled()
@@ -349,9 +330,9 @@ impl ChangedFiles {
             && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::ArrowDown));
         let mut filter = state.file_filter.clone();
         let hint = if ui.available_width() < 156. {
-            "Find a file"
+            "Find a file".to_owned()
         } else {
-            "Find a file     Ctrl+P"
+            super::keybinding::hint(ui, super::UiAction::FindFile, "Find a file")
         };
         let response = ui.add(
             TextEdit::singleline(&mut filter.query)
@@ -369,16 +350,16 @@ impl ChangedFiles {
         if ui.is_enabled() && response.lost_focus() && ui.input(|i| i.key_pressed(Key::Escape)) {
             filter = FileFilter::default();
         }
-        Self::filter_choices(ui, &mut filter);
-        if let Some(counts) = &state.jar_counts {
-            Self::jar_choices(ui, &mut filter.jar_kind, counts);
+        if !compact {
+            Self::options(ui, state, &mut filter);
         }
-        Self::content_choices(ui, &mut filter.content, state.content_counts);
         if filter != state.file_filter {
             state.file_filter = filter;
             state.rebuild_matches();
         }
-        Self::totals(ui, state);
+        if !compact {
+            Self::totals(ui, state);
+        }
         if step_in
             && !state.matching_files.is_empty()
             && let Err(error) = state.focus_explorer(
@@ -396,6 +377,14 @@ impl ChangedFiles {
                 .on_hover_text("The reader keeps your place while you filter. Use Next or Previous to open a match.");
         }
         open_first
+    }
+
+    fn options(ui: &mut Ui, state: &ReviewWindowState, filter: &mut FileFilter) {
+        Self::filter_choices(ui, filter);
+        if let Some(counts) = &state.jar_counts {
+            Self::jar_choices(ui, &mut filter.jar_kind, counts);
+        }
+        Self::content_choices(ui, &mut filter.content, state.content_counts);
     }
 
     fn filter_choices(ui: &mut Ui, filter: &mut FileFilter) {

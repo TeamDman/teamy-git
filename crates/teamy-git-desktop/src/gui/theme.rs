@@ -24,7 +24,11 @@ use std::path::Path;
 
 /// Make room for the primary action when the native window is short.
 pub(super) fn compact(ui: &Ui) -> bool {
-    ui.ctx().viewport_rect().height() < 560.
+    compact_viewport(ui.ctx())
+}
+
+pub(super) fn compact_viewport(ctx: &Context) -> bool {
+    ctx.viewport_rect().height() < 560.
 }
 
 /// Active theme palette for widgets drawn inside `ui`.

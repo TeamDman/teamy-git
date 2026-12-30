@@ -20,7 +20,10 @@ use super::ReviewWindowState;
 use super::Screen;
 use super::SearchPicker;
 use super::SessionLauncherState;
+use super::UiAction;
 use super::WorkKind;
+use super::content_zoom::ReaderZoom;
+use super::keybinding::Hotkeys;
 use super::source_rows::SourceRows;
 use super::teamy_git_review_section::TeamyGitReviewSection;
 use super::teamy_git_route::TeamyGitRoute;
@@ -68,8 +71,6 @@ use cloud_terrastodon_ui_shell::window_placement_tracker::WindowPlacementTracker
 use cloud_terrastodon_ui_shell::windows_focus_sync::WindowsFocusSync;
 use eframe::egui::Context;
 use eframe::egui::Id;
-use eframe::egui::Key;
-use eframe::egui::Modifiers;
 use eframe::egui::RawInput;
 use eframe::egui::Ui;
 use eframe::egui::ViewportCommand;
@@ -82,6 +83,7 @@ use std::mem;
 use std::num::NonZeroIsize;
 use std::process;
 use std::time::Instant;
+use teamy_git_review::hotkeys::ActionId;
 use tokio::sync::mpsc;
 use tokio::sync::oneshot;
 
@@ -92,6 +94,8 @@ pub struct ReviewGuiApp {
     ipc_rx: mpsc::Receiver<IncomingWindowRequest>,
     pub(super) ctx: Context,
     store: SessionStore,
+    pub(super) hotkeys: Hotkeys,
+    pub(super) zoom: ReaderZoom,
     pub(super) launcher: LauncherScreen,
     pub(super) active: Option<AttachedReviewSession>,
     pub(super) open_reviews: HashMap<SessionId, AttachedReviewSession>,
@@ -131,8 +135,9 @@ impl fmt::Debug for ReviewGuiApp {
 }
 
 impl eframe::App for ReviewGuiApp {
-    #[cfg(windows)]
     fn raw_input_hook(&mut self, ctx: &Context, raw_input: &mut RawInput) {
+        self.route_zoom(ctx, raw_input);
+        #[cfg(windows)]
         if self.display == WindowDisplay::Native {
             self.windows_focus_sync.sync(ctx, raw_input);
         }
@@ -158,6 +163,7 @@ impl eframe::App for ReviewGuiApp {
     }
 
     fn on_exit(&mut self, _gl: Option<&glow::Context>) {
+        self.zoom.flush(&mut self.notice);
         if self.display == WindowDisplay::Native {
             self.window_placement.flush_on_exit();
         }
@@ -174,12 +180,17 @@ impl ReviewGuiApp {
         }
         if !matches!(self.close, CloseState::Open)
             || self.commands.is_some()
+            || self.hotkeys.editing()
             || self.compare.picker.is_some()
-            || self.active.as_ref().is_some_and(|a| a.picker.is_some())
+            || self
+                .active
+                .as_ref()
+                .is_some_and(|a| a.picker.is_some() || a.game_tests.is_some())
             || self.pending.is_some()
         {
             ui.disable();
         }
+        super::content_zoom::clear_viewports(&self.ctx);
         PortalShell::draw(self, ui);
         for open in mem::take(&mut self.shell_opens) {
             let _ = self.apply_tab_open(ui, open);
@@ -190,7 +201,13 @@ impl ReviewGuiApp {
                 self.launcher_action(action);
             }
         }
-        if self.commands.is_some() {
+        if self.hotkeys.editing() {
+            super::hotkeys_view::editor(&self.ctx, &mut self.hotkeys);
+        } else if let Some(active) = &mut self.active
+            && active.game_tests.is_some()
+        {
+            active.test_dialog(&mut self.notice);
+        } else if self.commands.is_some() {
             self.show_commands();
         } else if let Some(picker) = &mut self.compare.picker {
             if self.pending.is_none()
@@ -212,6 +229,9 @@ impl ReviewGuiApp {
             self.active.as_mut().map(|a| &mut a.state),
             &mut self.notice,
         );
+        if !self.hotkeys.editing() && self.commands.is_none() && self.can_show_commands() {
+            self.zoom.toast(&self.ctx);
+        }
         if self.omit_tooltips {
             LiveWindowCapture::omit_tooltips(&self.ctx);
         }
@@ -275,34 +295,90 @@ impl ReviewGuiApp {
 }
 
 impl ReviewGuiApp {
+    /// An explicit session opens the live view operated by window commands.
+    /// Auto-resume and the review inventory keep the full-width changes view.
+    pub(super) fn open_attached_reader(&mut self) {
+        if let Some(review) = &self.active {
+            let session_id = review.state.session.session_id.clone();
+            let route =
+                TeamyGitRoute::review_section(session_id.clone(), TeamyGitReviewSection::Reader);
+            if self.tabs.active().session_id() == Some(&session_id) {
+                self.tabs.replace_current(route);
+            } else {
+                self.tabs.open_kept(route);
+            }
+        }
+    }
+
+    /// The shell normally loads the file named by its route on every redraw.
+    /// When a live operation has just selected a file, follow that selection
+    /// before the next redraw can restore the old path and write another revision.
+    fn present_review_selection(&mut self, explorer: bool) {
+        let Some(review) = &self.active else { return };
+        let session_id = &review.state.session.session_id;
+        let current = self.tabs.active();
+        if current.session_id() != Some(session_id) {
+            return;
+        }
+        let next = if !explorer
+            && matches!(current, TeamyGitRoute::ReviewFile { .. })
+            && let Some(path) = &review.state.view.selected_file
+        {
+            TeamyGitRoute::review_file(session_id.clone(), path.clone())
+        } else {
+            TeamyGitRoute::review_section(session_id.clone(), TeamyGitReviewSection::Reader)
+        };
+        if current != &next {
+            self.tabs.navigate_current(next);
+        }
+    }
+
+    fn follow_file_tab(&mut self) {
+        if matches!(self.tabs.active(), TeamyGitRoute::ReviewFile { .. }) {
+            self.present_review_selection(false);
+        }
+    }
+
+    fn present_reader_action(&mut self, action: UiAction) {
+        match action {
+            UiAction::FindFile
+            | UiAction::FocusExplorer
+            | UiAction::RevealFile
+            | UiAction::ToggleExplorer => self.present_review_selection(true),
+            UiAction::FindText
+            | UiAction::NextMatch
+            | UiAction::PreviousMatch
+            | UiAction::ToggleDrafts
+            | UiAction::GoToLine
+            | UiAction::NextChange
+            | UiAction::PreviousChange
+            | UiAction::NextChangedFile
+            | UiAction::PreviousChangedFile
+            | UiAction::MarkReviewedAndAdvance
+            | UiAction::ToggleRenderMode
+            | UiAction::ToggleMarkdownSplit
+            | UiAction::ToggleContext
+            | UiAction::ToggleWrap
+            | UiAction::ToggleSplit => self.present_review_selection(false),
+            _ => self.follow_file_tab(),
+        }
+    }
+
     fn begin_frame(&mut self) {
         LiveWindowCapture::handle_events(&self.ctx);
         self.finish_switch();
-        if self.can_show_commands()
-            && self.commands.is_none()
-            && self
-                .ctx
-                .input_mut(|i| i.consume_key(Modifiers::NONE, Key::F6))
-        {
-            self.compare_action(CompareAction::Resume, None);
-        }
-        if self.can_show_commands() && CommandPalette::shortcut(&self.ctx) {
-            self.commands = self
-                .commands
-                .is_none()
-                .then(|| CommandPalette::new(String::new()));
-        }
+        self.hotkeys.poll(&self.ctx, Instant::now());
+        let context = self.hotkey_context();
+        let actions = self.hotkeys.take_actions(&self.ctx, context);
         if self.pending.is_none()
             && matches!(self.close, CloseState::Open)
             && let Some(active) = &mut self.active
         {
+            let before_path = active.state.view.selected_file.clone();
             let before_layout = active.state.view.explorer_layout;
-            active.poll(
-                &self.ctx,
-                &mut self.notice,
-                self.commands.is_none() && self.compare.picker.is_none(),
-            );
+            active.poll(&self.ctx, &mut self.notice, &actions);
             let after_layout = active.state.view.explorer_layout;
+            let changed_file = before_path != active.state.view.selected_file;
             if after_layout != before_layout {
                 let session_id = active.state.session.session_id.clone();
                 if matches!(
@@ -318,13 +394,51 @@ impl ReviewGuiApp {
                     ));
                 }
             }
+            if changed_file {
+                self.follow_file_tab();
+            }
         }
+        for action in actions {
+            self.window_shortcut(action);
+        }
+        self.zoom.begin(
+            &self.ctx,
+            &mut self.notice,
+            self.active.is_some() || self.hotkeys.editing(),
+        );
         if let Some(resize) = self.resize.take() {
             self.resize = resize.poll(&self.ctx, || self.snapshot());
         }
         self.dispatch();
         if !self.ipc_rx.is_empty() {
             self.ctx.request_repaint();
+        }
+    }
+
+    fn window_shortcut(&mut self, action: ActionId) {
+        match action {
+            ActionId::Compare => self.compare_action(CompareAction::Resume, None),
+            ActionId::Commands => self.commands = Some(CommandPalette::new(String::new())),
+            ActionId::OpenReview if self.dirty() => self.notice = Some(Self::DIRTY_HINT.into()),
+            ActionId::OpenReview => self.return_to_launcher(LauncherOptions::default(), None),
+            ActionId::Submit => {
+                if let Some(action) = self.launcher.form.primary_action() {
+                    self.launcher_action(action);
+                }
+            }
+            ActionId::FindRepository => {
+                let picker = if self.launcher.form.workspace.roots.is_empty() {
+                    LauncherPicker::Projects
+                } else {
+                    LauncherPicker::Workspace
+                };
+                self.tabs
+                    .replace_current(TeamyGitRoute::CreateReview(LauncherMode::Commits));
+                self.launcher_action(LauncherAction::Pick(picker));
+            }
+            // Poll already applied the operation. Only route the resulting view here.
+            ActionId::Reader(action) => self.present_reader_action(action),
+            ActionId::Comment | ActionId::Shell(_) => {}
         }
     }
 
@@ -367,6 +481,8 @@ impl ReviewGuiApp {
             folder_tree_expanded: HashMap::new(),
             folder_tree_initialized: HashSet::new(),
             hover_preview_candidate: None,
+            hotkeys: Hotkeys::new(store.app_home(), &ctx),
+            zoom: ReaderZoom::new(store.app_home(), &ctx),
             store,
             launcher: LauncherScreen {
                 form: launcher,
@@ -513,9 +629,9 @@ impl ReviewGuiApp {
         &self,
         active: Option<&ReviewWindowState>,
     ) -> Option<CommandPaletteSnapshot> {
-        self.commands
-            .as_ref()
-            .map(|palette| palette.snapshot(&self.launcher.form, active))
+        self.commands.as_ref().map(|palette| {
+            palette.snapshot(&self.launcher.form, active, &self.hotkeys.current.registry)
+        })
     }
 
     fn window_state(&self) -> WindowState {
@@ -565,7 +681,10 @@ impl ReviewGuiApp {
             return;
         };
         let response = match active.update_state(ReviewWindowState::reload_from_store) {
-            Ok(()) => Response::Snapshot(self.snapshot()),
+            Ok(()) => {
+                self.follow_file_tab();
+                Response::Snapshot(self.snapshot())
+            }
             Err(error) => Response::error(Kind::Internal, error.to_string()),
         };
         let _ = reply.send(response);
@@ -650,102 +769,116 @@ impl ReviewGuiApp {
             delivered,
         }) = self.next_request()
         {
-            let picker = match request {
-                Request::Show => {
-                    let _ = reply.send(Response::Snapshot(self.snapshot()));
-                    continue;
-                }
-                Request::ExplorerRows(page) => {
-                    // Treat inspection as a frame boundary, just like capture.
-                    self.inspect = Some(PendingExplorerPage { page, reply });
-                    break;
-                }
-                Request::Capture | Request::CaptureWithoutTooltips => {
-                    self.omit_tooltips = matches!(request, Request::CaptureWithoutTooltips);
-                    LiveWindowCapture::request(&self.ctx, self.snapshot(), reply);
-                    // Render this surface before applying further queued changes.
-                    break;
-                }
-                Request::Close(action) => {
-                    let response = match self.close.handle(
-                        action,
-                        self.active.as_mut().map(|a| &mut a.state),
-                        delivered,
-                    ) {
-                        Ok(()) => Response::Snapshot(self.snapshot()),
-                        Err(error) => ReviewWindowState::rpc_error(&error),
-                    };
-                    let _ = reply.send(response);
-                    continue;
-                }
-                Request::Compare(action) => {
-                    self.compare_action(action, Some(reply));
-                    continue;
-                }
-                Request::Commands { query } => {
-                    let _ = reply.send(self.configure_commands(query));
-                    continue;
-                }
-                Request::Reload => {
-                    self.reload(reply);
-                    continue;
-                }
-                Request::CancelBatch => {
-                    let _ = reply.send(self.cancel_work(WorkKind::Comparison));
-                    continue;
-                }
-                Request::CancelClass => {
-                    let _ = reply.send(self.cancel_work(WorkKind::Class));
-                    continue;
-                }
-                Request::Submit => {
-                    self.submit(Some(reply));
-                    continue;
-                }
-                Request::Resize { width, height } => {
-                    self.resize = PendingResize::begin(&self.ctx, width, height, reply);
-                    continue;
-                }
-                Request::Rails(update) => {
-                    self.apply_shell_rails(update);
-                    let _ = reply.send(Response::Snapshot(self.snapshot()));
-                    continue;
-                }
-                Request::Attach {
-                    session_id,
-                    view_id,
-                } => {
-                    self.switch(session_id, view_id, Some(reply));
-                    continue;
-                }
-                Request::Launcher(options)
-                | Request::LauncherBatch(options)
-                | Request::LauncherJarBatch(options) => {
-                    self.return_to_launcher(options, Some(reply));
-                    continue;
-                }
-                Request::Choices(options) => {
-                    self.launcher_navigation(LauncherAction::Choices(options), Some(reply));
-                    continue;
-                }
-                Request::Revisions(options) => {
-                    self.launcher_navigation(LauncherAction::Revisions(options), Some(reply));
-                    continue;
-                }
-                Request::Methods(action) => PickerAction::Methods(action),
-                Request::Definition(action) => PickerAction::Definition(action),
-                Request::Browse(action) => PickerAction::Browse(action),
-                Request::Preview(action) => PickerAction::Preview(action),
-                Request::Export(action) => PickerAction::Export(action),
-                Request::Links(action) => PickerAction::Links(action),
-                Request::Search(action) => PickerAction::Search(action),
-                Request::Checks(action) => PickerAction::Checks(action),
-                Request::Review(action) => {
-                    self.review_action(action, reply);
-                    // Relative scrolling must see the result of the previous command.
-                    break;
-                }
-            };
+            let picker =
+                match request {
+                    Request::Show => {
+                        let _ = reply.send(Response::Snapshot(self.snapshot()));
+                        continue;
+                    }
+                    Request::ExplorerRows(page) => {
+                        if self.active.is_some()
+                            && !matches!(
+                                self.tabs.active(),
+                                TeamyGitRoute::Review {
+                                    section: TeamyGitReviewSection::Reader,
+                                    ..
+                                }
+                            )
+                        {
+                            let _ = reply.send(Response::error(Kind::InvalidInput,
+                            "Open Reader in the review sidebar to inspect visible Explorer rows."));
+                            continue;
+                        }
+                        // Treat inspection as a frame boundary, just like capture.
+                        self.inspect = Some(PendingExplorerPage { page, reply });
+                        break;
+                    }
+                    Request::Capture | Request::CaptureWithoutTooltips => {
+                        self.omit_tooltips = matches!(request, Request::CaptureWithoutTooltips);
+                        LiveWindowCapture::request(&self.ctx, self.snapshot(), reply);
+                        // Render this surface before applying further queued changes.
+                        break;
+                    }
+                    Request::Close(action) => {
+                        let response = match self.close.handle(
+                            action,
+                            self.active.as_mut().map(|a| &mut a.state),
+                            delivered,
+                        ) {
+                            Ok(()) => Response::Snapshot(self.snapshot()),
+                            Err(error) => ReviewWindowState::rpc_error(&error),
+                        };
+                        let _ = reply.send(response);
+                        continue;
+                    }
+                    Request::Compare(action) => {
+                        self.compare_action(action, Some(reply));
+                        continue;
+                    }
+                    Request::Commands { query } => {
+                        let _ = reply.send(self.configure_commands(query));
+                        continue;
+                    }
+                    Request::Reload => {
+                        self.reload(reply);
+                        continue;
+                    }
+                    Request::CancelBatch => {
+                        let _ = reply.send(self.cancel_work(WorkKind::Comparison));
+                        continue;
+                    }
+                    Request::CancelClass => {
+                        let _ = reply.send(self.cancel_work(WorkKind::Class));
+                        continue;
+                    }
+                    Request::Submit => {
+                        self.submit(Some(reply));
+                        continue;
+                    }
+                    Request::Resize { width, height } => {
+                        self.resize = PendingResize::begin(&self.ctx, width, height, reply);
+                        continue;
+                    }
+                    Request::Rails(update) => {
+                        self.apply_shell_rails(update);
+                        let _ = reply.send(Response::Snapshot(self.snapshot()));
+                        continue;
+                    }
+                    Request::Attach {
+                        session_id,
+                        view_id,
+                    } => {
+                        self.switch(session_id, view_id, Some(reply));
+                        continue;
+                    }
+                    Request::Launcher(options)
+                    | Request::LauncherBatch(options)
+                    | Request::LauncherJarBatch(options) => {
+                        self.return_to_launcher(options, Some(reply));
+                        continue;
+                    }
+                    Request::Choices(options) => {
+                        self.launcher_navigation(LauncherAction::Choices(options), Some(reply));
+                        continue;
+                    }
+                    Request::Revisions(options) => {
+                        self.launcher_navigation(LauncherAction::Revisions(options), Some(reply));
+                        continue;
+                    }
+                    Request::Methods(action) => PickerAction::Methods(action),
+                    Request::Definition(action) => PickerAction::Definition(action),
+                    Request::Browse(action) => PickerAction::Browse(action),
+                    Request::Preview(action) => PickerAction::Preview(action),
+                    Request::Export(action) => PickerAction::Export(action),
+                    Request::Links(action) => PickerAction::Links(action),
+                    Request::Search(action) => PickerAction::Search(action),
+                    Request::Checks(action) => PickerAction::Checks(action),
+                    Request::Review(action) => {
+                        self.review_action(action, reply);
+                        // Relative scrolling must see the result of the previous command.
+                        break;
+                    }
+                };
             self.picker_action(picker, Some(reply));
         }
     }
@@ -821,6 +954,35 @@ impl ReviewGuiApp {
             );
             return;
         }
+        let show_explorer = matches!(
+            &action,
+            ReviewAction::Filter(_)
+                | ReviewAction::FocusExplorer { .. }
+                | ReviewAction::SetExplorerVisible { .. }
+                | ReviewAction::SetLayout { .. }
+                | ReviewAction::Explorer {
+                    action: ExplorerAction::Visibility(_)
+                        | ExplorerAction::Reveal
+                        | ExplorerAction::RevealPath(_)
+                        | ExplorerAction::Scroll(_)
+                        | ExplorerAction::Sort(_),
+                    ..
+                }
+        );
+        let show_file = matches!(
+            &action,
+            ReviewAction::SelectFile { .. }
+                | ReviewAction::Step { .. }
+                | ReviewAction::Navigate { .. }
+                | ReviewAction::Tab { .. }
+                | ReviewAction::Find(_)
+                | ReviewAction::Jump(_)
+                | ReviewAction::RevealSource { .. }
+                | ReviewAction::SetDiff { .. }
+                | ReviewAction::ExpandDiff { .. }
+                | ReviewAction::SetDraftsVisible { .. }
+                | ReviewAction::SetRenderMode { .. }
+        );
         let explorer_sync = match &action {
             ReviewAction::Explorer { action, .. } => match action {
                 ExplorerAction::Layout(layout) => Some((Some(*layout), false)),
@@ -864,6 +1026,9 @@ impl ReviewGuiApp {
                             ));
                         }
                     }
+                    if show_explorer || show_file {
+                        self.present_review_selection(show_explorer);
+                    }
                     Response::Snapshot(self.snapshot())
                 }
                 Err(error) => ReviewWindowState::rpc_error(&error),
@@ -895,10 +1060,10 @@ impl ReviewGuiApp {
         self.pending.is_none()
             && self.compare.picker.is_none()
             && matches!(self.close, CloseState::Open)
-            && self
-                .active
-                .as_ref()
-                .map_or_else(|| self.launcher.picker.is_none(), |a| a.picker.is_none())
+            && self.active.as_ref().map_or_else(
+                || self.launcher.picker.is_none(),
+                |a| a.picker.is_none() && a.game_tests.is_none(),
+            )
     }
 
     fn show_commands(&mut self) {
@@ -928,6 +1093,7 @@ impl ReviewGuiApp {
             PaletteAction::Reader(action) => {
                 if let Some(active) = &mut self.active {
                     active.action(action, &mut self.notice);
+                    self.present_reader_action(action);
                 }
             }
             PaletteAction::Class(view) => {
@@ -1039,7 +1205,10 @@ impl ReviewGuiApp {
                     self.pending = Some(pending);
                     return;
                 }
-                Ok(None) => Response::Snapshot(self.snapshot()),
+                Ok(None) => {
+                    self.follow_file_tab();
+                    Response::Snapshot(self.snapshot())
+                }
                 Err(error) => {
                     if reply.is_none() {
                         self.show_picker_error(error.to_string());
@@ -1225,7 +1394,10 @@ impl ReviewGuiApp {
             return Response::error(Kind::NoReviewAttached, "no review attached");
         };
         match finish(active) {
-            Ok(()) => Response::Snapshot(self.snapshot()),
+            Ok(()) => {
+                self.follow_file_tab();
+                Response::Snapshot(self.snapshot())
+            }
             Err(error) => {
                 if show_error {
                     self.show_picker_error(error.to_string());
@@ -1317,7 +1489,11 @@ impl ReviewGuiApp {
                 let session_id = review.session.session_id.clone();
                 self.open_reviews.remove(&session_id);
                 let mut attached = AttachedReviewSession::attach(*review, &self.ctx);
-                if let TeamyGitRoute::ReviewFile {
+                if pending.reply.is_some() {
+                    self.active = Some(attached);
+                    self.open_attached_reader();
+                    self.notice = None;
+                } else if let TeamyGitRoute::ReviewFile {
                     session_id: active_id,
                     path,
                 } = self.tabs.active().clone()
@@ -1362,6 +1538,7 @@ impl ReviewGuiApp {
                         | TeamyGitRoute::CreateReview(_)
                         | TeamyGitRoute::Reviews
                         | TeamyGitRoute::Workspace
+                        | TeamyGitRoute::Hotkeys
                         | TeamyGitRoute::Themes
                         | TeamyGitRoute::Theme { .. } => self.tabs.active().clone(),
                         TeamyGitRoute::Review { .. } | TeamyGitRoute::ReviewFile { .. } => {

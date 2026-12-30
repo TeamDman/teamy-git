@@ -1,5 +1,6 @@
 mod draft_markdown;
 mod project_rows;
+mod star_rows;
 use arbitrary::Arbitrary;
 use eyre::Context;
 use facet::Facet;
@@ -33,6 +34,12 @@ impl fmt::Debug for CliOutput {
 }
 
 trait CliOutputValue {
+    // A valid receipt may describe an unsuccessful operation. Report that
+    // outcome separately, only after normal serialization and flushing.
+    fn command_result(&self) -> eyre::Result<()> {
+        Ok(())
+    }
+
     fn write_to(
         &self,
         format: OutputFormat,
@@ -71,7 +78,8 @@ impl CliOutput {
     /// # Errors
     ///
     /// This function will return an error if serialization, writing, or flushing
-    /// fails, or the supplied execution scope accepts cancellation.
+    /// fails, the command reports a failed outcome, or the supplied execution
+    /// scope accepts cancellation.
     /// Already-written output is retained when cancellation or an error occurs.
     pub fn emit_to<W: Write + ?Sized>(
         self,
@@ -92,7 +100,8 @@ impl CliOutput {
             });
         let mut writer = CancellableWriter::new(writer, cancellation);
         output.write_to(format, output_is_terminal, &mut writer, cancellation)?;
-        writer.flush().wrap_err("failed to flush command output")
+        writer.flush().wrap_err("failed to flush command output")?;
+        output.command_result()
     }
 }
 

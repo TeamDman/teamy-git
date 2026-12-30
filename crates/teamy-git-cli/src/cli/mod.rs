@@ -1,8 +1,16 @@
+pub mod gametest;
+pub mod hotkeys;
+pub mod hub;
 pub mod recent_folders;
 pub mod workspace;
+pub mod zoom;
 use crate::CliHost;
+use crate::cli::gametest::GametestArgs;
+use crate::cli::hotkeys::HotkeysArgs;
+use crate::cli::hub::HubArgs;
 use crate::cli::recent_folders::RecentFoldersArgs;
 use crate::cli::workspace::WorkspaceArgs;
+use crate::cli::zoom::ZoomArgs;
 pub mod locate;
 use crate::cli::locate::LocateArgs;
 pub mod source;
@@ -134,6 +142,14 @@ impl Cli {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum Command {
+    /// Discover `GameTests` and check whether a verified run is available.
+    Gametest(GametestArgs),
+    /// Inspect and change the review content font size.
+    Zoom(ZoomArgs),
+    /// Inspect, customize or restore keyboard shortcuts.
+    Hotkeys(HotkeysArgs),
+    /// Query and refresh local catalogs of public GitHub data.
+    Hub(HubArgs),
     /// Add, remove or list folder references for reviews.
     Workspace(WorkspaceArgs),
     /// List, add or forget recent folder comparison inputs.
@@ -178,6 +194,10 @@ impl Command {
         host: &CliHost,
     ) -> eyre::Result<CliOutput> {
         match self {
+            Command::Hotkeys(args) => args.invoke(),
+            Command::Hub(args) => args.invoke(cancellation).await,
+            Command::Zoom(args) => args.invoke(),
+            Command::Gametest(args) => args.invoke(),
             Command::Workspace(args) => args.invoke(),
             Command::RecentFolders(args) => args.invoke(),
             Command::Locate(args) => args.invoke(cancellation, host),

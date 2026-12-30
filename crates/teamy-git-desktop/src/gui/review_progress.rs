@@ -27,6 +27,25 @@ impl ReviewWindowState {
         self.mark(vec![path], status.toggled(), self.session.session_revision)
     }
 
+    /// Mark, never toggle, then move through the current filtered changes.
+    pub(super) fn mark_reviewed_and_advance(&mut self) -> Result<(), OperationError> {
+        let Some(path) = self.view.selected_file.clone() else {
+            return Ok(());
+        };
+        if self.review_progress().selected.is_none() {
+            return Ok(());
+        }
+        self.mark(
+            vec![path],
+            ReviewStatus::Reviewed,
+            self.session.session_revision,
+        )?;
+        if self.matching_files.is_empty() {
+            return Ok(());
+        }
+        self.step_file(true, self.view.view_revision)
+    }
+
     pub(super) fn mark(
         &mut self,
         paths: Vec<RepoRelativePath>,
@@ -54,4 +73,20 @@ impl ReviewWindowState {
         }
         Ok(())
     }
+}
+
+#[test]
+fn mark_and_advance_is_not_a_toggle() {
+    use super::test_review::source_changes;
+    let (_dir, mut state) = source_changes(Some("before"), "after", &["a.md", "b.md"]);
+    let a = RepoRelativePath::parse("a.md").unwrap();
+    let b = RepoRelativePath::parse("b.md").unwrap();
+    state.select_file(a.clone(), None).unwrap();
+    state.mark_reviewed_and_advance().unwrap();
+    assert!(state.session.reviewed_files.contains(&a));
+    assert_eq!(state.view.selected_file.as_ref(), Some(&b));
+    state.select_file(a.clone(), None).unwrap();
+    state.mark_reviewed_and_advance().unwrap();
+    assert!(state.session.reviewed_files.contains(&a));
+    assert_eq!(state.view.selected_file.as_ref(), Some(&b));
 }

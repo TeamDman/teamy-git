@@ -22,6 +22,7 @@ gix-pack = { version = "0.78", default-features = false, features = ["generate",
 percent-encoding = "2.3"
 pulldown-cmark = { version = "0.13", default-features = false }
 regex = { version = "1.13", default-features = false, features = ["std", "perf", "unicode-case"] }
+sha2.workspace = true
 teamy-cancellation.workspace = true
 teamy-git-checks = { path = "../teamy-git-checks" }
 teamy-git-decisions = { path = "../teamy-git-decisions" }

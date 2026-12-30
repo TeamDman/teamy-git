@@ -1,17 +1,12 @@
-#[cfg(test)]
 use super::ChangedFiles;
 use crate::domain::JarChange;
-#[cfg(test)]
 use crate::domain::JarCounts;
 use crate::domain::JarKind;
 use cloud_terrastodon_ui_shell::shell_theme_palette::ShellThemePalette;
 use eframe::egui::Color32;
-#[cfg(test)]
 use eframe::egui::ComboBox;
-#[cfg(test)]
 use eframe::egui::Ui;
 
-#[cfg(test)]
 const CATEGORIES: [JarKind; 8] = [
     JarKind::Bytecode,
     JarKind::Signature,
@@ -42,7 +37,6 @@ pub(super) fn label(jar: &JarChange) -> &'static str {
     }
 }
 
-#[cfg(test)]
 pub(super) fn short(jar: &JarChange) -> &'static str {
     match jar.kind {
         JarKind::ArchiveMetadata => "ZIP",
@@ -103,7 +97,6 @@ pub(super) fn detail(jar: &JarChange) -> String {
     detail
 }
 
-#[cfg(test)]
 impl ChangedFiles {
     pub(super) fn jar_choices(ui: &mut Ui, choice: &mut Option<JarKind>, counts: &JarCounts) {
         let title = if let Some(kind) = choice {

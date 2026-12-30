@@ -25,6 +25,10 @@ teamy-git review gui --session example
 
 A session records the exact commits and local drafts. Each view remembers its own tabs, selection and layout. The default view is called `default`. After creating a session, reopen it with `review gui --session example`.
 
+## Catalog public GitHub stars
+
+Run `teamy-git hub stars refresh --user octocat` to save a public account, then `teamy-git hub stars list --since 7d` to query it offline. If GitHub's anonymous quota is too small for both passes and the receipt offers a checkpoint, run `teamy-git hub stars refresh --user octocat --resume` after reset. See [GitHub stars](docs/github-stars.md) for examples, coverage and recovery.
+
 ## Review a public GitHub pull request
 
 For [teamy-docs #4](https://github.com/TeamDman/teamy-docs/pull/4), inspect the comparison, save it locally and read the Markdown chapter beside its source.
@@ -41,16 +45,19 @@ GitHub requests are anonymous. Opening a PR downloads the pinned base, merge bas
 
 ## Find a command
 
-Press F1 or Ctrl+Shift+P. Search by action, shortcut or CLI spelling. In a terminal, run `teamy-git help list --short` or add `--help` to a command.
+Press F1 or Ctrl+Shift+P. Search by action, shortcut or CLI spelling. Open [Hotkeys](docs/hotkeys.md) to change, disable or restore bindings, or use `teamy-git hotkeys list` without opening a window. In a terminal, run `teamy-git help list --short` or add `--help` to a command.
 
 | Task | Shortcut | Guide |
 | --- | --- | --- |
 | Find local projects or add workspace folders | Ctrl+P in the launcher | [Repositories and workspaces](docs/start-a-review.md#find-local-projects) |
 | Find a changed file or navigate the tree | Ctrl+P or Ctrl+E in the reader | [Files, tabs and the Explorer](docs/review-files.md) |
 | Search the file or all filtered files | Ctrl+F or Ctrl+Shift+F | [Search and diff layouts](docs/review-files.md#read-a-source-diff) |
-| Read Markdown beside the source or follow a link | Ctrl+Shift+B or Ctrl+K | [Markdown and pinned files](docs/markdown.md) |
+| Read Markdown beside the source or follow a link | Alt+M or Ctrl+K | [Markdown and pinned files](docs/markdown.md) |
 | Locate declarations or inspect review checks | F12 or F8 | [Definitions, checks and optional local ranking](docs/checks-and-symbols.md) |
 | Start a draft on selected text or export comments | Ctrl+Enter or Ctrl+Shift+X | [Drafts and saved views](docs/drafts.md) |
+| Mark reviewed and advance, or toggle in place | Shift+V or V | [Review progress](docs/review-files.md) |
+| Copy the current path or inspect GameTests | File heading and toolbar | [Paths and GameTest availability](docs/file-references-and-gametests.md) |
+| Zoom reader content | Ctrl+wheel | [Content size](docs/hotkeys.md#review-content-size) |
 | Compare changes across versions | F6 | [Compare saved reviews](docs/folder-reviews.md#compare-versions-across-saved-reviews) |
 
 ## Capture screenshots in the background

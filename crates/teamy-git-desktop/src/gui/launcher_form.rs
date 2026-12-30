@@ -13,6 +13,7 @@ use eframe::egui::Key;
 use eframe::egui::Label;
 use eframe::egui::Layout;
 use eframe::egui::Margin;
+#[cfg(test)]
 use eframe::egui::Modifiers;
 use eframe::egui::RichText;
 use eframe::egui::Stroke;
@@ -21,6 +22,7 @@ use eframe::egui::TextEdit;
 use eframe::egui::Ui;
 use std::mem;
 use std::path::Path;
+use teamy_git_review::hotkeys::ActionId;
 
 impl SessionLauncherState {
     pub(super) fn setup(&mut self, ui: &mut Ui, action: &mut Option<Action>) {
@@ -47,7 +49,9 @@ impl SessionLauncherState {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     self.open_button(ui, action);
                     if ui.available_width() > 96. {
-                        ui.label(theme::secondary("Ctrl + Enter"));
+                        ui.label(theme::secondary(
+                            super::keybinding::registry(ui.ctx()).shortcut(ActionId::Submit),
+                        ));
                     }
                 });
             });
@@ -103,14 +107,10 @@ impl SessionLauncherState {
             ui.horizontal(|ui| {
                 self.open_button(ui, action);
                 ui.add_space(4.);
-                ui.label(theme::secondary("Ctrl + Enter"));
+                ui.label(theme::secondary(
+                    super::keybinding::registry(ui.ctx()).shortcut(ActionId::Submit),
+                ));
             });
-        }
-        if ui.is_enabled()
-            && let Some(primary) = self.primary_action()
-            && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Enter))
-        {
-            *action = Some(primary);
         }
     }
 
@@ -263,7 +263,10 @@ impl SessionLauncherState {
             && self.selected_pairs().is_empty()
     }
 
-    fn primary_action(&self) -> Option<Action> {
+    pub(super) fn primary_action(&self) -> Option<Action> {
+        if self.mode == LauncherMode::Github {
+            return self.github_primary();
+        }
         if self.needs_match() {
             self.can_match().then_some(Action::Pick(Picker::Pairs))
         } else {

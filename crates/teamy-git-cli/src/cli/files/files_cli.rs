@@ -4,6 +4,7 @@ use super::definitions::FilesDefinitionsArgs;
 use super::diff::FilesDiffArgs;
 use super::links::FilesLinksArgs;
 use super::list::FilesListArgs;
+use super::path::FilesPathArgs;
 use super::preview::FilesPreviewArgs;
 use super::search::FilesSearchArgs;
 use super::tree::FilesTreeArgs;
@@ -27,6 +28,8 @@ pub struct FilesArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum FilesCommand {
+    /// Resolve a changed file's side, relative path and available folder location.
+    Path(FilesPathArgs),
     /// Compare two pinned versions of one changed path.
     Variants(FilesVariantsArgs),
     /// Browse folders and search files at the pinned head.
@@ -54,6 +57,7 @@ impl FilesArgs {
     /// Returns an error if the command fails.
     pub async fn invoke(self, cancel: &CancellationScope) -> eyre::Result<CliOutput> {
         match self.command {
+            FilesCommand::Path(args) => args.invoke(),
             FilesCommand::Variants(args) => args.invoke(),
             FilesCommand::Browse(args) => args.invoke(),
             FilesCommand::Preview(args) => args.invoke(),

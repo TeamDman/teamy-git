@@ -15,8 +15,9 @@ use facet::Facet;
 use std::collections::BTreeMap;
 use std::env;
 use std::fmt::Write as _;
+#[cfg(test)]
+use std::fs;
 use std::fs::File;
-use std::fs::{self};
 use std::io::ErrorKind;
 use std::io::Read;
 use std::mem;
@@ -1075,17 +1076,7 @@ fn read_preview(root: &Path, span: &Span, candidate_only: bool) -> Result<SfmPre
     })
 }
 
-fn sfm_binary(root: &Path) -> Result<PathBuf> {
-    let name = if cfg!(windows) { "sfm.exe" } else { "sfm" };
-    let path = env::var_os("PATH").unwrap_or_default();
-    env::split_paths(&path)
-        .filter(|dir| dir.is_absolute())
-        .filter_map(|dir| fs::canonicalize(dir.join(name)).ok())
-        .find(|candidate| candidate.is_file() && !candidate.starts_with(root))
-        .ok_or_else(|| {
-            eyre::eyre!("Install the SFM CLI (`{name}`) on PATH to resolve SFM Java definitions.")
-        })
-}
+use teamy_git_review::test_run::sfm_executable as sfm_binary;
 
 fn format_exit_status(status: ExitStatus) -> String {
     status

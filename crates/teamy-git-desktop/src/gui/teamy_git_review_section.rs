@@ -8,15 +8,17 @@ pub(super) enum TeamyGitReviewSection {
     #[default]
     ChangeList,
     ChangeTree,
+    Reader,
     Drafts,
     Checks,
 }
 
 impl TeamyGitReviewSection {
-    pub(super) const ALL: [Self; 5] = [
+    pub(super) const ALL: [Self; 6] = [
         Self::Overview,
         Self::ChangeList,
         Self::ChangeTree,
+        Self::Reader,
         Self::Drafts,
         Self::Checks,
     ];
@@ -34,7 +36,7 @@ impl TeamyGitReviewSection {
         match self {
             Self::ChangeList => Some(ExplorerLayout::List),
             Self::ChangeTree => Some(ExplorerLayout::Tree),
-            Self::Overview | Self::Drafts | Self::Checks => None,
+            Self::Overview | Self::Reader | Self::Drafts | Self::Checks => None,
         }
     }
 
@@ -49,6 +51,7 @@ impl TeamyGitReviewSection {
             Self::Overview => "Overview",
             Self::ChangeList => "Change list",
             Self::ChangeTree => "Change tree",
+            Self::Reader => "Reader",
             Self::Drafts => "Drafts",
             Self::Checks => "Checks",
         }
@@ -60,6 +63,7 @@ impl TeamyGitReviewSection {
             Self::Overview => "overview",
             Self::ChangeList => "list",
             Self::ChangeTree => "tree",
+            Self::Reader => "reader",
             Self::Drafts => "drafts",
             Self::Checks => "checks",
         }
@@ -71,6 +75,7 @@ impl TeamyGitReviewSection {
             "overview" => Some(Self::Overview),
             "list" | "change-list" | "files" | "diff" | "explorer" => Some(Self::ChangeList),
             "tree" | "change-tree" | "folder-tree" => Some(Self::ChangeTree),
+            "reader" => Some(Self::Reader),
             "drafts" | "comments" => Some(Self::Drafts),
             "checks" => Some(Self::Checks),
             _ => None,

@@ -97,8 +97,16 @@ impl FindBar {
             "Matches follow reading order. Narrow the phrase for more than 100,000 matches.",
         );
         for (label, tip, request) in [
-            ("↑", "Previous match   Shift+F3", Action::Previous),
-            ("↓", "Next match   F3", Action::Next),
+            (
+                "↑",
+                super::keybinding::hint(ui, super::UiAction::PreviousMatch, "Previous match"),
+                Action::Previous,
+            ),
+            (
+                "↓",
+                super::keybinding::hint(ui, super::UiAction::NextMatch, "Next match"),
+                Action::Next,
+            ),
         ] {
             if ui
                 .add_enabled(has_hits, Button::new(label))

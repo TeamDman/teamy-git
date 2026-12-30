@@ -1,66 +1,45 @@
 use super::ChangedFiles;
-#[cfg(test)]
 use super::PaintedRow;
-#[cfg(test)]
 use super::ReviewIcon;
-#[cfg(test)]
 use super::ReviewWindowState;
-#[cfg(test)]
 use super::compact_name;
-#[cfg(test)]
 use super::jar_filter;
-#[cfg(test)]
 use super::theme;
-#[cfg(test)]
 use crate::domain::ExplorerAction as Action;
-#[cfg(test)]
 use crate::domain::ExplorerLayout;
-#[cfg(test)]
 use crate::domain::ExplorerSort;
 use crate::domain::FileChangeKind;
-#[cfg(test)]
 use crate::operations::TreeEntry;
-#[cfg(test)]
 use crate::operations::TreeRow;
 use cloud_terrastodon_ui_shell::shell_theme_palette::ShellThemePalette;
-#[cfg(test)]
 use eframe::egui;
-#[cfg(test)]
 use eframe::egui::Align2;
-#[cfg(test)]
 use eframe::egui::Button;
 use eframe::egui::Color32;
-#[cfg(test)]
 use eframe::egui::FontId;
-#[cfg(test)]
 use eframe::egui::Painter;
-#[cfg(test)]
 use eframe::egui::Pos2;
-#[cfg(test)]
 use eframe::egui::Rect;
-#[cfg(test)]
 use eframe::egui::ScrollArea;
-#[cfg(test)]
 use eframe::egui::Stroke;
-#[cfg(test)]
 use eframe::egui::Ui;
-#[cfg(test)]
 use eframe::egui::text::LayoutJob;
-#[cfg(test)]
 use eframe::egui::text::TextWrapping;
-#[cfg(test)]
 use eframe::egui::vec2;
-#[cfg(test)]
 use std::mem;
 
-#[cfg(test)]
 impl ChangedFiles {
     const TREE_HEIGHT: f32 = 30.;
 
     pub(super) fn menu(ui: &mut Ui, state: &mut ReviewWindowState, notice: &mut Option<String>) {
         let layout = state.view.explorer_layout;
         let mut action = None;
-        ui.menu_button("View & sort", |ui| {
+        let label = if ui.available_width() < 150. {
+            "View"
+        } else {
+            "View & sort"
+        };
+        ui.menu_button(label, |ui| {
             ui.label("Layout");
             for (value, text) in [
                 (ExplorerLayout::List, "Flat list"),
@@ -68,7 +47,7 @@ impl ChangedFiles {
             ] {
                 if ui
                     .selectable_label(layout == value, text)
-                    .on_hover_text("Switch layout   Ctrl+Shift+L")
+                    .on_hover_text(super::keybinding::hint(ui, super::UiAction::ToggleTree, "Switch layout"))
                     .clicked()
                 {
                     action = Some(Action::Layout(value));
@@ -98,7 +77,7 @@ impl ChangedFiles {
                     state.view.selected_file.is_some(),
                     Button::new("Reveal current file"),
                 )
-                .on_hover_text("Clear filters and reveal the selected file   Ctrl+Shift+R")
+                .on_hover_text(super::keybinding::hint(ui, super::UiAction::RevealFile, "Clear filters and reveal the selected file"))
                 .clicked()
             {
                 action = Some(Action::Reveal);
@@ -114,7 +93,7 @@ impl ChangedFiles {
             }
         })
         .response
-        .on_hover_text("File layout and folder controls   Ctrl+Shift+L");
+        .on_hover_text(super::keybinding::hint(ui, super::UiAction::ToggleTree, "File layout and folder controls"));
         if let Some(action) = action
             && let Err(error) = state.configure_explorer(action, state.view.view_revision)
         {

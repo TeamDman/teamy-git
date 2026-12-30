@@ -46,9 +46,6 @@ impl HeadlessWindow {
             ),
         };
         app.display = WindowDisplay::Headless;
-        // A focused search field should not change PNG hashes or schedule a
-        // repaint every half second while a script is idle.
-        ctx.global_style_mut(|style| style.visuals.text_cursor.blink = false);
         // During a frame egui returns its own next deadline. Repaint requests
         // from the IPC server and workers must also wake an idle window. Keep
         // one token even when a request races the end of the current frame.
@@ -95,6 +92,7 @@ impl HeadlessWindow {
         viewport.inner_rect = Some(rect);
         viewport.outer_rect = Some(rect);
         viewport.focused = Some(true);
+        app.route_zoom(ctx, &mut input);
         let mut output = ctx.run_ui(input, |ui| app.draw(ui));
         let free = mem::take(&mut output.textures_delta.free);
         let changes = mem::take(&mut output.textures_delta.set);

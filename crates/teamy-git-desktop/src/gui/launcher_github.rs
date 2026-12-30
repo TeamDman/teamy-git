@@ -20,15 +20,23 @@ impl SessionLauncherState {
             .or_else(|_| GithubRepository::parse_pull_list(&self.github_url))
     }
 
+    pub(super) fn github_primary(&self) -> Option<Action> {
+        if PullRequestLink::parse(&self.github_url).is_ok() {
+            Some(Action::Open)
+        } else {
+            self.github_repository()
+                .is_ok()
+                .then_some(Action::Pick(LauncherPicker::Pulls))
+        }
+    }
+
     pub(super) fn github(&mut self, ui: &mut Ui, action: &mut Option<Action>, focus: bool) {
         let label = ui.label(theme::title("Public pull request or repository", 15.));
         let id = Id::new("github-review-input");
         let focused = ui.memory(|m| m.has_focus(id));
         let submit = ui.is_enabled()
-            && ui.input_mut(|i| {
-                i.consume_key(Modifiers::COMMAND, Key::Enter)
-                    || focused && i.consume_key(Modifiers::NONE, Key::Enter)
-            });
+            && focused
+            && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
         let input = TextEdit::singleline(&mut self.github_url)
             .id(id)
             .desired_width(f32::INFINITY)

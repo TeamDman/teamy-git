@@ -12,6 +12,7 @@ use crate::store::SessionStore;
 use crate::window_ipc::HeadlessOptions;
 use crate::window_ipc::WindowIpcError;
 use crate::window_ipc::WindowIpcServer;
+use cloud_terrastodon_ui_shell::sidebar_state::SidebarState;
 use cloud_terrastodon_ui_shell::win32_window::clear_eframe_persisted_window_geometry;
 #[cfg(windows)]
 use cloud_terrastodon_ui_shell::windows_focus_sync::WindowsFocusSync;
@@ -57,6 +58,7 @@ impl ReviewGuiLauncher {
         }
         let store = SessionStore::new(app_home.clone());
         let attach = |session, view| ReviewWindowState::load(store.clone(), session, view);
+        let explicit_session = session_id.is_some();
         let mut active = session_id
             .map(|id| attach(id, view_id.unwrap_or_else(ViewId::default_view)))
             .transpose()?;
@@ -81,9 +83,17 @@ impl ReviewGuiLauncher {
             theme::configure(&ctx);
             let server =
                 WindowIpcServer::start(app_home, tx, WindowIpcServer::egui_waker(ctx.clone()))?;
-            Ok(ReviewGuiApp::new(
-                store, launcher, active, notice, server, ipc_rx, ctx,
-            ))
+            let mut app = ReviewGuiApp::new(store, launcher, active, notice, server, ipc_rx, ctx);
+            if explicit_session {
+                app.open_attached_reader();
+                // Leave room for Explorer and the diff in a new Reader window.
+                // Switching sessions inside an existing window preserves its rails.
+                let pane = app.tabs.active_pane();
+                let icons = SidebarState::icons_only();
+                app.tabs.set_pane_tabs_rail(pane, icons);
+                app.tabs.set_pane_resource_navigation(pane, icons);
+            }
+            Ok(app)
         };
         let size = Vec2::new(1180., 760.);
         if let Some(options) = headless {

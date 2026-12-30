@@ -1,3 +1,6 @@
+mod content_zoom;
+mod file_title;
+mod game_test_panel;
 mod path_selection;
 use path_selection::PathSelection;
 mod compared_methods;
@@ -35,7 +38,6 @@ use pane_divider::PaneDivider;
 mod markdown_click;
 mod sfm_definition;
 mod sfm_definition_pane;
-#[cfg(test)]
 mod side_panels;
 use markdown_click::MarkdownClick;
 mod export_preview;
@@ -121,19 +123,14 @@ use close_state::CloseState;
 mod attached_review_session;
 mod changed_files;
 mod explorer_cursor;
-#[cfg(test)]
 mod explorer_keys;
-#[cfg(test)]
 mod explorer_names;
-#[cfg(test)]
 use explorer_names::ExplorerNames;
 mod explorer_probe;
 use explorer_cursor::ExplorerCursor;
 use explorer_probe::ExplorerProbe;
-#[cfg(test)]
 use explorer_probe::PaintedRow;
 use explorer_probe::PendingExplorerPage;
-#[cfg(test)]
 mod content_filter;
 mod jar_filter;
 mod live_editor;
@@ -149,14 +146,14 @@ use review_body::ReviewBody;
 mod session_launcher_state;
 pub use session_launcher_state::SessionLauncherState;
 mod focus_scope;
-pub use focus_scope::FocusScope;
 mod ui_action;
 pub use ui_action::UiAction;
-mod keybinding;
-pub use keybinding::Keybinding;
-mod keybinding_table;
-pub use keybinding_table::KeybindingTable;
 mod draft_editor_state;
+mod hotkeys_view;
+mod keybinding;
+mod keybinding_table;
+#[cfg(test)]
+mod keybinding_tests;
 pub use draft_editor_state::DraftEditorState;
 mod embedded_window_icon;
 pub use embedded_window_icon::EmbeddedWindowIcon;

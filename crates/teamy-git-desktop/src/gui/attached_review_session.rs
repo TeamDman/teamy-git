@@ -1,6 +1,5 @@
 use super::ChangedFiles;
 use super::DraftPreview;
-use super::KeybindingTable;
 use super::MarkdownClick;
 use super::PickerAction;
 use super::ReviewBody;
@@ -43,13 +42,15 @@ use eframe::egui::{self};
 use std::mem;
 use std::sync::Arc;
 use std::sync::Mutex;
+use teamy_git_review::hotkeys::ActionId;
 use tokio::sync::mpsc;
 
 #[derive(Debug)]
 pub struct AttachedReviewSession {
     pub(super) state: ReviewWindowState,
+    pub(super) ctx: Context,
+    pub(super) game_tests: Option<super::game_test_panel::GameTestPanel>,
     save_requested: bool,
-    pub(super) inline_drafts_open: bool,
     pub(super) sfm_definition: super::sfm_definition_pane::SfmDefinitionPane,
     pub(super) explorer: ChangedFiles,
     pub(super) picker: Option<ReviewPicker>,
@@ -57,7 +58,6 @@ pub struct AttachedReviewSession {
     pub(super) last_search: Option<Box<SearchPicker>>,
     pub(super) definitions: Arc<Mutex<DefinitionCache>>,
     pub(super) picker_action: Option<PickerAction>,
-    #[cfg(test)]
     pub(super) last_painted_tab: Option<(RepoRelativePath, f32)>,
     pub(super) watcher_rx: mpsc::Receiver<()>,
     pub(super) _watcher: StoreChangeWatcher,
@@ -65,108 +65,74 @@ pub struct AttachedReviewSession {
 impl AttachedReviewSession {
     pub(super) fn attach(state: ReviewWindowState, ctx: &Context) -> Self {
         let (tx, watcher_rx) = mpsc::channel(1);
-        let ctx = ctx.clone();
+        let repaint = ctx.clone();
         let watcher = StoreChangeWatcher::start(
             state.store.session_file_path(&state.session.session_id),
             state
                 .store
                 .view_file_path(&state.session.session_id, &state.view.view_id),
             tx,
-            Arc::new(move || ctx.request_repaint()),
+            Arc::new(move || repaint.request_repaint()),
         );
         Self {
             state,
+            ctx: ctx.clone(),
+            game_tests: None,
             explorer: ChangedFiles::default(),
             save_requested: false,
-            inline_drafts_open: false,
             sfm_definition: super::sfm_definition_pane::SfmDefinitionPane::default(),
             picker: None,
             picker_action: None,
             definitions: Arc::default(),
             last_search: None,
             last_browser: None,
-            #[cfg(test)]
             last_painted_tab: None,
             watcher_rx,
             _watcher: watcher,
         }
     }
 
-    #[cfg(test)]
+    /// Live review with its saved Explorer, draft split and per-view file tabs.
     pub(super) fn show_reader(
         &mut self,
         ui: &mut Ui,
         notice: &mut Option<String>,
-        _commands: &mut bool,
-        _compare: &mut bool,
-    ) -> bool {
-        let palette = theme::palette(ui);
-        Self::show_toolbar_notice(
-            ui,
-            notice,
-            self.state.selection_error.as_deref(),
-            self.state.view.drafts_visible,
-        );
-        self.state.show_find(ui, notice);
-        self.side_panels(ui, notice);
-        self.show_sfm_definition(ui, notice);
-        // TextEdit must see any last keystrokes in the same input frame before saving.
-        if mem::take(&mut self.save_requested) && ui.is_enabled() {
-            self.action(UiAction::SaveDraft, notice);
+        commands: &mut bool,
+        compare: &mut bool,
+    ) {
+        if theme::compact(ui)
+            && let Some(path) = self.state.view.selected_file.as_ref()
+        {
+            ui.horizontal(|ui| super::file_title::file_title(ui, Some(self), path, notice));
         }
-        let narrow = ui.available_width() < 470.;
-        Panel::top("tabs")
-            .frame(
-                Frame::new()
-                    .fill(palette.canvas_color())
-                    .inner_margin(Margin::symmetric(if narrow { 10 } else { 18 }, 6)),
-            )
+        Frame::NONE
+            .inner_margin(Margin::symmetric(10, 4))
             .show(ui, |ui| {
-                self.tabs(ui, notice);
-                if let Some(action) = self.state.class_controls(ui) {
-                    self.picker_action = Some(action);
-                }
+                ui.horizontal_wrapped(|ui| {
+                    if theme::compact(ui) || ui.available_width() < 760. {
+                        ui.spacing_mut().item_spacing.x = 4.;
+                        ui.spacing_mut().button_padding.x = 6.;
+                    }
+                    if ui
+                        .selectable_label(self.state.view.explorer_visible, "Explorer")
+                        .on_hover_text(super::keybinding::hint(
+                            ui,
+                            UiAction::ToggleExplorer,
+                            "Toggle Explorer",
+                        ))
+                        .clicked()
+                    {
+                        self.action(UiAction::ToggleExplorer, notice);
+                    }
+                    if let Some(path) = self.show_file_header_actions(ui, notice, commands, compare)
+                        && let Err(error) = self.state.select_file(path, None)
+                    {
+                        *notice = Some(error.to_string());
+                    }
+                });
             });
-        let click = CentralPanel::default()
-            .frame(
-                Frame::new()
-                    .fill(palette.canvas_color())
-                    .inner_margin(Margin::symmetric(
-                        if narrow { 8 } else { 20 },
-                        if narrow { 8 } else { 14 },
-                    )),
-            )
-            .show(ui, |ui| ReviewBody::show(ui, &mut self.state))
-            .inner;
-        match click {
-            Some(MarkdownClick::Link(number)) => {
-                self.picker_action = Some(PickerAction::Links(LinkAction::Follow {
-                    number,
-                    expected_view_revision: self.state.view.view_revision,
-                    repo: None,
-                }));
-            }
-            Some(MarkdownClick::Resize(percent)) => {
-                let update = LayoutUpdate {
-                    source_percent: Some(percent),
-                    ..LayoutUpdate::default()
-                };
-                if let Err(e) = self.state.set_layout(update, self.state.view.view_revision) {
-                    *notice = Some(e.to_string());
-                }
-            }
-            Some(MarkdownClick::Deletion(line)) => {
-                if let Err(error) = self
-                    .state
-                    .reveal_source(SourceTarget::Base(line), self.state.view.view_revision)
-                {
-                    *notice = Some(error.to_string());
-                }
-            }
-            None => {}
-        }
-
-        false
+        ui.separator();
+        self.show_content(ui, notice, true);
     }
 
     /// Compute the next or previous changed file in the current review order
@@ -215,19 +181,21 @@ impl AttachedReviewSession {
     /// Full-width single-file diff reader hosted inside a Portal Shell tab
     /// (`TeamyGitRoute::ReviewFile`), with no duplicate inner file tabs or explorer rail.
     pub(super) fn show_file_reader(&mut self, ui: &mut Ui, notice: &mut Option<String>) {
+        self.show_content(ui, notice, false);
+    }
+
+    fn show_content(&mut self, ui: &mut Ui, notice: &mut Option<String>, with_explorer: bool) {
         let palette = theme::palette(ui);
         Self::show_toolbar_notice(
             ui,
             notice,
             self.state.selection_error.as_deref(),
-            self.inline_drafts_open,
+            self.state.view.drafts_visible,
         );
         self.state.show_find(ui, notice);
-        self.show_sfm_definition(ui, notice);
-        if mem::take(&mut self.save_requested) && ui.is_enabled() {
-            self.action(UiAction::SaveDraft, notice);
-        }
-        if self.inline_drafts_open {
+        if with_explorer {
+            self.side_panels(ui, notice);
+        } else if self.state.view.drafts_visible {
             let max_width = (ui.available_width() * 0.45).max(240.0);
             Panel::right("inline-file-drafts")
                 .resizable(true)
@@ -245,7 +213,13 @@ impl AttachedReviewSession {
                         .show(ui, |ui| self.comments(ui, notice));
                 });
         }
+        self.show_sfm_definition(ui, notice);
+        // Let the editor consume the current input frame before committing it.
+        if mem::take(&mut self.save_requested) && ui.is_enabled() {
+            self.action(UiAction::SaveDraft, notice);
+        }
         let narrow = ui.available_width() < 470.0;
+        let pane_bottom = ui.available_rect_before_wrap().bottom();
         Panel::top("file-diff-controls")
             .frame(
                 Frame::new()
@@ -253,9 +227,18 @@ impl AttachedReviewSession {
                     .inner_margin(Margin::symmetric(if narrow { 10 } else { 18 }, 6)),
             )
             .show(ui, |ui| {
+                if with_explorer {
+                    self.tabs(ui, notice);
+                }
                 self.show_file_diff_controls(ui, notice);
                 if let Some(action) = self.state.class_controls(ui) {
                     self.picker_action = Some(action);
+                }
+                // egui clips a top panel to its previous height. When a narrower
+                // pane adds a row, finish measuring before painting or capturing.
+                let bottom = ui.min_rect().bottom();
+                if bottom > ui.clip_rect().bottom() && bottom <= pane_bottom {
+                    ui.ctx().request_discard("fit wrapped diff controls");
                 }
             });
         let click = CentralPanel::default()
@@ -377,7 +360,14 @@ impl AttachedReviewSession {
                         *open_section =
                             Some(super::teamy_git_review_section::TeamyGitReviewSection::Drafts);
                     }
-                    if ui.button("Run checks (F8)").clicked() {
+                    if ui
+                        .button(super::keybinding::hint(
+                            ui,
+                            UiAction::ReviewChecks,
+                            "Run checks",
+                        ))
+                        .clicked()
+                    {
                         self.action(UiAction::ReviewChecks, notice);
                     }
                     if ui.button("Reload saved state").clicked() {
@@ -422,7 +412,13 @@ impl AttachedReviewSession {
                             self.state.matching_files.len()
                         )));
                         ui.add_space(10.0);
-                        if theme::primary(ui, "Open checks (F8)", true).clicked() {
+                        if theme::primary(
+                            ui,
+                            &super::keybinding::hint(ui, UiAction::ReviewChecks, "Open checks"),
+                            true,
+                        )
+                        .clicked()
+                        {
                             self.action(UiAction::ReviewChecks, notice);
                         }
                     });
@@ -465,7 +461,7 @@ impl AttachedReviewSession {
         &mut self,
         ctx: &Context,
         notice: &mut Option<String>,
-        allow_shortcuts: bool,
+        actions: &[ActionId],
     ) {
         let mut reloaded = false;
         while self.watcher_rx.try_recv().is_ok() {
@@ -474,38 +470,16 @@ impl AttachedReviewSession {
         if reloaded {
             self.action(UiAction::ReloadFromStore, notice);
         }
-        if allow_shortcuts && self.picker.is_none() {
-            self.shortcuts(ctx, notice);
-        }
-    }
-    fn shortcuts(&mut self, ctx: &Context, notice: &mut Option<String>) {
-        let focused = ctx.egui_wants_keyboard_input();
-        let actions = ctx.input(|i| {
-            i.events
-                .iter()
-                .filter_map(|event| match event {
-                    egui::Event::PointerButton {
-                        button: egui::PointerButton::Extra1,
-                        pressed: true,
-                        ..
-                    } => Some(UiAction::Back),
-                    egui::Event::PointerButton {
-                        button: egui::PointerButton::Extra2,
-                        pressed: true,
-                        ..
-                    } => Some(UiAction::Forward),
-                    egui::Event::Key {
-                        key,
-                        modifiers,
-                        pressed: true,
-                        repeat: false,
-                        ..
-                    } => KeybindingTable::resolve(*key, *modifiers, focused),
-                    _ => None,
-                })
-                .collect::<Vec<_>>()
-        });
-        for action in actions {
+        for &id in actions {
+            if id == ActionId::Comment
+                && self.state.active_selection.is_some()
+                && !self.state.editor.dirty
+            {
+                self.start_comment(notice);
+            }
+            let ActionId::Reader(action) = id else {
+                continue;
+            };
             if action == UiAction::SaveDraft {
                 self.save_requested = true;
             } else if matches!(action, UiAction::Back | UiAction::Forward)
@@ -531,6 +505,18 @@ impl AttachedReviewSession {
     pub(super) fn action(&mut self, action: UiAction, notice: &mut Option<String>) {
         let state = &mut self.state;
         let result = match action {
+            UiAction::CopyFullPath | UiAction::CopyRelativePath => {
+                self.copy_review_path(action, notice);
+                return;
+            }
+            UiAction::GameTests => {
+                self.show_game_tests(notice);
+                return;
+            }
+            UiAction::ZoomIn | UiAction::ZoomOut | UiAction::ResetZoom => {
+                super::content_zoom::request(&self.ctx, action);
+                return;
+            }
             UiAction::SaveDraft => {
                 if state.editor.dirty
                     && !state.editor.is_conflict
@@ -569,6 +555,7 @@ impl AttachedReviewSession {
                 state.navigate(action == UiAction::Forward, state.view.view_revision)
             }
             UiAction::ToggleReviewed => state.toggle_reviewed(),
+            UiAction::MarkReviewedAndAdvance => state.mark_reviewed_and_advance(),
             UiAction::CloseTab => state.tab(TabAction::Close(None), state.view.view_revision),
             UiAction::CloseAllTabs => state.tab(TabAction::CloseAll, state.view.view_revision),
             UiAction::NextTab => state.tab(TabAction::Next, state.view.view_revision),
@@ -605,10 +592,7 @@ impl AttachedReviewSession {
             UiAction::ToggleExplorer => {
                 state.set_explorer_visible(!state.view.explorer_visible, None)
             }
-            UiAction::ToggleDrafts => {
-                self.inline_drafts_open = !self.inline_drafts_open;
-                state.set_drafts_visible(!state.view.drafts_visible, None)
-            }
+            UiAction::ToggleDrafts => state.set_drafts_visible(!state.view.drafts_visible, None),
             UiAction::ToggleRenderMode | UiAction::ToggleMarkdownSplit => {
                 if !state.can_preview_markdown() {
                     return;
@@ -684,7 +668,11 @@ impl AttachedReviewSession {
                 let can_export = !self.state.draft_groups.is_empty() && !self.state.editor.dirty;
                 if ui
                     .add_enabled(can_export, egui::Button::new("Export…"))
-                    .on_hover_text("Export drafts as Markdown   Ctrl+Shift+X")
+                    .on_hover_text(super::keybinding::hint(
+                        ui,
+                        super::UiAction::ExportDrafts,
+                        "Export drafts as Markdown",
+                    ))
                     .on_disabled_hover_text(if self.state.editor.dirty {
                         "Save or discard edits before export."
                     } else {
@@ -731,7 +719,7 @@ impl AttachedReviewSession {
             ui.label(theme::secondary(if generated {
                 "This view is generated. Select text in an original resource to comment."
             } else {
-                "Select text and press Ctrl+Enter to comment."
+                "Select text and choose Comment to start a draft."
             }));
         }
         let active = self.state.editor.draft_id.as_ref();
@@ -808,7 +796,9 @@ impl AttachedReviewSession {
                 message,
             );
         } else if editor.dirty {
-            ui.label(theme::secondary("Unsaved  ·  Ctrl+S to save"));
+            ui.label(theme::secondary(
+                "Unsaved · Choose Save draft to keep these edits",
+            ));
         }
         if editor.is_conflict {
             if ui.button("Reload latest").clicked()
@@ -821,7 +811,11 @@ impl AttachedReviewSession {
         ui.horizontal_wrapped(|ui| {
             let save = ui
                 .add_enabled(self.state.editor.dirty, egui::Button::new("Save draft"))
-                .on_hover_text("Save locally   Ctrl+S")
+                .on_hover_text(super::keybinding::hint(
+                    ui,
+                    super::UiAction::SaveDraft,
+                    "Save locally",
+                ))
                 .clicked();
             if save {
                 self.action(UiAction::SaveDraft, notice);

@@ -105,6 +105,101 @@ fn open_pair(root: &Path, store: &SessionStore) -> ReviewOpenReport {
 }
 
 #[test]
+fn gametest_stale_source_blocks_discovery_and_explicit_run_before_any_catalog_process() {
+    use teamy_git_review::test_run::ReviewedTestFile;
+    use teamy_git_review::test_run::TestDiscovery;
+    use teamy_git_review::test_run::TestPlan;
+
+    let temp = TempDir::new().unwrap();
+    let root = temp.path();
+    let store = SessionStore::new(AppHome(root.join("home")));
+    let project = "platform/minecraft/projections/sfm-4.35.0/mc-26.1.2";
+    let java = format!("{project}/src/gametest/java/example/Sample.java");
+    source(root, "base", &[(&java, b"class Before {}")]);
+    source(root,"head",&[
+        (&java,b"class Reviewed {}"),
+        ("platform/minecraft/projections.json",br#"{"schema_version":1,"projections":{"sfm-4.35.0/mc-26.1.2":{"minecraft_version":"26.1.2","mod_version":"4.35.0"}}}"#),
+        (&format!("{project}/gradle.properties"),b"minecraft_version=26.1.2\nmod_version=4.35.0\n"),
+        (&format!("{project}/sfm-toolchain.lock.json"),b"{}")
+    ]);
+    let opened = open_pair(root, &store);
+    let path = RepoRelativePath::parse(java.as_str()).unwrap();
+    let reviewed = ReviewedTestFile::load(&store, &opened.session_id, &path, None).unwrap();
+    assert_eq!(reviewed.bytes, b"class Reviewed {}");
+    let mut previous = reviewed.revision.clone();
+    previous.path = RepoRelativePath::parse("another/file.java").unwrap();
+    assert!(
+        ReviewedTestFile::load(&store, &opened.session_id, &path, Some(&previous))
+            .unwrap_err()
+            .to_string()
+            .contains("displayed review changed")
+    );
+    source(root, "head", &[(&java, b"class Edited {}")]);
+    let args = ["--session", "comparison", "--path", java.as_str()];
+    let ids = ["--test", "sfm:example"];
+    let discovery = ok(root, &[&["gametest", "discover"][..], &args].concat());
+    let status: TestDiscovery = facet_json::from_slice(&discovery).unwrap();
+    assert_ne!(status.reviewed_sha256, status.working_sha256);
+    assert_eq!(status.tests, []);
+    assert!(!status.runtime_verified);
+    let plan = ok(root, &[&["gametest", "plan"][..], &args, &ids].concat());
+    let plan: TestPlan = facet_json::from_slice(&plan).unwrap();
+    assert!(!plan.can_run);
+    assert!(plan.next_step.contains("Source changed"));
+    assert_eq!(plan.selected, None);
+    let result = run(root, &[&["gametest", "run"][..], &args, &ids].concat());
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("Source changed"));
+    assert_eq!(
+        fs::read(root.join("head").join(java)).unwrap(),
+        b"class Edited {}"
+    );
+}
+
+#[test]
+fn folder_location_uses_the_changed_side_and_reports_missing_live_files() {
+    let temp = TempDir::new().unwrap();
+    let root = temp.path();
+    let store = SessionStore::new(AppHome(root.join("home")));
+    source(root, "base", &[("removed.txt", b"old")]);
+    source(root, "head", &[("nested/new.txt", b"new")]);
+    open_pair(root, &store);
+    let resolve = |path| {
+        facet_json::from_slice::<ReviewFilePath>(&ok(
+            root,
+            &["files", "path", "--session", "comparison", "--path", path],
+        ))
+        .unwrap()
+    };
+    let added = resolve("nested/new.txt");
+    assert_eq!(added.side, DiffSide::Head);
+    assert_eq!(fs::read(added.absolute_path.unwrap()).unwrap(), b"new");
+    let old = resolve("removed.txt");
+    assert_eq!(old.side, DiffSide::Base);
+    assert_eq!(fs::read(old.absolute_path.unwrap()).unwrap(), b"old");
+    fs::rename(root.join("base"), root.join("archived")).unwrap();
+    let old = resolve("removed.txt");
+    assert!(old.absolute_path.is_none());
+    assert_eq!(old.relative_path.as_str(), "removed.txt");
+}
+
+#[test]
+fn content_zoom_cli_uses_user_preferences_without_a_session_or_window() {
+    use teamy_git_review::content_zoom::ContentZoom;
+    use teamy_git_review::content_zoom::DEFAULT_FONT_SIZE;
+    let temp = TempDir::new().unwrap();
+    let root = temp.path();
+    let prefs = |args: &[&str]| facet_json::from_slice::<ContentZoom>(&ok(root, args)).unwrap();
+    assert_eq!(prefs(&["zoom", "get"]).font_size, DEFAULT_FONT_SIZE);
+    assert_eq!(prefs(&["zoom", "set", "--size", "23"]).font_size, 23);
+    assert_eq!(prefs(&["zoom", "out"]).font_size, 22);
+    assert_eq!(prefs(&["zoom", "in"]).font_size, 23);
+    assert_eq!(prefs(&["zoom", "get"]).font_size, 23);
+    assert_eq!(prefs(&["zoom", "reset"]).font_size, DEFAULT_FONT_SIZE);
+    assert!(!root.join("home/sessions").exists());
+}
+
+#[test]
 fn folders_pin_only_changes_and_preserve_anchors_after_regeneration() {
     let temp = TempDir::new().unwrap();
     let root = temp.path();

@@ -23,12 +23,20 @@ teamy-git window reload --window $windowId
 
 Opening the palette from the CLI never runs the selected command. Show, capture and resize leave the palette open. A direct action like `window reload` closes it. Reload refreshes recent sessions in the launcher or reads the attached session and view again.
 
+## Open the live Reader
+
+Choose **Reader** in the review sidebar to see the saved Explorer, open file tabs, diff or preview, and draft drawer together. **Change list** and **Change tree** still open the full-width inventories. Opening a file from an inventory gives it a separate full-width shell tab. **Ctrl+P** brings the file filter in Reader into view.
+
+An explicit `teamy-git review gui --session example` or `teamy-git gui --session example` starts in Reader with icon-sized shell rails. An ordinary launch can still resume the latest review in its inventory. Use `teamy-git window attach --window $windowId --session example` to attach a saved view to an existing window while retaining the current rail choices. The same routing applies in headless mode.
+
+`window explorer rows` measures the actual Reader pane on the next frame. Open Reader first. Inspection never changes sections. For a saved list without a window use `view explorer rows --session example`. The **Explorer** and **Drafts** controls use the saved view. A successful file navigation updates an open full-width file tab before the next draw. A stale command leaves the current tab unchanged.
+
 ## Preview tabs
 
 A single click in Changed files opens an italic preview. The next file can
 reuse that slot. Double-click the tab title or choose **Keep open** to keep the
 file open with a nonitalic title. The saved review remembers the preview tab.
-The toolbar **Find** button toggles the search bar; Ctrl+F still focuses it.
+The toolbar **Find** button toggles the search bar. Ctrl+F focuses it. In a narrow window, open **More** for additional actions.
 
 For automation, use **window tab --action preview --path PATH**, **window tab
 --action keep**, or **window find --toggle**. Tab changes require the current

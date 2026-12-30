@@ -357,7 +357,11 @@ impl DefinitionPicker {
                 self.refilter();
             }
             ui.add(Button::new("Find symbol").min_size(vec2(120., 34.)))
-                .on_hover_text("Look up a name across files   Ctrl+T")
+                .on_hover_text(super::keybinding::hint(
+                    ui,
+                    super::UiAction::FindSymbol,
+                    "Look up a name across files",
+                ))
                 .clicked()
                 .then_some(Action::PromptOn { side: self.side })
         })
@@ -396,7 +400,11 @@ impl DefinitionPicker {
             }
             if ui
                 .add(Button::new("File outline").min_size(vec2(104., 34.)))
-                .on_hover_text("List declarations in the selected file   Ctrl+Shift+O")
+                .on_hover_text(super::keybinding::hint(
+                    ui,
+                    super::UiAction::FileOutline,
+                    "List declarations in the selected file",
+                ))
                 .clicked()
             {
                 action = Some(Action::FilterOutline {

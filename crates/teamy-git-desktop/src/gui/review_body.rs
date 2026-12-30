@@ -41,6 +41,7 @@ use eframe::egui::text::CCursor;
 use eframe::egui::text::LayoutJob;
 use eframe::egui::text_edit::TextEditOutput;
 use eframe::egui::{self};
+use teamy_git_review::content_zoom::DEFAULT_FONT_SIZE;
 
 #[derive(Debug)]
 #[expect(
@@ -61,6 +62,7 @@ pub(super) struct ReviewBody<'a> {
     pub(super) find: Option<&'a mut FindBar>,
     pub(super) selection: Option<ReaderSelection>,
     changes_only: bool,
+    text_scale: f32,
 }
 
 impl ReviewBody<'_> {
@@ -84,6 +86,7 @@ impl ReviewBody<'_> {
             navigation: &doc.navigation,
             reference: false,
             changes_only: state.view.diff.context == Some(0),
+            text_scale: 1.,
             target: None,
             seek_source: false,
             source_match: None,
@@ -205,6 +208,7 @@ impl ReviewBody<'_> {
             navigation,
             reference: true,
             changes_only: false,
+            text_scale: 1.,
             target: None,
             seek_source: false,
             source_match: None,
@@ -225,6 +229,10 @@ impl ReviewBody<'_> {
                 source,
             } => (blocks, trailing_deletions, added_byte_ranges, source.len()),
         };
+        super::content_zoom::register(ui);
+        self.text_scale =
+            super::content_zoom::size(ui, blocks.len() > 1500) / f32::from(DEFAULT_FONT_SIZE);
+        position.scale_to(self.text_scale);
         let seek = position.prepare(blocks, &doc.navigation, ui.available_size());
         self.target = position.target;
         self.deletion = position.deletion;
@@ -340,12 +348,12 @@ impl ReviewBody<'_> {
         } else if state.view.selected_file.is_some() {
             (
                 "File no longer in comparison",
-                "Press Ctrl+P to choose another changed file.",
+                "Use Find a changed file to choose another file.",
             )
         } else {
             (
                 "No open files",
-                "Press Ctrl+P to choose a changed file. Your drafts are still available.",
+                "Choose a changed file from the explorer. Your drafts are still available.",
             )
         };
         ui.add_space(16.);
@@ -353,6 +361,9 @@ impl ReviewBody<'_> {
         ui.label(theme::secondary(detail));
     }
     fn observe(&mut self, ui: &Ui, index: usize, block: &DocumentBlock, output: &TextEditOutput) {
+        if output.response.has_focus() {
+            super::keybinding::observe_read_only(ui, output.response.id);
+        }
         if let Some(target) = &mut self.target
             && target.block == index
         {
@@ -605,7 +616,7 @@ impl ReviewBody<'_> {
             }
             let response = ui
                 .add(button)
-                .on_hover_text("Show the removed text in the source pane. Use Alt+Left to return.");
+                .on_hover_text("Show the removed text in the source pane.");
             if selected {
                 self.deletion_visible = ui.clip_rect().intersects(response.rect);
                 if self.seek_source {
@@ -633,6 +644,7 @@ impl ReviewBody<'_> {
             let mixed = block.added_char_mask.contains(&false);
             for run in &block.runs {
                 let mut format = Self::format(block.kind, run.style, &palette);
+                format.font_id.size *= self.text_scale;
                 let base_color = format.color;
                 let mut start = 0;
 
@@ -692,8 +704,10 @@ impl ReviewBody<'_> {
     }
     fn format(kind: Kind, style: TextStyle, palette: &ShellThemePalette) -> TextFormat {
         let font_id = match kind {
-            Kind::PlainLine { .. } | Kind::CodeBlock => FontId::monospace(15.),
-            _ if style == TextStyle::Code => FontId::monospace(15.),
+            Kind::PlainLine { .. } | Kind::CodeBlock => {
+                FontId::monospace(f32::from(DEFAULT_FONT_SIZE))
+            }
+            _ if style == TextStyle::Code => FontId::monospace(f32::from(DEFAULT_FONT_SIZE)),
             Kind::Heading { level } => {
                 FontId::new(30. - 2.5 * f32::from(level), theme::heading_family())
             }

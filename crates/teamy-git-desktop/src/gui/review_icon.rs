@@ -15,7 +15,6 @@ use eframe::egui::vec2;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum ReviewIcon {
-    #[cfg(test)]
     Search,
     Branch,
     Pull,
@@ -43,7 +42,6 @@ impl ReviewIcon {
         };
         let node = |x, y| painter.circle_stroke(p(x, y), scale * 2.4, line);
         match self {
-            #[cfg(test)]
             Self::Search => {
                 painter.circle_stroke(p(10., 10.), 6.7 * scale, line);
                 path(&[p(15., 15.), p(21., 21.)]);
@@ -126,7 +124,6 @@ impl ReviewIcon {
         }
     }
 
-    #[cfg(test)]
     pub fn button(self, ui: &mut Ui, hint: &str) -> Response {
         let palette = theme::palette(ui);
         let icon = Id::new(hint);

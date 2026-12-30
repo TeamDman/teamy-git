@@ -12,6 +12,11 @@ use reqwest::redirect::Policy;
 use std::io::Read;
 use std::time::Duration;
 
+pub(crate) const USER_AGENT: &str = concat!("Teamy-Git/", env!("CARGO_PKG_VERSION"));
+pub(crate) const API_VERSION: &str = "2022-11-28";
+pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(8);
+pub(crate) const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
+
 /// Only constructed in a blocking worker after an explicit network action.
 #[derive(Debug)]
 pub struct GithubApi(Client);
@@ -22,10 +27,10 @@ impl GithubApi {
     /// Propagates HTTP client initialization failures.
     pub fn public() -> eyre::Result<Self> {
         let client = Client::builder()
-            .user_agent(concat!("Teamy-Git/", env!("CARGO_PKG_VERSION")))
+            .user_agent(USER_AGENT)
             .redirect(Policy::none())
-            .connect_timeout(Duration::from_secs(8))
-            .timeout(Duration::from_secs(20))
+            .connect_timeout(CONNECT_TIMEOUT)
+            .timeout(REQUEST_TIMEOUT)
             .build()?;
         Ok(Self(client))
     }
@@ -82,7 +87,7 @@ impl GithubApi {
             .0
             .get(format!("https://api.github.com/repos/{repo}/{endpoint}"))
             .header(ACCEPT, "application/vnd.github+json")
-            .header("X-GitHub-Api-Version", "2022-11-28")
+            .header("X-GitHub-Api-Version", API_VERSION)
             .send()
             .wrap_err("Could not reach the public GitHub API")?;
         match response.status() {

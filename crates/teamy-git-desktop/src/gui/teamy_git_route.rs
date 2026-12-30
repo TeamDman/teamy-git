@@ -17,6 +17,7 @@ pub(super) enum TeamyGitRoute {
     CreateReview(LauncherMode),
     Reviews,
     Workspace,
+    Hotkeys,
     Themes,
     Theme {
         theme_id: ShellThemeId,
@@ -41,9 +42,12 @@ impl PortalRoute for TeamyGitRoute {
         match self {
             Self::Review { .. } | Self::ReviewFile { .. } => Self::Reviews,
             Self::Theme { .. } => Self::Themes,
-            Self::Home | Self::CreateReview(_) | Self::Reviews | Self::Workspace | Self::Themes => {
-                Self::Home
-            }
+            Self::Home
+            | Self::CreateReview(_)
+            | Self::Reviews
+            | Self::Workspace
+            | Self::Hotkeys
+            | Self::Themes => Self::Home,
         }
     }
 }
@@ -93,6 +97,7 @@ impl TeamyGitRoute {
             | Self::CreateReview(_)
             | Self::Reviews
             | Self::Workspace
+            | Self::Hotkeys
             | Self::Themes
             | Self::Theme { .. } => None,
         }
@@ -113,6 +118,7 @@ impl TeamyGitRoute {
             }
             Self::Reviews => "teamy-git reviews".to_owned(),
             Self::Workspace => "teamy-git workspace".to_owned(),
+            Self::Hotkeys => "teamy-git hotkeys".to_owned(),
             Self::Themes => "teamy-git themes".to_owned(),
             Self::Theme { theme_id, section } => {
                 if *section == ShellThemeSection::Overview {
@@ -151,7 +157,11 @@ impl TeamyGitRoute {
     pub(super) fn hierarchy(&self) -> Vec<Self> {
         match self {
             Self::Home => vec![Self::Home],
-            Self::CreateReview(_) | Self::Reviews | Self::Workspace | Self::Themes => {
+            Self::CreateReview(_)
+            | Self::Reviews
+            | Self::Workspace
+            | Self::Hotkeys
+            | Self::Themes => {
                 vec![Self::Home, self.clone()]
             }
             Self::Theme { theme_id, section } => {
@@ -209,6 +219,9 @@ impl TeamyGitRoute {
             Some("reviews" | "list") => return ShellOmnibarResolution::Navigate(Self::Reviews),
             Some("workspace" | "repos" | "repositories") => {
                 return ShellOmnibarResolution::Navigate(Self::Workspace);
+            }
+            Some("hotkeys" | "shortcuts") => {
+                return ShellOmnibarResolution::Navigate(Self::Hotkeys);
             }
             Some("themes") => return ShellOmnibarResolution::Navigate(Self::Themes),
             Some("theme") => {
@@ -271,7 +284,7 @@ impl TeamyGitRoute {
         }
 
         ShellOmnibarResolution::Error(format!(
-            "No route or saved review matched \"{trimmed}\". Try: home, create-review, reviews, workspace, themes, or review show <id>"
+            "No route or saved review matched \"{trimmed}\". Try: home, create-review, reviews, workspace, hotkeys, themes, or review show <id>"
         ))
     }
 
@@ -408,6 +421,7 @@ mod tests {
             TeamyGitRoute::CreateReview(LauncherMode::Github),
             TeamyGitRoute::Reviews,
             TeamyGitRoute::Workspace,
+            TeamyGitRoute::Hotkeys,
             TeamyGitRoute::Themes,
             TeamyGitRoute::Theme {
                 theme_id: ShellThemeId::teamy_slate(),
@@ -418,6 +432,10 @@ mod tests {
                 section: ShellThemeSection::Syntax,
             },
             TeamyGitRoute::review(session.clone()),
+            TeamyGitRoute::Review {
+                session_id: session.clone(),
+                section: TeamyGitReviewSection::Reader,
+            },
             TeamyGitRoute::Review {
                 session_id: session.clone(),
                 section: TeamyGitReviewSection::ChangeTree,

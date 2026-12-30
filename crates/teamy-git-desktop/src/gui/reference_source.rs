@@ -1,4 +1,4 @@
-use super::source_view::FONT_SIZE;
+use super::content_zoom;
 use super::source_view::source_job;
 use super::theme;
 use super::wrapped_rows::WrappedRows;
@@ -36,8 +36,14 @@ pub(super) struct ReferenceSource {
     max_width: f32,
 }
 
-fn layout(ui: &Ui, line: &DiffLine, width: f32, palette: &ShellThemePalette) -> Arc<Galley> {
-    let mut job = source_job(line, iter::empty(), palette);
+fn layout(
+    ui: &Ui,
+    line: &DiffLine,
+    width: f32,
+    palette: &ShellThemePalette,
+    size: f32,
+) -> Arc<Galley> {
+    let mut job = source_job(line, iter::empty(), palette, size);
     job.wrap.max_width = width;
     ui.fonts_mut(|fonts| fonts.layout_job(job))
 }
@@ -60,7 +66,8 @@ impl ReferenceSource {
             return;
         }
         let palette = theme::palette(ui);
-        let font = FontId::monospace(FONT_SIZE);
+        content_zoom::register(ui);
+        let font = FontId::monospace(content_zoom::size(ui, report.lines.len() > 4096));
         let (advance, height) = ui.fonts_mut(|fonts| {
             (
                 fonts.glyph_width(&font, '0'),
@@ -84,6 +91,9 @@ impl ReferenceSource {
             .prepare_lengths(vec2(width, height), advance, count, |i| {
                 report.lines[i].text.len()
             });
+        if reflow {
+            self.max_width = 0.;
+        }
         let reveal = mem::take(&mut self.reveal)
             || self.offset.is_none()
             || (self.focus_visible && (reflow || size.y < self.last_size.y));
@@ -94,7 +104,7 @@ impl ReferenceSource {
         if reveal {
             let row = focus.unwrap_or(0);
             self.heights.measure(row.saturating_sub(2)..row + 1, |i| {
-                layout(ui, &report.lines[i], width, &palette)
+                layout(ui, &report.lines[i], width, &palette, font.size)
                     .size()
                     .y
                     .ceil()
@@ -117,7 +127,7 @@ impl ReferenceSource {
             let first = self.heights.at(viewport.top());
             let end = (first + self.heights.span(viewport.height())).min(count);
             self.heights.measure(first..end, |i| {
-                layout(ui, &report.lines[i], width, &palette)
+                layout(ui, &report.lines[i], width, &palette, font.size)
                     .size()
                     .y
                     .ceil()
@@ -135,13 +145,15 @@ impl ReferenceSource {
                     self.focus_visible = viewport.top() <= top + height && top < viewport.bottom();
                 }
                 let active = self.focus.is_some_and(|range| range.contains_line(i + 1));
-                let galley = layout(ui, line, width, &palette);
+                let galley = layout(ui, line, width, &palette, font.size);
                 if !wrap {
                     self.max_width = self.max_width.max(gutter + galley.size().x + 12.);
                 }
                 let row_size = vec2(size.x, self.heights.height(i));
                 let (row, _) = ui.allocate_exact_size(row_size, Sense::hover());
-                paint_line(ui, row, i, active, galley, gutter, advance, &palette);
+                paint_line(
+                    ui, row, i, active, galley, gutter, advance, font.size, &palette,
+                );
             }
             if !wrap {
                 ui.set_min_width(self.max_width);
@@ -164,6 +176,7 @@ fn paint_line(
     galley: Arc<Galley>,
     gutter: f32,
     advance: f32,
+    font_size: f32,
     palette: &ShellThemePalette,
 ) {
     let text = Rect::from_min_size(row.left_top() + vec2(gutter, 2.), galley.size());
@@ -178,7 +191,7 @@ fn paint_line(
         row.left_top() + vec2(gutter - advance, 2.),
         Align2::RIGHT_TOP,
         (index + 1).to_string(),
-        FontId::monospace(FONT_SIZE),
+        FontId::monospace(font_size),
         if active {
             palette.accent_color()
         } else {

@@ -22,10 +22,8 @@ use eframe::egui::Button;
 use eframe::egui::Color32;
 use eframe::egui::Frame;
 use eframe::egui::Id;
-use eframe::egui::Key;
 use eframe::egui::Layout;
 use eframe::egui::Margin;
-use eframe::egui::Modifiers;
 use eframe::egui::Painter;
 use eframe::egui::Rect;
 use eframe::egui::RichText;
@@ -36,6 +34,7 @@ use eframe::egui::Ui;
 use eframe::egui::vec2;
 use std::collections::HashMap;
 use std::path::Path;
+use teamy_git_review::hotkeys::ActionId;
 
 fn paint_review_row_icon(painter: &Painter, rect: Rect, color: Color32) {
     ReviewIcon::File.paint(painter, rect, color);
@@ -307,11 +306,6 @@ impl LauncherScreen {
         selected_reviews: &mut HashMap<Id, bool>,
     ) -> (Vec<Action>, Option<ShellTabOpen<TeamyGitRoute>>) {
         let mut actions = Vec::new();
-        let refresh =
-            ui.is_enabled() && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::R));
-        if refresh {
-            actions.push(Action::Refresh);
-        }
         show_notice(ui, notice);
         ui.horizontal_wrapped(|ui| {
             ui.label(theme::title("Reviews", 26.0));
@@ -320,7 +314,7 @@ impl LauncherScreen {
                 if ui
                     .add_enabled(can_compare, Button::new("Compare reviews"))
                     .on_hover_text(if can_compare {
-                        "Compare two saved reviews side by side (F6)"
+                        "Compare two saved reviews side by side"
                     } else {
                         "Open at least two reviews to compare them"
                     })
@@ -432,13 +426,14 @@ impl LauncherScreen {
                     let find = Button::new((
                         "Find repository",
                         Atom::grow(),
-                        theme::secondary("Ctrl+P").size(12.0),
+                        theme::secondary(
+                            super::keybinding::registry(ui.ctx())
+                                .shortcut(ActionId::FindRepository),
+                        )
+                        .size(12.0),
                     ))
                     .min_size(vec2(170.0, 26.0));
-                    if ui.add(find).clicked()
-                        || (ui.is_enabled()
-                            && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::P)))
-                    {
+                    if ui.add(find).clicked() {
                         let picker = if self.form.workspace.roots.is_empty() {
                             Picker::Projects
                         } else {

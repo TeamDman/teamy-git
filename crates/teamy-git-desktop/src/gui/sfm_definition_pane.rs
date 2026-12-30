@@ -1030,8 +1030,9 @@ fn show_preview_code(
                         });
                         let mut code = line.text.as_str();
                         let mut layouter = |ui: &Ui, _: &dyn TextBuffer, _: f32| {
+                            let size = super::content_zoom::size(ui, false);
                             ui.fonts_mut(|fonts| {
-                                fonts.layout_job(source_job(line, iter::empty(), &palette))
+                                fonts.layout_job(source_job(line, iter::empty(), &palette, size))
                             })
                         };
                         let output = TextEdit::singleline(&mut code)
@@ -1042,6 +1043,9 @@ fn show_preview_code(
                             .desired_width(f32::INFINITY)
                             .layouter(&mut layouter)
                             .show(ui);
+                        if output.response.has_focus() {
+                            super::keybinding::observe_read_only(ui, output.response.id);
+                        }
                         if output.response.has_focus()
                             && let Some(cursor) = output.cursor_range
                         {

@@ -20,10 +20,18 @@ pub(super) struct MarkdownPosition {
     pub restore: bool,
     pub target: Option<MarkdownTarget>,
     last_size: Option<Vec2>,
+    text_scale: f32,
     reveal: bool,
 }
 
 impl MarkdownPosition {
+    pub fn scale_to(&mut self, scale: f32) {
+        let previous = mem::replace(&mut self.text_scale, scale);
+        if previous > 0. && (scale - previous).abs() > f32::EPSILON && !self.reveal {
+            self.offset *= scale / previous;
+            self.restore = true;
+        }
+    }
     pub fn follow_cursor(&mut self, navigator: &SourceNavigator, diff: &SourceDiff) {
         self.follow_source(navigator.head_byte(diff));
         if self.source.is_none()

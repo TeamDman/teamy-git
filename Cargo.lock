@@ -6108,12 +6108,16 @@ dependencies = [
 name = "teamy-git-github"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "eyre",
  "gix",
+ "humantime",
  "reqwest",
+ "teamy-cancellation",
  "teamy-facet",
  "teamy-facet-json",
  "tempfile",
+ "tokio",
 ]
 
 [[package]]
@@ -6170,6 +6174,7 @@ dependencies = [
  "percent-encoding",
  "pulldown-cmark",
  "regex",
+ "sha2 0.10.9",
  "teamy-cancellation",
  "teamy-facet",
  "teamy-facet-json",

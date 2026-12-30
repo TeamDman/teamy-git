@@ -20,7 +20,7 @@ use std::mem;
 use std::sync::Arc;
 
 fn layout(ui: &Ui, grid: SourceGrid, line: &DiffLine, palette: &ShellThemePalette) -> Arc<Galley> {
-    let mut job = source_job(line, iter::empty(), palette);
+    let mut job = source_job(line, iter::empty(), palette, grid.font_size);
     job.wrap.max_width = grid.wrap_width();
     ui.fonts_mut(|fonts| fonts.layout_job(job))
 }

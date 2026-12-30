@@ -27,6 +27,7 @@ pub(super) struct SourceNavigator {
     pub column: Option<usize>,
     pub offset: Option<Vec2>,
     pub last_size: Vec2,
+    last_row_height: f32,
     /// First visible display row and its clipped height. Absolute scroll
     /// offsets drift when a newly opened tab re-estimates offscreen text.
     pub wrapped_top: Option<(usize, f32)>,
@@ -121,6 +122,12 @@ impl SourceNavigator {
         let mut adjust = mem::take(&mut self.reveal);
         let fresh = adjust && self.offset.is_none();
         let mut offset = self.offset.unwrap_or_default();
+        let previous_height = mem::replace(&mut self.last_row_height, row_height);
+        if previous_height > 0. && (previous_height - row_height).abs() > f32::EPSILON && !fresh {
+            // Preserve the first visible source row, including a partially clipped line.
+            offset.y *= row_height / previous_height;
+            adjust = true;
+        }
         let target_row = self.row.or_else(|| {
             if fresh {
                 self.initial_scroll_row.take()
@@ -195,7 +202,11 @@ impl SourceNavigator {
         }
         if ui
             .button("Go to")
-            .on_hover_text("Go to line or change   Ctrl+G")
+            .on_hover_text(super::keybinding::hint(
+                ui,
+                super::UiAction::GoToLine,
+                "Go to line or change",
+            ))
             .clicked()
         {
             self.prompt();
@@ -353,7 +364,11 @@ impl ReviewWindowState {
             }
         } else if ui
             .add(Button::new("Go to").frame_when_inactive(false))
-            .on_hover_text("Open source beside this preview at a line or change   Ctrl+G")
+            .on_hover_text(super::keybinding::hint(
+                ui,
+                super::UiAction::GoToLine,
+                "Open source beside this preview at a line or change",
+            ))
             .clicked()
         {
             self.navigator.prompt();
@@ -378,7 +393,11 @@ impl ReviewWindowState {
         if position.change_count > 0 {
             if ui
                 .add(Button::new("↓").frame_when_inactive(false))
-                .on_hover_text("Next change   F7")
+                .on_hover_text(super::keybinding::hint(
+                    ui,
+                    super::UiAction::NextChange,
+                    "Next change",
+                ))
                 .clicked()
             {
                 target = Some(SourceTarget::Next);
@@ -397,7 +416,11 @@ impl ReviewWindowState {
             ui.label(theme::secondary(label).size(13.));
             if ui
                 .add(Button::new("↑").frame_when_inactive(false))
-                .on_hover_text("Previous change   Shift+F7")
+                .on_hover_text(super::keybinding::hint(
+                    ui,
+                    super::UiAction::PreviousChange,
+                    "Previous change",
+                ))
                 .clicked()
             {
                 target = Some(SourceTarget::Previous);
@@ -416,7 +439,11 @@ impl ReviewWindowState {
                 })
                 .frame_when_inactive(false),
             )
-            .on_hover_text("Go to line, column or change   Ctrl+G")
+            .on_hover_text(super::keybinding::hint(
+                ui,
+                super::UiAction::GoToLine,
+                "Go to line, column or change",
+            ))
             .clicked()
         {
             self.navigator.prompt();
@@ -427,6 +454,24 @@ impl ReviewWindowState {
             *notice = Some(e.to_string());
         }
     }
+}
+
+#[test]
+fn zoom_keeps_the_first_visible_row_and_clipped_fraction() {
+    let mut nav = SourceNavigator {
+        offset: Some(Vec2::new(13., 210.)),
+        last_row_height: 20.,
+        ..SourceNavigator::default()
+    };
+    let rows = SourceRows::default();
+    let view = Vec2::new(500., 600.);
+    let new = nav.scroll_offset(&rows, 24., view, |_, _| unreachable!());
+    assert!((new.unwrap() - Vec2::new(13., 252.)).length() < 0.001);
+    nav.offset = new;
+    assert_eq!(
+        nav.scroll_offset(&rows, 24., view, |_, _| unreachable!()),
+        None
+    );
 }
 
 #[test]

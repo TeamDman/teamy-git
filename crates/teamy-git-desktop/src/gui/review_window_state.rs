@@ -651,7 +651,11 @@ impl ReviewWindowState {
         }
     }
 
-    fn step_file(&mut self, forward: bool, revision: Revision) -> Result<(), OperationError> {
+    pub(super) fn step_file(
+        &mut self,
+        forward: bool,
+        revision: Revision,
+    ) -> Result<(), OperationError> {
         let len = self.matching_files.len();
         if len == 0 {
             return Err(OperationError::InvalidInput {

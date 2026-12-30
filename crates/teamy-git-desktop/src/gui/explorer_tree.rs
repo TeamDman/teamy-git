@@ -80,7 +80,6 @@ impl ReviewWindowState {
         Ok(())
     }
 
-    #[cfg(test)]
     pub(super) fn take_explorer_target(&mut self) -> Option<usize> {
         let anchor = self.explorer_target.take()?;
         self.explorer_index(&anchor)

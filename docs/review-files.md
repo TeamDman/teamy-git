@@ -19,6 +19,8 @@ The PowerShell examples use `$windowId` from [window list](windows.md#inspect-a-
 
 ## Read the comparison
 
+Open **Reader** in the review sidebar for the Explorer, preview tabs and resizable draft pane. Use **Change list** or **Change tree** for the full inventory. On short windows, **Filters** contains the extra file filters and **More** contains commands that would crowd the diff.
+
 New views open the first changed file. For mdBook reviews where the first file is `SUMMARY.md`, a changed Markdown chapter in that book opens first if available. The file list keeps its original order. Reopening a saved view restores your selection.
 
 Select text within one passage or table cell and choose **Comment** or press Ctrl+Enter. A green bar marks added passages. Inline shading marks additions within a passage. Click a red deletion marker to open **Both** at the original line. Select the removed text to comment on it. Alt+Left returns to your reading position. For an ambiguous selection, choose **Source** and select the exact characters.
@@ -48,11 +50,11 @@ $view = teamy-git --output-format json view show --session example | ConvertFrom
 teamy-git view layout set --session example --reset --if-revision $view.view_revision
 ```
 
-Use whole percentages. Changed files defaults to 22% of the window (10–50%) and Drafts to 28% (15–50%). Their saved total cannot exceed 85%. Source defaults to half the document area (25–75%). On a narrow screen the source share applies to height. Omitted values stay unchanged. `--reset` restores all three. The `split_ratios` in `view show` and `window show` give these preferences as fractions.
+Use whole percentages. Changed files defaults to 22% of the available Reader width (10–50%) and Drafts to 28% (15–50%). Their saved total cannot exceed 85%. Source defaults to half the document area (25–75%). On a narrow screen the source share applies to height. Omitted values stay unchanged. `--reset` restores all three. The `split_ratios` in `view show` and `window show` give these preferences as fractions.
 
 ## Browse a folder tree
 
-Choose **List** or **Tree** next to Changed files, or press Ctrl+Shift+L to switch layouts. Click a folder to expand or collapse it. The number at the right shows its file count, then reviewed files out of the total once you mark something. Hover for the full path and line totals. With an active filter the sidebar temporarily lists matching files. Clear the filter to return to your open folders. Ctrl+Shift+R clears filters and reveals the current file in the tree.
+Open **View & sort** (or **View** in a narrow pane) and choose **Flat list** or **Folder tree**, or press Ctrl+Shift+L to switch layouts. Click a folder to expand or collapse it. The number at the right shows its file count, then reviewed files out of the total once you mark something. Hover for the full path and line totals. With an active filter the sidebar temporarily lists matching files. Clear the filter to return to your open folders. Ctrl+Shift+R clears filters and reveals the current file in the tree.
 
 The **Tree** layout keeps chains like `main/java/ca/teamdman` on one row. Folder totals cover every changed file below them, even while collapsed. The order of files matches `files list`. Expand a branch by its full path or a component prefix in a compacted chain. A collapsed branch closes its descendants too. Opening a file or switching tabs reveals the new selection. The layout and open folders belong to the saved view.
 
@@ -128,7 +130,7 @@ The last command clears the live filter. Filtering leaves the saved view and cur
 
 ## Track review progress
 
-Check **Reviewed** in the file header or press V outside text input. The file list shows checkmarks, session progress and a filter for pending or reviewed files. Each view shares the session’s marks. Marking a file leaves it open even if the filter hides it. Backtick continues with the next matching path.
+Check **Reviewed** in the file header or press V outside text input to toggle without moving. Choose **Review & next** or press Shift+V to mark the current file reviewed and advance. [Customize shortcuts and content size](hotkeys.md). The file list shows checkmarks, session progress and a filter for pending or reviewed files. Each view shares the session’s marks. Marking a file leaves it open even if the filter hides it. Backtick continues with the next matching path.
 
 ```powershell
 $state = teamy-git --output-format json window show --window $windowId | ConvertFrom-Json

@@ -52,7 +52,7 @@ impl StoreError {
         }
     }
 
-    pub(super) fn invalid(error: impl fmt::Display) -> Self {
+    pub(crate) fn invalid(error: impl fmt::Display) -> Self {
         Self::Validation {
             detail: error.to_string(),
         }

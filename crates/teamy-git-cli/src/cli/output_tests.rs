@@ -321,3 +321,51 @@ fn absent_output_does_not_touch_the_writer() -> eyre::Result<()> {
         Ok(())
     })
 }
+
+#[test]
+fn quota_receipt_is_flushed_with_the_resume_deadline_before_failing_the_command() {
+    use teamy_git_github::stars::RefreshReceipt;
+
+    let receipt: RefreshReceipt = facet_json::from_str(r#"{
+        "host":"api.github.com","user":"test-account","status":"rate-limited",
+        "started_at":"2026-12-01T12:00:00Z","finished_at":"2026-12-01T12:01:00Z",
+        "since":null,"pages":48,"requests":48,"required_requests":96,
+        "resumed_pages":0,"resume_until":"2026-12-01T14:00:00Z","rechecked_pages":0,
+        "duplicates":0,"observed":0,"stored":4748,"removed":0,
+        "newest_starred_at":"2026-11-30T00:00:00Z","last_complete_at":"2026-11-30T12:00:00Z",
+        "http_status":200,"rate_limit":60,"rate_remaining":12,"rate_reset_unix":1796130000,
+        "retry_after_seconds":null,"error":"After quota reset run teamy-git hub stars refresh --user test-account --resume"
+    }"#).unwrap();
+    for format in [OutputFormat::Text, OutputFormat::Json, OutputFormat::Csv] {
+        let mut writer = CapturingWriter::default();
+        let error = CancellationToken::new()
+            .with_scope(|scope| {
+                CliOutput::star_refresh(receipt.clone()).emit_to(
+                    &mut writer,
+                    Some(format),
+                    true,
+                    &scope,
+                )
+            })
+            .unwrap_err();
+        assert!(error.to_string().contains("did not commit"));
+        assert_eq!(writer.flushes, 1);
+        let output = String::from_utf8(writer.bytes).unwrap();
+        for expected in [
+            "rate-limited",
+            "2026-12-01T14:00:00Z",
+            "--resume",
+            "1796130000",
+            "96",
+            "4748",
+        ] {
+            assert!(output.contains(expected), "{output}");
+        }
+        if format == OutputFormat::Json {
+            assert_eq!(
+                facet_json::from_str::<RefreshReceipt>(&output).unwrap(),
+                receipt
+            );
+        }
+    }
+}

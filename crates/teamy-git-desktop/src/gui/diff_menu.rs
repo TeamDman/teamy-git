@@ -79,14 +79,17 @@ fn menu_label(current: DiffSettings) -> String {
     }
 }
 
-pub(super) fn options(ui: &mut Ui, current: DiffSettings) -> Option<DiffUpdate> {
-    let name = menu_label(current);
-    let mut update = None;
-    let alignment = if current.eol.is_exact() {
+fn alignment_label(current: DiffSettings) -> &'static str {
+    if current.eol.is_exact() {
         "Compare exact line endings"
     } else {
         "Align CRLF and LF"
-    };
+    }
+}
+
+pub(super) fn options(ui: &mut Ui, current: DiffSettings) -> Option<DiffUpdate> {
+    let name = menu_label(current);
+    let mut update = None;
     let menu = ui.menu_button(name, |ui| {
         for (layout, title) in [
             (DiffLayout::Unified, "Unified diff"),
@@ -94,7 +97,11 @@ pub(super) fn options(ui: &mut Ui, current: DiffSettings) -> Option<DiffUpdate> 
         ] {
             if ui
                 .selectable_label(layout == current.layout, title)
-                .on_hover_text("Switch columns   Ctrl+Shift+S")
+                .on_hover_text(super::keybinding::hint(
+                    ui,
+                    super::UiAction::ToggleSplit,
+                    "Switch columns",
+                ))
                 .clicked()
             {
                 update = Some(DiffUpdate {
@@ -112,7 +119,11 @@ pub(super) fn options(ui: &mut Ui, current: DiffSettings) -> Option<DiffUpdate> 
         ] {
             if ui
                 .selectable_label(current.context == context, title)
-                .on_hover_text("Toggle unchanged context   Alt+H")
+                .on_hover_text(super::keybinding::hint(
+                    ui,
+                    super::UiAction::ToggleContext,
+                    "Toggle unchanged context",
+                ))
                 .clicked()
             {
                 update = Some(DiffUpdate {
@@ -130,7 +141,11 @@ pub(super) fn options(ui: &mut Ui, current: DiffSettings) -> Option<DiffUpdate> 
         ] {
             if ui
                 .selectable_label(current.wrap == wrap, title)
-                .on_hover_text("Toggle word wrap   Alt+Z")
+                .on_hover_text(super::keybinding::hint(
+                    ui,
+                    super::UiAction::ToggleWrap,
+                    "Toggle word wrap",
+                ))
                 .clicked()
             {
                 update = Some(DiffUpdate {
@@ -162,8 +177,12 @@ pub(super) fn options(ui: &mut Ui, current: DiffSettings) -> Option<DiffUpdate> 
             ui.close();
         }
     });
+    let alignment = alignment_label(current);
     menu.response.on_hover_text(format!(
-        "Source layout   Ctrl+Shift+S\nUnchanged context   Alt+H\nWord wrap   Alt+Z\n{alignment}"
+        "{}\n{}\n{}\n{alignment}",
+        super::keybinding::hint(ui, UiAction::ToggleSplit, "Source layout"),
+        super::keybinding::hint(ui, UiAction::ToggleContext, "Unchanged context"),
+        super::keybinding::hint(ui, UiAction::ToggleWrap, "Word wrap")
     ));
     update
 }
