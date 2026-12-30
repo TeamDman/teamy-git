@@ -1192,8 +1192,10 @@ mod tests {
         app.sync_active_tab_session();
         let tree_texts = texts(&run_shell_frame(ctx, app));
         for expected in [
-            "Change · All",
-            "Review state · All",
+            "+ Add filter",
+            "Columns",
+            "+",
+            "−",
             "Preview on hover",
             "entries",
         ] {

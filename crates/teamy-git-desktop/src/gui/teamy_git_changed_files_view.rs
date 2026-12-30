@@ -6,8 +6,9 @@ use super::UiAction;
 use super::teamy_git_changed_file_row::TeamyGitChangedFileRow;
 use super::teamy_git_changed_file_row_details::TeamyGitChangedFileRowDetails;
 use super::teamy_git_folder_node::TeamyGitFolderNode;
-use super::teamy_git_folder_tree_table::TeamyGitFolderTreeFilters;
-use super::teamy_git_folder_tree_table::TeamyGitFolderTreeTable;
+use super::teamy_git_folder_tree_cell_renderer::TeamyGitFolderTreeCellRenderer;
+use super::teamy_git_folder_tree_row::TeamyGitFolderTreeRow;
+use super::teamy_git_folder_tree_row_details::TeamyGitFolderTreeRowDetails;
 use super::teamy_git_route::TeamyGitRoute;
 use super::teamy_git_table_semantics::TeamyGitTableSemantics;
 use super::theme;
@@ -16,12 +17,17 @@ use crate::domain::ExplorerLayout;
 use crate::domain::RepoRelativePath;
 use crate::domain::ReviewStatus;
 use crate::domain::SessionId;
+use crate::operations::ChangedFileReport;
 use cloud_terrastodon_ui_shell::reflected_table::ReflectedTable;
 use cloud_terrastodon_ui_shell::reflected_table_column::ReflectedTableColumn;
+use cloud_terrastodon_ui_shell::reflected_table_columns_state::ReflectedTableColumnsState;
+use cloud_terrastodon_ui_shell::reflected_table_hierarchy::ReflectedTableHierarchy;
+use cloud_terrastodon_ui_shell::reflected_table_tree_state::ReflectedTableTreeState;
 use cloud_terrastodon_ui_shell::reflected_value::ReflectedValue;
 use cloud_terrastodon_ui_shell::reflected_value_presentation::ReflectedValuePresentation;
 use cloud_terrastodon_ui_shell::shell_icon::ShellIcon;
 use cloud_terrastodon_ui_shell::shell_tab_open::ShellTabOpen;
+use cloud_terrastodon_ui_shell::table_filter::TableFilter;
 use eframe::egui::Align;
 use eframe::egui::Button;
 use eframe::egui::CentralPanel;
@@ -39,10 +45,12 @@ use eframe::egui::RichText;
 use eframe::egui::TextWrapMode;
 use eframe::egui::Ui;
 use eframe::egui::UiBuilder;
-use eframe::egui::vec2;
 use std::collections::HashMap;
-use std::collections::HashSet;
 use std::time::Duration;
+
+/// Shared persistence key for the virtualized `Change tree` table (`Manage columns`,
+/// `ReflectedTableTreeState`, and `ReflectedObjectInspector` format).
+pub(super) const FOLDER_TREE_TABLE_ID: &str = "teamy-git-folder-tree";
 
 fn paint_changed_file_icon(painter: &Painter, rect: Rect, color: Color32) {
     ReviewIcon::File.paint(painter, rect, color);
@@ -130,14 +138,28 @@ fn render_removed_cell(ui: &mut Ui, value: ReflectedValue<'_>) {
 fn show_bulk_review_actions(
     ui: &mut Ui,
     rows: &[TeamyGitChangedFileRow],
+    tree_rows: Option<&[TeamyGitFolderTreeRow]>,
     selected: &mut HashMap<Id, bool>,
     dirty: bool,
     status_updates: &mut Vec<(RepoRelativePath, ReviewStatus)>,
 ) {
+    let checked_folders: Vec<&RepoRelativePath> = tree_rows
+        .into_iter()
+        .flatten()
+        .filter(|row| row.is_folder && selected.get(&row.row_id()) == Some(&true))
+        .map(|row| &row.path)
+        .collect();
     let checked_rows: Vec<&TeamyGitChangedFileRow> = rows
         .iter()
         .filter(|row| {
-            selected.get(&TeamyGitChangedFileRow::row_id(row.path.as_str())) == Some(&true)
+            let id = TeamyGitChangedFileRow::row_id(row.path.as_str());
+            match selected.get(&id) {
+                Some(true) => true,
+                Some(false) => false,
+                None => checked_folders
+                    .iter()
+                    .any(|folder| row.path.at_or_below(folder)),
+            }
         })
         .collect();
     if checked_rows.is_empty() {
@@ -231,7 +253,7 @@ fn show_flat_changed_files_table(
     Option<RepoRelativePath>,
 ) {
     let dirty = review.state.editor.dirty;
-    show_bulk_review_actions(ui, rows, selected, dirty, status_updates);
+    show_bulk_review_actions(ui, rows, None, selected, dirty, status_updates);
 
     let columns = [
         ReflectedTableColumn::new("Change", "change")
@@ -298,6 +320,147 @@ fn show_flat_changed_files_table(
     let hovered_file = table.hovered_row_id(ui).and_then(|hovered_id| {
         rows.iter()
             .find(|row| TeamyGitChangedFileRow::row_id(row.path.as_str()) == hovered_id)
+            .map(|row| row.path.clone())
+    });
+    (navigation, hovered_file)
+}
+
+fn open_folder_tree_row(row: ReflectedValue<'_>) -> Option<ShellTabOpen<TeamyGitRoute>> {
+    let entry = row.get::<TeamyGitFolderTreeRow>()?;
+    if entry.is_folder {
+        return None;
+    }
+    let session_id = SessionId::parse(&entry.session_id).ok()?;
+    Some(ShellTabOpen::Current(TeamyGitRoute::review_file(
+        session_id,
+        entry.path.clone(),
+    )))
+}
+
+fn folder_tree_columns() -> [ReflectedTableColumn<ShellTabOpen<TeamyGitRoute>>; 7] {
+    [
+        ReflectedTableColumn::new("File / Folder", "path")
+            .with_key("name")
+            .with_width(300.0)
+            .with_presentation(ReflectedValuePresentation::Custom(
+                TeamyGitTableSemantics::PATH_FILE_NAME.to_owned(),
+            ))
+            .with_identifier("path")
+            .with_navigation(open_folder_tree_row),
+        ReflectedTableColumn::new("Change", "change")
+            .with_key("change")
+            .with_width(110.0),
+        ReflectedTableColumn::new("Review state", "review_state")
+            .with_key("review_state")
+            .with_width(126.0),
+        ReflectedTableColumn::new("Added", "added_lines")
+            .with_key("added_lines")
+            .with_width(86.0),
+        ReflectedTableColumn::new("Removed", "removed_lines")
+            .with_key("removed_lines")
+            .with_width(92.0),
+        ReflectedTableColumn::new("Diff stat", "diff_stat")
+            .with_key("diff_stat")
+            .with_width(112.0)
+            .with_presentation(ReflectedValuePresentation::Custom(
+                TeamyGitTableSemantics::DIFF_COMPACT.to_owned(),
+            ))
+            .hidden_by_default(),
+        ReflectedTableColumn::new("Detail", "detail")
+            .with_key("detail")
+            .with_width(150.0)
+            .hidden_by_default(),
+    ]
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Coordinates virtualized folder tree rendering, selection, hover preview, and review status updates"
+)]
+fn show_folder_tree_table(
+    ui: &mut Ui,
+    session_id: &SessionId,
+    files: &[ChangedFileReport],
+    rows: &[TeamyGitChangedFileRow],
+    previewed_file: Option<&RepoRelativePath>,
+    dirty: bool,
+    selected: &mut HashMap<Id, bool>,
+    status_updates: &mut Vec<(RepoRelativePath, ReviewStatus)>,
+) -> (
+    Option<ShellTabOpen<TeamyGitRoute>>,
+    Option<RepoRelativePath>,
+) {
+    if rows.is_empty() {
+        ui.add_space(12.0);
+        ui.label(theme::secondary("This comparison has no changed files."));
+        return (None, None);
+    }
+
+    let tree_rows = TeamyGitFolderNode::flatten_rows(session_id, rows);
+    show_bulk_review_actions(ui, rows, Some(&tree_rows), selected, dirty, status_updates);
+
+    let columns = folder_tree_columns();
+    let table_id = Id::new(FOLDER_TREE_TABLE_ID);
+    let column_prefs = ReflectedTableColumnsState::load(ui.ctx(), table_id).reconcile(&columns);
+
+    let key_of = |row: &TeamyGitFolderTreeRow| row.id.clone();
+    let parent_of = |row: &TeamyGitFolderTreeRow| row.parent_id.clone();
+    let is_folder = |row: &TeamyGitFolderTreeRow| row.is_folder;
+    let hierarchy = ReflectedTableHierarchy::new("path", &key_of, &parent_of)
+        .with_group_predicate(&is_folder)
+        .folders_first()
+        .initially_expanded_layers(1);
+
+    let table =
+        ReflectedTable::with_semantics(FOLDER_TREE_TABLE_ID, &columns, TeamyGitTableSemantics)
+            .with_result_count()
+            .with_search_hint("Search files, folders, or status")
+            .initially_sorted_by("path");
+
+    let search_query = table.search_text(ui).trim().to_ascii_lowercase();
+    let filters_id = ui.id().with(table_id).with("filters");
+    let has_filters = ui.data(|data| {
+        data.get_temp::<Vec<TableFilter>>(filters_id)
+            .is_some_and(|filters| !filters.is_empty())
+    });
+    let search_active = !search_query.is_empty() || has_filters;
+
+    let mut details = TeamyGitFolderTreeRowDetails::new(session_id.clone(), files, dirty);
+    let mut cell_renderer = TeamyGitFolderTreeCellRenderer::new(
+        session_id,
+        files,
+        column_prefs,
+        previewed_file,
+        dirty,
+        search_active,
+        search_query,
+    );
+
+    let navigation = table.show_explorable_tree_with_details(
+        ui,
+        &tree_rows,
+        &hierarchy,
+        TeamyGitFolderTreeRow::row_id,
+        selected,
+        |_| {},
+        Some(&mut details),
+        Some(&mut cell_renderer),
+    );
+
+    if let Some(key) = cell_renderer.toggled_folder_key
+        && !search_active
+    {
+        let mut tree_state = ReflectedTableTreeState::load(ui.ctx(), table_id);
+        tree_state.toggle(&key);
+        ReflectedTableTreeState::save(ui.ctx(), table_id, &tree_state);
+    }
+
+    status_updates.extend(cell_renderer.status_updates);
+    status_updates.extend(details.status_updates);
+    let hovered_file = table.hovered_row_id(ui).and_then(|hovered_id| {
+        tree_rows
+            .iter()
+            .find(|row| !row.is_folder && row.row_id() == hovered_id)
             .map(|row| row.path.clone())
     });
     (navigation, hovered_file)
@@ -446,31 +609,6 @@ impl ReviewGuiApp {
         let view_revision = review_ro.state.view.view_revision;
         let palette = theme::palette(ui);
 
-        let mut folder_filters = TeamyGitFolderTreeFilters::load(ui, session_id);
-        let filtered_tree_rows: Vec<TeamyGitChangedFileRow> = if layout == ExplorerLayout::Tree {
-            all_rows
-                .iter()
-                .filter(|row| folder_filters.matches(row))
-                .cloned()
-                .collect()
-        } else {
-            Vec::new()
-        };
-        let folder_root = (layout == ExplorerLayout::Tree)
-            .then(|| TeamyGitFolderNode::build_root(&filtered_tree_rows, folder_filters.sort));
-
-        let expanded_set: &mut HashSet<String> = self
-            .folder_tree_expanded
-            .entry(session_id.clone())
-            .or_default();
-        if let Some(root) = &folder_root
-            && !self.folder_tree_initialized.contains(session_id)
-        {
-            self.folder_tree_initialized.insert(session_id.clone());
-            // Start with layer 0 expanded so the first inner table is immediately visible.
-            let _ = root.expand_one_layer(expanded_set);
-        }
-
         let mut explorer_action = None;
         let mut status_updates: Vec<(RepoRelativePath, ReviewStatus)> = Vec::new();
         let mut navigation: Option<ShellTabOpen<TeamyGitRoute>> = None;
@@ -486,41 +624,6 @@ impl ReviewGuiApp {
             .show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
-                    if let Some(root) = &folder_root {
-                        let next_expand = root.next_expandable_layer(expanded_set);
-                        let deepest_expanded = root.deepest_expanded_layer(expanded_set);
-                        let expand_tip = next_expand.map_or_else(
-                            || "All folder layers expanded".to_owned(),
-                            |layer| format!("Expand folder layer {}", layer + 1),
-                        );
-                        if ui
-                            .add_enabled(
-                                next_expand.is_some(),
-                                Button::new("+").min_size(vec2(26.0, 22.0)),
-                            )
-                            .on_hover_text(&expand_tip)
-                            .on_disabled_hover_text("All folder layers expanded")
-                            .clicked()
-                        {
-                            let _ = root.expand_one_layer(expanded_set);
-                        }
-                        let collapse_tip = deepest_expanded.map_or_else(
-                            || "All folder layers collapsed".to_owned(),
-                            |layer| format!("Collapse folder layer {}", layer + 1),
-                        );
-                        if ui
-                            .add_enabled(
-                                deepest_expanded.is_some(),
-                                Button::new("−").min_size(vec2(26.0, 22.0)),
-                            )
-                            .on_hover_text(&collapse_tip)
-                            .on_disabled_hover_text("All folder layers collapsed")
-                            .clicked()
-                        {
-                            let _ = root.collapse_one_layer(expanded_set);
-                        }
-                        ui.separator();
-                    }
                     let mut preview_enabled = hover_preview;
                     if ui
                         .checkbox(&mut preview_enabled, "Preview on hover")
@@ -583,29 +686,24 @@ impl ReviewGuiApp {
         let render_table = |ui: &mut Ui,
                             review: &AttachedReviewSession,
                             selected: &mut HashMap<Id, bool>,
-                            expanded: &mut HashSet<String>,
-                            filters: &mut TeamyGitFolderTreeFilters,
                             updates: &mut Vec<(RepoRelativePath, ReviewStatus)>|
          -> (
             Option<ShellTabOpen<TeamyGitRoute>>,
             Option<RepoRelativePath>,
         ) {
-            if layout == ExplorerLayout::Tree
-                && let Some(root) = &folder_root
-            {
-                let tree_table = TeamyGitFolderTreeTable::new(
+            if layout == ExplorerLayout::Tree {
+                show_folder_tree_table(
+                    ui,
                     session_id,
                     &review.state.files,
-                    all_rows.len(),
-                    filtered_tree_rows.len(),
+                    &all_rows,
                     hover_preview
                         .then_some(review.state.view.selected_file.as_ref())
                         .flatten(),
                     review.state.editor.dirty,
-                );
-                let outcome = tree_table.show(ui, root, filters, expanded);
-                updates.extend(outcome.status_updates);
-                (outcome.navigation, outcome.hovered_file)
+                    selected,
+                    updates,
+                )
             } else {
                 show_flat_changed_files_table(ui, session_id, review, &all_rows, selected, updates)
             }
@@ -632,16 +730,10 @@ impl ReviewGuiApp {
                     }) else {
                         return;
                     };
-                    let expanded = self
-                        .folder_tree_expanded
-                        .entry(session_id.clone())
-                        .or_default();
                     let (nav, hovered) = render_table(
                         ui,
                         review,
                         &mut self.selected_changed_files,
-                        expanded,
-                        &mut folder_filters,
                         &mut status_updates,
                     );
                     if navigation.is_none() {
@@ -683,16 +775,10 @@ impl ReviewGuiApp {
                     }) else {
                         return;
                     };
-                    let expanded = self
-                        .folder_tree_expanded
-                        .entry(session_id.clone())
-                        .or_default();
                     let (nav, hovered) = render_table(
                         ui,
                         review,
                         &mut self.selected_changed_files,
-                        expanded,
-                        &mut folder_filters,
                         &mut status_updates,
                     );
                     if navigation.is_none() {
@@ -702,10 +788,6 @@ impl ReviewGuiApp {
                         hovered_file = hovered;
                     }
                 });
-        }
-
-        if layout == ExplorerLayout::Tree {
-            folder_filters.store(ui, session_id);
         }
 
         // Apply debounced hover preview when enabled and no explicit click occurred.
@@ -765,5 +847,534 @@ impl ReviewGuiApp {
         if let Some(open) = navigation {
             self.shell_opens.push(open);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::FileChangeKind;
+    use cloud_terrastodon_ui_shell::reflected_object_format::ReflectedObjectFormat;
+    use cloud_terrastodon_ui_shell::reflected_object_inspector::ReflectedObjectInspector;
+    use cloud_terrastodon_ui_shell::reflected_table_column_preference::ReflectedTableColumnPreference;
+    use eframe::egui::Context;
+    use eframe::egui::Event;
+    use eframe::egui::FullOutput;
+    use eframe::egui::Modifiers;
+    use eframe::egui::PointerButton;
+    use eframe::egui::Pos2;
+    use eframe::egui::RawInput;
+    use eframe::egui::Shape;
+    use eframe::egui::vec2;
+    use std::collections::HashSet;
+
+    fn sample_report(
+        path: &str,
+        change_kind: FileChangeKind,
+        status: ReviewStatus,
+        added: usize,
+        deleted: usize,
+    ) -> ChangedFileReport {
+        ChangedFileReport {
+            path: RepoRelativePath::parse(path).unwrap(),
+            old_path: None,
+            change_kind,
+            status,
+            jar: None,
+            base_mode: None,
+            head_mode: None,
+            base_blob_id: None,
+            head_blob_id: None,
+            text_equivalence: None,
+            java_spacing: None,
+            rust_formatting: false,
+            added_line_count: added,
+            deletion_count: deleted,
+            deleted_line_count: deleted,
+            base_anchorable: false,
+            anchorable: true,
+            non_anchorable_reason: None,
+        }
+    }
+
+    fn click_at(pos: Pos2, modifiers: Modifiers) -> Vec<Event> {
+        vec![
+            Event::ModifiersChanged(modifiers),
+            Event::PointerMoved(pos),
+            Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed: true,
+                modifiers,
+            },
+            Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed: false,
+                modifiers,
+            },
+        ]
+    }
+
+    fn text_rects(out: &FullOutput, label: &str) -> Vec<Rect> {
+        out.shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                Shape::Text(text) if text.galley.text() == label => {
+                    Some(text.visual_bounding_rect())
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn all_texts(out: &FullOutput) -> Vec<String> {
+        out.shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                Shape::Text(text) => Some(text.galley.text().to_owned()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn render_tree(
+        ctx: &Context,
+        session_id: &SessionId,
+        reports: &[ChangedFileReport],
+        selected: &mut HashMap<Id, bool>,
+        search: Option<&str>,
+        events: Vec<Event>,
+    ) -> (
+        FullOutput,
+        Option<ShellTabOpen<TeamyGitRoute>>,
+        Vec<(RepoRelativePath, ReviewStatus)>,
+    ) {
+        let rows: Vec<TeamyGitChangedFileRow> = reports
+            .iter()
+            .map(|report| TeamyGitChangedFileRow::from_report(session_id, report))
+            .collect();
+        let mut navigation = None;
+        let mut updates = Vec::new();
+        let mut out = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1040.0, 560.0))),
+                events,
+                ..Default::default()
+            },
+            |ui| {
+                CentralPanel::default().show(ui, |ui| {
+                    if let Some(query) = search {
+                        let columns = folder_tree_columns();
+                        ReflectedTable::with_semantics(
+                            FOLDER_TREE_TABLE_ID,
+                            &columns,
+                            TeamyGitTableSemantics,
+                        )
+                        .set_search_text(ui, query.to_owned());
+                    }
+                    let (nav, _) = show_folder_tree_table(
+                        ui,
+                        session_id,
+                        reports,
+                        &rows,
+                        None,
+                        false,
+                        selected,
+                        &mut updates,
+                    );
+                    navigation = nav;
+                });
+            },
+        );
+        out.textures_delta.clear();
+        (out, navigation, updates)
+    }
+
+    #[test]
+    fn explorable_tree_expands_layers_draws_guides_and_toggles_folders() {
+        let ctx = Context::default();
+        theme::configure(&ctx);
+        let session_id = SessionId::parse("sess-tree").unwrap();
+        let reports = vec![
+            sample_report(
+                "README.md",
+                FileChangeKind::Modified,
+                ReviewStatus::Reviewed,
+                2,
+                1,
+            ),
+            sample_report(
+                "sub/aafc/rg/aks/main.tf",
+                FileChangeKind::Modified,
+                ReviewStatus::Pending,
+                5,
+                2,
+            ),
+            sample_report(
+                "sub/aafc/rg/ingress/traefik.tf",
+                FileChangeKind::Added,
+                ReviewStatus::Reviewed,
+                10,
+                0,
+            ),
+        ];
+        let mut selected = HashMap::new();
+
+        // Layer 1 is auto-expanded: compressed root `sub/aafc/rg` and its subfolders (`aks`, `ingress`)
+        // plus root file `README.md` are visible; leaf files inside `aks` remain collapsed.
+        let (initial, _, _) = render_tree(&ctx, &session_id, &reports, &mut selected, None, vec![]);
+        let initial_texts = all_texts(&initial);
+        for expected in ["sub/aafc/rg", "aks", "ingress", "README.md"] {
+            assert!(
+                initial_texts.iter().any(|t| t == expected),
+                "missing {expected:?} in {initial_texts:?}"
+            );
+        }
+        assert!(
+            !initial_texts.iter().any(|t| t == "main.tf"),
+            "deep file should start collapsed: {initial_texts:?}"
+        );
+        assert_eq!(text_rects(&initial, "File / Folder ↑").len(), 1);
+        assert_eq!(text_rects(&initial, "Change ↕").len(), 1);
+        assert!(
+            text_rects(&initial, "sub/aafc/rg")[0].top()
+                < text_rects(&initial, "README.md")[0].top(),
+            "folders_first should keep folders above sibling files"
+        );
+
+        // Clicking "+" expands one more layer -> reveals `main.tf` & `traefik.tf` with vertical guide lines.
+        let plus_center = text_rects(&initial, "+")[0].center();
+        let _ = render_tree(
+            &ctx,
+            &session_id,
+            &reports,
+            &mut selected,
+            None,
+            click_at(plus_center, Modifiers::NONE),
+        );
+        let (expanded, _, _) =
+            render_tree(&ctx, &session_id, &reports, &mut selected, None, vec![]);
+        assert_eq!(text_rects(&expanded, "main.tf").len(), 1);
+        assert_eq!(text_rects(&expanded, "traefik.tf").len(), 1);
+        assert!(expanded.shapes.iter().any(|clipped| matches!(
+            &clipped.shape,
+            Shape::LineSegment { points: [a, b], .. } if (a.x - b.x).abs() < 0.01 && (b.y - a.y).abs() > 4.0
+        )));
+
+        // Clicking the folder text collapses it; clicking again expands it; "−" collapses one layer.
+        let folder_center = text_rects(&expanded, "sub/aafc/rg")[0].center();
+        let _ = render_tree(
+            &ctx,
+            &session_id,
+            &reports,
+            &mut selected,
+            None,
+            click_at(folder_center, Modifiers::NONE),
+        );
+        let (collapsed, _, _) =
+            render_tree(&ctx, &session_id, &reports, &mut selected, None, vec![]);
+        assert_eq!(text_rects(&collapsed, "aks").len(), 0);
+        assert_eq!(text_rects(&collapsed, "main.tf").len(), 0);
+
+        let _ = render_tree(
+            &ctx,
+            &session_id,
+            &reports,
+            &mut selected,
+            None,
+            click_at(folder_center, Modifiers::NONE),
+        );
+        let (reopened, _, _) =
+            render_tree(&ctx, &session_id, &reports, &mut selected, None, vec![]);
+        let minus_center = text_rects(&reopened, "−")[0].center();
+        let _ = render_tree(
+            &ctx,
+            &session_id,
+            &reports,
+            &mut selected,
+            None,
+            click_at(minus_center, Modifiers::NONE),
+        );
+        let (stepped_back, _, _) =
+            render_tree(&ctx, &session_id, &reports, &mut selected, None, vec![]);
+        assert_eq!(text_rects(&stepped_back, "main.tf").len(), 0);
+        assert_eq!(text_rects(&stepped_back, "aks").len(), 1);
+    }
+
+    #[test]
+    fn clicking_file_link_opens_current_or_background_tab() {
+        let ctx = Context::default();
+        theme::configure(&ctx);
+        let session_id = SessionId::parse("sess-open").unwrap();
+        let reports = vec![sample_report(
+            "sub/aafc/rg/aks/main.tf",
+            FileChangeKind::Modified,
+            ReviewStatus::Pending,
+            5,
+            2,
+        )];
+        let mut selected = HashMap::new();
+        let (initial, _, _) = render_tree(&ctx, &session_id, &reports, &mut selected, None, vec![]);
+        let file_center = text_rects(&initial, "main.tf")[0].center();
+        let expected_route = TeamyGitRoute::review_file(
+            session_id.clone(),
+            RepoRelativePath::parse("sub/aafc/rg/aks/main.tf").unwrap(),
+        );
+        let (_, nav_current, _) = render_tree(
+            &ctx,
+            &session_id,
+            &reports,
+            &mut selected,
+            None,
+            click_at(file_center, Modifiers::NONE),
+        );
+        assert_eq!(
+            nav_current,
+            Some(ShellTabOpen::Current(expected_route.clone()))
+        );
+        let (_, nav_bg, _) = render_tree(
+            &ctx,
+            &session_id,
+            &reports,
+            &mut selected,
+            None,
+            click_at(file_center, Modifiers::CTRL),
+        );
+        assert_eq!(nav_bg, Some(ShellTabOpen::Background(expected_route)));
+    }
+
+    #[test]
+    fn search_reveals_ancestor_context_without_mutating_saved_expansion() {
+        let ctx = Context::default();
+        theme::configure(&ctx);
+        let session_id = SessionId::parse("sess-search").unwrap();
+        let reports = vec![
+            sample_report(
+                "crates/ui_shell/src/portal_shell.rs",
+                FileChangeKind::Modified,
+                ReviewStatus::Pending,
+                4,
+                1,
+            ),
+            sample_report(
+                "crates/ui_shell/src/other/unrelated.rs",
+                FileChangeKind::Added,
+                ReviewStatus::Pending,
+                3,
+                0,
+            ),
+        ];
+        let mut selected = HashMap::new();
+        let table_id = Id::new(FOLDER_TREE_TABLE_ID);
+
+        // Collapse root so nothing nested is expanded in persisted state.
+        ReflectedTableTreeState::save(
+            &ctx,
+            table_id,
+            &ReflectedTableTreeState {
+                initialized: true,
+                expanded: HashSet::new(),
+            },
+        );
+        let (collapsed, _, _) =
+            render_tree(&ctx, &session_id, &reports, &mut selected, None, vec![]);
+        assert_eq!(text_rects(&collapsed, "unrelated.rs").len(), 0);
+
+        // Searching for "unrelated" reveals ancestor context rows while keeping persisted expansion empty.
+        let (filtered, _, _) = render_tree(
+            &ctx,
+            &session_id,
+            &reports,
+            &mut selected,
+            Some("unrelated"),
+            vec![],
+        );
+        let filtered_texts = all_texts(&filtered);
+        assert!(
+            filtered_texts.iter().any(|t| t == "crates/ui_shell/src"),
+            "{filtered_texts:?}"
+        );
+        assert!(
+            filtered_texts.iter().any(|t| t == "other"),
+            "{filtered_texts:?}"
+        );
+        assert!(
+            filtered_texts.iter().any(|t| t == "unrelated.rs"),
+            "{filtered_texts:?}"
+        );
+        assert!(
+            !filtered_texts.iter().any(|t| t == "portal_shell.rs"),
+            "{filtered_texts:?}"
+        );
+        assert!(
+            ReflectedTableTreeState::load(&ctx, table_id)
+                .expanded
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn manage_columns_applies_custom_presentations() {
+        let ctx = Context::default();
+        theme::configure(&ctx);
+        let session_id = SessionId::parse("sess-cols").unwrap();
+        let reports = vec![sample_report(
+            "crates/ui_shell/src/portal_shell.rs",
+            FileChangeKind::Modified,
+            ReviewStatus::Pending,
+            1,
+            1,
+        )];
+        let mut selected = HashMap::new();
+        let table_id = Id::new(FOLDER_TREE_TABLE_ID);
+
+        let (initial, _, _) = render_tree(&ctx, &session_id, &reports, &mut selected, None, vec![]);
+        assert_eq!(text_rects(&initial, "Columns · 5/7").len(), 1);
+        assert_eq!(text_rects(&initial, "portal_shell.rs").len(), 1);
+
+        let pref = |key: &str, visible: bool, presentation: ReflectedValuePresentation| {
+            ReflectedTableColumnPreference {
+                key: key.to_owned(),
+                visible,
+                presentation,
+            }
+        };
+        ReflectedTableColumnsState::save(
+            &ctx,
+            table_id,
+            &ReflectedTableColumnsState {
+                columns: vec![
+                    pref(
+                        "name",
+                        true,
+                        ReflectedValuePresentation::Custom(
+                            TeamyGitTableSemantics::PATH_PARENT_AND_NAME.to_owned(),
+                        ),
+                    ),
+                    pref("change", false, ReflectedValuePresentation::Auto),
+                    pref("review_state", true, ReflectedValuePresentation::Auto),
+                    pref("added_lines", true, ReflectedValuePresentation::Auto),
+                    pref("removed_lines", true, ReflectedValuePresentation::Auto),
+                    pref(
+                        "diff_stat",
+                        true,
+                        ReflectedValuePresentation::Custom(
+                            TeamyGitTableSemantics::DIFF_TOTAL_LINES.to_owned(),
+                        ),
+                    ),
+                    pref("detail", false, ReflectedValuePresentation::Auto),
+                ],
+            },
+        );
+        let (updated, _, _) = render_tree(&ctx, &session_id, &reports, &mut selected, None, vec![]);
+        assert_eq!(text_rects(&updated, "Change ↕").len(), 0);
+        assert_eq!(text_rects(&updated, "Diff stat ↕").len(), 1);
+        assert_eq!(text_rects(&updated, "src/portal_shell.rs").len(), 1);
+        assert_eq!(text_rects(&updated, "crates/ui_shell/src").len(), 1);
+        assert!(
+            !text_rects(&updated, "2 lines").is_empty(),
+            "Diff stat should render custom Total lines presentation: {:?}",
+            all_texts(&updated)
+        );
+    }
+
+    #[test]
+    fn row_object_inspector_renders_tabs_and_persists_format() {
+        let ctx = Context::default();
+        theme::configure(&ctx);
+        let session_id = SessionId::parse("sess-inspect").unwrap();
+        let reports = vec![sample_report(
+            "crates/ui_shell/src/portal_shell.rs",
+            FileChangeKind::Modified,
+            ReviewStatus::Pending,
+            1,
+            1,
+        )];
+        let mut selected = HashMap::new();
+        let table_id = Id::new(FOLDER_TREE_TABLE_ID);
+
+        let (initial, _, _) = render_tree(&ctx, &session_id, &reports, &mut selected, None, vec![]);
+        let file_y = text_rects(&initial, "portal_shell.rs")[0].center().y;
+        let expand_pos = text_rects(&initial, "▸")
+            .into_iter()
+            .find(|rect| (rect.center().y - file_y).abs() < 12.0)
+            .expect("file row inspector toggle")
+            .center();
+        let _ = render_tree(
+            &ctx,
+            &session_id,
+            &reports,
+            &mut selected,
+            None,
+            click_at(expand_pos, Modifiers::NONE),
+        );
+        let (opened, _, _) = render_tree(&ctx, &session_id, &reports, &mut selected, None, vec![]);
+        for tab in ["Summary", "Rich", "JSON"] {
+            assert_eq!(
+                text_rects(&opened, tab).len(),
+                1,
+                "missing {tab} format tab in {:?}",
+                all_texts(&opened)
+            );
+        }
+
+        let json_tab = text_rects(&opened, "JSON")[0].center();
+        let _ = render_tree(
+            &ctx,
+            &session_id,
+            &reports,
+            &mut selected,
+            None,
+            click_at(json_tab, Modifiers::NONE),
+        );
+        let _ = render_tree(&ctx, &session_id, &reports, &mut selected, None, vec![]);
+        ctx.data_mut(|data| {
+            data.remove::<Option<ReflectedObjectFormat>>(Id::new((
+                "reflected-object-format-cache-v1",
+                table_id,
+            )));
+        });
+        assert_eq!(
+            ReflectedObjectInspector::load_format(&ctx, table_id, true),
+            ReflectedObjectFormat::Json
+        );
+    }
+
+    #[test]
+    fn clicking_file_review_state_queues_status_toggle() {
+        let ctx = Context::default();
+        theme::configure(&ctx);
+        let session_id = SessionId::parse("sess-status").unwrap();
+        let reports = vec![sample_report(
+            "crates/ui_shell/src/portal_shell.rs",
+            FileChangeKind::Modified,
+            ReviewStatus::Pending,
+            4,
+            1,
+        )];
+        let mut selected = HashMap::new();
+        let (initial, _, _) = render_tree(&ctx, &session_id, &reports, &mut selected, None, vec![]);
+        let file_y = text_rects(&initial, "portal_shell.rs")[0].center().y;
+        let pending_pos = text_rects(&initial, "Pending")
+            .into_iter()
+            .find(|rect| (rect.center().y - file_y).abs() < 12.0)
+            .expect("Pending label on file row")
+            .center();
+        let (_, _, updates) = render_tree(
+            &ctx,
+            &session_id,
+            &reports,
+            &mut selected,
+            None,
+            click_at(pending_pos, Modifiers::NONE),
+        );
+        assert_eq!(
+            updates,
+            vec![(
+                RepoRelativePath::parse("crates/ui_shell/src/portal_shell.rs").unwrap(),
+                ReviewStatus::Reviewed
+            )]
+        );
     }
 }

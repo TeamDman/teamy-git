@@ -25,6 +25,7 @@ use super::WorkKind;
 use super::content_zoom::ReaderZoom;
 use super::keybinding::Hotkeys;
 use super::source_rows::SourceRows;
+use super::teamy_git_changed_files_view::FOLDER_TREE_TABLE_ID;
 use super::teamy_git_review_section::TeamyGitReviewSection;
 use super::teamy_git_route::TeamyGitRoute;
 #[cfg(windows)]
@@ -63,6 +64,7 @@ use cloud_terrastodon_ui_shell::cross_window_tab_drag::CrossWindowTabDrag;
 use cloud_terrastodon_ui_shell::portal_shell::PortalShell;
 use cloud_terrastodon_ui_shell::portal_shell_host::PortalShellHost;
 use cloud_terrastodon_ui_shell::portal_tabs::PortalTabs;
+use cloud_terrastodon_ui_shell::reflected_table_tree_state::ReflectedTableTreeState;
 use cloud_terrastodon_ui_shell::shell_tab_open::ShellTabOpen;
 use cloud_terrastodon_ui_shell::sidebar_state::SidebarState;
 use cloud_terrastodon_ui_shell::window_placement::WindowPlacement;
@@ -105,8 +107,6 @@ pub struct ReviewGuiApp {
     pub(super) shell_opens: Vec<ShellTabOpen<TeamyGitRoute>>,
     pub(super) selected_reviews: HashMap<Id, bool>,
     pub(super) selected_changed_files: HashMap<Id, bool>,
-    pub(super) folder_tree_expanded: HashMap<SessionId, HashSet<String>>,
-    pub(super) folder_tree_initialized: HashSet<SessionId>,
     pub(super) hover_preview_candidate: Option<(RepoRelativePath, f64)>,
     previous: Option<(SessionId, ViewId)>,
     pub(super) pending: Option<PendingScreen>,
@@ -478,8 +478,6 @@ impl ReviewGuiApp {
             shell_opens: Vec::new(),
             selected_reviews: HashMap::new(),
             selected_changed_files: HashMap::new(),
-            folder_tree_expanded: HashMap::new(),
-            folder_tree_initialized: HashSet::new(),
             hover_preview_candidate: None,
             hotkeys: Hotkeys::new(store.app_home(), &ctx),
             zoom: ReaderZoom::new(store.app_home(), &ctx),
@@ -1000,17 +998,19 @@ impl ReviewGuiApp {
                 Ok(()) => {
                     if let Some((next_layout, sync_expanded)) = explorer_sync {
                         if sync_expanded {
-                            let session_id = active.state.session.session_id.clone();
-                            self.folder_tree_initialized.insert(session_id.clone());
-                            self.folder_tree_expanded.insert(
-                                session_id,
-                                active
-                                    .state
-                                    .view
-                                    .expanded_dirs
-                                    .iter()
-                                    .map(|dir| dir.as_str().to_owned())
-                                    .collect(),
+                            ReflectedTableTreeState::save(
+                                &self.ctx,
+                                Id::new(FOLDER_TREE_TABLE_ID),
+                                &ReflectedTableTreeState {
+                                    initialized: true,
+                                    expanded: active
+                                        .state
+                                        .view
+                                        .expanded_dirs
+                                        .iter()
+                                        .map(|dir| dir.as_str().to_owned())
+                                        .collect(),
+                                },
                             );
                         }
                         if let Some(layout) = next_layout

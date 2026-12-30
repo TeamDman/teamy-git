@@ -77,16 +77,6 @@ impl TeamyGitChangedFileRow {
     }
 
     #[must_use]
-    pub(super) fn change_kind(&self) -> FileChangeKind {
-        match self.change.as_str() {
-            "Added" => FileChangeKind::Added,
-            "Renamed" => FileChangeKind::Renamed,
-            "Deleted" => FileChangeKind::Deleted,
-            _ => FileChangeKind::Modified,
-        }
-    }
-
-    #[must_use]
     pub(super) fn is_reviewed(&self) -> bool {
         self.review_state == "Reviewed"
     }
