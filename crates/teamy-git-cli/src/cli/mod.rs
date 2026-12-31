@@ -222,7 +222,7 @@ impl Command {
     ) -> eyre::Result<CliOutput> {
         match self {
             Command::Hotkeys(args) => args.invoke(),
-            Command::Hub(args) => args.invoke(cancellation).await,
+            Command::Hub(args) => args.invoke(cancellation, host.stars_terminal).await,
             Command::Zoom(args) => args.invoke(),
             Command::Gametest(args) => args.invoke(cancellation),
             Command::Workspace(args) => args.invoke(),

@@ -1,3 +1,4 @@
+use crate::cli::hub::stars::StarsTerminal;
 use crate::domain::SessionId;
 use crate::domain::ViewId;
 use crate::paths::AppHome;
@@ -15,4 +16,5 @@ pub struct CliHost {
     pub built_at: &'static str,
     pub source_dir: &'static Path,
     pub open_window: OpenWindow,
+    pub stars_terminal: Option<StarsTerminal>,
 }

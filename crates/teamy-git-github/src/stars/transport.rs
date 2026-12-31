@@ -3,12 +3,15 @@ use super::MEDIA_TYPE;
 use super::PAGE_SIZE;
 use super::RefreshReceipt;
 use super::RefreshStatus;
+use super::StarEvent;
+use super::StarProgress;
 use super::StarRecord;
 use super::StarTime;
 use super::StarUser;
 use super::artifact::Artifact;
 use super::artifact::Identity;
 use super::pagination::Pagination;
+use super::progress::Observer;
 use super::wire::Starred;
 use crate::github_api::API_VERSION;
 use crate::github_api::CONNECT_TIMEOUT;
@@ -53,6 +56,8 @@ pub(super) struct Transport {
     client: Client,
     endpoint: Url,
     pagination: Pagination,
+    pub(super) observer: Observer,
+    progress: StarProgress,
     remaining: usize,
     // Last reported remaining quota, less later attempts with no header.
     // The receipt keeps the actual reported value separate from this bound.
@@ -64,7 +69,11 @@ fn header(headers: &HeaderMap, name: &str) -> Option<u64> {
 }
 
 impl Transport {
-    pub fn new(user: &StarUser, #[cfg(test)] fixture: Option<&Url>) -> eyre::Result<Self> {
+    pub fn new(
+        user: &StarUser,
+        observer: Observer,
+        #[cfg(test)] fixture: Option<&Url>,
+    ) -> eyre::Result<Self> {
         let origin = format!("https://{HOST}");
         #[cfg(test)]
         let origin = fixture.map_or(origin, |url| url.origin().ascii_serialization());
@@ -84,7 +93,34 @@ impl Transport {
             remaining: SCAN_BYTES,
             request_budget: None,
             pagination: Pagination::default(),
+            observer,
+            progress: StarProgress::default(),
         })
+    }
+
+    pub fn received(&mut self, page: &Page, receipt: &RefreshReceipt) {
+        // A Link last-page target describes the entire account. During an
+        // incremental update we only need the prefix through the cutoff.
+        if receipt.since.is_none() {
+            self.progress.pages = self.pagination.last_page;
+        }
+        self.progress.stars += page.rows.len();
+        if !page.next {
+            self.progress.total = Some(self.progress.stars);
+        }
+        self.progress.remaining = receipt.rate_remaining;
+        self.observer.send(StarEvent::Progress(self.progress));
+    }
+
+    pub fn resume_count(&mut self, stars: usize) {
+        self.progress.stars = stars;
+        self.progress.total = Some(stars);
+    }
+
+    pub fn verified(&mut self, receipt: &RefreshReceipt) {
+        self.progress.verified = receipt.rechecked_pages;
+        self.progress.remaining = receipt.rate_remaining;
+        self.observer.send(StarEvent::Progress(self.progress));
     }
 
     pub fn account_id(&self) -> Option<u64> {
@@ -130,13 +166,7 @@ impl Transport {
         Ok(())
     }
 
-    /// A 304 is meaningful only for a validated page from this very scan.
-    pub async fn fetch(
-        &mut self,
-        page: u32,
-        prior: Option<&Artifact<Page>>,
-        receipt: &mut RefreshReceipt,
-    ) -> eyre::Result<Option<Artifact<Page>>> {
+    fn begin_request(&mut self, page: u32, receipt: &mut RefreshReceipt) -> eyre::Result<()> {
         // Do not spend another request when a successful page exhausted the
         // anonymous budget. The final required response may still commit.
         if self.request_budget == Some(0) {
@@ -148,6 +178,20 @@ impl Transport {
                 receipt.rechecked_pages
             );
         }
+        receipt.requests += 1;
+        receipt.http_status = None;
+        self.progress.request(page, receipt);
+        self.observer.send(StarEvent::Progress(self.progress));
+        Ok(())
+    }
+
+    /// A 304 is meaningful only for a validated page from this very scan.
+    pub async fn fetch(
+        &mut self,
+        page: u32,
+        prior: Option<&Artifact<Page>>,
+        receipt: &mut RefreshReceipt,
+    ) -> eyre::Result<Option<Artifact<Page>>> {
         let identity = self.identity(page);
         let mut request = self
             .client
@@ -158,8 +202,7 @@ impl Transport {
         if let Some(tag) = validator {
             request = request.header(IF_NONE_MATCH, tag);
         }
-        receipt.requests += 1;
-        receipt.http_status = None;
+        self.begin_request(page, receipt)?;
         let response = request.send().await.map_err(|e| {
             let context = if e.is_timeout() {
                 "GitHub request timed out"

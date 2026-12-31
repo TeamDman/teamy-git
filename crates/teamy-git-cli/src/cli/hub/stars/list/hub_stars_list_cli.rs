@@ -1,29 +1,31 @@
-use crate::cli::output::CliOutput;
-use crate::paths::AppHome;
+use crate::cli::hub::stars::StarAction;
 use arbitrary::Arbitrary;
 use facet::Facet;
 use figue as args;
 use teamy_git_github::stars::StarQuery;
-use teamy_git_github::stars::StarStore;
 
-/// Read a saved catalog offline. JSON includes records and refresh coverage.
+/// Browse public stars in a terminal and press Ctrl+R to check for changes. Explicit formats and pipes read offline.
 #[derive(Arbitrary, Debug, Facet, PartialEq)]
 #[facet(rename_all = "kebab-case")]
 pub struct HubStarsListArgs {
-    /// Saved public login. Defaults to the last successfully refreshed user.
+    /// Overrides hub user set or the last successfully refreshed login.
     #[facet(args::named)]
     pub user: Option<String>,
     /// Inclusive star time, as a duration such as 7d or an RFC 3339 timestamp.
     #[facet(args::named)]
     pub since: Option<String>,
+    /// Search the local catalog without making requests, even in a terminal.
+    #[facet(args::named, default)]
+    pub offline: bool,
 }
 
 impl HubStarsListArgs {
     /// # Errors
-    /// Returns validation and local catalog errors.
-    pub fn invoke(self) -> eyre::Result<CliOutput> {
-        let query = StarQuery::new(self.user.as_deref(), self.since.as_deref())?;
-        let store = StarStore::new(&AppHome::resolve()?);
-        Ok(CliOutput::stars(store.list(&query)?))
+    /// Rejects invalid logins and cutoff values.
+    pub fn action(self) -> eyre::Result<StarAction> {
+        Ok(StarAction::List {
+            query: StarQuery::new(self.user.as_deref(), self.since.as_deref())?,
+            offline: self.offline,
+        })
     }
 }

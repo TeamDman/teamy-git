@@ -21,6 +21,10 @@ impl StarTime {
         Self(Utc::now())
     }
 
+    pub(super) fn unix(self) -> u64 {
+        u64::try_from(self.0.timestamp()).unwrap_or_default()
+    }
+
     pub(super) fn resume_deadline(self) -> Self {
         Self(self.0 + TimeDelta::hours(2))
     }

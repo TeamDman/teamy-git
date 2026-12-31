@@ -5,6 +5,7 @@ mod log_entry;
 mod log_snapshot;
 mod log_writer;
 mod screen_stack;
+pub(crate) mod stars;
 mod text;
 
 pub use inline_terminal::InlineTerminal;

@@ -23,7 +23,7 @@ use tempfile::tempdir;
 const SIZE: u32 = 4_747;
 const PAGES: u32 = 48;
 
-fn batch(count: u32, page_number: u32, limit: u32, used: u32) -> String {
+pub(super) fn batch(count: u32, page_number: u32, limit: u32, used: u32) -> String {
     let mut links = Vec::new();
     let mut link = |number: u32, relation: &str| {
         links.push(format!(

@@ -74,13 +74,27 @@ pub fn init_logging(
     global_args: &GlobalArgs,
     cancellation_token: CancellationToken,
 ) -> eyre::Result<()> {
+    init_logging_to(global_args, cancellation_token, None)
+}
+
+pub(crate) fn init_logging_to(
+    global_args: &GlobalArgs,
+    cancellation_token: CancellationToken,
+    terminal: Option<BoxMakeWriter>,
+) -> eyre::Result<()> {
     let subscriber = Registry::default();
 
-    let stderr_layer = fmt::layer()
+    let mut stderr_layer = fmt::layer()
         .with_file(cfg!(debug_assertions))
         .with_line_number(cfg!(debug_assertions))
-        .with_target(true)
-        .with_writer(io::stderr)
+        .with_target(true);
+    // Queued records are replayed as escaped plain text after restoration.
+    // Leave the normal subscriber's NO_COLOR behavior untouched.
+    if terminal.is_some() {
+        stderr_layer.set_ansi(false);
+    }
+    let stderr_layer = stderr_layer
+        .with_writer(terminal.unwrap_or_else(|| BoxMakeWriter::new(io::stderr)))
         .pretty()
         .without_time()
         .with_filter(default_log_filter(global_args)?);

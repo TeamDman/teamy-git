@@ -9,6 +9,16 @@ pub struct StarQuery {
 }
 
 impl StarQuery {
+    #[must_use]
+    pub fn user(&self) -> Option<&StarUser> {
+        self.user.as_ref()
+    }
+
+    #[must_use]
+    pub fn since(&self) -> Option<StarTime> {
+        self.since
+    }
+
     /// # Errors
     /// Rejects malformed usernames, timestamps and durations.
     pub fn new(user: Option<&str>, since: Option<&str>) -> eyre::Result<Self> {

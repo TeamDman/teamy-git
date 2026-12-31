@@ -15,6 +15,7 @@ use std::collections::BTreeMap;
 #[derive(Debug, Default)]
 pub(super) struct Pagination {
     pub(super) user_id: Option<u64>,
+    pub(super) last_page: Option<u32>,
 }
 
 impl Pagination {
@@ -109,6 +110,11 @@ impl Pagination {
             last.is_none_or(|n| (n > page) == next),
             "Incomplete GitHub pagination links"
         );
+        if let Some(number) = last {
+            self.last_page = Some(number);
+        } else if !next {
+            self.last_page = Some(page);
+        }
         Ok(next)
     }
 }

@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 
 const VERSION: u32 = 2;
 pub(super) const NO_ACCOUNT: &str =
-    "No saved star account. Run teamy-git hub stars refresh --user USERNAME first";
+    "No saved star account. Run teamy-git hub user set USERNAME or pass --user USERNAME";
 
 /// One commit point covers account selection, all records and their receipts.
 #[derive(Debug, Facet)]
@@ -78,6 +78,10 @@ impl Catalog {
         Ok(())
     }
 
+    pub fn default_user(&self) -> Option<StarUser> {
+        self.default_user.clone()
+    }
+
     pub fn select(&self, query: &StarQuery) -> eyre::Result<StarUser> {
         query
             .user
@@ -87,17 +91,16 @@ impl Catalog {
             .ok_or_else(|| eyre!(NO_ACCOUNT))
     }
 
-    pub fn list(self, query: &StarQuery) -> eyre::Result<StarList> {
+    pub fn snapshot(self, query: &StarQuery) -> eyre::Result<Option<StarList>> {
         let user = self.select(query)?;
-        let mut list = self.accounts.into_iter().find(|a| a.refresh.user == user)
-            .ok_or_else(|| {
-                eyre!("No local catalog for {user}. Run teamy-git hub stars refresh --user {user} first")
-            })?;
+        let Some(mut list) = self.accounts.into_iter().find(|a| a.refresh.user == user) else {
+            return Ok(None);
+        };
         if let Some(since) = query.since {
             list.records.retain(|row| row.starred_at >= since);
             list.filtered_since = Some(since);
         }
-        Ok(list)
+        Ok(Some(list))
     }
 
     pub fn last_update(&self, user: &StarUser) -> Option<StarTime> {

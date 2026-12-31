@@ -27,7 +27,7 @@ A session records the exact commits and local drafts. Each view remembers its ow
 
 ## Catalog public GitHub stars
 
-Run `teamy-git hub stars refresh --user octocat` to save a public account, then `teamy-git hub stars list --since 7d` to query it offline. If GitHub's anonymous quota is too small for both passes and the receipt offers a checkpoint, run `teamy-git hub stars refresh --user octocat --resume` after reset. See [GitHub stars](docs/github-stars.md) for examples, coverage and recovery.
+Run `teamy-git hub user set TeamDman` once, then `teamy-git hub stars list` to search in your terminal. Type to filter, press Ctrl+R for recent stars or Enter to print the selected URL. The picker handles GitHub quota waits automatically. Use `--offline` to skip the update or `--output-format json` for an offline report. See [GitHub stars](docs/github-stars.md) for account selection, full refreshes and recovery.
 
 ## Review a public GitHub pull request
 

@@ -1,7 +1,12 @@
-# Optional inline terminal foundation
+# Inline terminal foundation
 
-The `inline-terminal` feature adds small, caller-owned components; it does not
-change the default CLI, install a subscriber, or open an input listener.
+The default `inline-terminal` feature provides the [GitHub stars picker](github-stars.md)
+and refresh progress. Teamy Git opts in only for `hub stars list` and
+`hub stars refresh` with interactive stdin and stdout, a capable terminal
+and no explicit output format. It buffers human tracing while the viewport
+owns the terminal and restores it before writing a selection or receipt.
+Other commands and builds without this feature keep their usual output path.
+
 `InlineTerminal` enters raw mode and owns a Ratatui inline viewport. Check that
 the streams are interactive and the application owns terminal input and output
 before opening it. A process-local guard rejects a second or reentrant owner;

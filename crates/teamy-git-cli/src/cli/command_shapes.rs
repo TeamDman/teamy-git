@@ -37,6 +37,8 @@ use crate::cli::hotkeys::reset::HotkeysResetArgs;
 use crate::cli::hotkeys::set::HotkeysSetArgs;
 use crate::cli::hub::stars::list::HubStarsListArgs;
 use crate::cli::hub::stars::refresh::HubStarsRefreshArgs;
+use crate::cli::hub::user::set::HubUserSetArgs;
+use crate::cli::hub::user::show::HubUserShowArgs;
 use crate::cli::init::InitArgs;
 use crate::cli::init::InitReport;
 use crate::cli::locate::LocateArgs;
@@ -255,6 +257,8 @@ use figue::ShapeEntry;
 use teamy_git_checks::ReviewTopic;
 use teamy_git_github::PullDetails;
 use teamy_git_github::PullSummary;
+use teamy_git_github::stars::HubUser;
+use teamy_git_github::stars::HubUserSource;
 use teamy_git_github::stars::RefreshReceipt;
 use teamy_git_github::stars::RefreshStatus;
 use teamy_git_github::stars::StarList;
@@ -332,7 +336,9 @@ const COMMAND_OUTPUT_SHAPES: &[(&Shape, &Shape)] = &[
     (HotkeysRemoveArgs::SHAPE, HotkeyReport::SHAPE),
     (HotkeysResetArgs::SHAPE, HotkeyReport::SHAPE),
     (HotkeysSetArgs::SHAPE, HotkeyReport::SHAPE),
-    // hub stars
+    // hub user and stars
+    (HubUserSetArgs::SHAPE, HubUser::SHAPE),
+    (HubUserShowArgs::SHAPE, HubUser::SHAPE),
     (HubStarsListArgs::SHAPE, StarList::SHAPE),
     (HubStarsRefreshArgs::SHAPE, RefreshReceipt::SHAPE),
     // init
@@ -520,6 +526,7 @@ const DOMAIN_SHAPES: &[&Shape] = &[
     MarkerKind::SHAPE,
     CargoCacheKind::SHAPE,
     // GitHub stars models
+    HubUserSource::SHAPE,
     StarRecord::SHAPE,
     RefreshStatus::SHAPE,
     StarTime::SHAPE,

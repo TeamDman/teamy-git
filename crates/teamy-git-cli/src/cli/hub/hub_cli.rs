@@ -1,4 +1,6 @@
 use super::stars::HubStarsArgs;
+use super::stars::StarsTerminal;
+use super::user::HubUserArgs;
 use crate::cli::output::CliOutput;
 use arbitrary::Arbitrary;
 use facet::Facet;
@@ -17,16 +19,23 @@ pub struct HubArgs {
 #[facet(rename_all = "kebab-case")]
 #[repr(u8)]
 pub enum HubCommand {
-    /// List saved public stars or explicitly refresh them from GitHub.
+    /// Set or show the default public GitHub login.
+    User(HubUserArgs),
+    /// Browse, search and refresh public stars.
     Stars(HubStarsArgs),
 }
 
 impl HubArgs {
     /// # Errors
     /// Propagates catalog and request errors.
-    pub async fn invoke(self, cancel: &CancellationScope) -> eyre::Result<CliOutput> {
+    pub async fn invoke(
+        self,
+        cancel: &CancellationScope,
+        terminal: Option<StarsTerminal>,
+    ) -> eyre::Result<CliOutput> {
         match self.command {
-            HubCommand::Stars(args) => args.invoke(cancel).await,
+            HubCommand::User(args) => args.invoke().await,
+            HubCommand::Stars(args) => args.invoke(cancel, terminal).await,
         }
     }
 }

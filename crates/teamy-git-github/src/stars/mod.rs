@@ -4,7 +4,12 @@
 
 mod artifact;
 mod catalog;
+mod hub_user;
+mod interactive;
 mod pagination;
+mod pending_refresh;
+mod progress;
+mod quota_wait;
 mod refresh_receipt;
 mod refresh_status;
 mod scan;
@@ -20,6 +25,12 @@ mod tests;
 mod transport;
 mod wire;
 
+pub use hub_user::HubUser;
+pub use hub_user::HubUserSource;
+pub use interactive::RefreshMode;
+pub use progress::StarEvent;
+pub use progress::StarProgress;
+pub use quota_wait::QuotaWait;
 pub use refresh_receipt::RefreshReceipt;
 pub use refresh_status::RefreshStatus;
 pub use star_list::StarList;

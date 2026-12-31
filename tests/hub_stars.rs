@@ -93,6 +93,12 @@ fn generated_help_and_validation_do_not_require_github_or_configuration() {
     for action in ["list", "refresh"] {
         let help = success(root, &[action, "--help"]);
         assert!(help.contains("--user") && help.contains("--since"));
+        assert!(help.contains("quota"), "{help}");
+        if action == "list" {
+            for label in ["Ctrl+R", "Enter", "Esc", "offline"] {
+                assert!(help.contains(label), "Missing {label} in {help}");
+            }
+        }
         assert!(
             !invoke(root, &[action, "--since", "yesterday"])
                 .status

@@ -81,6 +81,14 @@ impl StagedScan {
         }
     }
 
+    pub fn started_at(&self) -> StarTime {
+        self.started_at
+    }
+
+    pub fn star_count(&self) -> usize {
+        self.pages.iter().map(Vec::len).sum()
+    }
+
     pub fn deadline(&self) -> StarTime {
         self.started_at.resume_deadline()
     }

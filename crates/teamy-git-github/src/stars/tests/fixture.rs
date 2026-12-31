@@ -98,9 +98,18 @@ pub(super) fn server(
                     .request_cancel("fixture interrupted while reading page");
                 thread::sleep(Duration::from_millis(40));
             } else {
-                stream
-                    .write_all(reply.replace("ORIGIN", &base).as_bytes())
-                    .unwrap();
+                // Resolve a future primary reset when sending the response,
+                // independent of how long generating earlier pages took.
+                let reply = reply.replace("ORIGIN", &base);
+                let reply = if reply.contains("FIXTURE_SOON") {
+                    reply.replace(
+                        "FIXTURE_SOON",
+                        &(chrono::Utc::now().timestamp() + 1).to_string(),
+                    )
+                } else {
+                    reply
+                };
+                stream.write_all(reply.as_bytes()).unwrap();
             }
         }
         requests

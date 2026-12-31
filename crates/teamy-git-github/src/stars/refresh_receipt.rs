@@ -18,9 +18,9 @@ pub struct RefreshReceipt {
     pub finished_at: StarTime,
     pub since: Option<StarTime>,
     pub pages: u32,
-    /// HTTP requests actually attempted during this invocation.
+    /// HTTP requests actually attempted during this attempt.
     pub requests: u32,
-    /// Total requests needed in this invocation once the page count is known.
+    /// Total requests needed in this attempt once the page count is known.
     #[facet(default)]
     pub required_requests: Option<u32>,
     /// Logical pages whose identity came from an earlier forward pass.

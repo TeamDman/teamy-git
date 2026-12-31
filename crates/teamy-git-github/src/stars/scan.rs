@@ -35,6 +35,7 @@ pub(super) async fn scan(
         receipt.resumed_pages = count;
         receipt.required_requests = Some(count);
         source.bind_account(stage.account_id());
+        source.resume_count(stage.star_count());
         match resume(&mut source, receipt, &stage).await {
             Err(_) if receipt.status == RefreshStatus::RateLimited => {
                 receipt.resume_until = Some(stage.deadline());
@@ -61,12 +62,11 @@ pub(super) async fn scan(
             }
             // A saved retry always covers all pages, even if some were
             // verified before another process consumed the available quota.
-            return Ok(Scan::NeedsQuota(StagedScan::new(
-                receipt,
-                source.account_id(),
-                baseline,
-                &pages,
-            )));
+            let checkpoint = StagedScan::new(receipt, source.account_id(), baseline, &pages);
+            source
+                .observer
+                .preview(pages.into_iter().flat_map(|page| page.value.rows));
+            return Ok(Scan::NeedsQuota(checkpoint));
         }
         pages
     };
@@ -108,6 +108,7 @@ async fn forward(
                 .since
                 .zip(oldest)
                 .is_some_and(|(since, last)| last < since);
+        source.received(&artifact.value, receipt);
         pages.push(artifact);
         if done {
             return Ok(pages);
@@ -134,6 +135,7 @@ async fn recheck(
             *original = again;
         }
         receipt.rechecked_pages += 1;
+        source.verified(receipt);
     }
     Ok(())
 }
@@ -161,6 +163,7 @@ async fn resume(
             "GitHub stars changed since the forward scan on page {index}. Start a new full refresh without --resume"
         );
         receipt.rechecked_pages += 1;
+        source.verified(receipt);
         pages.push(fresh);
     }
     ensure!(
